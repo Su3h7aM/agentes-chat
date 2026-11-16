@@ -5,6 +5,7 @@ import {
   useComposioUsage,
   useComputerSetup,
   useCredentials,
+  useDecisionSettings,
   useJoinRequests,
   usePlatformKey,
   useRemoveCredential,
@@ -58,8 +59,8 @@ import {
   Input,
   List,
   Locked,
+  Menu,
   MenuItem,
-  MoreMenu,
   overLimit,
   PageHeader,
   ProviderLogo,
@@ -763,6 +764,7 @@ function KeysGroup() {
   const { org } = useOrg();
   const allowed = can(org, "manage_credentials");
   const credentials = useCredentials(org.id, allowed);
+  const decisions = useDecisionSettings(org.id, allowed);
   const settings = useSettings(org.id);
   const platform = usePlatformKey(org.id);
   const updateSettings = useUpdateSettings(org.id);
@@ -829,11 +831,7 @@ function KeysGroup() {
                   </span>
                 </span>
                 <span className="key-row__tail ac-mediarow__end ac-mediarow__end--wrap">
-                  {c.endpoint ? (
-                    <Button variant="link" onClick={() => setDialog({ type: "models", cred: c })}>
-                      {t("endpoint.models")}
-                    </Button>
-                  ) : isDefault ? (
+                  {isDefault ? (
                     <Chip icon="check">{t("settings.default")}</Chip>
                   ) : (
                     <Button
@@ -845,7 +843,24 @@ function KeysGroup() {
                       {t("settings.makeDefault")}
                     </Button>
                   )}
-                  <MoreMenu label={t("settings.keyMore", { label: c.label })}>
+                  {c.endpoint && (
+                    <Button variant="link" onClick={() => setDialog({ type: "models", cred: c })}>
+                      {t("endpoint.models")}
+                    </Button>
+                  )}
+                  <Menu
+                    align="end"
+                    label={t("settings.keyMore", { label: c.label })}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        iconOnly
+                        icon="more"
+                        aria-label={t("settings.keyMore", { label: c.label })}
+                      />
+                    }
+                  >
                     {!hold && (
                       <MenuItem icon="key" onSelect={() => setDialog({ type: "rotate", cred: c })}>
                         {t("settings.rotate")}
@@ -859,7 +874,7 @@ function KeysGroup() {
                     <MenuItem icon="trash" danger onSelect={() => setDialog({ type: "remove", cred: c })}>
                       {t("settings.remove")}
                     </MenuItem>
-                  </MoreMenu>
+                  </Menu>
                 </span>
               </div>
             );
@@ -891,7 +906,17 @@ function KeysGroup() {
         open={dialog?.type === "remove"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={t("settings.removeTitle", { label: dialog?.type === "remove" ? dialog.cred.label : "" })}
-        description={dialog?.type === "remove" ? keyRemovalText(t, dialog.cred, all, platform.data === true) : ""}
+        description={
+          dialog?.type === "remove"
+            ? keyRemovalText(
+                t,
+                dialog.cred,
+                all,
+                platform.data === true,
+                decisions.isSuccess ? decisions.data.settings?.credentialId === dialog.cred.id : undefined,
+              )
+            : ""
+        }
         closeLabel={t("common.close")}
         size="sm"
       >
