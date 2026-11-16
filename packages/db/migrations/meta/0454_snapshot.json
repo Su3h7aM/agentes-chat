@@ -1,6 +1,6 @@
 {
-  "id": "b3caa627-a7fa-4d3b-8d14-f79cd4f599f6",
-  "prevId": "21fb0ef0-3f79-4a47-a5c4-1273fbb013a0",
+  "id": "fbb41d16-ec5b-4992-8454-a7185bd98247",
+  "prevId": "17479eee-6b81-46b1-9b19-ef4e3cbe9cb6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -829,6 +829,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::jsonb"
+        },
+        "decisions": {
+          "name": "decisions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "router_model": {
           "name": "router_model",
@@ -8583,6 +8589,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "link": {
+          "name": "link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "source_ids": {
           "name": "source_ids",
           "type": "uuid[]",
@@ -9607,6 +9619,12 @@
             "type": "stored"
           }
         },
+        "fold_tsv": {
+          "name": "fold_tsv",
+          "type": "tsvector",
+          "primaryKey": false,
+          "notNull": false
+        },
         "embedding": {
           "name": "embedding",
           "type": "vector(1024)",
@@ -9710,6 +9728,37 @@
           "isUnique": false,
           "concurrently": true,
           "method": "gin",
+          "with": {}
+        },
+        "search_documents_fold_tsv_idx": {
+          "name": "search_documents_fold_tsv_idx",
+          "columns": [
+            {
+              "expression": "fold_tsv",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": true,
+          "method": "gin",
+          "with": {}
+        },
+        "search_documents_fold_pending_idx": {
+          "name": "search_documents_fold_pending_idx",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "fold_tsv is null",
+          "concurrently": true,
+          "method": "btree",
           "with": {}
         },
         "search_documents_embedding_idx": {
@@ -9820,6 +9869,147 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dashboard_widget_recipes": {
+      "name": "dashboard_widget_recipes",
+      "schema": "",
+      "columns": {
+        "widget_id": {
+          "name": "widget_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step_id": {
+          "name": "step_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field": {
+          "name": "field",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active_alert": {
+          "name": "active_alert",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dashboard_widget_recipes_widget_id_dashboard_widgets_id_fk": {
+          "name": "dashboard_widget_recipes_widget_id_dashboard_widgets_id_fk",
+          "tableFrom": "dashboard_widget_recipes",
+          "tableTo": "dashboard_widgets",
+          "columnsFrom": [
+            "widget_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "dashboard_widget_recipes_org_id_organizations_id_fk": {
+          "name": "dashboard_widget_recipes_org_id_organizations_id_fk",
+          "tableFrom": "dashboard_widget_recipes",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.dashboard_widget_samples": {
+      "name": "dashboard_widget_samples",
+      "schema": "",
+      "columns": {
+        "widget_id": {
+          "name": "widget_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "dashboard_widget_samples_widget_id_dashboard_widget_recipes_widget_id_fk": {
+          "name": "dashboard_widget_samples_widget_id_dashboard_widget_recipes_widget_id_fk",
+          "tableFrom": "dashboard_widget_samples",
+          "tableTo": "dashboard_widget_recipes",
+          "columnsFrom": [
+            "widget_id"
+          ],
+          "columnsTo": [
+            "widget_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "dashboard_widget_samples_widget_id_at_pk": {
+          "name": "dashboard_widget_samples_widget_id_at_pk",
+          "columns": [
+            "widget_id",
+            "at"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -10436,6 +10626,13 @@
           "notNull": true,
           "default": false
         },
+        "workspace_default": {
+          "name": "workspace_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "position": {
           "name": "position",
           "type": "double precision",
@@ -10518,6 +10715,22 @@
           ],
           "isUnique": false,
           "where": "\"dashboards\".\"deleted_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "dashboards_one_default": {
+          "name": "dashboards_one_default",
+          "columns": [
+            {
+              "expression": "org_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"dashboards\".\"workspace_default\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -17443,6 +17656,12 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
+        "progress_note": {
+          "name": "progress_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "mission_status",
@@ -20889,6 +21108,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "progress_note": {
+          "name": "progress_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "issue_id": {
           "name": "issue_id",
@@ -28988,6 +29213,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "external_bytes": {
+          "name": "external_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "array_buffers_bytes": {
+          "name": "array_buffers_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "event_loop_p_99_ms": {
           "name": "event_loop_p_99_ms",
           "type": "real",
@@ -29021,6 +29258,12 @@
         "client_vitals": {
           "name": "client_vitals",
           "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "machine_hellos_busy": {
+          "name": "machine_hellos_busy",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
