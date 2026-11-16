@@ -4,6 +4,7 @@
       "rightHand.place.online",
       "devices.threads",
       "surface.nudge.hours",
+      "jev.decision.jevTypeSafe",
       "live.kinds.slideCount",
       "live.shell.formats.xlsx",
       "live.shell.formats.pptx",
@@ -410,6 +411,7 @@
       "approvals.panel.admin",
       "approvals.trait.reversible",
       "apps.via",
+      "jev.decision.jevTypeSafe",
       "surface.via",
       "artifacts.formatDocx",
       "artifacts.formatOriginal",
@@ -687,6 +689,7 @@
       "devices.threads",
       "agentPage.facts.budget",
       "surface.nudge.hours",
+      "jev.decision.jevTypeSafe",
       "usage.kinds.routines",
       "channel.tooLong.fileName",
       "devices.cpus",
@@ -1247,6 +1250,8 @@
       "storage.computer.part.system",
       "chat.consultPair.askedIn",
       "aiHub.detail.limits",
+      "jev.decision.jevTypeSafe",
+      "jev.decision.visionPlaceholder",
       "live.sheet.args.k",
       "live.sheet.args.x",
       "live.canvas.inks.orange",
@@ -1785,6 +1790,8 @@
       "agentPage.facts.budget",
       "chat.consultPair.askedIn",
       "surface.nudge.hours",
+      "jev.decision.account",
+      "jev.decision.jevTypeSafe",
       "live.sheet.args.a1",
       "live.sheet.args.k",
       "live.sheet.args.x",
@@ -2216,6 +2223,8 @@
       "agentPage.facts.budget",
       "chat.consultPair.askedIn",
       "aiHub.accounts",
+      "jev.decision.account",
+      "jev.decision.jevTypeSafe",
       "usage.kinds.routines",
       "devices.iphone.steps.account",
       "devices.filter.computers",
@@ -2927,6 +2936,7 @@
       "channel.routineKind"
     ],
     "ja": [
+      "jev.decision.jevTypeSafe",
       "live.sheet.args.k",
       "live.sheet.args.x",
       "live.slides.link.placeholder",
@@ -3123,6 +3133,7 @@
       "routines.github.pathsPlaceholder"
     ],
     "ko": [
+      "jev.decision.jevTypeSafe",
       "live.sheet.args.k",
       "live.sheet.args.x",
       "live.slides.link.placeholder",
@@ -3378,6 +3389,7 @@
       "format.tokensMillions",
       "format.usd",
       "issues.pr",
+      "jev.decision.jevTypeSafe",
       "jev.title",
       "jev.via.typesafe",
       "jev.via.openrouter",
@@ -3495,6 +3507,7 @@
       "drive.folders",
       "drive.moveTo",
       "artifacts.kind.spreadsheet",
+      "jev.decision.jevTypeSafe",
       "live.kinds.spreadsheet",
       "live.slides.chart.item",
       "live.shell.formats.xlsx",
@@ -3856,6 +3869,7 @@
       "routines.github.pathsPlaceholder"
     ],
     "tr": [
+      "jev.decision.jevTypeSafe",
       "live.canvas.inspector.model",
       "live.canvas.sizes.short.s",
       "live.canvas.sizes.short.m",
@@ -4199,6 +4213,7 @@
       "issues.display.field.pullRequest",
       "issues.pr",
       "issues.statusLabel",
+      "jev.decision.jevTypeSafe",
       "jev.title",
       "jev.via.typesafe",
       "jev.via.openrouter",
@@ -4454,6 +4469,7 @@
       "routines.github.pathsPlaceholder"
     ],
     "ru": [
+      "jev.decision.jevTypeSafe",
       "live.canvas.sizes.short.s",
       "live.canvas.sizes.short.m",
       "live.canvas.sizes.short.l",
