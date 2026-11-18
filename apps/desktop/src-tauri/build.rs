@@ -42,6 +42,8 @@ const COMMANDS: &[&str] = &[
     "cover_moved",
     "cover_hide",
     "cover_hold",
+    "cover_checked",
+    "cover_reveal",
     "cover_server",
     "cover_details",
     "this_mac_listening",

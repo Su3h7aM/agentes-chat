@@ -899,6 +899,8 @@ pub fn run() {
             cover::cover_moved,
             cover::cover_hide,
             cover::cover_hold,
+            cover::cover_checked,
+            cover::cover_reveal,
             cover::cover_server,
             cover::cover_details,
             prepare::screen_access,

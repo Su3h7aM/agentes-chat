@@ -59,7 +59,10 @@ pub enum ServeError {
 
 impl From<crate::address::AddressFail> for ServeError {
     fn from(fail: crate::address::AddressFail) -> Self {
-        ServeError::Address { why: fail.why, status: fail.status }
+        ServeError::Address {
+            why: fail.why,
+            status: fail.status,
+        }
     }
 }
 
@@ -77,7 +80,11 @@ pub fn cli() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     let fixed: &[&str] = &[r"C:\Program Files\Tailscale\tailscale.exe"];
     #[cfg(target_os = "linux")]
-    let fixed: &[&str] = &["/usr/bin/tailscale", "/usr/local/bin/tailscale", "/usr/sbin/tailscale"];
+    let fixed: &[&str] = &[
+        "/usr/bin/tailscale",
+        "/usr/local/bin/tailscale",
+        "/usr/sbin/tailscale",
+    ];
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     let fixed: &[&str] = &[];
     fixed.iter().map(PathBuf::from).find(|p| p.is_file())
@@ -85,7 +92,11 @@ pub fn cli() -> Option<PathBuf> {
 
 /// Whether the installed Tailscale is the Mac App Store variant (said in Copy details: its sandbox may refuse to share).
 pub fn mac_app_store() -> bool {
-    cfg!(target_os = "macos") && Path::new(MAC_APP).join("Contents").join("_MASReceipt").exists()
+    cfg!(target_os = "macos")
+        && Path::new(MAC_APP)
+            .join("Contents")
+            .join("_MASReceipt")
+            .exists()
 }
 
 /// Whether Tailscale's Mac app is there to open.
@@ -111,7 +122,10 @@ fn cli_env(macos: bool, term: bool) -> Vec<(&'static str, &'static OsStr)> {
 /// The tool, set up to run as the command-line tool (see `cli_env`).
 fn command_for(cli: &Path) -> Command {
     let mut command = Command::new(cli);
-    for (key, value) in cli_env(cfg!(target_os = "macos"), std::env::var_os("TERM").is_some()) {
+    for (key, value) in cli_env(
+        cfg!(target_os = "macos"),
+        std::env::var_os("TERM").is_some(),
+    ) {
         command.env(key, value);
     }
     command
@@ -139,13 +153,21 @@ fn device_name(status: &Value) -> Option<String> {
         .pointer("/Self/DNSName")
         .and_then(Value::as_str)
         .map(|n| n.trim_end_matches('.').to_ascii_lowercase())
-        .filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.'))
+        .filter(|n| {
+            !n.is_empty()
+                && n.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        })
 }
 
 /// What `status --json` says about this device; `app`: whether Tailscale's Mac app is there.
 pub fn tailnet_of(status: Option<&Value>, installed: bool, app: bool) -> Tailnet {
     let Some(status) = status else {
-        return if installed { Tailnet::Off { app } } else { Tailnet::Missing };
+        return if installed {
+            Tailnet::Off { app }
+        } else {
+            Tailnet::Missing
+        };
     };
     let running = status.get("BackendState").and_then(Value::as_str) == Some("Running");
     match (running, device_name(status)) {
@@ -187,7 +209,9 @@ pub fn port_of(public_url: &str) -> u16 {
 
 /// `serve status --json`'s handlers for `device:port`.
 fn web_handlers<'a>(serve: &'a Value, device: &str, port: u16) -> Option<&'a Value> {
-    let key = format!("{device}:{port}").replace('~', "~0").replace('/', "~1");
+    let key = format!("{device}:{port}")
+        .replace('~', "~0")
+        .replace('/', "~1");
     serve.pointer(&format!("/Web/{key}"))
 }
 
@@ -212,7 +236,10 @@ pub fn admin_url(out: &str) -> Option<String> {
 pub fn serve_error(out: &str) -> ServeError {
     let lower = out.to_ascii_lowercase();
     let url = admin_url(out);
-    if url.is_some() || lower.contains("https") && (lower.contains("not enabled") || lower.contains("certificate")) {
+    if url.is_some()
+        || lower.contains("https")
+            && (lower.contains("not enabled") || lower.contains("certificate"))
+    {
         ServeError::Https { url }
     } else if lower.contains("access denied") || lower.contains("operator") {
         ServeError::Operator
@@ -272,7 +299,8 @@ pub fn serve(
     };
     let mut command = command_for(&cli);
     command.args(["serve", "--bg", flag.as_str(), target.as_str()]);
-    let ran = crate::run_watched(&mut command, SERVE_WAIT, &mut watch).map_err(|_| ServeError::Serve)?;
+    let ran =
+        crate::run_watched(&mut command, SERVE_WAIT, &mut watch).map_err(|_| ServeError::Serve)?;
     let printed = ran.out + &ran.err;
     match ran.cut {
         Some(Cut::Stopped) => return Err(ServeError::Stopped),
@@ -281,9 +309,15 @@ pub fn serve(
     }
     if !served_at(serve_status().as_ref(), &device, https, &target) {
         // Ended well without sharing: HTTPS is still off in the tailnet.
-        return Err(ServeError::Https { url: asked.or_else(|| admin_url(&printed)) });
+        return Err(ServeError::Https {
+            url: asked.or_else(|| admin_url(&printed)),
+        });
     }
-    Ok(if https == 443 { format!("https://{device}") } else { format!("https://{device}:{https}") })
+    Ok(if https == 443 {
+        format!("https://{device}")
+    } else {
+        format!("https://{device}:{https}")
+    })
 }
 
 /// Stops sharing the address `public_url` (either HTTPS port the app may have used).
@@ -293,10 +327,14 @@ pub fn unserve(public_url: &str) {
 
 #[tauri::command]
 pub async fn tailscale_status(webview: tauri::Webview) -> Result<Tailnet, String> {
-    if !matches!(webview.label(), "main-app" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "main-cover")
+        && !crate::cover::main_on_cover(&webview)
+    {
         return Err("only the app's own windows ask this".into());
     }
-    tauri::async_runtime::spawn_blocking(tailnet).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(tailnet)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Tailscale's official download page for this system (`std::env::consts::OS`). On a Mac, the standalone app: the App
@@ -323,9 +361,15 @@ pub fn page_url(page: &str, https: Option<String>, os: &str) -> Result<String, S
 }
 
 #[tauri::command]
-pub async fn tailscale_open(app: tauri::AppHandle, webview: tauri::Webview, page: String) -> Result<(), String> {
+pub async fn tailscale_open(
+    app: tauri::AppHandle,
+    webview: tauri::Webview,
+    page: String,
+) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    if !matches!(webview.label(), "main-app" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "main-cover")
+        && !crate::cover::main_on_cover(&webview)
+    {
         return Err("only the app's own windows open this".into());
     }
     // Off the main thread: opening runs a program and waits for it.
@@ -334,10 +378,19 @@ pub async fn tailscale_open(app: tauri::AppHandle, webview: tauri::Webview, page
             if !mac_app() {
                 return Err("no Tailscale app to open on this computer".to_string());
             }
-            return app.opener().open_path(MAC_APP, None::<&str>).map_err(|e| e.to_string());
+            return app
+                .opener()
+                .open_path(MAC_APP, None::<&str>)
+                .map_err(|e| e.to_string());
         }
-        let url = page_url(&page, crate::local_server::https_admin_url(&app), std::env::consts::OS)?;
-        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+        let url = page_url(
+            &page,
+            crate::local_server::https_admin_url(&app),
+            std::env::consts::OS,
+        )?;
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -354,33 +407,68 @@ mod tests {
             serde_json::to_value(ServeError::NotConnected { app: true }).unwrap(),
             json!({ "reason": "notConnected", "app": true })
         );
-        assert_eq!(serde_json::to_value(ServeError::Back).unwrap(), json!({ "reason": "back" }));
-        assert_eq!(serde_json::to_value(ServeError::Https { url: None }).unwrap(), json!({ "reason": "https", "url": null }));
+        assert_eq!(
+            serde_json::to_value(ServeError::Back).unwrap(),
+            json!({ "reason": "back" })
+        );
+        assert_eq!(
+            serde_json::to_value(ServeError::Https { url: None }).unwrap(),
+            json!({ "reason": "https", "url": null })
+        );
         use crate::address::{AddressFail, AddressProblem};
         assert_eq!(
-            serde_json::to_value(ServeError::from(AddressFail::new(AddressProblem::Unreachable))).unwrap(),
+            serde_json::to_value(ServeError::from(AddressFail::new(
+                AddressProblem::Unreachable
+            )))
+            .unwrap(),
             json!({ "reason": "address", "why": "unreachable" })
         );
         assert_eq!(
-            serde_json::to_value(ServeError::from(AddressFail { why: AddressProblem::Error, status: Some(502) })).unwrap(),
+            serde_json::to_value(ServeError::from(AddressFail {
+                why: AddressProblem::Error,
+                status: Some(502)
+            }))
+            .unwrap(),
             json!({ "reason": "address", "why": "error", "status": 502 })
         );
     }
 
     #[test]
     fn this_device_on_the_tailnet() {
-        let on = json!({ "BackendState": "Running", "Self": { "DNSName": "Ana-Mac.tail1234.ts.net." } });
-        assert_eq!(tailnet_of(Some(&on), true, true), Tailnet::On { device: "ana-mac.tail1234.ts.net".into() });
-        let off = json!({ "BackendState": "Stopped", "Self": { "DNSName": "ana-mac.tail1234.ts.net." } });
-        assert_eq!(tailnet_of(Some(&off), true, true), Tailnet::Off { app: true });
+        let on =
+            json!({ "BackendState": "Running", "Self": { "DNSName": "Ana-Mac.tail1234.ts.net." } });
+        assert_eq!(
+            tailnet_of(Some(&on), true, true),
+            Tailnet::On {
+                device: "ana-mac.tail1234.ts.net".into()
+            }
+        );
+        let off =
+            json!({ "BackendState": "Stopped", "Self": { "DNSName": "ana-mac.tail1234.ts.net." } });
+        assert_eq!(
+            tailnet_of(Some(&off), true, true),
+            Tailnet::Off { app: true }
+        );
         assert_eq!(tailnet_of(None, true, true), Tailnet::Off { app: true });
         // Only the command-line tool (Homebrew's on a Mac): no app to open.
-        assert_eq!(tailnet_of(Some(&off), true, false), Tailnet::Off { app: false });
+        assert_eq!(
+            tailnet_of(Some(&off), true, false),
+            Tailnet::Off { app: false }
+        );
         assert_eq!(tailnet_of(None, false, false), Tailnet::Missing);
         let odd = json!({ "BackendState": "Running", "Self": { "DNSName": "evil name/../x." } });
-        assert_eq!(tailnet_of(Some(&odd), true, true), Tailnet::Off { app: true });
-        assert_eq!(serde_json::to_value(Tailnet::Off { app: false }).unwrap(), json!({ "state": "off", "app": false }));
-        assert_eq!(serde_json::to_value(Tailnet::Missing).unwrap(), json!({ "state": "missing" }));
+        assert_eq!(
+            tailnet_of(Some(&odd), true, true),
+            Tailnet::Off { app: true }
+        );
+        assert_eq!(
+            serde_json::to_value(Tailnet::Off { app: false }).unwrap(),
+            json!({ "state": "off", "app": false })
+        );
+        assert_eq!(
+            serde_json::to_value(Tailnet::Missing).unwrap(),
+            json!({ "state": "missing" })
+        );
     }
 
     #[test]
@@ -390,7 +478,10 @@ mod tests {
         // No terminal of its own: one is made up, so the Mac app doesn't take the missing `TERM` for a window.
         assert!(env.contains(&("TERM", OsStr::new("dumb"))));
         // A `TERM` already there (a terminal, or a person's own) is passed on untouched.
-        assert_eq!(cli_env(true, true), vec![("TAILSCALE_BE_CLI", OsStr::new("1"))]);
+        assert_eq!(
+            cli_env(true, true),
+            vec![("TAILSCALE_BE_CLI", OsStr::new("1"))]
+        );
         // Elsewhere the tool needs nothing told: Linux and Windows stay as they were.
         assert!(cli_env(false, false).is_empty());
         assert!(cli_env(false, true).is_empty());
@@ -435,8 +526,18 @@ mod tests {
         assert!(served_at(Some(&shared), device, 443, target));
         // Another port, another device, another target, or nothing shared at all.
         assert!(!served_at(Some(&shared), device, 8443, target));
-        assert!(!served_at(Some(&shared), "bia-mac.tail1234.ts.net", 443, target));
-        assert!(!served_at(Some(&shared), device, 443, "http://127.0.0.1:4311"));
+        assert!(!served_at(
+            Some(&shared),
+            "bia-mac.tail1234.ts.net",
+            443,
+            target
+        ));
+        assert!(!served_at(
+            Some(&shared),
+            device,
+            443,
+            "http://127.0.0.1:4311"
+        ));
         assert!(!served_at(Some(&json!({})), device, 443, target));
         assert!(!served_at(None, device, 443, target));
     }
@@ -447,25 +548,57 @@ mod tests {
             serve_error("Serve is not enabled on your tailnet.\nTo enable, visit:\n\n         https://login.tailscale.com/f/serve?node=abc\n"),
             ServeError::Https { url: Some("https://login.tailscale.com/f/serve?node=abc".into()) }
         );
-        assert_eq!(serve_error("HTTPS is not enabled for this tailnet"), ServeError::Https { url: None });
-        assert_eq!(serve_error("Access denied: serve config denied"), ServeError::Operator);
+        assert_eq!(
+            serve_error("HTTPS is not enabled for this tailnet"),
+            ServeError::Https { url: None }
+        );
+        assert_eq!(
+            serve_error("Access denied: serve config denied"),
+            ServeError::Operator
+        );
         assert_eq!(serve_error("something else"), ServeError::Serve);
     }
 
     #[test]
     fn tailscale_s_pages_the_app_opens() {
-        assert_eq!(page_url("https", None, "macos").unwrap(), "https://login.tailscale.com/admin/dns");
         assert_eq!(
-            page_url("https", Some("https://login.tailscale.com/f/serve?node=abc".into()), "linux").unwrap(),
+            page_url("https", None, "macos").unwrap(),
+            "https://login.tailscale.com/admin/dns"
+        );
+        assert_eq!(
+            page_url(
+                "https",
+                Some("https://login.tailscale.com/f/serve?node=abc".into()),
+                "linux"
+            )
+            .unwrap(),
             "https://login.tailscale.com/f/serve?node=abc"
         );
-        assert_eq!(page_url("admin", None, "windows").unwrap(), "https://login.tailscale.com/admin");
+        assert_eq!(
+            page_url("admin", None, "windows").unwrap(),
+            "https://login.tailscale.com/admin"
+        );
         // The official download, for this system: on a Mac the standalone app.
-        assert_eq!(page_url("download", None, "macos").unwrap(), "https://pkgs.tailscale.com/stable/#macos");
-        assert_eq!(page_url("download", None, "windows").unwrap(), "https://tailscale.com/download/windows");
-        assert_eq!(page_url("download", None, "linux").unwrap(), "https://tailscale.com/download/linux");
+        assert_eq!(
+            page_url("download", None, "macos").unwrap(),
+            "https://pkgs.tailscale.com/stable/#macos"
+        );
+        assert_eq!(
+            page_url("download", None, "windows").unwrap(),
+            "https://tailscale.com/download/windows"
+        );
+        assert_eq!(
+            page_url("download", None, "linux").unwrap(),
+            "https://tailscale.com/download/linux"
+        );
         // Only these pages, never one a window names.
-        for refused in ["signIn", "keyExpiry", "approve", "file:///etc/passwd", "app"] {
+        for refused in [
+            "signIn",
+            "keyExpiry",
+            "approve",
+            "file:///etc/passwd",
+            "app",
+        ] {
             assert!(page_url(refused, None, "macos").is_err(), "{refused}");
         }
     }

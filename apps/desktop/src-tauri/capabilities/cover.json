@@ -8,6 +8,7 @@
     "allow-cover-moved",
     "allow-cover-hide",
     "allow-cover-hold",
+    "allow-cover-reveal",
     "allow-cover-server",
     "allow-cover-details",
     "allow-servers-get",

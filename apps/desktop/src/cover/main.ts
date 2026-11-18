@@ -38,8 +38,7 @@ import { type CoverParts, coverReport, knownServers, type ReportFacts } from "..
 import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";
-import "./private.css";
-import { answeredAs, stuckAction } from "./stuck";
+import { answeredAs, STUCK_STEPS_MS, stuckAction } from "./stuck";
 
 // In a plain browser while designing (`bun run dev`, cover.html): answers in place of the app (src/dev/fake-cover.ts).
 if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("../dev/fake-cover");
@@ -83,6 +82,7 @@ let overHere = false;
 let itself: "asking" | "app" | "other" | null = null;
 /** The server open now speaks an app API this app doesn't: the cover says so and stays until the person chooses. */
 let tooOld: VersionProblem | null = null;
+let checking = false;
 /** A short word in the time's place ("Copied"), until then: the explanation above it stays as it is. */
 let aside: { text: string; until: number } | null = null;
 /** What turns the network on, as last read, and when: each read runs Tailscale's own command. */
@@ -196,6 +196,7 @@ function tick() {
   const clock = stepClock(ms, waitSince.state === "migrating" ? UPDATE_SLOW_MS : STEP_SLOW_MS);
   if (time)
     time.textContent = clock.slow ? `${strings.here.slow} · ${elapsedClock(ms)}` : clock.time ? elapsedClock(ms) : "";
+  if (tooOld) return;
   if (clock.slow) buttons([[words.copy, copyDiagnostics]], undefined, overHere ? report : undefined);
   else buttons([]);
 }
@@ -214,13 +215,15 @@ function shown() {
   buttons([]);
   hidePrivate();
   root?.removeAttribute("data-fading");
-  void checkVersion();
-  void check();
+  if (platform !== "linux") {
+    void checkVersion();
+    void check();
+  }
 }
 
 /** On its way out (cover.rs `hide`): it fades, the site shows through. */
 function fade() {
-  root?.setAttribute("data-fading", "");
+  if (!tooOld) root?.setAttribute("data-fading", "");
 }
 
 const w = window as { __coverShown?: () => void; __coverFade?: () => void };
@@ -237,11 +240,15 @@ const currentServer = () =>
 /** Whether the server answers at all (any answer: the cover can't read it, only that it came). */
 async function reachable(server: string): Promise<boolean> {
   if (!navigator.onLine) return false;
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), CHECK_MS);
   try {
-    await fetch(`${server}/api/health`, { mode: "no-cors", cache: "no-store" });
+    await fetch(`${server}/api/health`, { mode: "no-cors", cache: "no-store", signal: abort.signal });
     return true;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -414,7 +421,16 @@ function turnOn(fix: NetworkFix) {
   else if (fix.act === "download") openPage("download");
 }
 
-const showAnyway: Act = [words.showAnyway, () => void invoke("cover_hide").catch(() => {})];
+const showAnyway: Act = [
+  words.showAnyway,
+  () => {
+    const problem = tooOld;
+    tooOld = null;
+    void invoke("cover_hide").catch(() => {
+      tooOld = problem;
+    });
+  },
+];
 const another: Act = [words.otherServer, otherWorkspace];
 
 /**
@@ -422,12 +438,28 @@ const another: Act = [words.otherServer, otherWorkspace];
  * added): if not, the first run's words over its page, which Rust keeps covered (`cover_hold`) until Show it
  * anyway or another server.
  */
-async function checkVersion() {
-  const server = await currentServer();
-  const problem = versionProblem(await checkServer(server).catch(() => null));
-  if (!problem || server !== (await currentServer())) return;
+async function checkVersion(server?: string): Promise<boolean> {
+  server ??= await currentServer();
+  const version = await checkServer(server).catch(() => null);
+  if (server !== (await currentServer())) return false;
+  const problem = versionProblem(version);
+  if (problem) {
+    tooOld = problem;
+    const held = await invoke<boolean>("cover_hold", { server, problem }).catch(() => false);
+    if (held) showVersionWarning(problem, server);
+    else if (tooOld === problem) tooOld = null;
+    return false;
+  }
+  if (platform !== "linux") return true;
+  if (!version || (!version.ok && version.problem !== "not-agentes")) return false;
+  return invoke<boolean>("cover_checked", { server }).catch(() => false);
+}
+
+function showVersionWarning(problem: VersionProblem, server: string) {
   tooOld = problem;
-  void invoke("cover_hold").catch(() => {});
+  waitSince = null;
+  root?.removeAttribute("data-fading");
+  tick();
   const host = serverName(server);
   const connect = strings.connect;
   title(fillIn(problem === "app-too-old" ? connect.appTooOld : connect.serverTooOld, { host }));
@@ -444,6 +476,21 @@ async function checkVersion() {
 }
 
 async function check() {
+  if (checking || tooOld) return;
+  checking = true;
+  try {
+    await checkCover();
+  } finally {
+    checking = false;
+  }
+}
+
+async function retry(fresh?: boolean, why?: string) {
+  if (tooOld || (platform === "linux" && !(await checkVersion()))) return;
+  await invoke("cover_retry", { fresh, why }).catch(() => {});
+}
+
+async function checkCover() {
   if (tooOld) return;
   if (document.visibilityState !== "visible" || root?.hasAttribute("data-fading")) return;
   const waited = performance.now() - shownAt;
@@ -452,23 +499,36 @@ async function check() {
   overHere = !!here && isHereServer(here, server);
   if (here && overHere) {
     const state = coverHere(here, server);
+    if (tooOld) return;
     if (state) {
       hereWaiting = true;
       unreachable = state === "stopped" || state === "failing";
       const other = state === "stopped" ? await otherServer(here) : null;
-      showHere(state, here, other);
+      if (!tooOld) showHere(state, here, other);
       return;
     }
     if (hereWaiting) {
       // Up now: the page loads again; the cover stays until it painted.
       hereWaiting = false;
       shown();
-      void invoke("cover_retry").catch(() => {});
+      await retry();
       return;
     }
   }
-  if (waited < CHECK_MS) return;
-  if (!(await reachable(server))) {
+  // On Linux the cover is the window's own page, not an overlay (cover.rs): the site loads only once the cover
+  // leaves for it, so that happens as soon as the server answers. Not once the page didn't open (`?stuck`): then
+  // the person chooses. The separate cover of macOS and Windows leaves loading to the page behind it.
+  const linux = platform === "linux" && stuckSteps < STUCK_STEPS_MS.length;
+  const early = waited < CHECK_MS;
+  if (early && !linux) return;
+  const answers = await reachable(server);
+  if (tooOld) return;
+  if (answers && !unreachable && linux) {
+    if (await checkVersion(server)) await invoke("cover_reveal").catch(() => {});
+    return;
+  }
+  if (early) return;
+  if (!answers) {
     unreachable = true;
     // A workspace on a private network while the network is off here: what turns it on (ADR 0265).
     const fix = navigator.onLine && isTailnet(server) ? await readNetwork() : null;
@@ -486,7 +546,7 @@ async function check() {
   if (unreachable) {
     // Back: the site loads again; the cover stays until it painted.
     shown();
-    void invoke("cover_retry").catch(() => {});
+    await retry();
     return;
   }
   if (itself === null) {
@@ -543,6 +603,11 @@ function stuck(waited: number) {
     return;
   }
   title(null);
+  sayStuck();
+}
+
+/** The page didn't open: Try again (with the web cache cleared), Copy details, or show it as it is. */
+function sayStuck() {
   say(words.stuck);
   buttons(
     [showAnyway],
@@ -550,7 +615,7 @@ function stuck(waited: number) {
       words.retry,
       () => {
         shown();
-        void invoke("cover_retry", { fresh: true, why: "try again" }).catch(() => {});
+        void retry(true, "try again");
       },
     ],
     [words.copy, copyDiagnostics],
@@ -566,5 +631,18 @@ function clockTime(ms: number): string {
   }
 }
 
+// Linux: the window came back to the cover because the site never painted (cover.rs `to_site`).
+const coverQuery = new URLSearchParams(location.search);
+const heldVersion = coverQuery.get("version");
+if (heldVersion === "app-too-old" || heldVersion === "server-too-old") {
+  tooOld = heldVersion;
+  void currentServer().then((server) => showVersionWarning(heldVersion, server));
+} else if (coverQuery.has("stuck")) {
+  stuckSteps = STUCK_STEPS_MS.length;
+  sayStuck();
+}
+// Linux's cover asks at once: the site only starts loading when it does.
+if (platform === "linux") void check();
+else void checkVersion();
 setInterval(() => void check(), CHECK_MS);
 setInterval(tick, 1000);
