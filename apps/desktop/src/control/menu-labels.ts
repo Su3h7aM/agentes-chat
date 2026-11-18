@@ -13,7 +13,9 @@ export function menuLabels(t: TFunction): Record<string, string> {
     ...(t("desktop.menu", { returnObjects: true }) as Record<string, string>),
     serversAdd: t("desktop.servers.add"),
     serversManage: t("desktop.servers.manage"),
-    trayOpen: t("desktop.tray.open"),
+    trayShow: t("desktop.tray.menu.show"),
+    trayHide: t("desktop.tray.menu.hide"),
+    trayQuit: t("desktop.tray.menu.quit"),
     // The tray's way to this computer's settings on Windows and Linux (tray.rs, ADR 0265).
     trayThisMac: t("desktop.tray.thisMac"),
     // The tray's tooltip, and its menu's first line on Windows and Linux, while an essential is off (tray.rs, ADR 0265).

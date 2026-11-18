@@ -141,6 +141,11 @@
     "pauseHintServer": "Zaten çalışan işler normal şekilde biter. Sunucu açık kalır.",
     "resume": "Ajanları sürdür",
     "open": "agentes.chat'i aç",
+    "menu": {
+      "show": "Göster",
+      "hide": "Gizle",
+      "quit": "Çık"
+    },
     "thisMac": "Bu {{device}} ayarları",
     "quit": "agentes.chat'ten çık",
     "pausedFor1h": "1 saatliğine duraklatıldı",
@@ -856,7 +861,7 @@
       "notchTitle": "Ajanları çentikte göster",
       "notchDesc": "Çentikli MacBook'larda: çalışanlar kameranın çevresinde görünür.",
       "compatTitle": "Uyumluluk modu",
-      "compatDesc": "Pencereyi daha fazla ekran kartıyla çalışan bir şekilde çizer, bu da başarısız olursa ekran kartı olmadan çizer. Pencere kararırsa, kesik görünürse veya donarsa kullanın.",
+      "compatDesc": "Pencereyi ekran kartı olmadan çizer. Daha yavaştır ama her bilgisayarda çalışır. Pencere kararırsa, kesik görünürse veya donarsa kullanın.",
       "compatReopen": "Uygulama yeniden açıldığında geçerli olur.",
       "reopenNow": "Şimdi yeniden aç",
       "compatFellBack": "Pencere ekran kartıyla açılmadı, bu yüzden uyumluluk modunda açıldı.",

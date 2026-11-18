@@ -139,6 +139,11 @@
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
     "open": "打开 agentes.chat",
+    "menu": {
+      "show": "显示",
+      "hide": "隐藏",
+      "quit": "退出"
+    },
     "thisMac": "这台 {{device}} 的设置",
     "quit": "退出 agentes.chat",
     "pausedFor1h": "已暂停 1 小时",
@@ -851,7 +856,7 @@
       "notchTitle": "在刘海中显示智能体",
       "notchDesc": "在带刘海的 MacBook 上：正在工作的智能体会显示在摄像头周围。",
       "compatTitle": "兼容模式",
-      "compatDesc": "用适配更多显卡的方式绘制窗口，仍然失败时不使用显卡绘制。窗口变黑、显示不全或卡住时使用。",
+      "compatDesc": "不使用显卡绘制窗口。速度较慢，但在任何电脑上都能用。窗口变黑、显示不全或卡住时使用。",
       "compatReopen": "重新打开应用后生效。",
       "reopenNow": "立即重新打开",
       "compatFellBack": "窗口无法用显卡打开，所以以兼容模式打开了。",

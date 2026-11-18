@@ -147,6 +147,12 @@ export const desktopEn = {
     pauseHintServer: "What is already running finishes normally. The server stays up.",
     resume: "Resume the agents",
     open: "Open agentes.chat",
+    /** The tray icon's own menu on Windows and Linux: under the app's icon, so without its name. */
+    menu: {
+      show: "Show",
+      hide: "Hide",
+      quit: "Quit",
+    },
     /** The tray's item on Windows and Linux: this computer's settings in the app's window (ADR 0265). */
     thisMac: "This {{device}} settings",
     quit: "Quit agentes.chat",
@@ -988,10 +994,10 @@ export const desktopEn = {
       menuBarTitle: "Show in the menu bar",
       notchTitle: "Show the agents in the notch",
       notchDesc: "On MacBooks with a notch: who is working shows around the camera.",
-      /** Linux: draw the window in shared memory, and without the graphics card if that never paints. */
+      /** Linux: draw the window without the graphics card. */
       compatTitle: "Compatibility mode",
       compatDesc:
-        "Draws the window in a way that works with more graphics cards, and without the graphics card if that still fails. Use it if the window goes black, gets cut off or freezes.",
+        "Draws the window without the graphics card. It's slower but works on any computer. Use it if the window goes black, gets cut off or freezes.",
       /** Toast after changing Compatibility mode: the drawing mode changes only when the app starts. */
       compatReopen: "Takes effect when the app reopens.",
       reopenNow: "Reopen now",
