@@ -1057,7 +1057,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
                 // in it, its setup going on (Cancel stops it), and opening the app brings it back.
                 app_layer::window_closing(window.app_handle());
                 // A window that may be black on Linux (its page arrived on the graphics card and never painted)
-                // quits instead, so opening the app again draws without the graphics card (graphics.rs `decide`).
+                // quits instead, so opening the app again draws a step safer (graphics.rs `decide`).
                 #[cfg(target_os = "linux")]
                 if cover::unpainted_on_gpu(window.app_handle()) {
                     begin_quit(window.app_handle().clone());
