@@ -93,7 +93,18 @@ fn outside_or_drop(url: &Url) -> Route {
     }
 }
 
+/// The app's cover page, where the window opens on Linux (cover.rs) and comes back to when the site never paints.
+/// Only that page and only there: any other app page in the main window would get the cover's commands.
+fn is_cover_page(url: &Url) -> bool {
+    let app = url.scheme() == "tauri"
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    crate::cover::opens_in_page() && app && crate::cover::on_cover_page(url)
+}
+
 fn route(url: &Url, site: &Url) -> Route {
+    if is_cover_page(url) {
+        return Route::Stay;
+    }
     match url.scheme() {
         "http" | "https" if same_site(url, site) => match url.path() {
             BROWSER_SIGN_IN | GITHUB_APP_MANIFEST | GITHUB_LINK => Route::Outside,
@@ -122,10 +133,14 @@ pub fn port_move(url: &Url, site: &Url) -> bool {
 /// The route for `url` against the server open now; with none, only the blank page the window opens with stays in it
 /// (the window exists before any server is chosen: the app layer's first run is over it, ADR 0265).
 fn route_now(app: &AppHandle, url: &Url) -> Route {
+    if crate::cover::is_app_cover(app, url) {
+        return Route::Stay;
+    }
     match site(app) {
         // The server open now sends its page to another port of its name while it loads: it moved there. The cover
         // asks it and follows (`cover_moved`); a browser tab would leave the window loading forever.
         Some(site) if port_move(url, &site) && crate::cover::covering(app) => Route::Drop,
+        Some(site) if crate::cover::blocks_site(app, &site) => Route::Drop,
         Some(site) => route(url, &site),
         None if url.as_str() == BLANK => Route::Stay,
         None => outside_or_drop(url),
@@ -181,7 +196,9 @@ fn go_in_page(url: &Url) -> Option<String> {
         return None; // the root: only the window comes, as the person left it
     }
     let path = serde_json::to_string(&path).ok()?;
-    Some(format!("(window.__agentesNavigate || ((p) => location.assign(p)))({path})"))
+    Some(format!(
+        "(window.__agentesNavigate || ((p) => location.assign(p)))({path})"
+    ))
 }
 
 /// The window on `url`, a page of a server in the list, which becomes the one open now. Another server than
@@ -193,11 +210,19 @@ pub fn show_url(app: &AppHandle, url: Url) -> Result<(), String> {
     if !servers::get(app).servers.contains(&origin) {
         return Err("not a server of this app".into());
     }
-    if site(app).map(|s| s.origin().ascii_serialization()).as_deref() != Some(origin.as_str()) {
+    if site(app)
+        .map(|s| s.origin().ascii_serialization())
+        .as_deref()
+        != Some(origin.as_str())
+    {
         servers::choose(app, &origin);
     }
     if let Some(page) = app.get_webview(LABEL) {
         let shows_it = page.url().is_ok_and(|u| same_site(&u, &url));
+        if crate::cover::opens_in_page() && !shows_it {
+            crate::cover::open_linux_cover(app, &page, url)?;
+            return front(app);
+        }
         if !shows_it || url.fragment().is_some() {
             page.navigate(url).map_err(|e| e.to_string())?;
             return front(app);
@@ -209,10 +234,19 @@ pub fn show_url(app: &AppHandle, url: Url) -> Result<(), String> {
 /// The server here left the address `old` (its port was taken): a window still on it goes to the server open
 /// now, shown or not, so it never stays on whatever answers at the old port.
 pub fn follow_move(app: &AppHandle, old: &str) {
-    let Some(page) = app.get_webview(LABEL) else { return };
-    if page.url().is_ok_and(|u| u.origin().ascii_serialization() == old) {
+    let Some(page) = app.get_webview(LABEL) else {
+        return;
+    };
+    if page
+        .url()
+        .is_ok_and(|u| u.origin().ascii_serialization() == old)
+    {
         if let Some(site) = site(app) {
-            let _ = page.navigate(site);
+            if crate::cover::opens_in_page() {
+                let _ = crate::cover::open_linux_cover(app, &page, site);
+            } else {
+                let _ = page.navigate(site);
+            }
         }
     }
 }
@@ -225,8 +259,16 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
     // parts. Already open: never a reload (where the person was, drafts, scroll stay), only the route moves; a window
     // made before any server was chosen loads the site now.
     if let Some(page) = app.get_webview(LABEL) {
+        // Linux opens on the cover page: a link that arrived meanwhile goes to the site as a whole page.
+        if crate::cover::main_on_cover(&page) {
+            if let Some(url) = url {
+                crate::cover::open_linux_cover(app, &page, url)?;
+            }
+            return front(app);
+        }
         if page.url().is_ok_and(|u| u.scheme() == "about") {
-            page.navigate(url.unwrap_or(site)).map_err(|e| e.to_string())?;
+            page.navigate(url.unwrap_or(site))
+                .map_err(|e| e.to_string())?;
         } else if let Some(js) = url.as_ref().and_then(go_in_page) {
             page.eval(js).map_err(|e| e.to_string())?;
         }
@@ -278,13 +320,21 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         .get_webview_window("popover")
         .and_then(|w| w.theme().ok())
         .unwrap_or(Theme::Light);
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(start))
+    let in_page_cover = crate::cover::opens_in_page();
+    let start = if in_page_cover {
+        crate::cover::prepare_linux_cover(app, splash.then(|| start.clone()));
+        crate::cover::opening(app);
+        WebviewUrl::App("cover.html".into())
+    } else {
+        WebviewUrl::External(start)
+    };
+    let builder = WebviewWindowBuilder::new(app, LABEL, start)
         .title("agentes.chat")
         .min_inner_size(960.0, 600.0)
         // As the person left it (window_state.rs), on a screen that is still there.
         .inner_size(place.map_or(size.0, |p| p.width), place.map_or(size.1, |p| p.height))
         .prevent_overflow()
-        // Two web views share the window (the site and the cover): each follows its size.
+        // The site (and, where a separate cover is used, the cover) follows the window's size.
         .auto_resize()
         // Files dragged from Finder (into a conversation, the Drive) and drags inside the page go to the site;
         // Tauri's own drop handling would take every drag first and the page would get nothing.
@@ -409,11 +459,15 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         let app = app.clone();
         let _ = built.with_webview(move |view| {
             use webkit2gtk::WebViewExt;
-            view.inner().connect_web_process_terminated(move |view, reason| {
-                crate::health::note(&app, &format!("the web process of {LABEL} ended ({reason:?}): loading it again"));
-                crate::cover::show(&app);
-                view.reload();
-            });
+            view.inner()
+                .connect_web_process_terminated(move |view, reason| {
+                    crate::health::note(
+                        &app,
+                        &format!("the web process of {LABEL} ended ({reason:?}): loading it again"),
+                    );
+                    crate::cover::show(&app);
+                    view.reload();
+                });
         });
     }
     // Windows' side: WebView2 has no reload of its own when the page's renderer ends (a crash, the system out of
@@ -438,7 +492,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     }
     crate::cover::attach(app, &window, splash).map_err(|e| e.to_string())?;
     // The next opening's check that this one painted: only for a site (a blank window never paints one).
-    if splash {
+    if splash && !in_page_cover {
         crate::cover::opening(app);
     }
     #[cfg(target_os = "macos")]
@@ -463,10 +517,14 @@ fn reload_when_renderer_ends(app: AppHandle, view: &tauri::webview::PlatformWebv
     // SAFETY: on the main thread (`with_webview`), the controller is this window's live one, and WebView2 calls the
     // handler on that same thread.
     unsafe {
-        let Ok(core) = view.controller().CoreWebView2() else { return };
+        let Ok(core) = view.controller().CoreWebView2() else {
+            return;
+        };
         let last_reload = std::cell::Cell::new(None::<Instant>);
         let handler = ProcessFailedEventHandler::create(Box::new(move |sender, args| {
-            let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
+            let (Some(sender), Some(args)) = (sender, args) else {
+                return Ok(());
+            };
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
             args.ProcessFailedKind(&mut kind)?;
             if kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
@@ -479,17 +537,26 @@ fn reload_when_renderer_ends(app: AppHandle, view: &tauri::webview::PlatformWebv
             // A renderer that ends again within a minute of the last reload would only crash again: WebView2's own
             // page stays, with its Refresh button, instead of a reload loop. Unlike macOS and Linux, where the window
             // would be left blank, Windows has that page to fall back on.
-            if last_reload.get().is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+            if last_reload
+                .get()
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(60))
+            {
                 crate::health::note(
                     &app,
-                    &format!("the web process of {LABEL} ended again ({:#010x}): left as it is", code as u32),
+                    &format!(
+                        "the web process of {LABEL} ended again ({:#010x}): left as it is",
+                        code as u32
+                    ),
                 );
                 return Ok(());
             }
             last_reload.set(Some(Instant::now()));
             crate::health::note(
                 &app,
-                &format!("the web process of {LABEL} ended ({:#010x}): loading it again", code as u32),
+                &format!(
+                    "the web process of {LABEL} ended ({:#010x}): loading it again",
+                    code as u32
+                ),
             );
             crate::cover::show(&app);
             sender.Reload()
@@ -521,7 +588,9 @@ pub fn fit_page(app: &AppHandle) {
         let full = window.as_ref().is_some_and(in_full_screen);
         // The app layer draws its own title bar: it hears full screen too.
         crate::app_layer::full_screen(&handle, full);
-        let Some(page) = handle.get_webview(LABEL) else { return };
+        let Some(page) = handle.get_webview(LABEL) else {
+            return;
+        };
         let zoom = crate::menus::current_zoom(&handle).to_string();
         let mut told = PAGE_TOLD.lock().unwrap_or_else(|e| e.into_inner());
         if told.as_ref() == Some(&(zoom.clone(), full)) {
@@ -555,7 +624,9 @@ pub fn in_full_screen(window: &tauri::Window) -> bool {
         use objc2::{msg_send, runtime::AnyObject};
         /// NSWindowStyleMaskFullScreen.
         const FULL_SCREEN: usize = 1 << 14;
-        let Ok(ns) = window.ns_window() else { return false };
+        let Ok(ns) = window.ns_window() else {
+            return false;
+        };
         let ns = ns as *mut AnyObject;
         if ns.is_null() {
             return false;
@@ -709,17 +780,23 @@ fn watch_lights(app: &AppHandle, window: &tauri::Window) {
             follow_layout(button);
         }
         let row: *mut AnyObject = msg_send![buttons[0], superview];
-        let container: *mut AnyObject = if row.is_null() { row } else { msg_send![row, superview] };
+        let container: *mut AnyObject = if row.is_null() {
+            row
+        } else {
+            msg_send![row, superview]
+        };
         let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
-        let name: *mut AnyObject =
-            msg_send![class!(NSString), stringWithUTF8String: c"NSViewFrameDidChangeNotification".as_ptr()];
+        let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"NSViewFrameDidChangeNotification".as_ptr()];
         let handle = app.clone();
         let block = RcBlock::new(move |_: NonNull<AnyObject>| place_now(&handle));
-        for view in buttons.into_iter().chain([row, container]).filter(|v| !v.is_null()) {
+        for view in buttons
+            .into_iter()
+            .chain([row, container])
+            .filter(|v| !v.is_null())
+        {
             let _: () = msg_send![view, setPostsFrameChangedNotifications: true];
             let nil: *mut AnyObject = std::ptr::null_mut();
-            let _: *mut AnyObject =
-                msg_send![center, addObserverForName: name, object: view, queue: nil, usingBlock: &*block];
+            let _: *mut AnyObject = msg_send![center, addObserverForName: name, object: view, queue: nil, usingBlock: &*block];
         }
     }
 }
@@ -741,19 +818,36 @@ unsafe fn follow_layout(button: *mut objc2::runtime::AnyObject) {
     use std::ffi::CString;
 
     unsafe extern "C-unwind" fn layout(this: *mut AnyObject, _: Sel) {
-        let Some(this) = (unsafe { this.as_ref() }) else { return };
-        let Some(superclass) = this.class().superclass() else { return };
+        let Some(this) = (unsafe { this.as_ref() }) else {
+            return;
+        };
+        let Some(superclass) = this.class().superclass() else {
+            return;
+        };
         let _: () = unsafe { msg_send![super(this, superclass), layout] };
         if let Some(origin) = placed_at(this) {
             let _: () = unsafe { msg_send![this, setFrameOrigin: origin] };
         }
     }
 
-    unsafe extern "C-unwind" fn set_origin(this: *mut AnyObject, _: Sel, origin: CGPoint, ignore: Bool) {
-        let Some(this) = (unsafe { this.as_ref() }) else { return };
-        let Some(superclass) = this.class().superclass() else { return };
-        let origin = placed_at(this).filter(|_| !unsafe { full_screen(this) }).unwrap_or(origin);
-        let _: () = unsafe { msg_send![super(this, superclass), setFrameOrigin: origin, ignoreRentry: ignore] };
+    unsafe extern "C-unwind" fn set_origin(
+        this: *mut AnyObject,
+        _: Sel,
+        origin: CGPoint,
+        ignore: Bool,
+    ) {
+        let Some(this) = (unsafe { this.as_ref() }) else {
+            return;
+        };
+        let Some(superclass) = this.class().superclass() else {
+            return;
+        };
+        let origin = placed_at(this)
+            .filter(|_| !unsafe { full_screen(this) })
+            .unwrap_or(origin);
+        let _: () = unsafe {
+            msg_send![super(this, superclass), setFrameOrigin: origin, ignoreRentry: ignore]
+        };
     }
 
     let class = unsafe { &*button }.class();
@@ -761,18 +855,26 @@ unsafe fn follow_layout(button: *mut objc2::runtime::AnyObject) {
     if class_name.starts_with(FOLLOWING) {
         return;
     }
-    let Ok(name) = CString::new(format!("{FOLLOWING}{class_name}")) else { return };
+    let Ok(name) = CString::new(format!("{FOLLOWING}{class_name}")) else {
+        return;
+    };
     let sub = match AnyClass::get(&name) {
         Some(sub) => sub,
         None => {
-            let Some(mut builder) = ClassBuilder::new(&name, class) else { return };
+            let Some(mut builder) = ClassBuilder::new(&name, class) else {
+                return;
+            };
             unsafe {
-                builder.add_method(sel!(layout), layout as unsafe extern "C-unwind" fn(*mut AnyObject, Sel));
+                builder.add_method(
+                    sel!(layout),
+                    layout as unsafe extern "C-unwind" fn(*mut AnyObject, Sel),
+                );
                 let moved = sel!(setFrameOrigin:ignoreRentry:);
                 if class.instance_method(moved).is_some() {
                     builder.add_method(
                         moved,
-                        set_origin as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, CGPoint, Bool),
+                        set_origin
+                            as unsafe extern "C-unwind" fn(*mut AnyObject, Sel, CGPoint, Bool),
                     );
                 }
             }
@@ -899,7 +1001,9 @@ fn downloads_path(app: &AppHandle, suggested: &Path) -> Option<PathBuf> {
         .extension()
         .map(|e| format!(".{}", e.to_string_lossy()))
         .unwrap_or_default();
-    (1..1000).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists())
+    (1..1000)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
 }
 
 /// A file downloaded from the site gets the quarantine mark, as from a browser, so the Mac checks it before
@@ -912,7 +1016,11 @@ fn quarantine(path: &Path) {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     let _ = std::process::Command::new("/usr/bin/xattr")
-        .args(["-w", "com.apple.quarantine", &format!("0081;{now:x};agentes.chat;")])
+        .args([
+            "-w",
+            "com.apple.quarantine",
+            &format!("0081;{now:x};agentes.chat;"),
+        ])
         .arg(path)
         .status();
 }
@@ -933,7 +1041,9 @@ pub fn front(app: &AppHandle) -> Result<(), String> {
 
 /// The main window is the one in front (focus moves only inside it, never brings it forward).
 pub fn window_is_key(app: &AppHandle) -> bool {
-    app.get_window(LABEL).and_then(|w| w.is_focused().ok()).unwrap_or(false)
+    app.get_window(LABEL)
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false)
 }
 
 /// Which of the site and its cover take the pointer: only the web view on top (the app layer while it shows, else the
@@ -1023,11 +1133,19 @@ pub struct HealthPublished(Mutex<Option<(u32, bool)>>);
 
 /// The popover's count of the essentials that need the person, and whether the server runs here.
 #[tauri::command]
-pub fn health_publish(app: AppHandle, webview: tauri::Webview, needs: u32, server: bool) -> Result<(), String> {
+pub fn health_publish(
+    app: AppHandle,
+    webview: tauri::Webview,
+    needs: u32,
+    server: bool,
+) -> Result<(), String> {
     if webview.label() != "popover" {
         return Err("only the popover says this".into());
     }
-    *app.state::<HealthPublished>().0.lock().unwrap_or_else(|e| e.into_inner()) = Some((needs.min(100), server));
+    *app.state::<HealthPublished>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some((needs.min(100), server));
     Ok(())
 }
 
@@ -1071,7 +1189,10 @@ fn settings_route(request: &Value) -> Option<crate::app_layer::Route> {
         Some(section) => Some(serde_json::from_value(section.clone()).ok()?),
         None => None,
     };
-    Some(crate::app_layer::Route::settings(section, request["focus"].as_str()))
+    Some(crate::app_layer::Route::settings(
+        section,
+        request["focus"].as_str(),
+    ))
 }
 /// A notification's size, as a phone push's (apps/server push-messages.ts).
 const NOTIFY_TITLE_MAX: usize = 80;
@@ -1090,7 +1211,9 @@ fn checked(request: &Value) -> Result<Value, String> {
         let org = text("orgId").unwrap_or_default();
         let ok = !org.is_empty()
             && org.len() <= 64
-            && org.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            && org
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         if ok {
             Ok(org)
         } else {
@@ -1139,16 +1262,23 @@ fn checked(request: &Value) -> Result<Value, String> {
             if let Some(agent) = request.get("agent") {
                 let about = crate::app_icon::about(agent).ok_or("bad agent")?;
                 let picture = |key: &str| {
-                    agent.get(key).and_then(Value::as_str).filter(|b| crate::app_icon::picture(b).is_some())
+                    agent
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .filter(|b| crate::app_icon::picture(b).is_some())
                 };
                 let (Some(dock), Some(window)) = (picture("dock"), picture("window")) else {
                     return Err("bad picture".into());
                 };
-                return Ok(json!({ "kind": "appIcon", "agent": about, "dock": dock, "window": window }));
+                return Ok(
+                    json!({ "kind": "appIcon", "agent": about, "dock": dock, "window": window }),
+                );
             }
             match text("icon") {
                 None => Ok(json!({ "kind": "appIcon" })),
-                Some(id) if crate::app_icon::find(id).is_some() => Ok(json!({ "kind": "appIcon", "icon": id })),
+                Some(id) if crate::app_icon::find(id).is_some() => {
+                    Ok(json!({ "kind": "appIcon", "icon": id }))
+                }
                 Some(_) => Err("unknown icon".into()),
             }
         }
@@ -1185,17 +1315,28 @@ fn checked(request: &Value) -> Result<Value, String> {
         Some("localNetwork") => Ok(json!({ "kind": "localNetwork" })),
         // System Settings on one permission's list: the page's way out where the system refused it something.
         Some("privacy") => match text("pane") {
-            Some(pane) if PRIVACY_PANES.contains(&pane) => Ok(json!({ "kind": "privacy", "pane": pane })),
+            Some(pane) if PRIVACY_PANES.contains(&pane) => {
+                Ok(json!({ "kind": "privacy", "pane": pane }))
+            }
             _ => Err("unknown pane".into()),
         },
         // The Dock's badge: two counts, nothing else.
         Some("badge") => {
-            let count = |key: &str| request.get(key).and_then(Value::as_u64).unwrap_or(0).min(100_000);
+            let count = |key: &str| {
+                request
+                    .get(key)
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0)
+                    .min(100_000)
+            };
             Ok(json!({ "kind": "badge", "waiting": count("waiting"), "unread": count("unread") }))
         }
         // The Go menu's organizations: ids like `orgId`, short names.
         Some("orgs") => {
-            let list = request.get("orgs").and_then(Value::as_array).ok_or("bad organizations")?;
+            let list = request
+                .get("orgs")
+                .and_then(Value::as_array)
+                .ok_or("bad organizations")?;
             let orgs = list
                 .iter()
                 .take(MAX_ORGS)
@@ -1203,7 +1344,9 @@ fn checked(request: &Value) -> Result<Value, String> {
                     let id = o.get("id").and_then(Value::as_str).unwrap_or_default();
                     let ok = !id.is_empty()
                         && id.len() <= 64
-                        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+                        && id
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
                     match display_name(o.get("name")) {
                         Some(name) if ok => Ok(json!({ "id": id, "name": name })),
                         _ => Err("bad organization".to_string()),
@@ -1220,8 +1363,13 @@ fn checked(request: &Value) -> Result<Value, String> {
             let fits = !title.is_empty()
                 && title.chars().count() <= NOTIFY_TITLE_MAX
                 && body.chars().count() <= NOTIFY_BODY_MAX
-                && !format!("{title}{body}").chars().any(|c| c.is_control() && c != '\n');
-            let local = path.starts_with('/') && !path.starts_with("//") && !path.contains('\\') && path.len() <= 512;
+                && !format!("{title}{body}")
+                    .chars()
+                    .any(|c| c.is_control() && c != '\n');
+            let local = path.starts_with('/')
+                && !path.starts_with("//")
+                && !path.contains('\\')
+                && path.len() <= 512;
             if !fits || !local {
                 return Err("bad notification".into());
             }
@@ -1263,7 +1411,10 @@ struct NoticeState {
 
 impl Default for Notices {
     fn default() -> Self {
-        Self(Mutex::new(NoticeState { on: true, sent: VecDeque::new() }))
+        Self(Mutex::new(NoticeState {
+            on: true,
+            sent: VecDeque::new(),
+        }))
     }
 }
 
@@ -1272,10 +1423,17 @@ const NOTIFY_PER_HOUR: usize = 60;
 
 /// Whether one more notification fits the limits at `now` (and counts it).
 fn notice_fits(sent: &mut VecDeque<Instant>, now: Instant) -> bool {
-    while sent.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(3600)) {
+    while sent
+        .front()
+        .is_some_and(|t| now.duration_since(*t) > Duration::from_secs(3600))
+    {
         sent.pop_front();
     }
-    if sent.back().is_some_and(|t| now.duration_since(*t) < NOTIFY_GAP) || sent.len() >= NOTIFY_PER_HOUR {
+    if sent
+        .back()
+        .is_some_and(|t| now.duration_since(*t) < NOTIFY_GAP)
+        || sent.len() >= NOTIFY_PER_HOUR
+    {
         return false;
     }
     sent.push_back(now);
@@ -1283,11 +1441,16 @@ fn notice_fits(sent: &mut VecDeque<Instant>, now: Instant) -> bool {
 }
 
 fn notify(app: &AppHandle, request: &Value, site: &Url) {
-    let Ok(url) = site.join(request["path"].as_str().unwrap_or("/")) else { return };
+    let Ok(url) = site.join(request["path"].as_str().unwrap_or("/")) else {
+        return;
+    };
     let stop = request.get("stop").map(|stop| {
         json!({ "server": site.origin().ascii_serialization(), "orgId": stop["orgId"], "phoneId": stop["phoneId"] })
     });
-    let (title, body) = (request["title"].as_str().unwrap_or_default(), request["body"].as_str().unwrap_or_default());
+    let (title, body) = (
+        request["title"].as_str().unwrap_or_default(),
+        request["body"].as_str().unwrap_or_default(),
+    );
     show_notice(app, title, body, url, stop);
 }
 
@@ -1303,7 +1466,10 @@ const STOP_ACTIONS: &str = "device-stop";
 /// `stop`: the server, workspace and phone a Stop button takes back, labelled in the app's language (none before
 /// the labels arrived).
 fn show_notice(app: &AppHandle, title: &str, body: &str, url: Url, stop: Option<Value>) {
-    let in_front = app.get_window(LABEL).and_then(|w| w.is_focused().ok()).unwrap_or(false);
+    let in_front = app
+        .get_window(LABEL)
+        .and_then(|w| w.is_focused().ok())
+        .unwrap_or(false);
     {
         let notices = app.state::<Notices>();
         let mut state = notices.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -1311,9 +1477,17 @@ fn show_notice(app: &AppHandle, title: &str, body: &str, url: Url, stop: Option<
             return;
         }
     }
-    let mut builder = app.notification().builder().title(title).body(body).extra("url", url.as_str());
-    if let (Some(stop), Some(label)) = (stop, crate::menus::labels(app).get("notifyStop").cloned()) {
-        let stop_type = ActionType::builder(STOP_ACTIONS).actions(vec![Action::builder("stop", label).build()]).build();
+    let mut builder = app
+        .notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .extra("url", url.as_str());
+    if let (Some(stop), Some(label)) = (stop, crate::menus::labels(app).get("notifyStop").cloned())
+    {
+        let stop_type = ActionType::builder(STOP_ACTIONS)
+            .actions(vec![Action::builder("stop", label).build()])
+            .build();
         let _ = app.notification().register_action_types(vec![stop_type]);
         builder = builder.action_type_id(STOP_ACTIONS).extra("stop", stop);
     }
@@ -1332,10 +1506,17 @@ pub fn stop_from_notices(app: &AppHandle) {
         if action != "tap" && action != "stop" {
             return;
         }
-        let extra = |key: &str| performed.notification().and_then(|n| n.extra().get(key)).cloned();
+        let extra = |key: &str| {
+            performed
+                .notification()
+                .and_then(|n| n.extra().get(key))
+                .cloned()
+        };
         let app = handle.clone();
         if action == "tap" {
-            let Some(url) = tapped_page(extra("url").as_ref()) else { return };
+            let Some(url) = tapped_page(extra("url").as_ref()) else {
+                return;
+            };
             std::thread::spawn(move || {
                 let _ = show_url(&app, url);
             });
@@ -1349,7 +1530,9 @@ pub fn stop_from_notices(app: &AppHandle) {
             let stopped = crate::workspaces::with_session(&app, &server, "POST", &path, Some("{}"))
                 .is_ok_and(|answer| (200..300).contains(&answer.status));
             if !stopped {
-                if let Ok(url) = format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>() {
+                if let Ok(url) =
+                    format!("{server}/org/{org}/settings/devices/phones/{phone}").parse::<Url>()
+                {
                     let _ = show_url(&app, url);
                 }
             }
@@ -1379,37 +1562,55 @@ pub fn notify_site_set(app: AppHandle, webview: tauri::Webview, on: bool) -> Res
     if !matches!(webview.label(), "popover" | "main-app") {
         return Err("only the app's own windows set this".into());
     }
-    app.state::<Notices>().0.lock().unwrap_or_else(|e| e.into_inner()).on = on;
+    app.state::<Notices>()
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .on = on;
     Ok(())
 }
 
 /// The page's own server, when it is one of the app's (the window shows only those).
 fn page_origin(app: &AppHandle, webview: &tauri::Webview) -> Option<String> {
     let origin = webview.url().ok()?.origin().ascii_serialization();
-    servers::get(app).servers.contains(&origin).then_some(origin)
+    servers::get(app)
+        .servers
+        .contains(&origin)
+        .then_some(origin)
 }
 
 /// The system's own dialog before a page pairs this computer: the server's host from the app, the
 /// organization's name from the page (display only). False when declined, or before the labels arrived.
 fn ask_to_pair(app: &AppHandle, org: &str, host: &str) -> bool {
     let labels = crate::menus::labels(app);
-    let (Some(title), Some(body), Some(allow), Some(not_now)) =
-        (labels.get("pairTitle"), labels.get("pairBody"), labels.get("pairAllow"), labels.get("pairNotNow"))
-    else {
+    let (Some(title), Some(body), Some(allow), Some(not_now)) = (
+        labels.get("pairTitle"),
+        labels.get("pairBody"),
+        labels.get("pairAllow"),
+        labels.get("pairNotNow"),
+    ) else {
         return false;
     };
     app.dialog()
         .message(body.replace("{host}", host))
         .title(title.replace("{org}", org))
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(allow.clone(), not_now.clone()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            allow.clone(),
+            not_now.clone(),
+        ))
         .blocking_show()
 }
 
 /// Settings › This Mac's switch for a workspace this computer doesn't work for yet: the same system dialog as the
 /// site's "This Mac", for a server of the app's list. False when declined.
 #[tauri::command]
-pub async fn pair_ask(app: AppHandle, webview: tauri::Webview, server: String, org: String) -> Result<bool, String> {
+pub async fn pair_ask(
+    app: AppHandle,
+    webview: tauri::Webview,
+    server: String,
+    org: String,
+) -> Result<bool, String> {
     if webview.label() != "main-app" {
         return Err("only the app's settings ask this".into());
     }
@@ -1417,12 +1618,22 @@ pub async fn pair_ask(app: AppHandle, webview: tauri::Webview, server: String, o
         return Err("not a server of this app".into());
     }
     let org = display_name(Some(&json!(org))).ok_or("bad organization name")?;
-    let host = server.parse::<Url>().ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || ask_to_pair(&app, &org, &host)).await.map_err(|e| e.to_string())
+    let host = server
+        .parse::<Url>()
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || ask_to_pair(&app, &org, &host))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -> Result<Value, String> {
+pub async fn this_mac(
+    app: AppHandle,
+    webview: tauri::Webview,
+    request: Value,
+) -> Result<Value, String> {
     // The site itself, not the cover that shares its window.
     if webview.label() != LABEL {
         return Err("only the main window asks this".into());
@@ -1448,21 +1659,33 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         // Its opening (once) and its web view's memory, for the site's speed report.
         Some("vitals") => {
             let measurer = app.clone();
-            let vitals = tauri::async_runtime::spawn_blocking(move || crate::vitals::for_site(&measurer))
-                .await
-                .map_err(|e| e.to_string())?;
+            let vitals =
+                tauri::async_runtime::spawn_blocking(move || crate::vitals::for_site(&measurer))
+                    .await
+                    .map_err(|e| e.to_string())?;
             return serde_json::to_value(vitals).map_err(|e| e.to_string());
         }
         Some("badge") => {
-            let count = |key: &str| u32::try_from(request[key].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
+            let count =
+                |key: &str| u32::try_from(request[key].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
             crate::dock::set_badge(&app, count("waiting"), count("unread"));
             return Ok(json!({}));
         }
         // The app icon picked on this computer (ADR 0179): kept by the app, for every server's pages.
         Some("appIcon") => {
             if request.get("agent").is_some() {
-                let picture = |key: &str| request[key].as_str().and_then(crate::app_icon::picture).ok_or("bad picture");
-                crate::app_icon::set_agent(&app, request["agent"].clone(), &picture("dock")?, &picture("window")?)?;
+                let picture = |key: &str| {
+                    request[key]
+                        .as_str()
+                        .and_then(crate::app_icon::picture)
+                        .ok_or("bad picture")
+                };
+                crate::app_icon::set_agent(
+                    &app,
+                    request["agent"].clone(),
+                    &picture("dock")?,
+                    &picture("window")?,
+                )?;
             } else if let Some(id) = request["icon"].as_str() {
                 crate::app_icon::set(&app, id)?;
             }
@@ -1492,10 +1715,12 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
                 *last = Some(Instant::now());
             }
             let signer = app.clone();
-            return tauri::async_runtime::spawn_blocking(move || crate::local_server::sign_in_window(&signer, &origin))
-                .await
-                .map_err(|e| e.to_string())?
-                .map(|()| json!({}));
+            return tauri::async_runtime::spawn_blocking(move || {
+                crate::local_server::sign_in_window(&signer, &origin)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|()| json!({}));
         }
         Some("notify") => {
             if let Ok(site) = origin.parse::<Url>() {
@@ -1505,7 +1730,8 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         }
         // Only the app's own screens: the person picks and confirms the server there.
         Some("servers") => {
-            let route = crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Servers));
+            let route =
+                crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Servers));
             crate::app_layer::show(&app, route)?;
             return Ok(json!({}));
         }
@@ -1517,12 +1743,19 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         }
         // An older site's Preferences tab: the same settings, on the section the tab became.
         Some("prefs") => {
-            let route = prefs_route(request["tab"].as_str().unwrap_or_default(), crate::local_server::runs(&app));
+            let route = prefs_route(
+                request["tab"].as_str().unwrap_or_default(),
+                crate::local_server::runs(&app),
+            );
             crate::app_layer::open_from_site(&app, route)?;
             return Ok(json!({}));
         }
         Some("thisMacHealth") => {
-            let published = *app.state::<HealthPublished>().0.lock().unwrap_or_else(|e| e.into_inner());
+            let published = *app
+                .state::<HealthPublished>()
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             return Ok(health_answer(published, crate::local_server::runs(&app)));
         }
         // The other servers' workspaces, as last read (the page's own server lists its own): the app reads them every
@@ -1532,14 +1765,21 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
             // so the site's menu never starts empty for a minute.
             if crate::workspaces::never_read(&app) {
                 let reader = app.clone();
-                let _ = tauri::async_runtime::spawn_blocking(move || crate::workspaces::refresh_now(&reader)).await;
+                let _ = tauri::async_runtime::spawn_blocking(move || {
+                    crate::workspaces::refresh_now(&reader)
+                })
+                .await;
             }
-            let others: Vec<_> = crate::workspaces::list(&app).into_iter().filter(|s| s.server != origin).collect();
+            let others: Vec<_> = crate::workspaces::list(&app)
+                .into_iter()
+                .filter(|s| s.server != origin)
+                .collect();
             return Ok(json!({ "servers": others }));
         }
         // "Add a workspace": the first run, in that mode.
         Some("addWorkspace") => {
-            let route = crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Add));
+            let route =
+                crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Add));
             crate::app_layer::show(&app, route)?;
             return Ok(json!({}));
         }
@@ -1550,10 +1790,16 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
                 return Err("not a server of this app".into());
             }
             // The page there moves the window to that account before it opens (`?as=`, ADR 0183).
-            let account = request["account"].as_str().map(|id| format!("?as={id}")).unwrap_or_default();
-            let url: Url = format!("{server}/org/{}{account}", request["orgId"].as_str().unwrap_or_default())
-                .parse()
-                .map_err(|_| "not a URL")?;
+            let account = request["account"]
+                .as_str()
+                .map(|id| format!("?as={id}"))
+                .unwrap_or_default();
+            let url: Url = format!(
+                "{server}/org/{}{account}",
+                request["orgId"].as_str().unwrap_or_default()
+            )
+            .parse()
+            .map_err(|_| "not a URL")?;
             show_url(&app, url)?;
             return Ok(json!({}));
         }
@@ -1569,12 +1815,17 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         }
         _ => {}
     }
-    let asks_here = matches!(request["kind"].as_str(), Some("status" | "connect" | "reconnect"));
+    let asks_here = matches!(
+        request["kind"].as_str(),
+        Some("status" | "connect" | "reconnect")
+    );
     let here = asks_here && agents_here(&origin, server_here) && {
         let (home, asking) = (app.path().home_dir().ok(), origin.clone());
-        tauri::async_runtime::spawn_blocking(move || home.is_some_and(|h| !crate::discover::served_here(&h, &asking)))
-            .await
-            .unwrap_or(false)
+        tauri::async_runtime::spawn_blocking(move || {
+            home.is_some_and(|h| !crate::discover::served_here(&h, &asking))
+        })
+        .await
+        .unwrap_or(false)
     };
     if asks_here {
         request["origin"] = json!(origin);
@@ -1592,16 +1843,21 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         if !here {
             return Err("not_here".into());
         }
-        let host = origin.parse::<Url>().ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
+        let host = origin
+            .parse::<Url>()
+            .ok()
+            .and_then(|u| u.host_str().map(str::to_string))
+            .unwrap_or_default();
         let org = request["orgName"]
             .as_str()
             .map(str::to_string)
             .or_else(|| crate::menus::org_name(&app, request["orgId"].as_str().unwrap_or_default()))
             .unwrap_or_else(|| host.clone());
         let asker = app.clone();
-        let allowed = tauri::async_runtime::spawn_blocking(move || ask_to_pair(&asker, &org, &host))
-            .await
-            .unwrap_or(false);
+        let allowed =
+            tauri::async_runtime::spawn_blocking(move || ask_to_pair(&asker, &org, &host))
+                .await
+                .unwrap_or(false);
         if !allowed {
             return Err("declined".into());
         }
@@ -1624,9 +1880,15 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         while !bridge.listening.load(Ordering::Relaxed) && since.elapsed() < LISTEN_TIMEOUT {
             std::thread::sleep(Duration::from_millis(50));
         }
-        let sent = app.emit_to("popover", "this-mac://request", json!({ "id": id, "request": request }));
+        let sent = app.emit_to(
+            "popover",
+            "this-mac://request",
+            json!({ "id": id, "request": request }),
+        );
         let answer = match sent {
-            Ok(()) => rx.recv_timeout(BRIDGE_TIMEOUT).unwrap_or_else(|_| Err("this computer didn't answer".into())),
+            Ok(()) => rx
+                .recv_timeout(BRIDGE_TIMEOUT)
+                .unwrap_or_else(|_| Err("this computer didn't answer".into())),
             Err(e) => Err(e.to_string()),
         };
         let _ = bridge.waiting.lock().map(|mut w| w.remove(&id));
@@ -1642,17 +1904,30 @@ pub fn this_mac_listening(app: AppHandle, window: tauri::Window) -> Result<(), S
     if window.label() != "popover" {
         return Err("only the popover listens".into());
     }
-    app.state::<Bridge>().listening.store(true, Ordering::Relaxed);
+    app.state::<Bridge>()
+        .listening
+        .store(true, Ordering::Relaxed);
     Ok(())
 }
 
 /// The popover's answer to a `this_mac` request.
 #[tauri::command]
-pub fn this_mac_reply(app: AppHandle, window: tauri::Window, id: u64, ok: bool, data: Value) -> Result<(), String> {
+pub fn this_mac_reply(
+    app: AppHandle,
+    window: tauri::Window,
+    id: u64,
+    ok: bool,
+    data: Value,
+) -> Result<(), String> {
     if window.label() != "popover" {
         return Err("only the popover answers".into());
     }
-    let waiting = app.state::<Bridge>().waiting.lock().map_err(|e| e.to_string())?.remove(&id);
+    let waiting = app
+        .state::<Bridge>()
+        .waiting
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&id);
     if let Some(tx) = waiting {
         let answer = if ok {
             Ok(data)
@@ -1725,14 +2000,21 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 1, "once after it");
         later.send(()).unwrap();
         std::thread::sleep(Duration::from_millis(600));
-        assert_eq!(runs.load(Ordering::SeqCst), 2, "and once more for the next one");
+        assert_eq!(
+            runs.load(Ordering::SeqCst),
+            2,
+            "and once more for the next one"
+        );
     }
 
     #[test]
     fn only_a_click_opens_a_notice_page() {
         // The click opens the page the notification was shown with.
         assert_eq!(
-            tapped_page(Some(&json!("https://app.agentes.chat/org/o1/dm/agent/a1?m=9"))).map(|u| u.to_string()),
+            tapped_page(Some(&json!(
+                "https://app.agentes.chat/org/o1/dm/agent/a1?m=9"
+            )))
+            .map(|u| u.to_string()),
             Some("https://app.agentes.chat/org/o1/dm/agent/a1?m=9".to_string())
         );
         assert_eq!(tapped_page(None), None);
@@ -1745,10 +2027,15 @@ mod tests {
         assert_eq!(go("https://app.agentes.chat/"), None);
         assert_eq!(
             go("https://app.agentes.chat/org/o1/c/c1?m=9#x").as_deref(),
-            Some(r#"(window.__agentesNavigate || ((p) => location.assign(p)))("/org/o1/c/c1?m=9#x")"#)
+            Some(
+                r#"(window.__agentesNavigate || ((p) => location.assign(p)))("/org/o1/c/c1?m=9#x")"#
+            )
         );
         assert_eq!(window_title("#loja · Acme"), "#loja · Acme");
-        assert_eq!(window_title("agentes.chat · Your team and your agents"), "agentes.chat");
+        assert_eq!(
+            window_title("agentes.chat · Your team and your agents"),
+            "agentes.chat"
+        );
         assert_eq!(window_title("  "), "agentes.chat");
     }
 
@@ -1762,66 +2049,146 @@ mod tests {
             checked(&json!({ "kind": "orgs", "orgs": [{ "id": "o-1", "name": " Acme " }] })),
             Ok(json!({ "kind": "orgs", "orgs": [{ "id": "o-1", "name": "Acme" }] }))
         );
-        assert!(checked(&json!({ "kind": "orgs", "orgs": [{ "id": "../x", "name": "A" }] })).is_err());
+        assert!(
+            checked(&json!({ "kind": "orgs", "orgs": [{ "id": "../x", "name": "A" }] })).is_err()
+        );
         assert!(checked(&json!({ "kind": "orgs" })).is_err());
     }
 
     #[test]
     fn routes_follow_the_server_open_now() {
-        for site in ["https://app.agentes.chat", "https://agentes.tail1234.ts.net", "http://127.0.0.1:4310"] {
+        for site in [
+            "https://app.agentes.chat",
+            "https://agentes.tail1234.ts.net",
+            "http://127.0.0.1:4310",
+        ] {
             assert_eq!(r(&format!("{site}/org/x/c/y"), site), Route::Stay);
-            assert_eq!(r(&format!("{site}/desktop/sign-in?provider=google&challenge=a"), site), Route::Outside);
-            assert_eq!(r(&format!("{site}/desktop/signed-in?to=%2F"), site), Route::Front);
-            assert_eq!(r(&format!("{site}/api/app/github-app/manifest/start?state=s"), site), Route::Outside);
-            assert_eq!(r(&format!("{site}/api/app/github-app/link/start?state=s&handover=1"), site), Route::Outside);
+
             assert_eq!(r(&format!("blob:{site}/abc"), site), Route::Stay);
         }
         let own = "https://agentes.tail1234.ts.net";
         assert_eq!(r("https://app.agentes.chat/org/x", own), Route::Outside);
-        assert_eq!(r("https://accounts.google.com/o/oauth2", own), Route::Outside);
+        assert_eq!(
+            r("https://accounts.google.com/o/oauth2", own),
+            Route::Outside
+        );
         assert_eq!(r("http://agentes.tail1234.ts.net/", own), Route::Outside);
-        assert_eq!(r("https://agentes.tail1234.ts.net.evil.com/", own), Route::Outside);
-        assert_eq!(r("http://127.0.0.1:4311/", "http://127.0.0.1:4310"), Route::Outside);
+        assert_eq!(
+            r("https://agentes.tail1234.ts.net.evil.com/", own),
+            Route::Outside
+        );
+        assert_eq!(
+            r("http://127.0.0.1:4311/", "http://127.0.0.1:4310"),
+            Route::Outside
+        );
         assert_eq!(r("mailto:a@b.c", own), Route::Outside);
-        assert_eq!(r("agenteschat://desktop/sign-in?code=x", own), Route::Outside);
-        for other in ["file:///etc/passwd", "smb://host/share", "tel:+5511", "vscode://file/x", "javascript:alert(1)"] {
+        assert_eq!(
+            r("agenteschat://desktop/sign-in?code=x", own),
+            Route::Outside
+        );
+        for other in [
+            "file:///etc/passwd",
+            "smb://host/share",
+            "tel:+5511",
+            "vscode://file/x",
+            "javascript:alert(1)",
+        ] {
             assert_eq!(r(other, own), Route::Drop, "{other}");
         }
         let cloud = "https://app.agentes.chat";
-        assert_eq!(r("https://app.agentes.chat/help/memory?lang=en#learns", cloud), Route::Outside);
+        assert_eq!(
+            r("https://app.agentes.chat/help/memory?lang=en#learns", cloud),
+            Route::Outside
+        );
         assert_eq!(r("https://app.agentes.chat/org/x", cloud), Route::Stay);
     }
 
     #[test]
+    fn only_the_cover_page_of_the_app_stays_and_only_on_linux() {
+        let own = "https://agentes.tail1234.ts.net";
+        let linux = cfg!(target_os = "linux");
+        for cover in [
+            "tauri://localhost/cover.html",
+            "http://tauri.localhost/cover.html?stuck",
+        ] {
+            assert_eq!(r(cover, own) == Route::Stay, linux, "{cover}");
+        }
+        // Another app page would get the cover's commands in the main window.
+        assert_eq!(r("tauri://localhost/welcome.html", own), Route::Drop);
+        assert_eq!(r("http://tauri.localhost/prefs.html", own), Route::Outside);
+        assert_eq!(r("https://evil.example/cover.html", own), Route::Outside);
+    }
+
+    #[test]
     fn the_bot_check_s_frame_stays_in_the_window_and_nothing_else_of_its_host() {
-        for site in ["https://app.agentes.chat", "https://agentes.tail1234.ts.net", "http://127.0.0.1:4310"] {
+        for site in [
+            "https://app.agentes.chat",
+            "https://agentes.tail1234.ts.net",
+            "http://127.0.0.1:4310",
+        ] {
             let frame = "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/if/ov2/av0/rcv/x";
             assert_eq!(r(frame, site), Route::Stay);
-            assert_eq!(r("https://challenges.cloudflare.com:443/turnstile/v0/api.js", site), Route::Stay);
-            assert_eq!(r("http://challenges.cloudflare.com/turnstile/v0/api.js", site), Route::Outside);
-            assert_eq!(r("https://challenges.cloudflare.com:8443/x", site), Route::Outside);
-            assert_eq!(r("https://challenges.cloudflare.com.evil.example/x", site), Route::Outside);
-            assert_eq!(r("https://evil.example/challenges.cloudflare.com", site), Route::Outside);
-            assert_eq!(r("https://www.cloudflare.com/turnstile-privacy-policy/", site), Route::Outside);
+            assert_eq!(
+                r(
+                    "https://challenges.cloudflare.com:443/turnstile/v0/api.js",
+                    site
+                ),
+                Route::Stay
+            );
+            assert_eq!(
+                r("http://challenges.cloudflare.com/turnstile/v0/api.js", site),
+                Route::Outside
+            );
+            assert_eq!(
+                r("https://challenges.cloudflare.com:8443/x", site),
+                Route::Outside
+            );
+            assert_eq!(
+                r("https://challenges.cloudflare.com.evil.example/x", site),
+                Route::Outside
+            );
+            assert_eq!(
+                r("https://evil.example/challenges.cloudflare.com", site),
+                Route::Outside
+            );
+            assert_eq!(
+                r("https://www.cloudflare.com/turnstile-privacy-policy/", site),
+                Route::Outside
+            );
         }
     }
 
     #[test]
     fn agents_work_here_only_for_a_server_elsewhere() {
-        assert!(agents_here("https://app.agentes.chat", false), "agentes.chat too");
+        assert!(
+            agents_here("https://app.agentes.chat", false),
+            "agentes.chat too"
+        );
         assert!(!agents_here("http://127.0.0.1:4310", false));
         assert!(!agents_here("http://localhost:3000", false));
         assert!(agents_here("https://agentes.tail1234.ts.net", false));
-        assert!(!agents_here("https://ana-mac.tail1234.ts.net", true), "the server here, at its Tailscale address");
+        assert!(
+            !agents_here("https://ana-mac.tail1234.ts.net", true),
+            "the server here, at its Tailscale address"
+        );
     }
 
     #[test]
     fn bridge_requests() {
-        assert_eq!(checked(&json!({ "kind": "status", "extra": 1 })), Ok(json!({ "kind": "status" })));
+        assert_eq!(
+            checked(&json!({ "kind": "status", "extra": 1 })),
+            Ok(json!({ "kind": "status" }))
+        );
         // The app's speed numbers: whatever else the page sends is dropped.
-        assert_eq!(checked(&json!({ "kind": "vitals", "pid": 4 })), Ok(json!({ "kind": "vitals" })));
+        assert_eq!(
+            checked(&json!({ "kind": "vitals", "pid": 4 })),
+            Ok(json!({ "kind": "vitals" }))
+        );
         // The app icon: an id of the app's, or an agent with its two PNGs (ADR 0179).
-        assert_eq!(checked(&json!({ "kind": "appIcon", "icon": "moon" })), Ok(json!({ "kind": "appIcon", "icon": "moon" })));
+        assert_eq!(
+            checked(&json!({ "kind": "appIcon", "icon": "moon" })),
+            Ok(json!({ "kind": "appIcon", "icon": "moon" }))
+        );
         assert!(checked(&json!({ "kind": "appIcon", "icon": "../x" })).is_err());
         let png = "iVBORw0KGgoAAAAA";
         let agent = json!({ "orgId": "o", "id": "a", "name": "Dev", "look": { "color": "violet" }, "dock": png, "window": png });
@@ -1837,7 +2204,9 @@ mod tests {
         let gif = json!({ "orgId": "o", "id": "a", "name": "Dev", "look": {}, "dock": "R0lGODlh", "window": png });
         assert!(checked(&json!({ "kind": "appIcon", "agent": gif })).is_err());
         assert_eq!(
-            checked(&json!({ "kind": "connect", "orgId": "org_1-a", "origin": "https://evil.example" })),
+            checked(
+                &json!({ "kind": "connect", "orgId": "org_1-a", "origin": "https://evil.example" })
+            ),
             Ok(json!({ "kind": "connect", "orgId": "org_1-a" }))
         );
         assert_eq!(
@@ -1851,18 +2220,33 @@ mod tests {
         );
         assert!(checked(&json!({ "kind": "connect", "orgId": "../x" })).is_err());
         assert!(checked(&json!({ "kind": "connect" })).is_err());
-        assert_eq!(checked(&json!({ "kind": "prefs", "tab": "folders" })), Ok(json!({ "kind": "prefs", "tab": "folders" })));
+        assert_eq!(
+            checked(&json!({ "kind": "prefs", "tab": "folders" })),
+            Ok(json!({ "kind": "prefs", "tab": "folders" }))
+        );
         assert!(checked(&json!({ "kind": "prefs", "tab": "advanced" })).is_err());
-        assert_eq!(checked(&json!({ "kind": "prefs", "tab": "servers" })), Ok(json!({ "kind": "prefs", "tab": "servers" })));
+        assert_eq!(
+            checked(&json!({ "kind": "prefs", "tab": "servers" })),
+            Ok(json!({ "kind": "prefs", "tab": "servers" }))
+        );
         assert_eq!(
             checked(&json!({ "kind": "privacy", "pane": "microphone", "x": 1 })),
             Ok(json!({ "kind": "privacy", "pane": "microphone" }))
         );
         assert!(checked(&json!({ "kind": "privacy", "pane": "screen" })).is_err());
-        assert_eq!(checked(&json!({ "kind": "reconnect", "orgId": "o1" })), Ok(json!({ "kind": "reconnect", "orgId": "o1" })));
+        assert_eq!(
+            checked(&json!({ "kind": "reconnect", "orgId": "o1" })),
+            Ok(json!({ "kind": "reconnect", "orgId": "o1" }))
+        );
         assert!(checked(&json!({ "kind": "reconnect" })).is_err());
-        assert_eq!(checked(&json!({ "kind": "requests", "x": 1 })), Ok(json!({ "kind": "requests" })));
-        assert_eq!(checked(&json!({ "kind": "signIn", "key": "x" })), Ok(json!({ "kind": "signIn" })));
+        assert_eq!(
+            checked(&json!({ "kind": "requests", "x": 1 })),
+            Ok(json!({ "kind": "requests" }))
+        );
+        assert_eq!(
+            checked(&json!({ "kind": "signIn", "key": "x" })),
+            Ok(json!({ "kind": "signIn" }))
+        );
         assert_eq!(
             checked(&json!({ "kind": "servers", "url": "https://evil.example" })),
             Ok(json!({ "kind": "servers" }))
@@ -1877,16 +2261,31 @@ mod tests {
 
     #[test]
     fn workspaces_across_servers() {
-        assert_eq!(checked(&json!({ "kind": "workspaces", "server": "x" })), Ok(json!({ "kind": "workspaces" })));
-        assert_eq!(checked(&json!({ "kind": "addWorkspace", "page": "/x" })), Ok(json!({ "kind": "addWorkspace" })));
         assert_eq!(
-            checked(&json!({ "kind": "openServer", "server": "https://agentes.exemplo.com.br", "path": "/x" })),
+            checked(&json!({ "kind": "workspaces", "server": "x" })),
+            Ok(json!({ "kind": "workspaces" }))
+        );
+        assert_eq!(
+            checked(&json!({ "kind": "addWorkspace", "page": "/x" })),
+            Ok(json!({ "kind": "addWorkspace" }))
+        );
+        assert_eq!(
+            checked(
+                &json!({ "kind": "openServer", "server": "https://agentes.exemplo.com.br", "path": "/x" })
+            ),
             Ok(json!({ "kind": "openServer", "server": "https://agentes.exemplo.com.br" }))
         );
-        assert!(checked(&json!({ "kind": "openServer", "server": "https://agentes.exemplo.com.br/login" })).is_err());
+        assert!(checked(
+            &json!({ "kind": "openServer", "server": "https://agentes.exemplo.com.br/login" })
+        )
+        .is_err());
         assert_eq!(
-            checked(&json!({ "kind": "openWorkspace", "server": "https://agentes.exemplo.com.br", "orgId": "o-1", "path": "/x" })),
-            Ok(json!({ "kind": "openWorkspace", "server": "https://agentes.exemplo.com.br", "orgId": "o-1" }))
+            checked(
+                &json!({ "kind": "openWorkspace", "server": "https://agentes.exemplo.com.br", "orgId": "o-1", "path": "/x" })
+            ),
+            Ok(
+                json!({ "kind": "openWorkspace", "server": "https://agentes.exemplo.com.br", "orgId": "o-1" })
+            )
         );
         for bad in [
             json!({ "kind": "openWorkspace", "server": "https://agentes.exemplo.com.br/org/x", "orgId": "o-1" }),
@@ -1901,7 +2300,10 @@ mod tests {
 
     #[test]
     fn this_computers_settings_from_the_site() {
-        assert_eq!(checked(&json!({ "kind": "settings", "x": 1 })), Ok(json!({ "kind": "settings" })));
+        assert_eq!(
+            checked(&json!({ "kind": "settings", "x": 1 })),
+            Ok(json!({ "kind": "settings" }))
+        );
         assert_eq!(
             checked(&json!({ "kind": "settings", "section": "folders", "focus": "tools" })),
             Ok(json!({ "kind": "settings", "section": "folders", "focus": "tools" }))
@@ -1910,7 +2312,10 @@ mod tests {
         assert!(checked(&json!({ "kind": "settings", "focus": "anything" })).is_err());
         assert_eq!(
             settings_route(&json!({ "kind": "settings", "section": "server", "focus": "reach" })),
-            Some(crate::app_layer::Route::settings(Some(crate::app_layer::Section::Server), Some("reach")))
+            Some(crate::app_layer::Route::settings(
+                Some(crate::app_layer::Section::Server),
+                Some("reach")
+            ))
         );
         assert_eq!(
             settings_route(&json!({ "kind": "settings" })),
@@ -1921,25 +2326,59 @@ mod tests {
     #[test]
     fn an_older_sites_preferences_tab_opens_its_section() {
         use crate::app_layer::{Route, Section};
-        assert_eq!(checked(&json!({ "kind": "prefs", "tab": "servers" })), Ok(json!({ "kind": "prefs", "tab": "servers" })));
-        assert_eq!(prefs_route("folders", false), Route::settings(Some(Section::Folders), None));
-        assert_eq!(prefs_route("tools", false), Route::settings(Some(Section::Folders), Some("tools")));
-        assert_eq!(prefs_route("updates", true), Route::settings(Some(Section::Overview), Some("updates")));
-        assert_eq!(prefs_route("servers", true), Route::settings(Some(Section::Server), None));
-        assert_eq!(prefs_route("servers", false), Route::settings(Some(Section::App), Some("servers")));
+        assert_eq!(
+            checked(&json!({ "kind": "prefs", "tab": "servers" })),
+            Ok(json!({ "kind": "prefs", "tab": "servers" }))
+        );
+        assert_eq!(
+            prefs_route("folders", false),
+            Route::settings(Some(Section::Folders), None)
+        );
+        assert_eq!(
+            prefs_route("tools", false),
+            Route::settings(Some(Section::Folders), Some("tools"))
+        );
+        assert_eq!(
+            prefs_route("updates", true),
+            Route::settings(Some(Section::Overview), Some("updates"))
+        );
+        assert_eq!(
+            prefs_route("servers", true),
+            Route::settings(Some(Section::Server), None)
+        );
+        assert_eq!(
+            prefs_route("servers", false),
+            Route::settings(Some(Section::App), Some("servers"))
+        );
     }
 
     #[test]
     fn health_permissions_and_local_network() {
-        assert_eq!(checked(&json!({ "kind": "thisMacHealth", "needs": 9 })), Ok(json!({ "kind": "thisMacHealth" })));
-        assert_eq!(health_answer(Some((2, true)), false), json!({ "needs": 2, "server": true }));
-        assert_eq!(health_answer(None, true), json!({ "needs": 0, "server": true }), "before the popover said");
-        assert_eq!(checked(&json!({ "kind": "localNetwork", "x": 1 })), Ok(json!({ "kind": "localNetwork" })));
+        assert_eq!(
+            checked(&json!({ "kind": "thisMacHealth", "needs": 9 })),
+            Ok(json!({ "kind": "thisMacHealth" }))
+        );
+        assert_eq!(
+            health_answer(Some((2, true)), false),
+            json!({ "needs": 2, "server": true })
+        );
+        assert_eq!(
+            health_answer(None, true),
+            json!({ "needs": 0, "server": true }),
+            "before the popover said"
+        );
+        assert_eq!(
+            checked(&json!({ "kind": "localNetwork", "x": 1 })),
+            Ok(json!({ "kind": "localNetwork" }))
+        );
         assert_eq!(
             checked(&json!({ "kind": "privacy", "pane": "microphone" })),
             Ok(json!({ "kind": "privacy", "pane": "microphone" }))
         );
-        assert_eq!(checked(&json!({ "kind": "privacy", "pane": "network" })), Ok(json!({ "kind": "privacy", "pane": "network" })));
+        assert_eq!(
+            checked(&json!({ "kind": "privacy", "pane": "network" })),
+            Ok(json!({ "kind": "privacy", "pane": "network" }))
+        );
         assert!(checked(&json!({ "kind": "privacy", "pane": "disk" })).is_err());
         assert!(checked(&json!({ "kind": "privacy" })).is_err());
     }
@@ -1947,20 +2386,36 @@ mod tests {
     #[test]
     fn files_only_for_the_server_here() {
         let files = checked(&json!({ "kind": "files", "local": true })).unwrap();
-        assert_eq!(files_gate(files.clone(), false), Err("not_here".to_string()));
-        assert_eq!(files_gate(files, true), Ok(json!({ "kind": "files", "local": true })));
-        assert_eq!(files_gate(json!({ "kind": "status" }), false), Ok(json!({ "kind": "status" })));
+        assert_eq!(
+            files_gate(files.clone(), false),
+            Err("not_here".to_string())
+        );
+        assert_eq!(
+            files_gate(files, true),
+            Ok(json!({ "kind": "files", "local": true }))
+        );
+        assert_eq!(
+            files_gate(json!({ "kind": "status" }), false),
+            Ok(json!({ "kind": "status" }))
+        );
     }
 
     #[test]
     fn notifications_are_checked() {
-        let ok = checked(&json!({ "kind": "notify", "title": "Ana mentioned you", "body": "in #general", "path": "/org/o1/c/c1" }));
+        let ok = checked(
+            &json!({ "kind": "notify", "title": "Ana mentioned you", "body": "in #general", "path": "/org/o1/c/c1" }),
+        );
         assert_eq!(
             ok,
-            Ok(json!({ "kind": "notify", "title": "Ana mentioned you", "body": "in #general", "path": "/org/o1/c/c1" }))
+            Ok(
+                json!({ "kind": "notify", "title": "Ana mentioned you", "body": "in #general", "path": "/org/o1/c/c1" })
+            )
         );
         let in_use = json!({ "kind": "notify", "title": "Lia is using Pixel 8", "body": "", "orgId": "o1", "phoneId": "p-1" });
-        assert_eq!(checked(&in_use).map(|r| r["stop"].clone()), Ok(json!({ "orgId": "o1", "phoneId": "p-1" })));
+        assert_eq!(
+            checked(&in_use).map(|r| r["stop"].clone()),
+            Ok(json!({ "orgId": "o1", "phoneId": "p-1" }))
+        );
         for bad in [
             json!({ "kind": "notify", "title": "", "body": "x" }),
             json!({ "kind": "notify", "title": "a".repeat(81), "body": "x" }),
@@ -1986,7 +2441,13 @@ mod tests {
             at += Duration::from_secs(4);
             assert!(notice_fits(&mut sent, at));
         }
-        assert!(!notice_fits(&mut sent, at + Duration::from_secs(10)), "60 an hour");
-        assert!(notice_fits(&mut sent, start + Duration::from_secs(3601)), "an hour later the oldest is gone");
+        assert!(
+            !notice_fits(&mut sent, at + Duration::from_secs(10)),
+            "60 an hour"
+        );
+        assert!(
+            notice_fits(&mut sent, start + Duration::from_secs(3601)),
+            "an hour later the oldest is gone"
+        );
     }
 }

@@ -112,7 +112,7 @@ test("the cover never steps aside on its own while the page hasn't painted", () 
   const main = read(join(COVER, "main.ts"));
   // Only the person's "Show it anyway" hides it; the old 15 s give-up left a blank window.
   expect(main.match(/invoke\("cover_hide"\)/g)).toHaveLength(1);
-  expect(main).toContain('words.showAnyway, () => void invoke("cover_hide")');
+  expect(main).toMatch(/const showAnyway[^=]+=[\s\S]*?words\.showAnyway,[\s\S]*?invoke\("cover_hide"\)/);
 });
 
 test("over the server here the cover never turns reach off: the window opens it at loopback (ADR 0265 §5)", () => {
@@ -155,7 +155,8 @@ test("each time a saved server opens, the cover asks its app API again and stays
   const main = read(join(COVER, "main.ts"));
   const shown = /function shown\(\) \{[\s\S]*?\n\}/.exec(main)?.[0] ?? "";
   expect(shown).toContain("checkVersion()");
-  expect(main).toContain('invoke("cover_hold")');
+  expect(main).toContain('invoke<boolean>("cover_hold", { server, problem })');
+  expect(main).toContain('if (await checkVersion(server)) await invoke("cover_reveal")');
   const rust = read(join(import.meta.dir, "../src-tauri/src/cover.rs"));
   // The site's paint doesn't lift a held cover.
   expect(rust).toContain("if !shown.covering || shown.held {");
