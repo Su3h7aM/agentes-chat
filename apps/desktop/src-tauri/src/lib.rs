@@ -98,7 +98,9 @@ fn is_help_page(url: &str) -> bool {
         return false;
     };
     let path = match path.split_once('/') {
-        Some((lang, rest)) if lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase()) => rest,
+        Some((lang, rest)) if lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase()) => {
+            rest
+        }
         _ => path,
     };
     path.starts_with("docs/")
@@ -149,7 +151,9 @@ pub(crate) fn open_app(app: &AppHandle) {
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn toggle_popover(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("popover") else { return };
+    let Some(window) = app.get_webview_window("popover") else {
+        return;
+    };
     POPOVER_KEPT.store(false, Ordering::Release);
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
@@ -222,8 +226,18 @@ pub(crate) enum Watch {
 /// until it ends, `wait` passes or `stop` says so, checked every 50 ms; a cut kills it. Its output is read while
 /// it runs: a pipe holds 64 KB, and `tailscale status --json` on a large tailnet prints more, so a reader after
 /// the exit would never see it end. A program it started that outlives it keeps the pipes open until it ends too.
-pub(crate) fn run_program(command: &mut Command, wait: Duration, stop: &dyn Fn() -> bool) -> io::Result<Ran> {
-    run_watched(command, wait, &mut |_| if stop() { Watch::Stop } else { Watch::Wait })
+pub(crate) fn run_program(
+    command: &mut Command,
+    wait: Duration,
+    stop: &dyn Fn() -> bool,
+) -> io::Result<Ran> {
+    run_watched(command, wait, &mut |_| {
+        if stop() {
+            Watch::Stop
+        } else {
+            Watch::Wait
+        }
+    })
 }
 
 /// `run_program`, with `watch` asked every 50 ms, given what the program printed so far (both outputs, as they
@@ -261,8 +275,20 @@ pub(crate) fn run_watched(
             String::from_utf8_lossy(&bytes).into_owned()
         })
     };
-    let out = reader(child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>), sent.clone());
-    let err = reader(child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>), sent);
+    let out = reader(
+        child
+            .stdout
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        sent.clone(),
+    );
+    let err = reader(
+        child
+            .stderr
+            .take()
+            .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        sent,
+    );
     let started = Instant::now();
     let mut so_far = String::new();
     let (code, cut) = loop {
@@ -290,7 +316,12 @@ pub(crate) fn run_watched(
         let _ = child.wait();
         break (None, Some(cut));
     };
-    Ok(Ran { code, out: out.join().unwrap_or_default(), err: err.join().unwrap_or_default(), cut })
+    Ok(Ran {
+        code,
+        out: out.join().unwrap_or_default(),
+        err: err.join().unwrap_or_default(),
+        cut,
+    })
 }
 
 /// Graceful quit: the children stop, then the app exits.
@@ -365,8 +396,10 @@ fn bundle_of(exe: &Path) -> Option<std::path::PathBuf> {
     let contents = macos.parent()?;
     let bundle = contents.parent()?;
     let named = |p: &Path, name: &str| p.file_name().is_some_and(|n| n == name);
-    (named(macos, "MacOS") && named(contents, "Contents") && bundle.extension().is_some_and(|e| e == "app"))
-        .then(|| bundle.to_path_buf())
+    (named(macos, "MacOS")
+        && named(contents, "Contents")
+        && bundle.extension().is_some_and(|e| e == "app"))
+    .then(|| bundle.to_path_buf())
 }
 
 /// The arguments the reopened app gets: its own (the program left out), `REOPENED_ARG` only for a person's Reopen.
@@ -386,7 +419,11 @@ fn runners_list(runners: tauri::State<'_, Runners>) -> Vec<RunnerInfo> {
 }
 
 #[tauri::command]
-fn runner_send(runners: tauri::State<'_, Runners>, home_id: String, line: String) -> Result<(), String> {
+fn runner_send(
+    runners: tauri::State<'_, Runners>,
+    home_id: String,
+    line: String,
+) -> Result<(), String> {
     runners.send(&home_id, &line)
 }
 
@@ -420,7 +457,10 @@ pub(crate) fn open_link(app: &AppHandle, url: &str) -> Result<(), String> {
         return Err("not a link the app opens".into());
     }
     if is_sign_in_url(url) || is_app_download(url) || is_help_page(url) {
-        return app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string());
+        return app
+            .opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| e.to_string());
     }
     let page: Url = url.parse().map_err(|_| "not a URL")?;
     main_window::show_url(app, page)
@@ -434,7 +474,9 @@ async fn reveal_folder(app: AppHandle, path: String) -> Result<(), String> {
         if !folder.is_absolute() || !folder.is_dir() {
             return Err("not a folder".to_string());
         }
-        app.opener().open_path(path.as_str(), None::<&str>).map_err(|e| e.to_string())
+        app.opener()
+            .open_path(path.as_str(), None::<&str>)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -464,7 +506,10 @@ async fn pick_folder(app: AppHandle) -> Option<String> {
     let _done = Done;
     bring_forward(&app);
     let picked = app.dialog().file().blocking_pick_folder()?;
-    picked.into_path().ok().map(|p| p.to_string_lossy().into_owned())
+    picked
+        .into_path()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 #[cfg(target_os = "macos")]
@@ -508,7 +553,9 @@ fn hide_window(app: AppHandle, name: String) -> Result<(), String> {
     if name == "popover" {
         POPOVER_KEPT.store(false, Ordering::Release);
     }
-    let Some(window) = app.get_webview_window(&name) else { return Ok(()) };
+    let Some(window) = app.get_webview_window(&name) else {
+        return Ok(());
+    };
     window.hide().map_err(|e| e.to_string())
 }
 
@@ -532,7 +579,10 @@ async fn quit_ask(
     if window.label() != "popover" {
         return Err("only the popover asks this".into());
     }
-    if [&title, &body, &quit, &cancel].iter().any(|s| s.is_empty() || s.chars().count() > 400) {
+    if [&title, &body, &quit, &cancel]
+        .iter()
+        .any(|s| s.is_empty() || s.chars().count() > 400)
+    {
         return Err("bad words".into());
     }
     let asker = app.clone();
@@ -571,16 +621,22 @@ async fn app_info(app: AppHandle) -> Result<AppInfo, String> {
 /// Async: start at login is a file (macOS, Linux) or the registry (Windows).
 #[tauri::command]
 async fn autostart_get(app: AppHandle) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || app.autolaunch().is_enabled().map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        app.autolaunch().is_enabled().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let launcher = app.autolaunch();
-        let result = if on { launcher.enable() } else { launcher.disable() };
+        let result = if on {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
         result.map_err(|e| e.to_string())
     })
     .await
@@ -729,7 +785,12 @@ fn app_reopen(app: AppHandle) {
 /// Preferences' Cancel while an update downloads.
 #[tauri::command]
 fn update_cancel(download: tauri::State<'_, UpdateDownload>) {
-    if let Some(abort) = download.0.lock().ok().and_then(|mut current| current.take()) {
+    if let Some(abort) = download
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut current| current.take())
+    {
         abort();
     }
 }
@@ -746,7 +807,11 @@ async fn notch_info(app: AppHandle) -> Result<Option<notch::NotchInfo>, String> 
 }
 
 #[tauri::command]
-async fn notch_place(app: AppHandle, width: f64, height: f64) -> Result<Option<notch::NotchInfo>, String> {
+async fn notch_place(
+    app: AppHandle,
+    width: f64,
+    height: f64,
+) -> Result<Option<notch::NotchInfo>, String> {
     notch::place(&app, width, height)
 }
 
@@ -770,7 +835,8 @@ pub fn run() {
     // Before any thread starts: WebKitGTK reads how to draw once.
     graphics::choose();
     // Taken once: a later reopen for an update keeps a start at login in the background.
-    let reopened = std::env::var_os(REOPENED_VAR).is_some() || std::env::args().any(|a| a == REOPENED_ARG);
+    let reopened =
+        std::env::var_os(REOPENED_VAR).is_some() || std::env::args().any(|a| a == REOPENED_ARG);
     std::env::remove_var(REOPENED_VAR);
     remember_app_file();
     let builder = tauri::Builder::default()
@@ -792,12 +858,19 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![AUTOSTART_ARG])))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         // Without its click script: it takes every `target="_blank"` link in every page and asks over IPC, which
         // the site may not do, so the click did nothing. The main window routes those itself (`on_new_window`).
-        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_positioner::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Runners::default())
@@ -928,7 +1001,10 @@ pub fn run() {
             servers::load(&handle);
             tray::create(&handle)?;
             #[cfg(target_os = "macos")]
-            if let Some(ns) = handle.get_webview_window("popover").and_then(|w| w.ns_window().ok()) {
+            if let Some(ns) = handle
+                .get_webview_window("popover")
+                .and_then(|w| w.ns_window().ok())
+            {
                 keep_out_of_window_list(ns);
             }
             migrate_login_item(&handle);
@@ -965,7 +1041,10 @@ pub fn run() {
             // The last opening with the graphics card never painted: this one draws without it, and the app's
             // settings say so (when they next open, after a start at login).
             if graphics::fall_back(&handle) && !at_login {
-                let _ = app_layer::show(&handle, app_layer::Route::settings(Some(app_layer::Section::App), None));
+                let _ = app_layer::show(
+                    &handle,
+                    app_layer::Route::settings(Some(app_layer::Section::App), None),
+                );
             }
             // The app icon picked on this computer (ADR 0179).
             app_icon::show(&handle);
@@ -979,7 +1058,13 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.on_web_content_process_terminate(|webview| {
         let app = webview.app_handle();
-        health::note(app, &format!("the web process of {} ended: loading it again", webview.label()));
+        health::note(
+            app,
+            &format!(
+                "the web process of {} ended: loading it again",
+                webview.label()
+            ),
+        );
         if webview.label() == main_window::LABEL {
             cover::show(app);
         }
@@ -1041,49 +1126,30 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
                 *at = Some(Instant::now());
             }
         }
+        // Shown, hidden and minimized windows gain or lose focus: the tray's Show or Hide follows.
         WindowEvent::Focused(true) if window.label() == main_window::LABEL => {
             main_window::focused(window.app_handle());
             // The window came back (maybe from System Settings): this computer's essentials again (ADR 0265 §7).
             always_on::on_front(window.app_handle());
+            tray::window_changed(window.app_handle());
         }
         WindowEvent::Focused(false) if window.label() == main_window::LABEL => {
             main_window::keep_lights(window.app_handle());
+            tray::window_changed(window.app_handle());
         }
         WindowEvent::CloseRequested { api, .. } => {
             // The windows are made once and only hidden; quitting goes through "Quit". The main window goes to the
             // background (background.rs).
             api.prevent_close();
             if window.label() == main_window::LABEL {
-                window_state::remember(window, false);
-                // Settings and sheets end with the window (a setup on screen too, `prepare.rs`); the first run stays
-                // in it, its setup going on (Cancel stops it), and opening the app brings it back.
-                app_layer::window_closing(window.app_handle());
-                // A window that may be black on Linux (its page arrived on the graphics card and never painted)
-                // quits instead, so opening the app again draws a step safer (graphics.rs `decide`).
-                #[cfg(target_os = "linux")]
-                if cover::unpainted_on_gpu(window.app_handle()) {
-                    begin_quit(window.app_handle().clone());
-                    return;
-                }
-                // ⌘W in full screen: out of full screen first, so no empty Space stays behind.
-                #[cfg(not(target_os = "linux"))]
-                if main_window::in_full_screen(window) {
-                    let _ = window.set_fullscreen(false);
-                    let window = window.clone();
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(700));
-                        let _ = window.hide();
-                        background::closed(window.app_handle());
-                    });
-                    return;
-                }
-                let _ = window.hide();
-                background::closed(window.app_handle());
+                main_window::close(window);
                 return;
             }
             let _ = window.hide();
         }
-        WindowEvent::Moved(_) if window.label() == main_window::LABEL => window_state::remember(window, true),
+        WindowEvent::Moved(_) if window.label() == main_window::LABEL => {
+            window_state::remember(window, true)
+        }
         WindowEvent::Resized(_) if window.label() == main_window::LABEL => {
             window_state::remember(window, true);
             // Full screen in or out: the page's title bar keeps or drops the room for the buttons.
@@ -1106,9 +1172,20 @@ mod tests {
 
     #[test]
     fn a_reopen_by_hand_shows_the_windows_of_an_app_started_at_login() {
-        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>().into_iter();
-        assert!(started_at_login(args(&["agentes-chat", AUTOSTART_ARG]), false));
-        assert!(!started_at_login(args(&["agentes-chat", AUTOSTART_ARG]), true));
+        let args = |list: &[&str]| {
+            list.iter()
+                .map(|a| a.to_string())
+                .collect::<Vec<_>>()
+                .into_iter()
+        };
+        assert!(started_at_login(
+            args(&["agentes-chat", AUTOSTART_ARG]),
+            false
+        ));
+        assert!(!started_at_login(
+            args(&["agentes-chat", AUTOSTART_ARG]),
+            true
+        ));
         assert!(!started_at_login(args(&["agentes-chat"]), false));
         assert!(!started_at_login(args(&["agentes-chat"]), true));
     }
@@ -1126,31 +1203,68 @@ mod tests {
     #[test]
     fn a_relaunch_opens_the_bundle_it_runs_from() {
         assert_eq!(
-            bundle_of(Path::new("/Applications/agentes.chat.app/Contents/MacOS/agentes-chat")),
+            bundle_of(Path::new(
+                "/Applications/agentes.chat.app/Contents/MacOS/agentes-chat"
+            )),
             Some(std::path::PathBuf::from("/Applications/agentes.chat.app"))
         );
-        assert_eq!(bundle_of(Path::new("/Users/x/target/debug/agentes-chat")), None);
-        assert_eq!(bundle_of(Path::new("/Applications/x/Contents/MacOS/agentes-chat")), None);
+        assert_eq!(
+            bundle_of(Path::new("/Users/x/target/debug/agentes-chat")),
+            None
+        );
+        assert_eq!(
+            bundle_of(Path::new("/Applications/x/Contents/MacOS/agentes-chat")),
+            None
+        );
     }
 
     #[test]
     fn a_relaunch_keeps_the_arguments_and_says_a_reopen_once() {
-        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>().into_iter();
-        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), false), vec![AUTOSTART_ARG]);
-        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), true), vec![AUTOSTART_ARG, REOPENED_ARG]);
+        let args = |list: &[&str]| {
+            list.iter()
+                .map(|a| a.to_string())
+                .collect::<Vec<_>>()
+                .into_iter()
+        };
+        assert_eq!(
+            relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), false),
+            vec![AUTOSTART_ARG]
+        );
+        assert_eq!(
+            relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), true),
+            vec![AUTOSTART_ARG, REOPENED_ARG]
+        );
         // An update after a Reopen is no Reopen: the argument isn't carried on.
-        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), false), Vec::<String>::new());
-        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), true), vec![REOPENED_ARG]);
+        assert_eq!(
+            relaunch_args(args(&["agentes-chat", REOPENED_ARG]), false),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            relaunch_args(args(&["agentes-chat", REOPENED_ARG]), true),
+            vec![REOPENED_ARG]
+        );
     }
 
     #[test]
     fn what_opens_in_the_browser() {
-        assert!(is_sign_in_url("https://claude.ai/oauth/authorize?client_id=x"));
-        assert!(is_app_download("https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg"));
-        assert!(!is_app_download("https://app.agentes.chat.evil.com/api/desktop/download/x"));
-        assert!(!is_sign_in_url("https://claude.ai.evil.com/oauth/authorize?"));
-        assert!(is_help_page("https://agentes.chat/docs/run-on-your-computer#who"));
-        assert!(is_help_page("https://agentes.chat/pt/docs/computers#folders"));
+        assert!(is_sign_in_url(
+            "https://claude.ai/oauth/authorize?client_id=x"
+        ));
+        assert!(is_app_download(
+            "https://app.agentes.chat/api/desktop/download/0.6.0/agentes_0.6.0_universal.dmg"
+        ));
+        assert!(!is_app_download(
+            "https://app.agentes.chat.evil.com/api/desktop/download/x"
+        ));
+        assert!(!is_sign_in_url(
+            "https://claude.ai.evil.com/oauth/authorize?"
+        ));
+        assert!(is_help_page(
+            "https://agentes.chat/docs/run-on-your-computer#who"
+        ));
+        assert!(is_help_page(
+            "https://agentes.chat/pt/docs/computers#folders"
+        ));
         assert!(!is_help_page("https://agentes.chat.evil.com/docs/x"));
         assert!(!is_help_page("https://agentes.chat@evil.com/docs/x"));
         assert!(!is_help_page("https://agentes.chat/docsx"));
@@ -1174,11 +1288,22 @@ mod tests {
             &|| false,
         )
         .unwrap();
-        assert_eq!((ran.code, ran.cut, ran.out.len(), ran.err.as_str()), (Some(3), None, 200_000, "done\n"));
+        assert_eq!(
+            (ran.code, ran.cut, ran.out.len(), ran.err.as_str()),
+            (Some(3), None, 200_000, "done\n")
+        );
         // Out of time: ended, what it printed kept.
         let started = Instant::now();
-        let ran = run_program(&mut sh("echo early; exec sleep 5"), Duration::from_millis(300), &|| false).unwrap();
-        assert_eq!((ran.code, ran.cut, ran.out.as_str()), (None, Some(Cut::TooLong), "early\n"));
+        let ran = run_program(
+            &mut sh("echo early; exec sleep 5"),
+            Duration::from_millis(300),
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(
+            (ran.code, ran.cut, ran.out.as_str()),
+            (None, Some(Cut::TooLong), "early\n")
+        );
         assert!(started.elapsed() < Duration::from_secs(2));
         // Stopped (Cancel, quitting): at once, whatever its limit.
         let stop = AtomicBool::new(false);
@@ -1188,7 +1313,10 @@ mod tests {
                 stop.store(true, SeqCst);
             });
             let started = Instant::now();
-            let ran = run_program(&mut sh("exec sleep 5"), Duration::from_secs(60), &|| stop.load(SeqCst)).unwrap();
+            let ran = run_program(&mut sh("exec sleep 5"), Duration::from_secs(60), &|| {
+                stop.load(SeqCst)
+            })
+            .unwrap();
             assert_eq!(ran.cut, Some(Cut::Stopped));
             assert!(started.elapsed() < Duration::from_secs(2));
         });
@@ -1203,24 +1331,42 @@ mod tests {
             command
         };
         // It names a page, then takes longer than the first wait: the watcher gives it more time.
-        let script = "echo 'visit https://login.tailscale.com/f/serve?node=abc'; sleep 1; echo done";
+        let script =
+            "echo 'visit https://login.tailscale.com/f/serve?node=abc'; sleep 1; echo done";
         let mut seen = None;
-        let ran = run_watched(&mut sh(script), Duration::from_millis(300), &mut |so_far: &str| {
-            match so_far.split_whitespace().find(|w| w.starts_with("https://")) {
+        let ran = run_watched(
+            &mut sh(script),
+            Duration::from_millis(300),
+            &mut |so_far: &str| match so_far
+                .split_whitespace()
+                .find(|w| w.starts_with("https://"))
+            {
                 Some(url) => {
                     seen.get_or_insert(url.to_string());
                     Watch::WaitUpTo(Duration::from_secs(5))
                 }
                 None => Watch::Wait,
-            }
-        })
+            },
+        )
         .unwrap();
-        assert_eq!((ran.code, ran.cut), (Some(0), None), "it finished on its own");
+        assert_eq!(
+            (ran.code, ran.cut),
+            (Some(0), None),
+            "it finished on its own"
+        );
         assert!(ran.out.ends_with("done\n"));
-        assert_eq!(seen.as_deref(), Some("https://login.tailscale.com/f/serve?node=abc"));
+        assert_eq!(
+            seen.as_deref(),
+            Some("https://login.tailscale.com/f/serve?node=abc")
+        );
         // Told to stop: it ends at once, well before its own end.
         let started = Instant::now();
-        let ran = run_watched(&mut sh("exec sleep 5"), Duration::from_secs(10), &mut |_| Watch::Stop).unwrap();
+        let ran = run_watched(
+            &mut sh("exec sleep 5"),
+            Duration::from_secs(10),
+            &mut |_| Watch::Stop,
+        )
+        .unwrap();
         assert_eq!(ran.cut, Some(Cut::Stopped));
         assert!(started.elapsed() < Duration::from_secs(2));
     }

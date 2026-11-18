@@ -148,6 +148,11 @@ export const desktopPtBR = {
     pauseHintServer: "O que já está rodando termina normalmente. O servidor segue no ar.",
     resume: "Retomar os agentes",
     open: "Abrir o agentes.chat",
+    menu: {
+      show: "Mostrar",
+      hide: "Ocultar",
+      quit: "Sair",
+    },
     thisMac: "Configurações deste {{device}}",
     quit: "Sair do agentes.chat",
     pausedFor1h: "Pausado por 1 hora",
@@ -903,7 +908,7 @@ export const desktopPtBR = {
       notchDesc: "Em MacBooks com notch: quem está trabalhando aparece em volta da câmera.",
       compatTitle: "Modo compatível",
       compatDesc:
-        "Desenha a janela de um jeito que funciona com mais placas de vídeo e, se ainda falhar, sem a placa. Use se a janela ficar preta, cortada ou travada.",
+        "Desenha a janela sem a placa de vídeo. É mais lento, mas funciona em qualquer computador. Use se a janela ficar preta, cortada ou travada.",
       compatReopen: "Vale ao reabrir o app.",
       reopenNow: "Reabrir agora",
       compatFellBack: "A janela não abriu com a placa de vídeo. Ela abriu no modo compatível.",

@@ -1034,9 +1034,41 @@ pub fn front(app: &AppHandle) -> Result<(), String> {
     crate::background::showing(app);
     let _ = window.unminimize();
     window.show().map_err(|e| e.to_string())?;
+    // Told rather than read: on Linux the window takes the request a moment to reach the system.
+    crate::tray::window_going(app, true);
     window.set_focus().map_err(|e| e.to_string())?;
     focus_top(app, false);
     Ok(())
+}
+
+/// The main window's one close path: its red button, ⌘W and the tray's Hide all keep the same state.
+pub fn close(window: &tauri::Window) {
+    let app = window.app_handle();
+    crate::window_state::remember(window, false);
+    // Settings and sheets end with the window; the first run stays in it while its setup goes on.
+    crate::app_layer::window_closing(app);
+    // A window that may be black on Linux quits, so the next opening draws a step safer.
+    #[cfg(target_os = "linux")]
+    if crate::cover::unpainted_on_gpu(app) {
+        crate::begin_quit(app.clone());
+        return;
+    }
+    // ⌘W in full screen: out of full screen first, so no empty Space stays behind.
+    #[cfg(not(target_os = "linux"))]
+    if in_full_screen(window) {
+        let _ = window.set_fullscreen(false);
+        let window = window.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            let _ = window.hide();
+            crate::background::closed(window.app_handle());
+            crate::tray::window_going(window.app_handle(), false);
+        });
+        return;
+    }
+    let _ = window.hide();
+    crate::background::closed(app);
+    crate::tray::window_going(app, false);
 }
 
 /// The main window is the one in front (focus moves only inside it, never brings it forward).
