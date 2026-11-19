@@ -209,17 +209,18 @@ html[data-pointer] :focus-visible {
  * container's face into its own in dark.
  */
 :where(
-  .ac-dialog,
-  .ac-details,
-  .ac-card,
-  .ac-list,
-  .ac-menu,
-  .ac-toast,
-  .ac-glass,
-  .ac-composer,
-  .ac-approval,
-  .ac-alert
-) > * {
+    .ac-dialog,
+    .ac-details,
+    .ac-card,
+    .ac-list,
+    .ac-menu,
+    .ac-toast,
+    .ac-glass,
+    .ac-composer,
+    .ac-approval,
+    .ac-alert
+  )
+  > * {
   --raised: var(--raised-2);
   --surface-raised: var(--raised-2);
   --card-face-top: var(--raised-2);
@@ -2868,7 +2869,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
  * top.
  */
 :is(.ac-menu__item, .ac-search__option):has(> .ac-menu__label > .ac-menu__desc)
-> .ac-menu__leading:has(> .ac-icon, > .ac-brand--xs, > .ac-avatar--xs, > .ac-avatar--sm, > .ac-avatar-stack) {
+  > .ac-menu__leading:has(> .ac-icon, > .ac-brand--xs, > .ac-avatar--xs, > .ac-avatar--sm, > .ac-avatar-stack) {
   align-self: flex-start;
   /* Browsers without the lh unit: the option's 20px line. */
   translate: 0 calc(10px - var(--cap-mid) - 50%);
@@ -2962,7 +2963,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
    under its name and wraps at the menu's width, as in a menu without faces, its glyph on the name's line. What that line
    says (the server's address) is the point of it, so it is never cut. */
 .ac-menu--dropdown:has(.ac-menu__leading > .ac-avatar)
-.ac-menu__item:not(:has(> .ac-menu__leading)):has(> .ac-menu__label > .ac-menu__desc) {
+  .ac-menu__item:not(:has(> .ac-menu__leading)):has(> .ac-menu__label > .ac-menu__desc) {
   align-items: flex-start;
   padding-block: calc((var(--menu-item-h) - 20px) / 2);
 }
@@ -3295,10 +3296,12 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog {
   position: fixed;
   z-index: var(--z-dialog);
-  left: 50%;
-  /* Centred in the window's room under `--window-top`. */
-  top: calc(50% + var(--window-top) / 2);
-  transform: translate(-50%, -50%);
+  /* Centered by layout, not a transform: a half-pixel translate makes WebKitGTK sample the layer
+     with linear filtering and blur the text (https://bugs.webkit.org/show_bug.cgi?id=299602).
+     Centered in the window's room under `--window-top`. */
+  inset: var(--window-top) 0 0;
+  margin: auto;
+  height: fit-content;
   width: min(var(--ac-dialog-width, var(--dialog-md)), calc(100% - 32px));
   /* Fixed head and foot; the body scrolls (viewport minus margins). */
   max-height: calc(100vh - 48px - var(--window-top));
@@ -4409,10 +4412,10 @@ html:not([data-pointer]) .ac-back:focus-visible {
 .ac-details {
   position: fixed;
   z-index: var(--z-dialog);
-  left: 50%;
-  /* Centred in the window's room under `--window-top`, as `.ac-dialog`. */
-  top: calc(50% + var(--window-top) / 2);
-  transform: translate(-50%, -50%);
+  /* Centered by layout, as in `.ac-dialog`, in the window's room under `--window-top`. */
+  inset: var(--window-top) 0 0;
+  margin: auto;
+  height: fit-content;
   width: min(720px, calc(100% - 48px));
   max-height: calc(100vh - 48px - var(--window-top));
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback for older browsers */
@@ -6124,7 +6127,7 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-out {
   to {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.98);
+    transform: scale(0.98);
   }
 }
 @keyframes ac-chip-in {
@@ -6147,11 +6150,11 @@ html:not([data-pointer]) .ac-switch:focus-visible {
 @keyframes ac-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.97);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: none;
   }
 }
 @keyframes ac-pop-down {
@@ -10014,9 +10017,10 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
   --palette-pad: 6px;
   position: fixed;
   z-index: var(--z-dialog);
-  left: 50%;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   top: 14vh;
-  transform: translateX(-50%);
   width: min(620px, calc(100% - 32px));
   border-radius: var(--radius-section);
   overflow: hidden;
@@ -11266,9 +11270,10 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
  * scrolling sideways in its own track when its choices are wider.
  */
 .ac-toolbar[data-stack]:has(
-  > .ac-toolbar__filters > :only-child:not(.ac-filterbar, .ac-seg),
-  > .ac-toolbar__filters > .ac-filterbar:only-child > :only-child
-) > :is(.ac-toolbar__filters, .ac-toolbar__actions) {
+    > .ac-toolbar__filters > :only-child:not(.ac-filterbar, .ac-seg),
+    > .ac-toolbar__filters > .ac-filterbar:only-child > :only-child
+  )
+  > :is(.ac-toolbar__filters, .ac-toolbar__actions) {
   order: 1;
 }
 .ac-toolbar[data-stack]:has(> .ac-toolbar__actions):has(
@@ -12050,7 +12055,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
      tap leaves behind, or a tap on a control in the row, would put it on the text. A field one types in is :focus-visible
      after a tap too, so it doesn't count (`:read-write`). */
   .ac-msg:is(:hover, :focus-within):not(:has(:focus-visible:not(:read-write)))
-  .ac-msg__actions:not([data-open="true"], :has([aria-expanded="true"])) {
+    .ac-msg__actions:not([data-open="true"], :has([aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }
@@ -12229,6 +12234,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     right: 0;
     bottom: 0;
     left: 0;
+    margin: 0;
     transform: none;
     width: 100%;
     max-height: calc(100vh - 12px - var(--window-top));
@@ -12245,6 +12251,7 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
   .ac-details--lg,
   .ac-details--xl {
     inset: 0;
+    margin: 0;
     transform: none;
     width: 100%;
     max-height: none;
