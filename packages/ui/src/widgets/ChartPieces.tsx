@@ -13,7 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
-import type { AgentColorName } from "../agent/engine.js";
+import type { AgentColorName, SkyPair } from "../agent/engine.js";
 import { cx } from "../cx";
 import { useDarkTheme } from "../hooks/useDarkTheme";
 import {
@@ -174,7 +174,7 @@ export function paintLineArea(
   points: readonly (readonly [number, number])[],
   width: number,
   height: number,
-  color: AgentColorName,
+  color: AgentColorName | SkyPair,
   dark: boolean,
   bleed = false,
   depth = bleed ? 2 : 1,

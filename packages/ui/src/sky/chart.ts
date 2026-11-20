@@ -11,7 +11,7 @@ import { bayerAt, mix } from "./math";
 export const CHART_CELL = 1;
 
 /** The fill ramp, light to deep (6 tones). */
-export function chartRamp(color: AgentColorName = "sky"): string[] {
+export function chartRamp(color: AgentColorName | SkyPair = "sky"): string[] {
   const [top, bottom] = gradientOf(color);
   return [
     mix(top, "#ffffff", 0.55),
@@ -24,24 +24,15 @@ export function chartRamp(color: AgentColorName = "sky"): string[] {
 }
 
 /** The line's stroke and its points. */
-export function chartInk(color: AgentColorName = "sky", dark = false): string {
+export function chartInk(color: AgentColorName | SkyPair = "sky", dark = false): string {
   const [top, bottom] = gradientOf(color);
   return dark ? top : bottom;
 }
 
-/** About a dark card's color: the dark area tones are the agent's deep tone taken part of the way into it. */
-const DARK_CARD = "#202020";
-
-/**
- * The two tones of the area under a line (near the line, then farther down), a step toward the card: the light one
- * from the agent's light tone toward white, the dark one from its deep tone toward the dark card. Bars, a goal's fill
- * and a ranking's bars take the near one (`widgetTones`).
- */
-export function chartAreaTones(color: AgentColorName = "sky", dark = false): [string, string] {
-  const [top, bottom] = gradientOf(color);
-  return dark
-    ? [mix(bottom, DARK_CARD, 0.32), mix(bottom, DARK_CARD, 0.58)]
-    : [mix(top, "#ffffff", 0.42), mix(top, "#ffffff", 0.68)];
+/** The two tones of the area under a line (near the line, then farther down). */
+export function chartAreaTones(color: AgentColorName | SkyPair = "sky", dark = false): [string, string] {
+  const r = chartRamp(color);
+  return dark ? [r[4] as string, r[5] as string] : [r[1] as string, r[0] as string];
 }
 
 /** A pie's slices, strongest first (and the legend's swatches). */
