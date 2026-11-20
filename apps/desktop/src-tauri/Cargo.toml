@@ -52,6 +52,7 @@ libc = "0.2"
 rust-ini = "=0.21.1"
 # The site's web view itself (main_window.rs, graphics.rs): the copy Tauri already builds with, at its features.
 webkit2gtk = { version = "2", features = ["v2_40"] }
+gdk = "0.18"
 # Whether a tray shows the app's icon (background.rs `tray_watched`): the copy the notification plugin already builds
 # with (notify-rust), at its features.
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }

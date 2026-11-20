@@ -439,9 +439,9 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             }
             _ => true,
         });
-    let builder = match place {
-        Some(p) => builder.position(p.x, p.y),
-        None => builder.center(),
+    let builder = match (place, crate::graphics::native_wayland()) {
+        (Some(p), false) => builder.position(p.x, p.y),
+        _ => builder.center(),
     };
     #[cfg(target_os = "windows")]
     let builder = builder.zoom_hotkeys_enabled(true);
