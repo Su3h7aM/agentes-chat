@@ -1564,7 +1564,7 @@ function ChannelView({
     [gap, older, latestStart],
   );
   const [newerLoading, setNewerLoading] = useState(false);
-  const anchor = useRef<{ row: HTMLElement; top: number } | null>(null);
+  const anchor = useRef<{ row: Element; top: number } | null>(null);
   /** Keeps what's on screen where it is as older rows land: the list moves down by what lands above its first row. */
   const keepPlace = () => {
     const el = scroller.current;
@@ -1592,9 +1592,24 @@ function ChannelView({
     api.chat
       .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
       .then((page) => {
-        if (epoch !== olderEpoch.current) return;
-        keepPlace();
-        olderComing.current = true;
+        // Capture the visible row at response time, after any scrolling while the request was pending.
+        const el = scroller.current;
+        if (el) {
+          const box = el.getBoundingClientRect();
+          let row: Element | undefined;
+          for (const child of el.children) {
+            if (child.classList.contains("channel__spacer")) continue;
+            const rect = child.getBoundingClientRect();
+            if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
+            row ??= child;
+            // A day divider can move above the new rows; prefer a message that stays in place among them.
+            if (child.classList.contains("ac-msg")) {
+              row = child;
+              break;
+            }
+          }
+          anchor.current = row ? { row, top: row.getBoundingClientRect().top - box.top } : null;
+        }
         // Drawn in slices: fifty rows in one task would hold the page still while the person scrolls on.
         startTransition(() => {
           setOlder((prev) => {
@@ -1659,13 +1674,14 @@ function ChannelView({
     if (olderState !== "loading") olderComing.current = false;
     if (!el || !a) return;
     anchor.current = null;
-    // Other rows drawn first (the rest at once, on the first scroll up): theirs are held from the row's place now.
-    if (olderComing.current && a.row.isConnected) anchor.current = { row: a.row, top: topInList(el, a.row) };
-    // Scroll anchoring already moved a list that isn't at its very top (Chromium, measured: also when only read here).
+    if (!el || !a || !el.contains(a.row)) return;
+    // Native scroll anchoring already moved a list that isn't at its very top.
     if (anchorsScroll() && el.scrollTop > 0) return;
     // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
     if (a.row.isConnected) listMover(el).by(topInList(el, a.row) - a.top);
-  }, [older, drawAll]);
+    const shift = a.row.getBoundingClientRect().top - el.getBoundingClientRect().top - a.top;
+    if (shift !== 0) el.scrollTop += shift;
+  }, [older]);
   // Older pages reached the conversation's first message (or it has no older ones): what stands above that message, a
   // group's cover or a DM's intro, shows only then. Shown sooner, older messages would land under it, and the list,
   // holding it in place, would push what the person reads down by a page.
@@ -3378,6 +3394,11 @@ function ChannelView({
                             onPointerDown={(e) => (e.target === e.currentTarget ? markUpGesture() : markGesture())}
                             onKeyDown={(e) => (isScrollUpKey(e) ? markUpGesture() : markGesture())}
                             onScroll={(e) => {
+                              const pendingAnchor = anchor.current;
+                              if (pendingAnchor && e.currentTarget.contains(pendingAnchor.row))
+                                pendingAnchor.top =
+                                  pendingAnchor.row.getBoundingClientRect().top -
+                                  e.currentTarget.getBoundingClientRect().top;
                               const previousTop = lastScrollTop.current;
                               lastScrollTop.current = e.currentTarget.scrollTop;
                               measureFar(e.currentTarget);
