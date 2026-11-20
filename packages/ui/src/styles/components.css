@@ -9391,10 +9391,12 @@ html:not([data-pointer]) :is([data-theme="dark"] .ac-composer):has(textarea:focu
 .ac-composer[data-wide] textarea {
   padding-inline: calc((var(--composer-btn) - var(--composer-icon)) / 2);
 }
-/* Composer measures the text to set the height. Let the box grow up to its scroll limit. */
+/* In the column the field grows with its text. Composer measures it where field-sizing is unavailable. */
 .ac-composer textarea {
   flex: none;
-  min-width: 0;
+  field-sizing: content;
+  font-size: var(--msg-text);
+  line-height: var(--composer-line);
   min-height: var(--composer-row);
   max-height: 240px;
   padding: calc((var(--composer-row) - var(--composer-line)) / 2) var(--space-2);

@@ -76,43 +76,30 @@ function getObserver(): ResizeObserver | null {
  */
 export function useOverflows(box: RefObject<HTMLElement | null>, active = true, over?: number, under = over): boolean {
   const [cut, setCut] = useState(false);
-  const cutRef = useRef(false);
+  // The last answer given, so a measure that finds the same one sets nothing and the hysteresis reads what was shown.
+  const answered = useRef<boolean | undefined>(undefined);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !active) return;
-    const applyCut = (next: boolean) => {
-      if (next === cutRef.current) return;
-      cutRef.current = next;
-      setCut(next);
+    const measure = (beforePaint = false) => {
+      if (el.checkVisibility?.({ contentVisibilityAuto: true }) === false) return;
+      // Once cut, the box shows whole again only under `under`, not `over` (the hysteresis in the doc above).
+      const limit = (answered.current ? under : over) ?? el.clientHeight;
+      const next = el.scrollHeight > limit + 1;
+      if (next === answered.current) return;
+      answered.current = next;
+      if (beforePaint) flushSync(() => setCut(next));
+      else setCut(next);
     };
-    const measure = () => {
-      const was = cutRef.current;
-      const height = el.scrollHeight;
-      const next = height > ((was ? under : over) ?? el.clientHeight) + 1;
-      applyCut(next);
-    };
-    // A conversation's rows are skipped while off screen (`content-visibility: auto` in layout.css): measuring one
-    // lays it out anyway. Visible rows measure in React's single useLayoutEffect read pass (zero interleaved writes);
-    // skipped rows are measured in one shared ResizeObserver batch once they come on screen.
-    if (el.checkVisibility?.({ contentVisibilityAuto: true }) !== false) measure();
-    const ro = getObserver();
-    if (!ro) return;
-    const child = el.firstElementChild;
-    const item: Entry = { el, child, over, under, getCut: () => cutRef.current, applyCut };
-    observed.set(el, item);
-    ro.observe(el);
-    if (child) {
-      childToParent.set(child, el);
-      ro.observe(child);
-    }
-    return () => {
-      observed.delete(el);
-      ro.unobserve(el);
-      if (child) {
-        childToParent.delete(child);
-        ro.unobserve(child);
-      }
-    };
+    // A row off screen is skipped (`content-visibility: auto`) and measuring it lays it out anyway: its observer
+    // measures it once it is seen, before that frame paints (`flushSync`). Without `checkVisibility` it is at once.
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const resized = new ResizeObserver(() => measure(true));
+    // The box itself while it still grows towards its `max-height`, its first child for what it holds past it.
+    resized.observe(el);
+    if (el.firstElementChild) resized.observe(el.firstElementChild);
+    return () => resized.disconnect();
   }, [box, active, over, under]);
   return cut;
 }

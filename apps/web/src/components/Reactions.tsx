@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useDirectory } from "@/hooks/useDirectory";
+import type { Directory } from "@/hooks/useDirectory";
 import { AgentAvatar } from "./AgentAvatar";
 import { useCorrectionAsk } from "./CorrectionAsk";
 import { useOrg } from "./org-context";
@@ -107,11 +107,21 @@ export function ReactButton({ reactions }: { reactions: MessageReactionState }) 
  * Pills under a message (people's and agents'): emoji + count, pressed when
  * mine, who reacted in the tooltip and the accessible name; "+" adds another.
  */
-export function MessageReactions({ reactions }: { reactions: MessageReactionState }) {
+export function MessageReactions({
+  messageId,
+  directory: dir,
+  initial,
+  feedback,
+}: {
+  messageId: string;
+  directory: Directory;
+  initial?: ReactionCount[];
+  /** An agent's reply: 👍/👎 replace each other (they teach the agent). */
+  feedback?: boolean;
+}) {
   const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  const { list, toggle, userId, labels } = reactions;
+  const labels = useEmojiLabels();
+  const { list, toggle, userId } = useMessageReactions(messageId, initial, { feedback });
   const shown = list.filter((r) => r.count > 0);
   if (shown.length === 0) return null;
   const nameOf = (id: string) =>
