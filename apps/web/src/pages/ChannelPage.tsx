@@ -254,11 +254,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
+  Component,
+  cloneElement,
   createContext,
   Fragment,
   memo,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   Suspense,
   startTransition,
   useCallback,
@@ -272,7 +275,18 @@ import {
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { anchorShift, anchorsScroll, listMover, markDrawn, type RowResize, topInList } from "@/chat/anchor";
+import {
+  anchorShift,
+  anchorsScroll,
+  listMover,
+  markDrawn,
+  type RestoredAnchor,
+  type RowResize,
+  restoreAnchorPosition,
+  topInList,
+  type VisibleAnchor,
+  visibleAnchor,
+} from "@/chat/anchor";
 import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice } from "@/chat/ChatVoice";
@@ -462,7 +476,7 @@ import { useWikiLinkRenderer } from "@/components/WikiLinks";
 import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
-import { useDirectory } from "@/hooks/useDirectory";
+import { type Directory, useDirectory } from "@/hooks/useDirectory";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -1506,14 +1520,14 @@ function ChannelView({
   );
   const [newerLoading, setNewerLoading] = useState(false);
   const manualAnchor = desktopPlatform() === "linux" || !anchorsScroll();
-  const anchor = useRef<{ row: Element; top: number } | null>(null);
+  const anchor = useRef<VisibleAnchor | null>(null);
   /** Keeps what's on screen where it is as older rows land: the list moves down by what lands above its first row. */
   const keepPlace = () => {
     const el = scroller.current;
     const row = el?.querySelector<HTMLElement>(".ac-msg");
     if (el && row) anchor.current = { row, top: topInList(el, row) };
   };
-  const restoredAnchor = useRef<{ row: Element; contentTop: number } | null>(null);
+  const restoredAnchor = useRef<RestoredAnchor | null>(null);
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || !messages.data) return;
@@ -1528,22 +1542,7 @@ function ChannelView({
       .then((page) => {
         // Capture the visible row at response time, after any scrolling while the request was pending.
         const el = scroller.current;
-        if (el) {
-          const box = el.getBoundingClientRect();
-          let row: Element | undefined;
-          for (const child of el.children) {
-            if (child.classList.contains("channel__spacer")) continue;
-            const rect = child.getBoundingClientRect();
-            if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
-            row ??= child;
-            // A day divider can move above the new rows; prefer a message that stays in place among them.
-            if (child.classList.contains("ac-msg")) {
-              row = child;
-              break;
-            }
-          }
-          anchor.current = row ? { row, top: row.getBoundingClientRect().top - box.top } : null;
-        }
+        if (el) anchor.current = visibleAnchor(el);
         // Drawn in slices: fifty rows in one task would hold the page still while the person scrolls on.
         startTransition(() => {
           setOlder((prev) => {
@@ -1589,15 +1588,11 @@ function ChannelView({
     const el = scroller.current;
     const a = anchor.current;
     anchor.current = null;
-    if (!el || !a || !el.contains(a.row)) return;
+    if (!el || !a) return;
     // Native scroll anchoring already moved a list that isn't at its very top, where this list trusts it.
     if (!manualAnchor && el.scrollTop > 0) return;
-    // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
-    const top = a.row.getBoundingClientRect().top - el.getBoundingClientRect().top;
-    const shift = top - a.top;
-    const contentTop = top + el.scrollTop;
-    if (shift !== 0) el.scrollTop += shift;
-    if (manualAnchor) restoredAnchor.current = { row: a.row, contentTop };
+    const restored = restoreAnchorPosition(el, a);
+    if (manualAnchor) restoredAnchor.current = restored;
   }, [older, manualAnchor]);
   // Older pages reached the conversation's first message (or it has no older ones): what stands above that message, a
   // group's cover or a DM's intro, shows only then. Shown sooner, older messages would land under it, and the list,
@@ -3361,6 +3356,7 @@ function ChannelView({
                                   <ErrorBoundary resetKey={m} fallback={unshownLine}>
                                     <TimelineMessage
                                       message={m}
+                                      directory={dir}
                                       grouped={false}
                                       entering={false}
                                       modelLabels={NO_LABELS}
@@ -3374,6 +3370,7 @@ function ChannelView({
                                   items={repliesPending || introPending || seeking ? NO_ROWS : timeline}
                                   // Held rows aren't its first load: counted then, they would all enter as new ones.
                                   ready={serverRead && !repliesPending && !introPending && !seeking}
+                                  directory={dir}
                                   slots={gap ? NO_SLOTS : slots}
                                   runKeys={runKeys.current}
                                   divider={divider}
@@ -3384,6 +3381,9 @@ function ChannelView({
                                   seenId={thread ? null : seenId}
                                   progressive={opensAtEnd}
                                   openThreadId={panel?.id ?? null}
+                                  scroller={scroller}
+                                  stick={stick}
+                                  restoredAnchor={manualAnchor ? restoredAnchor : undefined}
                                 />
                                 {repliesPending && (
                                   <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
@@ -3802,6 +3802,7 @@ function ChannelView({
                       <ErrorBoundary resetKey={m} fallback={unshownLine}>
                         <TimelineMessage
                           message={m}
+                          directory={dir}
                           grouped={grouped}
                           entering={false}
                           modelLabels={NO_LABELS}
@@ -3874,8 +3875,29 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
   });
 }
 
-/** The rows a conversation opening at its end draws first: more than a tall screen shows. */
-const FIRST_ROWS = 30;
+class ProgressiveAnchor extends Component<{
+  whole: boolean;
+  scroller: RefObject<HTMLElement | null>;
+  stick: RefObject<boolean>;
+  restoredAnchor?: RefObject<RestoredAnchor | null>;
+  children: ReactNode;
+}> {
+  getSnapshotBeforeUpdate(previous: Readonly<this["props"]>): VisibleAnchor | null {
+    const { whole, scroller, stick, restoredAnchor } = this.props;
+    const el = scroller.current;
+    return restoredAnchor && !previous.whole && whole && el && !stick.current ? visibleAnchor(el) : null;
+  }
+
+  componentDidUpdate(_previous: Readonly<this["props"]>, _state: unknown, anchor: VisibleAnchor | null) {
+    const { scroller, restoredAnchor } = this.props;
+    const el = scroller.current;
+    if (el && anchor && restoredAnchor) restoredAnchor.current = restoreAnchorPosition(el, anchor);
+  }
+
+  render() {
+    return this.props.children;
+  }
+}
 
 /**
  * Persisted rows, then the agents' live blocks at the end (their replies are posted there, after what people sent
@@ -3883,8 +3905,12 @@ const FIRST_ROWS = 30;
  * keyed list: an answer seen live is drawn under its block's key, so the final message takes a drawn block's place
  * without a remount. Memoized: a run's events don't re-render it.
  */
+/** The rows a conversation opening at its end draws first: more than a tall screen shows. */
+const FIRST_ROWS = 30;
+
 const Timeline = memo(function Timeline({
   items,
+  directory,
   ready,
   slots,
   runKeys,
@@ -3896,8 +3922,12 @@ const Timeline = memo(function Timeline({
   seenId = null,
   progressive = false,
   openThreadId = null,
+  scroller,
+  stick,
+  restoredAnchor,
 }: {
   items: ReturnType<typeof buildTimeline>;
+  directory: Directory;
   /** The first page loaded: rows from then on slide in. */
   ready: boolean;
   /** The agents' blocks at work (`chat/run-slots.ts`). */
@@ -3919,6 +3949,9 @@ const Timeline = memo(function Timeline({
   progressive?: boolean;
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
+  scroller: RefObject<HTMLElement | null>;
+  stick: RefObject<boolean>;
+  restoredAnchor?: RefObject<RestoredAnchor | null>;
 }) {
   const { t, i18n } = useTranslation();
   // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
@@ -4109,6 +4142,7 @@ const Timeline = memo(function Timeline({
       <RunBlock
         key={slot.key}
         runId={slot.runId}
+        directory={directory}
         grouped={false}
         entering={blockEnters.current.get(slot.key) ?? false}
         modelLabels={modelLabels}
@@ -4184,6 +4218,7 @@ const Timeline = memo(function Timeline({
           key={blockKey}
           runId={m.agentRunId}
           message={m}
+          directory={directory}
           grouped={grouped}
           entering={false}
           modelLabels={modelLabels}
@@ -4196,6 +4231,7 @@ const Timeline = memo(function Timeline({
         <TimelineMessage
           key={item.key}
           message={m}
+          directory={directory}
           grouped={grouped}
           entering={entering}
           modelLabels={modelLabels}
@@ -4219,20 +4255,22 @@ const Timeline = memo(function Timeline({
   // so streaming never retries it, and its final message landing does.
   return (
     <OpenThreadContext.Provider value={openThreadId}>
-      <ConsultGroupsProvider value={consultGroups}>
-        <StopsProvider value={stops}>
-          {rows.map((row) => (
-            <ErrorBoundary
-              key={row.key}
-              resetKey={row.props.message}
-              onError={() => markUnshown(row.key)}
-              fallback={unshownLine}
-            >
-              {row}
-            </ErrorBoundary>
-          ))}
-        </StopsProvider>
-      </ConsultGroupsProvider>
+      <ProgressiveAnchor whole={whole} scroller={scroller} stick={stick} restoredAnchor={restoredAnchor}>
+        <ConsultGroupsProvider value={consultGroups}>
+          <StopsProvider value={stops}>
+            {rows.map((row) => (
+              <ErrorBoundary
+                key={row.key}
+                resetKey={row.props.message}
+                onError={() => markUnshown(row.key)}
+                fallback={unshownLine}
+              >
+                {row}
+              </ErrorBoundary>
+            ))}
+          </StopsProvider>
+        </ConsultGroupsProvider>
+      </ProgressiveAnchor>
     </OpenThreadContext.Provider>
   );
 });
@@ -4300,6 +4338,7 @@ function RunBlock({
 }: {
   runId: string;
   message?: MessageType;
+  directory: Directory;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -5036,6 +5075,38 @@ function WorkingApp({ app }: { app: ToolLine }) {
   );
 }
 
+/** Keep consultation updates inside the pair row instead of re-rendering the whole message. */
+function ReplyConsultPair({
+  message: m,
+  live,
+  lastOfRun,
+  row,
+}: {
+  message: MessageType;
+  live: boolean;
+  lastOfRun: boolean;
+  row: ReactElement<{ children: ReactElement<{ grouped?: boolean }> }>;
+}) {
+  const consulted = useMemo(() => consultationsOf(m.meta), [m.meta]);
+  const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
+  const replyRun = isMediaAfterReply(m.meta) ? null : m.agentRunId;
+  const consults = useReplyConsults(
+    m.local ? null : live ? m.agentRunId : lastOfRun ? replyRun : null,
+    consulted,
+    !live,
+    reached,
+  );
+  const handedWorks = lastOfRun && !m.local ? (m.handedWorks ?? []) : [];
+  const paired = consults.filter((c) => !handedWorks.some((w) => w.handedBy?.consultationId === c.id));
+  const pair = m.author.id && paired.length > 0 ? <ConsultPairRow askerId={m.author.id} items={paired} /> : null;
+  return (
+    <>
+      {pair}
+      {pair ? cloneElement(row.props.children, { grouped: false }) : row.props.children}
+    </>
+  );
+}
+
 /**
  * One row; agent replies get feedback actions, people's messages get receipts. With `live`, the agent's
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
@@ -5043,6 +5114,7 @@ function WorkingApp({ app }: { app: ToolLine }) {
  */
 export const TimelineMessage = memo(function TimelineMessage({
   message: m,
+  directory: dir,
   grouped,
   entering,
   modelLabels,
@@ -5059,6 +5131,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   answer = false,
 }: {
   message: MessageType;
+  directory: Directory;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -5100,7 +5173,6 @@ export const TimelineMessage = memo(function TimelineMessage({
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
   const slowSend = useAfter(500, local === "pending");
-  const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pushAsk = useContext(PushAskContext);
   // Its own thread only: a reply landing in another thread doesn't draw this row again.
@@ -5267,16 +5339,23 @@ export const TimelineMessage = memo(function TimelineMessage({
   // message here; a run at work shows them on none until its reply comes, the working line says them) and the ones
   // its `meta.consulted` names.
   const consulted = useMemo(() => (m.author.type === "agent" ? consultationsOf(m.meta) : []), [m.author.type, m.meta]);
+-  const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
   // One that ended badly has no reply to come: its block shows them.
   const showsAsked = live ? live.status === "failed" : lastOfRun;
   const consults = useReplyConsults(
+-    m.author.type !== "agent" || m.local ? null : live ? m.agentRunId : lastOfRun ? replyRun : null,
     m.author.type !== "agent" || m.local || !showsAsked ? null : live ? m.agentRunId : replyRun,
     consulted,
     !live,
+-    reached,
   );
   // Work it handed over that reports here: its line under this reply says what the pair row would.
+-  const handedWorks = lastOfRun && !m.local ? (m.handedWorks ?? []) : [];
+-  const paired = consults.filter((c) => !handedWorks.some((w) => w.handedBy?.consultationId === c.id));
   const handedWorks = useHandedWorks(m.id);
   const pair =
+-    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
+-      <ConsultPairRow askerId={m.author.id} items={paired} />
     m.author.type === "agent" && m.author.id && consults.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={consults} />
     ) : null;
@@ -5439,10 +5518,14 @@ export const TimelineMessage = memo(function TimelineMessage({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = rowLook?.style === "bubbles";
-  const requestHead = askOnly ? { who: bubbled && rowLook?.names !== false ? authorNode : null } : null;
-  const row = (
+  const requestHead = askOnly
+    ? {
+        who: bubbled && rowLook?.names !== false ? authorNode : null,
+        time: bubbled ? <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time> : null,
+      }
+    : null;
+  const messageRow = (
     <>
-      {pair}
       <Message
         agent={m.author.type === "agent"}
         data-message-id={live ? undefined : m.id}
@@ -5459,7 +5542,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                 ? m.id
                 : undefined
         }
-        grouped={grouped && !waiting && !pair}
+        grouped={grouped && !waiting}
         own={own}
         run={run}
         bare={waiting || !bodyShown}
@@ -5548,15 +5631,15 @@ export const TimelineMessage = memo(function TimelineMessage({
         aside={
           receipted || seenSlot ? (
             <>
-              {receipted && <MessageReceipts message={m} part="check" />}
-              {seenSlot && <SeenMark personId={seen ? dmPersonId : undefined} />}
+              {receipted && <MessageReceipts message={m} part="check" directory={dir} />}
+              {seenSlot && <SeenMark personId={seen ? dmPersonId : undefined} directory={dir} />}
             </>
           ) : undefined
         }
         foot={
           receipted ? (
             <>
-              <MessageReceipts message={m} part="line" />
+              <MessageReceipts message={m} part="line" directory={dir} />
               {m.author.type === "person" && m.mentionedAgentIds.length > 0 && <TalkAskLines message={m} />}
             </>
           ) : undefined
@@ -5784,7 +5867,9 @@ export const TimelineMessage = memo(function TimelineMessage({
               {missionCommand && <MissionCommandCard command={missionCommand} />}
               {missionSuggestion && <MissionSuggestionBar message={m} suggestion={missionSuggestion} />}
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-              {!m.local && !readOnly && <MessageReactions messageId={m.id} initial={m.reactions} feedback={feedback} />}
+              {!m.local && !readOnly && (
+                <MessageReactions messageId={m.id} directory={dir} initial={m.reactions} feedback={feedback} />
+              )}
               {/* Long work (ADR 0121): how it stands, under the agent's "Vou cuidar disso". */}
               {m.longWork && !m.local && (
                 <MessageWorkLine
@@ -5835,6 +5920,12 @@ export const TimelineMessage = memo(function TimelineMessage({
       {handedWorks.length > 0 && m.author.id && <HandedWorkLines works={handedWorks} askerId={m.author.id} />}
     </>
   );
+  const row =
+    m.author.type === "agent" ? (
+      <ReplyConsultPair message={m} live={Boolean(live)} lastOfRun={lastOfRun} row={messageRow} />
+    ) : (
+      messageRow
+    );
   return helpingLook ? <MessageLookContext.Provider value={helpingLook}>{row}</MessageLookContext.Provider> : row;
 });
 
