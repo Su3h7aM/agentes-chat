@@ -67,6 +67,24 @@ export function DevicePortrait({ device, size = 48 }: { device: ComputerDevice |
   );
 }
 
+/** Whose it is: a person's face and name, or the workspace's mark for one that belongs to the workspace. */
+export function OwnerLine({ device, className }: { device: { ownerUserId: string | null }; className?: string }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  // A personal workspace names no workspace (ADR 0159): a device of nobody in particular is its person's.
+  const owner = useOwner(device.ownerUserId ?? (isPersonal(org) ? me.user.id : null));
+  return (
+    <span className={className ?? "dv-row__owner"}>
+      {owner ? (
+        <Avatar kind="person" size="xs" name={owner.name} imageUrl={owner.image} />
+      ) : (
+        <OrgMark logo={org.logo} accent={org.accent ?? null} size={18} />
+      )}
+      {owner ? owner.name : t("devices.workspace")}
+    </span>
+  );
+}
+
 export function useOwner(userId: string | null) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
