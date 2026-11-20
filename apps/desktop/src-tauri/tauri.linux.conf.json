@@ -5,8 +5,8 @@
     "createUpdaterArtifacts": false,
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libayatana-appindicator3-1"],
-        "recommends": ["fonts-noto-cjk", "gstreamer1.0-plugins-bad", "gstreamer1.0-nice"]
+        "depends": ["libwebkit2gtk-4.1-0 (>= 2.42)", "libayatana-appindicator3-1"],
+        "recommends": ["fonts-noto-cjk"]
       }
     }
   }

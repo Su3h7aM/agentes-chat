@@ -98,6 +98,37 @@ const messageOf = (text: string) => {
   return el;
 };
 
+test("copy reports success only after the clipboard accepts the text", async () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let successes = 0;
+  try {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    await copyText("hello", () => successes++);
+    expect(successes).toBe(0);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error("denied");
+        },
+      },
+    });
+    await copyText("hello", () => successes++);
+    expect(successes).toBe(0);
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: async (text: string) => void written.push(text) },
+    });
+    await copyText("hello", () => successes++);
+    expect(written).toEqual(["hello"]);
+    expect(successes).toBe(1);
+  } finally {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else delete (navigator as { clipboard?: unknown }).clipboard;
+  }
+});
+
 describe("one list, two looks", () => {
   const run = () => {};
   const entries: MenuEntry[] = [

@@ -199,29 +199,13 @@ export function contextMenuHandler(build: (e: MouseEvent) => MenuEntry[]) {
   };
 }
 
-/** On HTTP the async clipboard is missing. Supply only this click's text, without disturbing the selection. */
-function copyDuringClick(text: string) {
-  let wrote = false;
-  const onCopy = (event: ClipboardEvent) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    if (!event.clipboardData) return;
-    event.clipboardData.setData("text/plain", text);
-    wrote = true;
-  };
-  document.addEventListener("copy", onCopy, true);
+/** Copies `text` and says so (the toast's words come from the caller). */
+export async function copyText(text: string, done: () => void) {
   try {
-    return document.execCommand?.("copy") && wrote;
-  } finally {
-    document.removeEventListener("copy", onCopy, true);
-  }
-}
-
-/** Only confirm after the browser actually accepted the text. */
-export async function copyText(text: string, done: () => void, failed?: () => void) {
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-    else if (!copyDuringClick(text)) return failed?.();
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    await clipboard.writeText(text);
+    done();
   } catch {
     return failed?.();
   }
