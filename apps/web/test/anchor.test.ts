@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { anchorShift, listMover, markDrawn, SCROLL_QUIET_MS, topInList } from "@/chat/anchor";
+import { anchorShift, listMover, markDrawn, SCROLL_QUIET_MS, settleAnchor, topInList } from "@/chat/anchor";
 
 describe("the list holds its place without scroll anchoring", () => {
   test("a row above the top edge that grows from its placeholder moves the list by as much", () => {
@@ -36,7 +36,6 @@ describe("the list holds its place without scroll anchoring", () => {
     expect(anchorShift([{ top: 10, before: 80, after: 80 }], 1000)).toBe(0);
   });
 });
-
 describe("where a row stands in its list", () => {
   test("its place in the content, whatever the list is scrolled to", () => {
     const box = (top: number) => ({ getBoundingClientRect: () => ({ top }) }) as unknown as HTMLElement;
@@ -219,5 +218,51 @@ describe("only rows the browser has drawn keep the place", () => {
     expect(markDrawn(el)).toBeUndefined();
     expect(list.dataset.anchorDrawn).toBeUndefined();
     expect(on.size).toBe(0);
+  });
+});
+describe("a visible row settles after layout moves it", () => {
+  test("a late disturbance is corrected until the row holds for two frames", () => {
+    let contentTop = 520;
+    const list = {
+      scrollTop: 500,
+      contains: () => true,
+      getBoundingClientRect: () => ({ top: 0 }),
+    } as unknown as HTMLElement;
+    const row = {
+      getBoundingClientRect: () => ({ top: contentTop - list.scrollTop }),
+    } as unknown as Element;
+    const frames = frameQueue();
+    settleAnchor(list, { row, top: 20 }, (top) => (list.scrollTop = top), { frame: frames.frame });
+    // The row's content moved after the restore: the list no longer shows it where it was.
+    contentTop += 35;
+    frames.run();
+    expect(list.scrollTop).toBe(535);
+    expect(frames.pending()).toBe(1);
+    // Two frames in the same place end the correction.
+    frames.run();
+    frames.run();
+    expect(frames.pending()).toBe(0);
+  });
+  test("the person's input cancelling it leaves their scroll where they put it", () => {
+    let contentTop = 520;
+    const list = {
+      scrollTop: 500,
+      contains: () => true,
+      getBoundingClientRect: () => ({ top: 0 }),
+    } as unknown as HTMLElement;
+    const row = {
+      getBoundingClientRect: () => ({ top: contentTop - list.scrollTop }),
+    } as unknown as Element;
+    const frames = frameQueue();
+    // Wheel, touch, key, and pointer handlers call this stop before the person's scroll arrives.
+    const stop = settleAnchor(list, { row, top: 20 }, (top) => (list.scrollTop = top), { frame: frames.frame });
+    frames.run();
+    expect(frames.pending()).toBe(1);
+    stop();
+    contentTop += 35;
+    list.scrollTop = 560;
+    frames.run();
+    expect(list.scrollTop).toBe(560);
+    expect(frames.pending()).toBe(0);
   });
 });
