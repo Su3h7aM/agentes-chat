@@ -367,6 +367,7 @@ export {
 } from "./components/RunPixels";
 export { SavedNote } from "./components/SavedNote";
 export { ScrollArea, type ScrollAreaProps } from "./components/ScrollArea";
+export { SearchMark } from "./components/SearchMark";
 export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
 export { Segmented, type SegmentedOption } from "./components/Segmented";
@@ -550,7 +551,16 @@ export {
   weekdayPosition,
   zonedInstant,
 } from "./recurrence";
-export { fold, matchesWords } from "./search";
+export {
+  fold,
+  highlightSegments,
+  type MatchRange,
+  type MatchSegment,
+  matchesWords,
+  matchWordRanges,
+  rankedScore,
+  rankOptions,
+} from "./search";
 export {
   IDLE_MS,
   lastInputAt,
