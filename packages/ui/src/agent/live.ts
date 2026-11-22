@@ -128,14 +128,8 @@ export function playAgentReaction(key: string, kind: AgentReaction, amp?: number
 }
 
 const agents = new Set<LiveAgent>();
-// Observers report boxes. Keep the canvases they own together so resizing a page of avatars costs one pass.
-interface AgentBox {
-  agents: Set<LiveAgent>;
-  visible: boolean;
-  size?: number;
-}
-const boxes = new WeakMap<HTMLElement, AgentBox>();
-const visible = new Set<LiveAgent>();
+const byBox = new Map<HTMLElement, LiveAgent>();
+const visible = new WeakSet<HTMLElement>();
 /** Boxes under the pointer: their agent moves, whatever it is doing. */
 const hovered = new WeakSet<HTMLElement>();
 /** Moving on the last frame drawn: one that stops gets its still frame, once. */
@@ -521,6 +515,7 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   group.agents.add(agent);
   if (group.visible) visible.add(agent);
   agents.add(agent);
+  byBox.set(agent.box, agent);
   watchTheme();
   // Seen again: the loop starts (busy agents move); out of sight, the next frame stills them and the loop stops.
   if (!followsSight) {
@@ -528,25 +523,32 @@ export function addLiveAgent(agent: LiveAgent): () => void {
     onSight(wakeLiveAgents);
   }
   if (typeof IntersectionObserver === "function") {
-    observer ??= new IntersectionObserver((entries) => {
-      let shown = false;
-      for (const e of entries) {
-        const group = boxes.get(e.target as HTMLElement);
-        if (!group) continue; // A queued notification for a box since removed.
-        group.visible = e.isIntersecting;
-        for (const a of group.agents) {
-          if (group.visible) visible.add(a);
-          else visible.delete(a);
+    observer ??= new IntersectionObserver(
+      (entries) => {
+        const t = clock() / 1000;
+        let shown = false;
+        for (const e of entries) {
+          const box = e.target as HTMLElement;
+          if (e.isIntersecting) {
+            visible.add(box);
+            shown = true;
+            const live = byBox.get(box);
+            if (live) drawLive(live, t);
+          } else visible.delete(box);
         }
-        if (group.visible) shown = true;
-      }
-      if (!visible.size) restIfEmpty();
-      else if (shown) wakeLiveAgents();
-    });
-    observer.observe(box);
-  }
-  box.addEventListener("pointerenter", enter);
-  box.addEventListener("pointerleave", leave);
+        if (shown) wakeLiveAgents();
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(agent.box);
+  } else visible.add(agent.box);
+  const enter = () => {
+    hovered.add(agent.box);
+    wakeLiveAgents();
+  };
+  const leave = () => hovered.delete(agent.box);
+  agent.box.addEventListener("pointerenter", enter);
+  agent.box.addEventListener("pointerleave", leave);
   if (typeof ResizeObserver === "function") {
     resizes ??= new ResizeObserver((entries) => {
       const t = clock() / 1000;
@@ -560,23 +562,22 @@ export function addLiveAgent(agent: LiveAgent): () => void {
         group.size = typeof w === "number" && w > 0 ? Math.round(w) : box.clientWidth;
         resized.push(group);
       }
-      for (const group of resized) for (const a of group.agents) drawLive(a, t);
     });
     resizes.observe(box);
   }
-  drawLive(agent, typeof performance === "object" ? performance.now() / 1000 : 0);
+  if (visible.has(agent.box)) drawLive(agent, typeof performance === "object" ? performance.now() / 1000 : 0);
   wakeLiveAgents();
   return () => {
     if (!group.agents.delete(agent)) return;
     agents.delete(agent);
     moving.delete(agent);
-    if (visible.delete(agent)) restIfEmpty();
-    if (group.agents.size) return;
-    box.removeEventListener("pointerenter", enter);
-    box.removeEventListener("pointerleave", leave);
-    observer?.unobserve(box);
-    resizes?.unobserve(box);
-    boxes.delete(box);
-    hovered.delete(box);
+    byBox.delete(agent.box);
+    observer?.unobserve(agent.box);
+    resizes?.unobserve(agent.box);
+    agent.box.removeEventListener("pointerenter", enter);
+    agent.box.removeEventListener("pointerleave", leave);
+    sizes.delete(agent.box);
+    visible.delete(agent.box);
+    hovered.delete(agent.box);
   };
 }
