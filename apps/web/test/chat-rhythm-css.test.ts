@@ -95,12 +95,14 @@ test("a card under a message stands the card gap off it, in its row or in one of
       "var(--msg-card-gap)",
     ),
   ).toBe(true);
-  expect(
-    last(
-      '.channel__messages > .ac-msg:has(> .ac-msg__body > .rq[data-ask-kind="question"]) + .ac-msg--grouped',
-      "--row-gap",
-    ),
-  ).toBe("var(--msg-card-gap)");
+  expect(last(".channel__messages > .ac-msg[data-question] + .ac-msg--grouped", "--row-gap")).toBe(
+    "var(--msg-card-gap)",
+  );
+  // No `:has(...) + ...` on message rows: WebKitGTK invalidates siblings quadratically when prepending pages.
+  const adjacentHas = rules(css).filter((r) =>
+    r.selectors.some((s) => /\.channel__messages>\.ac-msg:has\([^)]*\)\+/.test(s)),
+  );
+  expect(adjacentHas).toHaveLength(0);
 });
 
 test("the list spends the two gaps: no flex gap, and a row gives its plate's room back", () => {
@@ -255,4 +257,5 @@ test("a card that also stands alone keeps its own margin only outside a message"
 test("the agents' line is the kit's centred line: no grid of hairlines, no room of its own to undo", () => {
   expect(last(".consult-pair", "display")).toBeUndefined();
   expect(last(".ac-eventpill", "align-items")).toBe("center");
+  expect(last(".channel__messages > .ac-msg[data-ends-talk] + *", "--row-gap")).toBe("var(--msg-part-gap)");
 });
