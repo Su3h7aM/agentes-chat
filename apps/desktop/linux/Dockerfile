@@ -1,6 +1,7 @@
 # The build image for the desktop app's Linux AppImage (ADR 0262): Arch with everything the build needs installed and
 # pinned, so build-appimage.sh runs in it without root. appimage.sh builds it and runs the build.
-FROM ghcr.io/pkgforge-dev/archlinux:v2026.11.18@sha256:13674fc5c7410908e1601b7c823a80e3d4bd088e630eed1d14fe18c8bceebe85
+ARG BASE_IMAGE=ghcr.io/pkgforge-dev/archlinux:x86_64-v2026.11.20@sha256:b5519591e5231c6d3cbf8f0eaae20dbd37ff299799c1f7952778df5c84dcad35
+FROM ${BASE_IMAGE}
 
 # Bun: the version of the root package.json `packageManager` (build-appimage.sh fails if they differ), with the sha256
 # of each release zip from the release's SHASUMS256.txt.
@@ -9,9 +10,9 @@ ARG BUN_SHA256_X64=bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb3
 ARG BUN_SHA256_AARCH64=baa6bb36f51d6e58561e02bbea825038a9df454f673d6d776e8bbf86f8c7850e
 # pkgforge-dev/Anylinux-AppImages at one commit, never `main`. quick-sharun itself pins sharun, appimagetool and uruntime
 # by sha256, so this commit pins those too.
-ARG ANYLINUX_COMMIT=864f01a6ffac6a651ae90775fc76dc48db975b3c
-ARG QUICK_SHARUN_SHA256=6fc4f4561288297a7f8237f92b872656be1b7a4ba534f2b6cb9cfecabcddfd9d
-ARG GET_DEBLOATED_SHA256=d215f7676785f1a1bb8784e69085d66c1df81488ef31f1ba7198325a5be05130
+ARG ANYLINUX_COMMIT=0296afe2239405a2d944fa3e3486ac007637d4fa
+ARG QUICK_SHARUN_SHA256=1c7952dc6f1f7e776fc9d228148f51f0b2164f05f268adeca750fcd7f63648c4
+ARG GET_DEBLOATED_SHA256=ed6040110f3c5793be0cb577dc60f2922c90a32ba7e108e37cc1aa0e49fed43b
 # What get-debloated-pkgs replaces: `--add-common` is GTK3, ICU, libxml2, opus, Qt, GTK4, glycin and Mesa;
 # `webkit2gtk-4.1-mini` honours WEBKIT_EXEC_PATH, which an AppImage needs. Its packages carry the headers and .pc
 # files, so the app is compiled against the same libraries it ships.
@@ -69,9 +70,9 @@ RUN set -eu; \
 # doesn't). The source is Anylinux-sharun at the commit of the release quick-sharun downloads (`SHARUN_TAG`, which
 # build-appimage.sh checks against quick-sharun), by sha256. Only the `hosts` row of the forced list is removed: every
 # other database stays as upstream forces it.
-ARG SHARUN_TAG=3.9.0
-ARG SHARUN_COMMIT=dbdc13960827776e4758ab39da50767eaf012960
-ARG ANYLINUX_C_SHA256=5c81cea1316def271f517bfedc9b82a8190957623d84cc84442c1f6477578464
+ARG SHARUN_TAG=3.12.0
+ARG SHARUN_COMMIT=1f5fc4b194a770e7b609b55fcf3836678825db95
+ARG ANYLINUX_C_SHA256=b08f1e8a2acab8769e238d98ec871f6dbe9b72052a8ae18b926590fa2d345062
 ENV SHARUN_TAG=$SHARUN_TAG
 RUN set -eu; \
     mkdir /tmp/anylinux; cd /tmp/anylinux; \
