@@ -33,7 +33,7 @@ import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import type { Directory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLive } from "@/realtime/context";
+import { liveTopics, useLive } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -149,7 +149,15 @@ export function MessageReceipts({
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const actions = useChannelActions();
-  const receipt = useLive((s) => s.receipts[message.id]);
+  const api = useApi();
+  const toast = useToast();
+  const connect = useConnectAi();
+  const held = usePlanHold() !== null;
+  const steerId = useId();
+  const [retrying, setRetrying] = useState(false);
+  const receipt = useLive((s) => s.receipts[message.id], undefined, [liveTopics.receipt(message.id)]);
+  // The pills' list (live through `message.reactions`), else the message's: an agent's reaction is its answer.
+  const reactions = useReactions(org.id, message.id, false).data ?? message.reactions;
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.
