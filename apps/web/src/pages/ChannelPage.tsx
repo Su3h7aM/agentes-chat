@@ -510,6 +510,7 @@ import { reportPainted } from "@/lib/perf";
 import { useToast } from "@/lib/toast";
 import { useValueStore, type ValueStore } from "@/lib/value-store";
 import {
+  liveTopics,
   useChannelRealtime,
   useDismissRun,
   useIntentSender,
@@ -1093,11 +1094,14 @@ function ChannelView({
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
   // button when the box is empty, or Esc anywhere on the page (composer empty, nothing open).
   const { canStop: mayStop, stop: stopRun } = useStopRun();
-  const stoppableKey = useStreams((s) =>
-    scopedRuns(s)
-      .filter((r) => isStoppable(r) && !r.stopping)
-      .map((r) => r.runId)
-      .join(" "),
+  const stoppableKey = useStreams(
+    (s) =>
+      scopedRuns(s)
+        .filter((r) => isStoppable(r) && !r.stopping)
+        .map((r) => r.runId)
+        .join(" "),
+    undefined,
+    [liveTopics.channelRuns(channel.id), liveTopics.runs],
   );
   /** The most recent run at work here (anyone writing chooses "Juntar" or "Parar e mandar" for it). */
   const busyTarget = stoppableKey
@@ -1782,11 +1786,14 @@ function ChannelView({
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
-  const liveRunsKey = useStreams((s) =>
-    scopedRuns(s)
-      .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
-      .map((r) => `${r.runId}\t${r.agentId}\t${r.provisional ? 1 : 0}`)
-      .join("\n"),
+  const liveRunsKey = useStreams(
+    (s) =>
+      scopedRuns(s)
+        .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+        .map((r) => `${r.runId}\t${r.agentId}\t${r.provisional ? 1 : 0}`)
+        .join("\n"),
+    undefined,
+    [liveTopics.channelRuns(channel.id), liveTopics.runs],
   );
   const landedRuns = useMemo(
     () =>
@@ -3030,12 +3037,15 @@ function ChannelView({
     () => unseenOf(timeline, unseenFrom, me.user.id, myHandle),
     [timeline, unseenFrom, me.user.id, myHandle],
   );
-  const writingAgents = useStreams((s) =>
-    scopedRuns(s)
-      .filter((r) => r.status === "running")
-      .map((r) => r.agentId)
-      .filter((id, i, all) => all.indexOf(id) === i)
-      .join(" "),
+  const writingAgents = useStreams(
+    (s) =>
+      scopedRuns(s)
+        .filter((r) => r.status === "running")
+        .map((r) => r.agentId)
+        .filter((id, i, all) => all.indexOf(id) === i)
+        .join(" "),
+    undefined,
+    [liveTopics.channelRuns(channel.id), liveTopics.runs],
   );
   const pillOn = unseenFrom !== null || unseenRun;
   const pillWriting = pillOn && writingAgents ? writingAgents.split(" ") : [];
@@ -3497,7 +3507,8 @@ function ChannelView({
                               // it lands out of sight instead of under the rows being read. Where the person reads, a
                               // shift held during a fling included: else each page landing asks for the next.
                               const top = e.currentTarget.scrollTop + listMover(e.currentTarget).held;
-                              const goingUp = upByPerson && (previousTop === null || e.currentTarget.scrollTop <= previousTop);
+                              const goingUp =
+                                upByPerson && (previousTop === null || e.currentTarget.scrollTop <= previousTop);
                               if ((byPerson && top < 240) || (goingUp && top < 4 * e.currentTarget.clientHeight))
                                 loadOlder();
                               if (upByPerson && previousTop !== null && e.currentTarget.scrollTop < previousTop) {
@@ -4342,14 +4353,17 @@ const Timeline = memo(function Timeline({
     return out;
   }, [items]);
   // Every agent at work has its block; the ones still waiting for their first words stay last.
-  const waitingKey = useStreams((s) =>
-    slots
-      .filter((x) => {
-        const r = s.runs[x.runId];
-        return r && waitsForWords(r);
-      })
-      .map((x) => x.runId)
-      .join(" "),
+  const waitingKey = useStreams(
+    (s) =>
+      slots
+        .filter((x) => {
+          const r = s.runs[x.runId];
+          return r && waitsForWords(r);
+        })
+        .map((x) => x.runId)
+        .join(" "),
+    undefined,
+    [liveTopics.runs, ...slots.map((x) => liveTopics.run(x.runId))],
   );
   const drawn = useMemo(() => {
     const waiting = new Set(waitingKey.split(" "));
@@ -4643,7 +4657,7 @@ function RunBlock({
   run?: RunPosition;
   answer?: boolean;
 }) {
-  const run = useStreams((s) => (message ? undefined : s.runs[runId]));
+  const run = useStreams((s) => (message ? undefined : s.runs[runId]), undefined, [liveTopics.run(runId)]);
   const last = useRef<LiveRun | undefined>(undefined);
   if (run) last.current = run;
   const live = message ? undefined : (run ?? last.current);
@@ -4702,7 +4716,7 @@ function LiveNotices({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const notices = useLive((s) => s.notices[channelId]);
+  const notices = useLive((s) => s.notices[channelId], undefined, [liveTopics.noticesIn(channelId)]);
   // Its plan's: the line under my message says it, with the way out (`TalkAskLines`).
   const shown = notices?.filter(
     (n) => n.code !== "audience.plan_owner_only" || !planKeepsOut(dir.agentById.get(n.agentId)),
@@ -4727,7 +4741,7 @@ function LiveMemoryCards({ channelId }: { channelId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const cards = useLive((s) => s.memory[channelId]);
+  const cards = useLive((s) => s.memory[channelId], undefined, [liveTopics.memoryIn(channelId)]);
   return (
     <>
       {(cards ?? []).map((c) => {
@@ -5070,9 +5084,11 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns);
+  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns, [
+    liveTopics.channelRuns(channelId),
+  ]);
   const runs = all.filter((r) => r.status !== "failed");
-  const typing = useLive((s) => s.typing[channelId]);
+  const typing = useLive((s) => s.typing[channelId], undefined, [liveTopics.typingIn(channelId)]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
   const asking = useRef(false);
   const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);
@@ -5080,6 +5096,7 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const heard = useLive(
     (s) => consultsIn(s.consults, channelId, now).filter((c) => visible?.current(c) ?? true),
     sameList,
+    [liveTopics.consultsIn(channelId)],
   );
   // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
   // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is. Neither shows here while
@@ -5383,18 +5400,15 @@ function ReplyConsultPair({
   lastOfRun: boolean;
   row: ReactElement<{ children: ReactElement<{ grouped?: boolean }> }>;
 }) {
-  const consulted = useMemo(() => consultationsOf(m.meta), [m.meta]);
-  const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
+  const consulted = useMemo(() => (m.author.type === "agent" ? consultationsOf(m.meta) : []), [m.author.type, m.meta]);
   const replyRun = isMediaAfterReply(m.meta) ? null : m.agentRunId;
+  const showsAsked = live || lastOfRun;
   const consults = useReplyConsults(
-    m.local ? null : live ? m.agentRunId : lastOfRun ? replyRun : null,
+    m.author.type !== "agent" || m.local || !showsAsked ? null : live ? m.agentRunId : replyRun,
     consulted,
     !live,
-    reached,
   );
-  const handedWorks = lastOfRun && !m.local ? (m.handedWorks ?? []) : [];
-  const paired = consults.filter((c) => !handedWorks.some((w) => w.handedBy?.consultationId === c.id));
-  const pair = m.author.id && paired.length > 0 ? <ConsultPairRow askerId={m.author.id} items={paired} /> : null;
+  const pair = m.author.id && consults.length > 0 ? <ConsultPairRow askerId={m.author.id} items={consults} /> : null;
   return (
     <>
       {pair}
@@ -5635,23 +5649,16 @@ export const TimelineMessage = memo(function TimelineMessage({
   // message here; a run at work shows them on none until its reply comes, the working line says them) and the ones
   // its `meta.consulted` names.
   const consulted = useMemo(() => (m.author.type === "agent" ? consultationsOf(m.meta) : []), [m.author.type, m.meta]);
--  const reached = useMemo(() => reachHandoffs(m.meta), [m.meta]);
   // One that ended badly has no reply to come: its block shows them.
   const showsAsked = live ? live.status === "failed" : lastOfRun;
   const consults = useReplyConsults(
--    m.author.type !== "agent" || m.local ? null : live ? m.agentRunId : lastOfRun ? replyRun : null,
     m.author.type !== "agent" || m.local || !showsAsked ? null : live ? m.agentRunId : replyRun,
     consulted,
     !live,
--    reached,
   );
   // Work it handed over that reports here: its line under this reply says what the pair row would.
--  const handedWorks = lastOfRun && !m.local ? (m.handedWorks ?? []) : [];
--  const paired = consults.filter((c) => !handedWorks.some((w) => w.handedBy?.consultationId === c.id));
   const handedWorks = useHandedWorks(m.id);
   const pair =
--    m.author.type === "agent" && m.author.id && paired.length > 0 ? (
--      <ConsultPairRow askerId={m.author.id} items={paired} />
     m.author.type === "agent" && m.author.id && consults.length > 0 ? (
       <ConsultPairRow askerId={m.author.id} items={consults} />
     ) : null;
@@ -5822,6 +5829,7 @@ export const TimelineMessage = memo(function TimelineMessage({
     : null;
   const messageRow = (
     <>
+      {pair}
       <Message
         agent={m.author.type === "agent"}
         data-message-id={live ? undefined : m.id}
