@@ -10764,13 +10764,12 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 .ac-search__option {
   align-items: center;
 }
-/* One choice, so no check column (as `Select`): the chosen option sits on its plate, its name heavier. */
-.ac-search__list .ac-tz__option[aria-selected="true"] {
-  background: rgba(127, 127, 127, 0.14);
-  font-weight: 600;
-}
-.ac-search__list .ac-tz__option[data-active]:not([aria-selected="true"]) {
-  background: rgba(127, 127, 127, 0.07);
+/* The match in a searched label: a soft wash behind the letters, the ink as given, in both themes. */
+.ac-search__mark {
+  background: var(--agent-soft);
+  color: inherit;
+  border-radius: 2px;
+  padding-inline: 1px;
 }
 /* A searchable list with people, agents or roles in it is an OptionRow list: every row the faces' room around them (6,
    10 on touch), every face and mark the list's one size. */
