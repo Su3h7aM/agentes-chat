@@ -180,7 +180,6 @@ export const contextItems = pgTable(
     index().on(t.orgId, t.scopeType, t.scopeId),
     index().on(t.agentId, t.status),
     index().on(t.orgId, t.subjectKey),
-    // Speeds up `source_ids && $ids` (`memoriesFor`) on every conversation message list load.
     index("context_items_source_ids_gin_idx").using("gin", t.sourceIds),
   ],
 );

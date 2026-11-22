@@ -1,0 +1,1 @@
+CREATE INDEX "messages_channel_top_level_idx" ON "messages" USING btree ("channel_id","created_at") WHERE "messages"."thread_id" is null and "messages"."deleted_at" is null;
