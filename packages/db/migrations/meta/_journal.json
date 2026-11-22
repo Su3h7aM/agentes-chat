@@ -2864,6 +2864,13 @@
       "when": 1796810119712,
       "tag": "0413_local_workspace_decision_models",
       "breakpoints": true
+    },
+    {
+      "idx": 414,
+      "version": "7",
+      "when": 1796810827547,
+      "tag": "0414_local_scrollback_indexes",
+      "breakpoints": true
     }
   ]
 }
