@@ -402,13 +402,12 @@ describe("bottom anchoring", () => {
     const button = latest() as HTMLElement;
     expect(button.getAttribute("aria-label")).toBe("Ir para as mensagens mais recentes");
     expect(button.tabIndex).toBe(0);
-    // At the list's bottom edge: in the floor over the composer's top edge (which takes no room), the composer right
-    // after the messages.
+    // At the list's bottom edge: after the messages and their decorative fade, before the composer and its working bar.
     const dock = button.closest(".channel__latest") as HTMLElement;
-    const floor = dock.parentElement as HTMLElement;
-    expect(floor.className).toBe("channel__floor");
-    expect(floor.parentElement?.className).toBe("channel__composer");
-    expect(floor.parentElement?.previousElementSibling === log).toBe(true);
+    const fade = dock.previousElementSibling;
+    expect(fade?.className).toBe("channel__fade");
+    expect(fade?.previousElementSibling).toBe(log);
+    expect(dock.nextElementSibling?.className).toBe("channel__composer");
     const at = button.parentElement as HTMLElement;
     expect(at.querySelector(".channel__latest-count")).toBeNull();
     await push(socket, {
