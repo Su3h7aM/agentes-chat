@@ -153,7 +153,7 @@ export class ChromeForTesting {
       try {
         for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
           hash.update(chunk);
-          if (!out.write(chunk)) await new Promise((ok) => out.once("drain", ok));
+          if (!out.write(chunk)) await new Promise<void>((ok) => out.once("drain", () => ok()));
         }
       } finally {
         await new Promise<void>((ok, fail) => out.end((err?: Error | null) => (err ? fail(err) : ok())));
