@@ -1,18 +1,3 @@
-diff --git a/build/react-navigation/native-stack/views/NativeStackView.native.js b/build/react-navigation/native-stack/views/NativeStackView.native.js
-index 8de3043..11d6e5a 100644
---- a/build/react-navigation/native-stack/views/NativeStackView.native.js
-+++ b/build/react-navigation/native-stack/views/NativeStackView.native.js
-@@ -95,7 +95,9 @@ function _interop_require_wildcard(obj, nodeInterop) {
-     }
-     return newObj;
- }
--const ANDROID_DEFAULT_HEADER_HEIGHT = 56;
-+// agentes: the app's Android toolbar is Material 3's 64dp small app bar, so the first frame's header height and the
-+// out-of-order fix below (a height without the status bar gets it added) both start from 64.
-+const ANDROID_DEFAULT_HEADER_HEIGHT = 64;
- const useNativeDriver = _reactnative().Platform.OS !== 'web';
- const SceneView = ({ index, focused, route, descriptor, previousDescriptor, nextDescriptor, isPresentationModal, isPreloaded, isRemovalPrevented, onWillDisappear, onWillAppear, onAppear, onDisappear, onDismissed, onHeaderBackButtonClicked, onNativeDismissCancelled, onGestureCancel, onSheetDetentChanged })=>{
-     const { navigation, options, render } = descriptor;
 diff --git a/ios/LinkPreview/LinkPreviewNativeView.swift b/ios/LinkPreview/LinkPreviewNativeView.swift
 index 1b7d9be..447efe9 100644
 --- a/ios/LinkPreview/LinkPreviewNativeView.swift

@@ -51,17 +51,17 @@
     "desktop:appimage": "sh apps/desktop/linux/appimage.sh"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.15",
+    "@biomejs/biome": "^2.6.9",
     "@types/bun": "^1.4.2",
     "typescript": "^7.0.2"
   },
   "patchedDependencies": {
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
-    "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
+    "@legendapp/list@3.7.3": "patches/@legendapp%2Flist@3.7.3.patch",
     "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
-    "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
-    "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch"
+    "expo-router@58.0.33": "patches/expo-router@58.0.33.patch",
+    "expo-widgets@58.0.30": "patches/expo-widgets@58.0.30.patch"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "license": "AGPL-3.0-only"
 }
