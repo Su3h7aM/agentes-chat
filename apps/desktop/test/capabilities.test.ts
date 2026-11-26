@@ -93,7 +93,7 @@ const SCREENS: Record<string, string> = {
   notch: "windows/Notch.tsx#Notch",
 };
 /** The main window's own web views: the site (main.json, remote only) and the cover (its own bundle, tested below). */
-const NOT_SCREENS = ["main", "main-cover"];
+const NOT_SCREENS = ["main", "main-cover", "microphone"];
 const ROUTER = "WindowView.tsx#WindowView";
 
 /** The windows' bundle, without the in-browser fake (`bun run dev`), the bridge itself, the strings and the cover. */
