@@ -1,12 +1,10 @@
 diff --git a/build/Widgets.d.ts b/build/Widgets.d.ts
-index fb37d5d..535cbf1 100644
 --- a/build/Widgets.d.ts
 +++ b/build/Widgets.d.ts
-@@ -137,6 +137,14 @@ export declare function addUserInteractionListener(listener: ExpoWidgetsEvents['
-  * @platform ios
+@@ -138,6 +138,14 @@
   */
  export declare function addPushToStartTokenListener(listener: ExpoWidgetsEvents['onExpoWidgetsPushToStartTokenReceived']): EventSubscription;
-+/**
+ /**
 + * agentes (ADR 0210): adds a listener for every Live Activity's push token as iOS hands it over, those of activities a
 + * push started included (iOS wakes the app in the background to hand those over).
 + * @param listener Callback function to handle push token events.
@@ -14,18 +12,17 @@ index fb37d5d..535cbf1 100644
 + * @platform ios
 + */
 +export declare function addActivityPushTokenListener(listener: (event: PushTokenEvent) => void): EventSubscription;
- /**
++/**
   * A directory that can be used to store shared images for widgets.
   * The contents of this directory are accessible by both the main app and widgets.
+  */
 diff --git a/build/Widgets.js b/build/Widgets.js
-index cc1efce..4e74cf3 100644
 --- a/build/Widgets.js
 +++ b/build/Widgets.js
-@@ -176,6 +176,15 @@ import ExpoWidgetsModule from './ExpoWidgets';
-  */ export function addPushToStartTokenListener(listener) {
+@@ -177,6 +177,15 @@
      return ExpoWidgetsModule.addListener('onExpoWidgetsPushToStartTokenReceived', listener);
  }
-+/**
+ /**
 + * agentes (ADR 0210): adds a listener for every Live Activity's push token as iOS hands it over, those of activities a
 + * push started included (iOS wakes the app in the background to hand those over).
 + * @param listener Callback function to handle push token events.
@@ -34,14 +31,14 @@ index cc1efce..4e74cf3 100644
 + */ export function addActivityPushTokenListener(listener) {
 +    return ExpoWidgetsModule.addListener('onExpoWidgetsTokenReceived', listener);
 +}
- /**
++/**
   * A directory that can be used to store shared images for widgets.
   * The contents of this directory are accessible by both the main app and widgets.
+  */ export const widgetsDirectory = ExpoWidgetsModule.widgetsDirectory;
 diff --git a/ios/WidgetsModule.swift b/ios/WidgetsModule.swift
-index 285136b..3dbdfc5 100644
 --- a/ios/WidgetsModule.swift
 +++ b/ios/WidgetsModule.swift
-@@ -11,6 +11,8 @@ let onUserInteractionNotification = Notification.Name(onUserInteraction)
+@@ -11,6 +11,8 @@
  
  public final class WidgetsModule: Module {
    var pushToStartTokenObserverTask: Task<Void, Never>?
@@ -50,7 +47,7 @@ index 285136b..3dbdfc5 100644
  
    public func definition() -> ModuleDefinition {
      Name("ExpoWidgets")
-@@ -45,6 +47,17 @@ public final class WidgetsModule: Module {
+@@ -45,6 +47,17 @@
        pushToStartTokenObserverTask = nil
      }
  
@@ -68,7 +65,7 @@ index 285136b..3dbdfc5 100644
      Constant("widgetsDirectory") { () -> String? in
        guard let appGroupIdentifier = WidgetsStorage.appGroupIdentifier,
              let containerUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) else {
-@@ -151,6 +164,36 @@ public final class WidgetsModule: Module {
+@@ -151,6 +164,36 @@
      }
    }
  
