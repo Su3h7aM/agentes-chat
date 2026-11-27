@@ -172,6 +172,7 @@ import type {
   DriveFolder,
   DriveLinkTarget,
   EndpointModel,
+  EndpointStyle,
   FileConversation,
   FileConversationRef,
   FirstAgentStartInput,
@@ -1891,8 +1892,8 @@ export function useSetEndpointModels(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { credentialId: string; models: EndpointModel[] }) =>
-      api.agents.setEndpointModels(orgId, input.credentialId, input.models),
+    mutationFn: (input: { credentialId: string; models: EndpointModel[]; listingStyle?: EndpointStyle }) =>
+      api.agents.setEndpointModels(orgId, input.credentialId, input.models, input.listingStyle),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.models });
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });

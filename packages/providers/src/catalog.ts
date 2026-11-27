@@ -1,4 +1,4 @@
-import type { AttachmentReads, ModelRequest, ModelUsage } from "./types";
+import type { AttachmentReads, EndpointApi, ModelRequest, ModelUsage } from "./types";
 
 export { listedEffort, REASONING_EFFORTS } from "./model-limits";
 
@@ -128,6 +128,8 @@ export interface ModelInfo {
   contextWindow?: number;
   /** Tool attachment formats this connection is known to read. */
   reads?: AttachmentReads;
+  /** The API a custom endpoint model uses (ADR 0146). */
+  api?: EndpointApi;
   /** The most output tokens one call may ask for; the gateway caps each call at it. */
   maxOutputTokens?: number;
   /**
