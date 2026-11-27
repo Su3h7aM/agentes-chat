@@ -25,6 +25,8 @@ export function Disclosure({
   meta,
   end,
   className,
+  name,
+  variant = "default",
 }: {
   summary: ReactNode;
   children: ReactNode;
@@ -40,11 +42,14 @@ export function Disclosure({
   /** What ends a row's line (a count, a state word). */
   end?: ReactNode;
   className?: string;
+  name?: string;
+  variant?: "default" | "row";
 }) {
   const row = face !== undefined || meta !== undefined || end !== undefined;
   return (
     <details
-      className={cx("ac-disclosure", row && "ac-list__row ac-disclosure--row", className)}
+      className={cx("ac-disclosure", (row || variant === "row") && "ac-list__row ac-disclosure--row", className)}
+      name={name}
       open={(open ?? defaultOpen) || undefined}
       onToggle={(e) => onOpenChange?.(e.currentTarget.open)}
     >
