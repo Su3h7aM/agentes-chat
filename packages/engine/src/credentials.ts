@@ -43,6 +43,7 @@ import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { openSecret, SealedValueError, sealSecret } from "./crypto";
 import {
+  backfillEndpointCatalog,
   cleanEndpointModels,
   ENDPOINT_NO_KEY,
   type EndpointModel,
@@ -584,17 +585,29 @@ async function resave(
   row: CredentialRow,
   input: { provider: ProviderId; label: string; makeDefault?: boolean; endpoint?: StoredEndpoint | undefined },
 ) {
-  const before = row.options.endpoint;
-  const endpoint = input.endpoint && {
-    ...input.endpoint,
-    models: cleanEndpointModels(input.endpoint.models, before?.style === input.endpoint.style ? before.models : []),
-  };
-  const label = input.label === PROVIDERS[input.provider].label ? row.label : input.label;
   return db.transaction(async (tx) => {
     await lockCredential(tx, orgId, row.id);
+    const [latest] = await tx
+      .select()
+      .from(providerCredentials)
+      .where(
+        and(
+          eq(providerCredentials.id, row.id),
+          eq(providerCredentials.orgId, orgId),
+          isNull(providerCredentials.revokedAt),
+        ),
+      )
+      .for("update");
+    if (!latest) throw new NotFoundError("Credential not found");
+    const before = latest.options.endpoint;
+    const endpoint = input.endpoint && {
+      ...input.endpoint,
+      models: cleanEndpointModels(input.endpoint.models, before?.style === input.endpoint.style ? before.models : []),
+    };
+    const label = input.label === PROVIDERS[input.provider].label ? latest.label : input.label;
     const [r] = await tx
       .update(providerCredentials)
-      .set({ label, ...(endpoint ? { options: withEndpoint(row.options, endpoint) } : {}) })
+      .set({ label, ...(endpoint ? { options: { ...latest.options, endpoint } } : {}) })
       .where(and(eq(providerCredentials.id, row.id), eq(providerCredentials.orgId, orgId)))
       .returning();
     if (input.makeDefault) await setDefault(tx, orgId, input.provider, row.id);
