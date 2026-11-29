@@ -1,4 +1,4 @@
-# 0262. The Linux AppImage is built once, in a pinned Arch image
+# 0269. The Linux AppImage is built once, in a pinned Arch image
 
 - Status: Accepted (built)
 - Date: 2026-11-18

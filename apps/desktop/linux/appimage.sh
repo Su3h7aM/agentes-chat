@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the desktop app's Linux AppImage in a container, with `docker` (podman's works) (ADR 0262):
+# Builds the desktop app's Linux AppImage in a container, with `docker` (podman's works) (ADR 0265):
 #
 #   bun run desktop:appimage            (or: sh apps/desktop/linux/appimage.sh)
 #
