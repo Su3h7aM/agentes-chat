@@ -30,7 +30,7 @@ instead, build it and start it with the compose file ([SELF_HOSTING.md](SELF_HOS
 source"). The phone app builds on EAS ([apps/mobile/README.md](apps/mobile/README.md)) and the
 desktop app (macOS, Windows and Linux) in the Desktop workflow (`.github/workflows/desktop.yml`).
 The Linux AppImage builds on your machine with `docker` (or podman's): `bun run desktop:appimage` writes it to
-`apps/desktop/src-tauri/target/release/bundle/appimage/` ([ADR 0262](docs/adr/0262-linux-appimage-anylinux.md)); it
+`apps/desktop/src-tauri/target/release/bundle/appimage/` ([ADR 0269](docs/adr/0269-linux-appimage-anylinux.md)); it
 shares your Cargo and Bun caches.
 
 ## Checks

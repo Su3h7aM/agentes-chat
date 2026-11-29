@@ -628,7 +628,7 @@ jobs:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
     # The deb is built here on 22.04 (an older glibc: a deb links the system's libraries). The AppImage is built in an
-    # Arch container by apps/desktop/linux/build-appimage.sh and carries its own libraries (ADR 0262). One runner per
+    # Arch container by apps/desktop/linux/build-appimage.sh and carries its own libraries (ADR 0265). One runner per
     # architecture: each build runs what it makes. `pkg`: the architecture in the files' names (Debian's).
     strategy:
       fail-fast: false
@@ -738,7 +738,7 @@ jobs:
           key: bun-${{ matrix.arch }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ matrix.arch }}-
 
-      # The AppImage, built in the pinned Arch image (ADR 0262) from this commit. The updater signature (.sig) is made
+      # The AppImage, built in the pinned Arch image (ADR 0265) from this commit. The updater signature (.sig) is made
       # there with the Tauri key.
       - name: Build the AppImage
         shell: bash
