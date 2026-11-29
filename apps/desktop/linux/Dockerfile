@@ -1,4 +1,4 @@
-# The build image for the desktop app's Linux AppImage (ADR 0262): Arch with everything the build needs installed and
+# The build image for the desktop app's Linux AppImage (ADR 0265): Arch with everything the build needs installed and
 # pinned, so build-appimage.sh runs in it without root. appimage.sh builds it and runs the build.
 ARG BASE_IMAGE=ghcr.io/pkgforge-dev/archlinux:x86_64-v2026.11.20@sha256:b5519591e5231c6d3cbf8f0eaae20dbd37ff299799c1f7952778df5c84dcad35
 FROM ${BASE_IMAGE}
@@ -68,7 +68,7 @@ RUN set -eu; \
     test -d /usr/lib/gstreamer-1.0; \
     for name in $GST_PLUGINS_CUT; do rm -f /usr/lib/gstreamer-1.0/libgst"$name".so*; done
 
-# anylinux.so, the library sharun preloads into the app, rebuilt from its own source with one change (ADR 0262, addendum
+# anylinux.so, the library sharun preloads into the app, rebuilt from its own source with one change (ADR 0265, addendum
 # of 2026-11-19): it forces glibc's `hosts` lookup to `files dns` and ignores the host's /etc/nsswitch.conf, so names
 # resolve differently from how the host resolves them (glibc's own stub applies search domains where systemd-resolved
 # doesn't). The source is Anylinux-sharun at the commit of the release quick-sharun downloads (`SHARUN_TAG`, which
