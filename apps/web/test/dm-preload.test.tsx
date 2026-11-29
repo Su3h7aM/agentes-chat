@@ -10,6 +10,9 @@ import { renderApp, settle } from "./render";
 
 afterEach(() => cleanup());
 
+/** Only the conversation: the sidebar may show a cached DM's title without opening it. */
+const conversationText = () => document.querySelector(".channel__messages")?.textContent ?? "";
+
 for (const partner of [
   { type: "agent" as const, id: ADA_ID },
   { type: "person" as const, id: "u-walter" },
@@ -47,13 +50,13 @@ for (const partner of [
       });
       await settle(6);
       expect(asked).toContain(channelId);
-      expect(document.body.textContent).not.toContain("Histórico conhecido");
+      expect(conversationText()).not.toContain("Histórico conhecido");
       expect(Boolean(document.querySelector(".channel__name"))).toBe(false);
     } finally {
       await act(async () => release());
     }
     await settle(6);
-    expect(document.body.textContent).toContain("Histórico conhecido");
+    expect(conversationText()).toContain("Histórico conhecido");
   });
 }
 
@@ -72,7 +75,7 @@ for (const status of [403, 404]) {
     });
     await settle(6);
     expect(Boolean(document.querySelector(".channel__name"))).toBe(false);
-    expect(document.body.textContent).not.toContain("Histórico privado");
+    expect(conversationText()).not.toContain("Histórico privado");
     expect(document.querySelector(".page--mid")).toBeTruthy();
   });
 }
@@ -141,6 +144,6 @@ test("the channel returned by open takes precedence over a stale cached channel"
   await settle(8);
   expect(asked).toContain(oldId);
   expect(asked).toContain(GENERAL_ID);
-  expect(document.body.textContent).toContain("Canal confirmado");
-  expect(document.body.textContent).not.toContain("Histórico antigo");
+  expect(conversationText()).toContain("Canal confirmado");
+  expect(conversationText()).not.toContain("Histórico antigo");
 });
