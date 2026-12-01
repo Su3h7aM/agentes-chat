@@ -30,11 +30,18 @@ export interface EndpointModelLimits {
   maxOutputTokens?: number;
 }
 
+/**
+ * The effort levels an admin may pick by hand (ADR 0146): the UI's own levels. `ENDPOINT_EFFORT_LEVELS` in
+ * `@agenteschat/providers`, which this package doesn't depend on; the engine's compile fails if they drift.
+ */
+export type EndpointEffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
+
 export interface EndpointModelOverrides extends EndpointModelLimits {
   prices?: Partial<EndpointPrices>;
   image?: boolean;
   pdf?: boolean;
   api?: EndpointApi;
+  efforts?: EndpointEffortLevel[];
 }
 
 export interface EndpointModelDiscovery {
@@ -43,6 +50,7 @@ export interface EndpointModelDiscovery {
   prices?: Partial<Record<keyof EndpointPrices, EndpointDiscovery<number>>>;
   image?: EndpointDiscovery<boolean>;
   pdf?: EndpointDiscovery<boolean>;
+  efforts?: EndpointDiscovery<string[]>;
   api?: EndpointDiscovery<EndpointApi>;
 }
 

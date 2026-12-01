@@ -40,6 +40,7 @@ import {
   maxImageCostNanoUsd,
   modelInfo,
   modelProvider,
+  nearestEffort,
   openRouterListed,
   outputCapRefusal,
   outputTokensWithin,
@@ -279,6 +280,28 @@ const masked = (
   out.platformKey = key.credentialId === null;
   return out;
 };
+
+/**
+ * The effort a custom endpoint model is asked for (ADR 0146): the nearest its known efforts take, mapped before the
+ * call so a refusal costs no turn, and none at all for `none` on a model that doesn't list it. A catalog model, or an
+ * unknown or empty list: the request's own.
+ */
+const effortForCustomModel = (
+  model: string,
+  effort: ModelRequest["effort"],
+  info: ModelInfo,
+): ModelRequest["effort"] =>
+  isCustomModel(model) && effort && info.efforts?.length
+    ? (nearestEffort(effort, info.efforts) as ModelRequest["effort"])
+    : effort;
+
+/** A workspace endpoint with what its model is known to take, as the adapter reads it (ADR 0146). */
+const endpointFor = (endpoint: Endpoint, info: ModelInfo, reads = info.reads): Endpoint => ({
+  ...endpoint,
+  api: info.api,
+  reads,
+  ...(info.efforts?.length ? { efforts: info.efforts } : {}),
+});
 
 /**
  * The only way to call a model (docs/adr/0007, 0012). For every call:
@@ -1005,13 +1028,16 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const key = await agentKey(agent, providerId);
       const info = await infoFor(agent.orgId, agent.model);
 
+      // A custom endpoint model whose supported efforts are known goes out already mapped (ADR 0146): the nearest
+      // it takes, so the refusal costs no turn. Unknown or empty: the adapter learns it from the refusal instead.
+      const effort = effortForCustomModel(agent.model, call.effort, info);
       const request: ModelRequest = {
         model: agent.model,
         system: call.system,
         messages: call.messages,
         maxTokens: await capOf(call.maxTokens, info, provider, agent.model, key),
         tools: call.tools,
-        ...(call.effort ? { effort: call.effort } : {}),
+        ...(effort ? { effort } : {}),
         ...(call.cacheTtl ? { cacheTtl: call.cacheTtl } : {}),
         ...(call.notes ? { notes: call.notes } : {}),
         signal: call.signal,
@@ -1048,7 +1074,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
             workspaceId: key.workspaceId,
             organization: key.organization,
             project: key.project,
-            endpoint: key.endpoint && { ...key.endpoint, api: info.api, reads: info.reads },
+            endpoint: key.endpoint && endpointFor(key.endpoint, info),
             ...(call.session ? { session: call.session } : {}),
             onDelta: call.onDelta,
             ...(call.onNote ? { onNote: call.onNote } : {}),
@@ -1472,7 +1498,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         maxTokens: await capOf(call.maxTokens, info, provider, call.model, key),
         ...(call.tools ? { tools: call.tools } : {}),
         outputSchema: call.outputSchema,
-        effort: call.effort,
+        effort: effortForCustomModel(call.model, call.effort, info),
         signal: call.signal,
       };
       const base = {
@@ -1492,7 +1518,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           {
             apiKey: key.apiKey,
             workspaceId: key.workspaceId,
-            endpoint: key.endpoint && { ...key.endpoint, api: info.api, reads: call.endpointReads ?? info.reads },
+            endpoint: key.endpoint && endpointFor(key.endpoint, info, call.endpointReads),
             onDelta: () => {},
           },
           key,

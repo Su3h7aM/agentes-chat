@@ -20,7 +20,10 @@ const resolveHost = async (host: string) => (host === "inside.example" ? ["10.0.
 const endpoint = {
   style: "openai",
   baseURL: "https://gw.example/v1",
-  models: [{ id: "llama-4", prices: { input: 1, output: 2 } }, { id: "qwen-3" }],
+  models: [
+    { id: "llama-4", prices: { input: 1, output: 2 }, overrides: { efforts: ["low", "high"] } },
+    { id: "qwen-3" },
+  ],
 };
 
 test("an endpoint: its list, saved with a test per model, its models in the pickers, admins only", async () => {
@@ -81,13 +84,23 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
     models: { id: string; provider: string; endpoint?: { credentialId: string; name: string }; unpriced?: boolean }[];
   };
   const llama = models.models.find((m) => m.id === customModelId(key.id, "llama-4"));
-  expect(llama).toMatchObject({ provider: "custom", endpoint: { credentialId: key.id, name: "OpenGateway" } });
+  expect(llama).toMatchObject({
+    provider: "custom",
+    endpoint: { credentialId: key.id, name: "OpenGateway" },
+    efforts: ["low", "high"],
+  });
   expect(llama?.unpriced).toBeUndefined();
   expect(models.models.find((m) => m.id === customModelId(key.id, "qwen-3"))?.unpriced).toBe(true);
   const orgModels = (await (await api("/models")).json()) as { models: { id: string; available: boolean }[] };
   expect(orgModels.models.find((m) => m.id === customModelId(key.id, "qwen-3"))?.available).toBe(true);
 
-  const overrides = { contextWindow: 64_000, image: false, pdf: true, prices: { input: 0, output: 0.125 } };
+  const overrides = {
+    contextWindow: 64_000,
+    image: false,
+    pdf: true,
+    efforts: ["medium", "xhigh"],
+    prices: { input: 0, output: 0.125 },
+  };
   const changed = await api(`/credentials/${key.id}/models`, {
     method: "PUT",
     json: { models: [{ id: "qwen-3", prices: { input: 0.5, output: 1 }, overrides }] },
@@ -100,6 +113,19 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
       overrides,
       check: "no_tools",
     },
+  ]);
+
+  const invalidEfforts = await api(`/credentials/${key.id}/models`, {
+    method: "PUT",
+    json: { models: [{ id: "qwen-3", overrides: { efforts: [] } }] },
+  });
+  expect(invalidEfforts.status).toBe(400);
+  const updatedModels = (await (await owner("/api/app/models")).json()) as {
+    models: { id: string; efforts?: string[] }[];
+  };
+  expect(updatedModels.models.find((m) => m.id === customModelId(key.id, "qwen-3"))?.efforts).toEqual([
+    "medium",
+    "xhigh",
   ]);
 
   // A member neither lists, adds nor changes one.
@@ -225,4 +251,125 @@ test("model API schema preserves future model fields", async () => {
     id: "m",
     futureSetting: { enabled: true },
   });
+});
+
+test("an agent's endpoint model and key: long ids on every route, each refusal with its code", async () => {
+  t = await createTestServer({ http: gatewayList, resolveHost });
+  const owner = browser(t);
+  await signUp(owner, "pairs@example.com");
+  const { orgId, agentId, credentialId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  // The longest id an endpoint takes: 200 characters, 244 with its prefix.
+  const long = `vendor/${"m".repeat(193)}`;
+  const addEndpoint = async (label: string, baseURL: string, models: { id: string }[]) => {
+    const res = await api("/credentials", {
+      json: { provider: "custom", label, apiKey: "gw-key-1234567", endpoint: { ...endpoint, baseURL, models } },
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const gw = await addEndpoint("one", "https://gw.example/v1", [{ id: long }, { id: "short" }]);
+  const other = await addEndpoint("two", "https://gw.example/two/v1", [{ id: "short" }]);
+  const model = customModelId(gw, long);
+  expect(model.length).toBe(244);
+
+  const patched = await api(`/agents/${agentId}`, { method: "PATCH", json: { model } });
+  expect(patched.status).toBe(200);
+  const read = async () => {
+    const { agents } = (await (await api("/agents")).json()) as {
+      agents: { id: string; model: string; credentialId?: string | null }[];
+    };
+    return agents.find((a) => a.id === agentId);
+  };
+  expect((await read())?.model).toBe(model);
+  const made = await api("/agents", { json: { name: "Long", handle: "long", model } });
+  expect(made.status).toBe(201);
+  expect(await made.json()).toMatchObject({ model });
+  const setup = await api("/agent-setup", {
+    json: { setup: { brain: "model", model, key: null }, agentIds: [agentId], preview: true },
+  });
+  expect(setup.status).toBe(200);
+  expect(await setup.json()).toMatchObject({ results: [{ agentId, status: "same" }] });
+  const tooLong = await api(`/agents/${agentId}`, { method: "PATCH", json: { model: `${model}m` } });
+  expect(await tooLong.json()).toMatchObject({ error: { code: "invalid_request" } });
+  // The brain route takes the id too; what it says of an API brain's model is the engine's, not the schema's.
+  const brain = await api(`/agents/${agentId}/brain`, { method: "PUT", json: { brain: "model", model } });
+  expect(await brain.text()).not.toContain("too_long");
+
+  for (const [json, code] of [
+    [{ model: customModelId(gw, "gone") }, "endpoint.model_removed"],
+    [{ model, credentialId: other }, "endpoint.model_other_key"],
+    [{ model: "claude-sonnet-5-5", credentialId: gw }, "agent.key_provider_mismatch"],
+  ] as const) {
+    const res = await api(`/agents/${agentId}`, { method: "PATCH", json });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code } });
+  }
+  expect((await read())?.model).toBe(model);
+  // A key alone: the model follows it.
+  const moved = await api(`/agents/${agentId}`, { method: "PATCH", json: { credentialId } });
+  expect(await moved.json()).toMatchObject({ model: "auto" });
+});
+
+test("efforts: refused with their code, legacy discovery accepted, the same on both model lists", async () => {
+  t = await createTestServer({ http: gatewayList, resolveHost });
+  const owner = browser(t);
+  await signUp(owner, "efforts@example.com");
+  const { orgId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  const discoveredAt = "2026-01-01T00:00:00.000Z";
+  const created = await api("/credentials", {
+    json: {
+      provider: "custom",
+      label: "gateway",
+      apiKey: "key",
+      endpoint: {
+        style: "openai",
+        baseURL: "https://gw.example/v1",
+        models: [
+          {
+            id: "legacy",
+            discovered: {
+              discoveredAt,
+              limits: { source: "endpoint", value: { contextWindow: 1000 } },
+              efforts: { source: "endpoint", value: ["none", "MAX", "low", "low", "ultra"] },
+            },
+          },
+          { id: "unknown" },
+        ],
+      },
+    },
+  });
+  expect(created.status).toBe(201);
+  const key = (await created.json()) as { id: string; endpoint: { models: { discovered?: unknown }[] } };
+  expect(key.endpoint.models[0]?.discovered).toMatchObject({
+    efforts: { source: "endpoint", value: ["none", "max", "low"], discoveredAt },
+  });
+
+  for (const efforts of [[], ["low", "low"], ["minimal"], ["ultra"]]) {
+    const json = { models: [{ id: "unknown", overrides: { efforts } }] };
+    const changed = await api(`/credentials/${key.id}/models`, { method: "PUT", json });
+    expect(changed.status).toBe(400);
+    expect(await changed.json()).toMatchObject({ error: { code: "endpoint.efforts" } });
+    const saved = await api("/credentials", {
+      json: { provider: "custom", label: "x", apiKey: "k", endpoint: { ...endpoint, models: json.models } },
+    });
+    expect(await saved.json()).toMatchObject({ error: { code: "endpoint.efforts" } });
+  }
+
+  const lists = await Promise.all(
+    [owner("/api/app/models"), api("/models")].map(async (res) => {
+      const { models } = (await (await res).json()) as { models: { id: string; efforts?: string[] }[] };
+      return new Map(models.map((m) => [m.id, m.efforts]));
+    }),
+  );
+  for (const list of lists) {
+    // Only the levels the apps offer, weakest first.
+    expect(list.get(customModelId(key.id, "legacy"))).toEqual(["low", "max"]);
+    expect(list.has(customModelId(key.id, "unknown"))).toBe(true);
+    expect(list.get(customModelId(key.id, "unknown"))).toBeUndefined();
+    expect(list.get("claude-sonnet-5-5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  }
 });

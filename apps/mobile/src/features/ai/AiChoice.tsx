@@ -175,7 +175,7 @@ export function AiChoiceFields({
       lit: true,
     });
     if (picked === null || picked === model?.value) return;
-    apply(withModel(current, picked));
+    apply(withModel(current, picked, active ? state.efforts(active, picked) : undefined));
   };
 
   const efforts =

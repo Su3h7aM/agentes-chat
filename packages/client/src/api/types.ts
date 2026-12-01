@@ -1044,11 +1044,14 @@ export interface EndpointLimits {
   maxOutputTokens?: number;
 }
 
+export type EndpointEffortLevel = import("../lib/brain-advanced").EffortLevel;
+
 export interface EndpointOverrides extends EndpointLimits {
   prices?: Partial<EndpointPrices>;
   image?: boolean;
   pdf?: boolean;
   api?: EndpointApi;
+  efforts?: EndpointEffortLevel[];
 }
 
 type EndpointDiscovery<T> = { value: T; source: "endpoint" | "catalog" | "probe"; discoveredAt: string };
@@ -1062,6 +1065,7 @@ export interface EndpointDiscovered {
   image?: EndpointDiscovery<boolean>;
   pdf?: EndpointDiscovery<boolean>;
   api?: EndpointDiscovery<EndpointApi>;
+  efforts?: EndpointDiscovery<string[]>;
 }
 
 export interface EndpointModel {
@@ -1748,6 +1752,7 @@ export interface Model {
   contextWindow?: number;
   inputUsdPerMTok: number;
   outputUsdPerMTok: number;
+  efforts?: BrainEffort[];
   /** The workspace can use it (has a key for the provider). Expected from the backend; derived until then. */
   available?: boolean;
   /**

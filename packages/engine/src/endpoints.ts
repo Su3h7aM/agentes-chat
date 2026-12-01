@@ -4,8 +4,10 @@ import { and, type Database, type Executor, eq, isNull, schema } from "@agentesc
 import {
   customModelId,
   ENDPOINT_APIS,
+  ENDPOINT_EFFORT_LEVELS,
   ENDPOINT_STYLES,
   type EndpointApi,
+  type EndpointEffortLevel,
   type EndpointStyle,
   listEndpointModels,
   type ModelInfo,
@@ -118,6 +120,27 @@ function validateEndpointApi(api?: EndpointApi) {
     throw new ValidationError("Pick a supported API for the model", "endpoint.api");
 }
 
+/** The effort levels the form offers by hand (`@agenteschat/providers`). */
+export { ENDPOINT_EFFORT_LEVELS, type EndpointEffortLevel };
+
+// The database package depends on no provider code and declares the levels itself: this stops compiling if they drift.
+type Same<A, B> = [A, B] extends [B, A] ? true : never;
+true satisfies Same<EndpointEffortLevel, schema.EndpointEffortLevel>;
+
+/** A model's efforts as the pickers take them: only the levels the apps offer, weakest first; absent: unknown. */
+export function pickerEfforts(info: Pick<ModelInfo, "efforts">) {
+  const efforts = ENDPOINT_EFFORT_LEVELS.filter((level) => info.efforts?.includes(level));
+  return efforts.length ? { efforts } : {};
+}
+
+function validateEndpointEfforts(efforts?: readonly string[]) {
+  if (efforts === undefined) return;
+  if (!Array.isArray(efforts) || efforts.length === 0 || new Set(efforts).size !== efforts.length)
+    throw new ValidationError("Pick at least one effort level, each once", "endpoint.efforts");
+  if (efforts.some((level) => !(ENDPOINT_EFFORT_LEVELS as readonly string[]).includes(level)))
+    throw new ValidationError("Pick the model's effort levels from the list", "endpoint.efforts");
+}
+
 /** Validates the selected models and carries forward metadata omitted by older clients. */
 const effectiveApi = (model: EndpointModel, style: EndpointStyle): EndpointApi =>
   model.overrides?.api ??
@@ -141,6 +164,10 @@ export function cleanEndpointModels(
     const label = m.label?.trim().slice(0, 120);
     const before = previous.find((o) => o.id === id);
     const overrides = m.overrides ?? before?.overrides;
+    // Read before the merge, which drops what isn't a list of known efforts.
+    const sent = (m.discovered as { efforts?: { value: unknown } } | undefined)?.efforts;
+    if (sent && !Array.isArray(sent.value))
+      throw new ValidationError("The endpoint's effort list is not readable", "endpoint.efforts");
     let discovered = mergeEndpointApiRefresh(before?.discovered, m.discovered, before?.apiCheckedAt, m.apiCheckedAt);
     const apiChanged = before && effectiveApi(before, style) !== effectiveApi({ ...m, overrides, discovered }, style);
     if (apiChanged && discovered) {
@@ -153,6 +180,7 @@ export function cleanEndpointModels(
       validateEndpointLimits(overrides);
       validateEndpointPrices(overrides.prices);
       validateEndpointApi(overrides.api);
+      validateEndpointEfforts(overrides.efforts);
     }
     if (discovered) {
       validateEndpointLimits({
@@ -216,6 +244,7 @@ const infoOf = (endpointName: string, style: EndpointStyle, m: EndpointModel): M
   const maxOutputTokens = overrides?.maxOutputTokens ?? discovered?.maxOutputTokens?.value;
   const image = overrides?.image ?? discovered?.image?.value;
   const pdf = overrides?.pdf ?? discovered?.pdf?.value;
+  const efforts = overrides?.efforts ?? discovered?.efforts?.value;
   const { input, output, cacheRead, cacheWrite } = {
     ...Object.fromEntries(
       (["input", "output", "cacheRead", "cacheWrite"] as const).flatMap((key) => {
@@ -239,6 +268,7 @@ const infoOf = (endpointName: string, style: EndpointStyle, m: EndpointModel): M
     ...(contextWindow === undefined ? {} : { contextWindow }),
     ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
     ...(image === undefined && pdf === undefined ? {} : { reads: { image, pdf } }),
+    ...(efforts?.length ? { efforts } : {}),
     serverSideFallback: false,
     structuredOutput: false,
   };
@@ -401,6 +431,7 @@ export async function listEndpoint(
                       : {}),
                     ...(caps?.image === undefined ? {} : { image: { source, value: caps.image, discoveredAt } }),
                     ...(caps?.pdf === undefined ? {} : { pdf: { source, value: caps.pdf, discoveredAt } }),
+                    ...(caps?.efforts === undefined ? {} : { efforts: { source, value: caps.efforts, discoveredAt } }),
                   },
                 }
               : { ...model, apiCheckedAt: discoveredAt },

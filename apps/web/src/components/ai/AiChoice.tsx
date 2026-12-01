@@ -11,7 +11,7 @@ import {
   keyChosen,
   reasonText,
 } from "@agenteschat/client/lib/ai-choice";
-import { type EffortLevel, effortOf } from "@agenteschat/client/lib/brain-advanced";
+import { type EffortLevel, effortOf, shownEffort } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
@@ -222,6 +222,16 @@ function ExtraOption({ extra }: { extra: AiChoiceExtra }) {
 type RowOption = SelectOption & { row?: AiChoiceRow; extra?: AiChoiceExtra };
 const EXTRA = "x:";
 
+function sameChoice(rows: readonly AiChoiceRow[], left: AiChoice | null, right: AiChoice | null): boolean {
+  return (
+    left?.brain === right?.brain &&
+    (left?.account ?? null) === (right?.account ?? null) &&
+    (left?.model ?? null) === (right?.model ?? null) &&
+    (left?.effort ?? null) === (right?.effort ?? null) &&
+    (left?.brain !== "model" || rowOfChoice(rows, left)?.key === rowOfChoice(rows, right)?.key)
+  );
+}
+
 /**
  * The selects of a choice, drawn from its state. `value`/`onChange`: the caller keeps the choice (a new agent, several
  * agents) and nothing saves here; else each change saves at once. `onAccount`: an account picked, for a caller with its
@@ -270,22 +280,26 @@ export function AiChoiceFields({
   const { t } = useTranslation();
   const toast = useToast();
   const id = useId();
-  const [pending, setPending] = useState<AiChoice | null>(null);
-  const currentKey = JSON.stringify(state.current);
-  // What the server says now replaces what was just picked, once it has it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when what is saved changes
-  useEffect(() => setPending(null), [currentKey]);
-  const shown = value ?? pending ?? state.current;
+  const [pending, setPending] = useState<{ choice: AiChoice; before: AiChoice | null } | null>(null);
+  const reconciled =
+    pending !== null &&
+    (sameChoice(state.rows, state.current, pending.choice) ||
+      (!state.saving && !state.refreshing && !sameChoice(state.rows, state.current, pending.before)));
+  useEffect(() => {
+    if (reconciled) setPending(null);
+  }, [reconciled]);
+  const shown = value ?? (reconciled ? null : pending?.choice) ?? state.current;
   const row = rowOfChoice(state.rows, shown) ?? (shown ? undefined : state.selected) ?? undefined;
   const locked = disabled || !state.canEdit || state.saving;
 
   const commit = (next: AiChoice, at: AiChoiceRow) => {
     if (onChange) return onChange(next, at);
-    setPending(next);
+    const change = { choice: next, before: state.current };
+    setPending(change);
     state.save(next).then(
       () => onSaved?.(next),
       (e: unknown) => {
-        setPending(null);
+        setPending((latest) => (latest === change ? null : latest));
         toast.show(errorText(t, e), "error");
       },
     );
@@ -349,8 +363,16 @@ export function AiChoiceFields({
   ];
   const pickModel = (v: string) => {
     if (!row || !shown || v === model) return;
-    // Automático picks the effort too; a fixed model after it starts on Médio.
-    const effort = isAuto(v) ? AUTO : isAuto(shown.effort) ? "medium" : shown.effort;
+    // Automático picks the effort too; a fixed model clamps to supported levels (Médio after Automático), else its default.
+    const supported = state.efforts(row, v);
+    const previous = effortOf(row.brain, shown.effort);
+    const effort = isAuto(v)
+      ? AUTO
+      : previous
+        ? shownEffort(previous, supported)
+        : isAuto(shown.effort) && supported.length
+          ? shownEffort("medium", supported)
+          : null;
     commit({ ...shown, model: v, ...(effort !== undefined ? { effort } : {}) }, row);
   };
 
@@ -366,7 +388,7 @@ export function AiChoiceFields({
       ];
   const pickEffort = (v: string) => {
     if (!row || !shown || autoModel || v === (effort ?? "")) return;
-    commit({ ...shown, effort: v ? (v as EffortLevel) : AUTO }, row);
+    commit({ ...shown, effort: v ? (v as EffortLevel) : null }, row);
   };
 
   const showAccount = parts.includes("account");
@@ -494,7 +516,9 @@ export function AiChoiceFields({
           {showEffort && (
             <Field label={t("agentPage.work.brain.effort")} id={`${id}-effort`}>
               <Select
-                value={autoModel ? AUTO : (effort ?? (row?.brain === "model" ? "" : undefined))}
+                value={
+                  autoModel ? AUTO : effort ? shownEffort(effort, levels) : row?.brain === "model" ? "" : undefined
+                }
                 onValueChange={pickEffort}
                 options={effortOptions}
                 placeholder={t("agentPage.work.brain.efforts.none")}

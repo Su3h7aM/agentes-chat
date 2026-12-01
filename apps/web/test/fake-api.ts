@@ -133,6 +133,7 @@ import { grants, rowMax, SUMMARY_ORDER, withRowHolders } from "@agenteschat/clie
 import type { ServerRelease } from "@agenteschat/client/lib/server-release";
 import { sidebarItemOrder, sidebarSections } from "@agenteschat/client/lib/sidebar-items";
 import { driveFolder, isSecretFile } from "@agenteschat/ui/names";
+import { modelInfo } from "../../../packages/providers/src/catalog";
 import { createFakeAccess } from "./fakes/access";
 import { createFakeApps, type FakeApps } from "./fakes/apps";
 import { createMockArtifacts } from "./fakes/artifacts";
@@ -1499,6 +1500,84 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       brains.set(agentId, b);
     }
     return b;
+  };
+  const agentKeys = new Map<string, string | null>();
+  const currentKey = (agent: Agent) =>
+    agentKeys.has(agent.id) ? (agentKeys.get(agent.id) ?? null) : agent.hasCredential ? "cred-1" : null;
+  const checkModelLength = (model: string | null | undefined) => {
+    if (model && model.length > 244)
+      throw new ApiError(400, "invalid_request", "Model is too long", { issue: "too_long", max: 244 });
+  };
+  const resolveModel = (
+    change: { model?: string; credentialId?: string | null },
+    current: { model: string; credentialId: string | null },
+  ) => {
+    checkModelLength(change.model);
+    if (
+      change.model === undefined &&
+      (change.credentialId === undefined || (change.credentialId === null && current.credentialId === null))
+    )
+      return current;
+    const model = change.model ?? current.model;
+    const match = /^custom:([^:]+):(.+)$/.exec(model);
+    const pinned = match?.[1] && match[2] ? { credentialId: match[1], model: match[2] } : null;
+    const usable = (id: string | null | undefined) => state.credentials.find((c) => c.id === id && !c.revokedAt);
+    const removed = () => new ApiError(400, "endpoint.model_removed", "The endpoint does not list this model");
+    if (change.model !== undefined && pinned) {
+      if (change.credentialId && change.credentialId !== pinned.credentialId)
+        throw new ApiError(400, "endpoint.model_other_key", "The model belongs to another endpoint");
+      const own = usable(pinned.credentialId);
+      if (!own?.endpoint?.models.some((m) => m.id === pinned.model)) throw removed();
+      return { model, credentialId: own.id };
+    }
+    const keyId = change.credentialId === undefined ? current.credentialId : change.credentialId;
+    const key = usable(keyId);
+    if (change.credentialId && !key) return { model, credentialId: change.credentialId };
+    const provider =
+      state.extraModels?.find((m) => m.id === model)?.provider ??
+      modelInfo(model)?.provider ??
+      (model.includes("/")
+        ? "openrouter"
+        : model.startsWith("claude-")
+          ? "anthropic"
+          : model.startsWith("gpt-")
+            ? "openai"
+            : undefined);
+    if (key?.provider === "custom") {
+      const listed = key.endpoint?.models ?? [];
+      if (change.model === undefined && pinned?.credentialId === key.id && listed.some((m) => m.id === pinned.model))
+        return { model, credentialId: key.id };
+      if (
+        model !== "auto" &&
+        listed.some((m) => m.id === model) &&
+        !(change.model !== undefined && change.credentialId === undefined && provider)
+      )
+        return { model: `custom:${key.id}:${model}`, credentialId: key.id };
+      if (change.model === undefined || model === "auto") {
+        const first = [...listed].sort(
+          (a, b) =>
+            (a.check ? { ok: 0, no_tools: 2, failed: 3 }[a.check] : 1) -
+            (b.check ? { ok: 0, no_tools: 2, failed: 3 }[b.check] : 1),
+        )[0];
+        if (!first) throw removed();
+        return { model: `custom:${key.id}:${first.id}`, credentialId: key.id };
+      }
+      if (!provider) throw removed();
+      if (change.credentialId !== undefined)
+        throw new ApiError(400, "agent.key_provider_mismatch", "Model and key providers differ");
+      return { model, credentialId: null };
+    }
+    if (change.model === undefined)
+      return {
+        model: model === "auto" || (!pinned && (!key || !provider || provider === key.provider)) ? model : "auto",
+        credentialId: keyId,
+      };
+    if (model !== "auto" && key && provider && provider !== key.provider) {
+      if (change.credentialId !== undefined)
+        throw new ApiError(400, "agent.key_provider_mismatch", "Model and key providers differ");
+      return { model, credentialId: null };
+    }
+    return { model, credentialId: key?.id ?? null };
   };
   // Budgets like the backend: every agent has one (its own or the default); members see only percentages.
   const seesCost = () => state.me?.organizations[0]?.role !== "member";
@@ -2958,6 +3037,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("agents.update", orgId, agentId, input);
         const agent = state.agents.find((a) => a.id === agentId);
         if (!agent) throw new ApiError(404, "not_found", "Agent not found");
+        const resolved = resolveModel(input, { model: agent.model, credentialId: currentKey(agent) });
         // As the backend: a taken handle is refused with a free one; the one it leaves keeps naming it.
         if (input.handle !== undefined && input.handle !== agent.handle) {
           const taken = takenHandles(state.agents, state.members, agentId);
@@ -2980,7 +3060,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (mailLossSeen && (state.mailLoss?.[agentId] ?? []).some((m) => !mailLossSeen.includes(m.accountId))) {
           throw new ApiError(409, "agent.mail_loss_changed", "It holds a mailbox you weren't asked about");
         }
-        Object.assign(agent, fields);
+        Object.assign(agent, fields, { model: resolved.model, hasCredential: Boolean(resolved.credentialId) });
+        agentKeys.set(agentId, resolved.credentialId);
         // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
         if (editors) agent.editors = savedEditors(editors, agent.ownerUserId);
         const aiBefore =
@@ -3208,7 +3289,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const { monthlyBudgetUsd, ...rest } = a;
         return {
           ...rest,
-          credentialId: a.hasCredential ? "cred-1" : null,
+          credentialId: currentKey(a),
           budgetUsedPercent: percentOf(a),
           ...(seesCost()
             ? {
@@ -3271,6 +3352,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       // an Autonomia changes none.
       applySetup: async (orgId, input) => {
         log("agents.applySetup", orgId, input);
+        checkModelLength(input.setup.model);
+        if (input.setup.brain === "model" && input.setup.model) {
+          resolveModel(
+            { model: input.setup.model, ...(input.setup.key !== undefined ? { credentialId: input.setup.key } : {}) },
+            { model: "auto", credentialId: null },
+          );
+        }
         return input.agentIds.map((agentId) => {
           const { autonomy, ...given } = state.setupResults?.[agentId] ?? {};
           const result: AgentSetupResult = {
@@ -3295,6 +3383,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
                     effort: b.effort,
                     contextTokens: b.contextTokens ?? null,
                   };
+            const row = state.agents.find((a) => a.id === agentId);
+            if (row && s.brain === "model" && s.model) {
+              const resolved = resolveModel(
+                { model: s.model, ...(s.key !== undefined ? { credentialId: s.key } : {}) },
+                { model: row.model, credentialId: currentKey(row) },
+              );
+              row.model = resolved.model;
+              row.hasCredential = Boolean(resolved.credentialId);
+              agentKeys.set(agentId, resolved.credentialId);
+            }
             brains.set(agentId, {
               ...b,
               brain: s.brain,
@@ -3310,8 +3408,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       setBrain: async (orgId, agentId, input) => {
         log("agents.setBrain", orgId, agentId, input);
+        checkModelLength(input.model);
         const b = brainOf(agentId);
         const brain = input.brain ?? b.brain;
+        if (brain === "model" && input.model)
+          throw new ApiError(400, "brain.invalid_model", "The API brain uses the agent's model");
         const changed = brain !== b.brain;
         // ADR 0059 §5: onto a plan, only its owner talks to it until its owner or an admin lets others in.
         const row = state.agents.find((a) => a.id === agentId);

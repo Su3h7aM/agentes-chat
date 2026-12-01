@@ -61,6 +61,7 @@ import {
   oldHandlesByAgent,
   orgAiStatus,
   orgRouting,
+  pickerEfforts,
   pickerEndpoint,
   pickerModels,
   probeEndpoint,
@@ -128,6 +129,7 @@ import {
   EndpointStyle,
   FormerAgent,
   Model,
+  ModelId,
   NewAgentSetup,
   PlanModelOut,
   ProviderId,
@@ -188,9 +190,9 @@ const AgentFields = z.object({
   name: z.string().trim().min(1).max(80),
   role: z.string().max(200).optional(),
   instructions: z.string().max(50_000).optional(),
-  model: z.string().optional().openapi({
+  model: ModelId.optional().openapi({
     description:
-      "A catalog model id, an OpenRouter model id (`maker/model`, ADR 0087), or `auto` (each run picks the model tier and effort). Defaults to `auto`.",
+      "A catalog model id, an OpenRouter model id (`maker/model`, ADR 0087), a workspace endpoint's `custom:` id (ADR 0146), or `auto` (each run picks the model tier and effort). Defaults to `auto`.",
   }),
   credentialId: z
     .uuid()
@@ -428,7 +430,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Models agents can use, with prices",
       description:
-        "The catalog's models, then OpenRouter's (ADR 0087) while a workspace on this server has an OpenRouter key: its good picks first (`pick: true`), then the rest of its list (`pick: false`). Then the models of the signed-in person's workspaces' own endpoints (ADR 0146, `endpoint`).",
+        "The catalog's models, then OpenRouter's (ADR 0087) while a workspace on this server has an OpenRouter key: its good picks first (`pick: true`), then the rest of its list (`pick: false`). Then the models of the signed-in person's workspaces' own endpoints (ADR 0146, `endpoint`). A model's `efforts` are the levels it takes; a workspace endpoint's come from its listing or its admin's override.",
       responses: {
         200: json(
           z.object({
@@ -457,6 +459,7 @@ export function agentRoutes(deps: AppDeps) {
             outputUsdPerMTok: pricesAt(m).output / 1000,
             ...(m.pick !== undefined ? { pick: m.pick } : {}),
             ...(m.tier ? { tier: m.tier } : {}),
+            ...pickerEfforts(m),
             ...pickerEndpoint(id, m),
           })),
         },
@@ -2090,7 +2093,7 @@ export function agentRoutes(deps: AppDeps) {
           z.object({
             scope: BrainScope.optional(),
             brain: BrainKind.optional(),
-            model: z.string().max(80).nullable().optional().openapi({
+            model: ModelId.nullable().optional().openapi({
               description:
                 "Claude Code: `fable`, `opus`, `sonnet`, `haiku`, a Claude model id or one of a coding plan's models by id (`@agenteschat/providers/plans`; another account runs `sonnet` for it); Codex: a model name; `auto` (each run picks the tier). Null = the brain's default; omitted = keep (reset when the brain changes).",
             }),

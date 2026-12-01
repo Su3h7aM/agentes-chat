@@ -10,6 +10,7 @@ import {
   draftOfEndpoint,
   ENDPOINT_API_LABELS,
   ENDPOINT_ATTACHMENTS,
+  ENDPOINT_EFFORTS,
   ENDPOINT_LIMITS,
   ENDPOINT_PRICES,
   ENDPOINT_SEARCH_FROM,
@@ -21,6 +22,7 @@ import {
   endpointBaseExample,
   endpointModelsOf,
   endpointReady,
+  modelEfforts,
   modelSummary,
   modelsShown,
   modelUnpricedInDraft,
@@ -28,6 +30,7 @@ import {
   parseLimit,
   parsePrice,
   pendingAttachments,
+  setModelEfforts,
   withChecks,
   withEndpointAddress,
   withListedModels,
@@ -38,6 +41,7 @@ import {
   AffixInput,
   Button,
   Checkbox,
+  CheckboxPill,
   DialogBody,
   DialogFooter,
   Disclosure,
@@ -471,6 +475,63 @@ export function EndpointForm({
                           {index === 1 && <span className="ac-field__example">{t("endpoint.priceUnit")}</span>}
                         </section>
                       ))}
+                      <section className="endpoint-model__group">
+                        <Field
+                          label={t("endpoint.capabilities.effort")}
+                          group
+                          hint={{
+                            name: t("endpoint.capabilities.effort"),
+                            text: t("endpoint.capabilities.effortHint"),
+                          }}
+                          labelAside={
+                            m.manual?.efforts === undefined ? undefined : (
+                              <button
+                                type="button"
+                                className="ac-link ac-link--muted small"
+                                aria-label={`${t("endpoint.capabilities.effort")} · ${t("endpoint.capabilities.reset")}`}
+                                onClick={() => setManual(m, setModelEfforts(m, []).manual)}
+                              >
+                                {t("endpoint.capabilities.manual")} · {t("endpoint.capabilities.reset")}
+                              </button>
+                            )
+                          }
+                        >
+                          <div className="newag__pills">
+                            {ENDPOINT_EFFORTS.map((level) => {
+                              const selected = modelEfforts(m) ?? [];
+                              return (
+                                <CheckboxPill
+                                  key={level}
+                                  id={`${ids}-${m.id}-effort-${level}`}
+                                  checked={selected.includes(level)}
+                                  onCheckedChange={(on) =>
+                                    setManual(
+                                      m,
+                                      setModelEfforts(
+                                        m,
+                                        on ? [...selected, level] : selected.filter((x) => x !== level),
+                                      ).manual,
+                                    )
+                                  }
+                                >
+                                  {t(`agentPage.work.brain.efforts.${level}`)}
+                                </CheckboxPill>
+                              );
+                            })}
+                          </div>
+                          {m.manual?.efforts === undefined && (
+                            <span className="ac-field__example">
+                              {modelEfforts(m) === undefined
+                                ? t("endpoint.capabilities.effortEmpty")
+                                : t("endpoint.capabilities.effortFound", {
+                                    levels: modelEfforts(m)
+                                      ?.map((level) => t(`agentPage.work.brain.efforts.${level}`))
+                                      .join(", "),
+                                  })}
+                            </span>
+                          )}
+                        </Field>
+                      </section>
                       <section className="endpoint-model__group">
                         <b>{t("endpoint.modelAttachments")}</b>
                         <div className="endpoint-model__fields">

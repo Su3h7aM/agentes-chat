@@ -20,6 +20,7 @@ import {
   endpointModelId,
   isAutoModel,
   MODEL_CATALOG,
+  modelProvider,
   parseCustomModel,
 } from "@agenteschat/providers";
 import { isIdHandle } from "@agenteschat/ui/names";
@@ -135,35 +136,120 @@ export interface AgentInput {
   approvalsLevel?: ApprovalsLevel | null;
 }
 
-/**
- * Endpoints have no catalog tiers: connecting their key on Automatic pins one of their own models (ADR 0146). A model
- * named as the endpoint lists it (`llama-4`, not `custom:<key>:llama-4`) becomes its full id, as the picker sends it.
- */
-async function endpointModel<T extends Partial<AgentInput>>(db: Database, orgId: string, input: T): Promise<T> {
-  if (!input.model || !input.credentialId || parseCustomModel(input.model)) return input;
-  const credential = await usableCredentialRow(db, orgId, input.credentialId);
-  if (credential?.provider !== "custom") return input;
-  const models = credential.options?.endpoint?.models ?? [];
-  if (!isAutoModel(input.model)) {
-    const listed = models.some((m) => m.id === input.model);
-    return listed ? { ...input, model: customModelId(credential.id, input.model) } : input;
-  }
-  const model = endpointModelId(credential.id, models);
-  if (!model) throw new ValidationError("An endpoint needs at least one model");
-  return { ...input, model };
+/** What an agent thinks with on the API: its model setting and the key it names, if any. */
+export interface ModelKey {
+  model: string;
+  credentialId: string | null;
 }
 
-/** Why a model an endpoint's key can't run was refused: the models it lists, by the ids it takes. */
-async function endpointModelError(db: Database, orgId: string, model: string, credentialId: string | null | undefined) {
-  if (!credentialId) return null;
-  const credential = await usableCredentialRow(db, orgId, credentialId);
-  if (credential?.provider !== "custom") return null;
-  const listed = (credential.options?.endpoint?.models ?? []).map((m) => m.id);
+type CredentialRow = NonNullable<Awaited<ReturnType<typeof usableCredentialRow>>>;
+
+const endpointModels = (key: CredentialRow) => key.options?.endpoint?.models ?? [];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The workspace's credential a `custom:` model id names: the id is whatever was typed, so it may name none. */
+const namedByModel = async (db: Database, orgId: string, credentialId: string) =>
+  UUID.test(credentialId) ? usableCredentialRow(db, orgId, credentialId) : null;
+
+/** Why a model an endpoint can't run was refused: the models it lists, by the ids it takes. */
+function modelNotListed(key: CredentialRow | null, model: string) {
+  const listed = key ? endpointModels(key).map((m) => m.id) : [];
   return new ValidationError(
-    listed.length > 0
-      ? `The endpoint ${credential.label} has no model ${model}. Its models: ${listed.join(", ")} (or their full id, ${customModelId(credential.id, listed[0] ?? "")})`
-      : `The endpoint ${credential.label} lists no models yet`,
+    !key
+      ? `The endpoint of the model ${model} is no longer connected`
+      : listed.length > 0
+        ? `The endpoint ${key.label} has no model ${model}. Its models: ${listed.join(", ")} (or their full id, ${customModelId(key.id, listed[0] ?? "")})`
+        : `The endpoint ${key.label} lists no models yet`,
+    "endpoint.model_removed",
   );
+}
+
+const otherEndpoint = () =>
+  new ValidationError("An endpoint's model runs only on its own endpoint", "endpoint.model_other_key");
+
+const otherProvider = (model: string, from: string, keyFrom: string) =>
+  new ValidationError(
+    `The model ${model} is from ${from}, but this key is from ${keyFrom}`,
+    "agent.key_provider_mismatch",
+  );
+
+/**
+ * The model and key an agent ends up with after a change naming either (ADR 0146), from those it has (`current`).
+ *
+ * A model named in the change is what the person picked, and the key follows it: an endpoint's `custom:` id takes its
+ * own endpoint's key; a model named as the agent's (or the named) endpoint lists it becomes its full id; Automatic on
+ * an endpoint's key pins one of its models, since endpoints have no catalog tiers; and a model of another provider than
+ * the agent's key leaves that key for the workspace's default. With a key named too, a model it can't run is refused.
+ *
+ * A key named alone is the pick, and the model follows: one it can't run becomes one of the endpoint's own, or
+ * Automatic on a provider's key. A key that isn't the workspace's comes back as named, for `validateAgentFields` to
+ * refuse.
+ */
+export async function resolveAgentModel(
+  db: Database,
+  orgId: string,
+  change: Partial<ModelKey>,
+  current: ModelKey,
+): Promise<ModelKey> {
+  const { credentialId: named } = change;
+  // Naming no key on an agent that names none changes nothing.
+  if (change.model === undefined && (named === undefined || (named === null && current.credentialId === null)))
+    return current;
+  const model = change.model ?? current.model;
+  const pinned = parseCustomModel(model);
+
+  if (change.model !== undefined && pinned) {
+    if (named && named !== pinned.credentialId) throw otherEndpoint();
+    const own = await namedByModel(db, orgId, pinned.credentialId);
+    if (!own || !endpointModels(own).some((m) => m.id === pinned.model)) throw modelNotListed(own, pinned.model);
+    return { model, credentialId: own.id };
+  }
+
+  const keyId = named === undefined ? current.credentialId : named;
+  const key = keyId ? await usableCredentialRow(db, orgId, keyId) : null;
+  if (named && !key) return { model, credentialId: named };
+
+  if (key?.provider === "custom") {
+    const listed = endpointModels(key).some((m) => m.id === model);
+    // A known model sent alone is a catalog or OpenRouter pick (the pickers send an endpoint's by its full id), even
+    // when the endpoint lists the same id: it leaves the endpoint's key below.
+    const alone = change.model !== undefined && named === undefined;
+    const known = alone && !isAutoModel(model) ? await modelInfoFor(db, model, orgId) : undefined;
+    if (change.model === undefined && pinned?.credentialId === key.id) {
+      if (endpointModels(key).some((m) => m.id === pinned.model)) return { model, credentialId: key.id };
+    } else if (!isAutoModel(model) && listed && !known) {
+      return { model: customModelId(key.id, model), credentialId: key.id };
+    }
+    // A key named alone, or Automatic: one of the endpoint's own.
+    if (change.model === undefined || isAutoModel(model)) {
+      const own = endpointModelId(key.id, endpointModels(key));
+      if (!own) throw new ValidationError("An endpoint needs at least one model", "endpoint.model_removed");
+      return { model: own, credentialId: key.id };
+    }
+    const info = known ?? (await modelInfoFor(db, model, orgId));
+    if (!info) throw modelNotListed(key, model);
+    if (named !== undefined) throw otherProvider(model, info.provider, key.provider);
+    return { model, credentialId: null };
+  }
+
+  // A provider's key, or the workspace's default.
+  if (change.model === undefined) {
+    if (isAutoModel(model)) return { model, credentialId: keyId };
+    // An endpoint's model has no other key; another provider's can't use this one. OpenRouter's is told by its id, so
+    // its list being out of reach changes nothing.
+    const runs =
+      !pinned && (!key || ((await modelInfoFor(db, model, orgId))?.provider ?? modelProvider(model)) === key.provider);
+    return { model: runs ? model : AUTO_MODEL, credentialId: keyId };
+  }
+  // The agent's own key, once revoked, runs nothing: a new model leaves it.
+  const credentialId = key?.id ?? null;
+  if (isAutoModel(model)) return { model, credentialId };
+  const info = await modelInfoFor(db, model, orgId);
+  // Unknown: `validateAgentFields` says which models there are.
+  if (!info || !key || key.provider === info.provider) return { model, credentialId };
+  if (named !== undefined) throw otherProvider(model, info.provider, key.provider);
+  return { model, credentialId: null };
 }
 
 /** An agent's fields as the API takes them: its handle, model, key (of the model's provider), budget and owner. */
@@ -177,9 +263,15 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
   }
   // "auto": each run picks the model from the line of the agent's key (any provider).
   const model = input.model && !isAutoModel(input.model) ? await modelInfoFor(db, input.model, orgId) : undefined;
+  const pinned = input.model ? parseCustomModel(input.model) : null;
+  if (pinned && input.credentialId && pinned.credentialId !== input.credentialId) throw otherEndpoint();
   if (input.model !== undefined && !isAutoModel(input.model) && !model) {
-    const onEndpoint = await endpointModelError(db, orgId, input.model, input.credentialId);
-    if (onEndpoint) throw onEndpoint;
+    const key = pinned
+      ? await namedByModel(db, orgId, pinned.credentialId)
+      : input.credentialId
+        ? await usableCredentialRow(db, orgId, input.credentialId)
+        : null;
+    if (pinned || key?.provider === "custom") throw modelNotListed(key, pinned?.model ?? input.model);
     throw new ValidationError(
       `model must be ${AUTO_MODEL}, one of: ${Object.keys(MODEL_CATALOG).join(", ")}, or one OpenRouter lists`,
     );
@@ -202,13 +294,8 @@ export async function validateAgentFields(db: Database, orgId: string, input: Pa
         ),
       );
     if (!cred) throw new ValidationError("credentialId does not belong to this organization");
-    const pinned = input.model ? parseCustomModel(input.model)?.credentialId : undefined;
-    if (pinned && pinned !== cred.id) throw new ValidationError("An endpoint's model runs only on its own endpoint");
-    if (model && model.provider !== cred.provider) {
-      throw new ValidationError(
-        `The model ${input.model} is from ${model.provider}, but this key is from ${cred.provider}`,
-      );
-    }
+    if (input.model && model && model.provider !== cred.provider)
+      throw otherProvider(input.model, model.provider, cred.provider);
   }
   if (input.ownerUserId && !(await getMembership(db, input.ownerUserId, orgId))) {
     throw new ValidationError("ownerUserId must be a member of this organization");
@@ -369,12 +456,12 @@ export async function createAgent(
   ) {
     throw new ForbiddenError("Only an admin can give an agent more than the workspace's default budget");
   }
-  const values = await endpointModel(db, orgId, {
+  const values = {
     ...fields,
     handle: fields.handle.toLowerCase(),
-    model: fields.model ?? defaults.model,
+    ...(await resolveAgentModel(db, orgId, fields, { model: defaults.model, credentialId: null })),
     ...(fields.autonomyBrakes !== undefined ? { autonomyBrakes: chosenAutonomy(fields.autonomyBrakes) } : {}),
-  });
+  };
   await validateAgentFields(db, orgId, values);
   const ownerUserId = input.ownerRoleId ? null : input.ownerUserId === undefined ? actorId : input.ownerUserId;
   // A personal workspace's new agent answers only its owner until someone says otherwise (ADR 0159): who joins later
@@ -661,36 +748,17 @@ export async function updateAgent(
   const current = await agentToUpdate(db, orgId, agentId);
   if (!options.checked && !mayUpdateFields(current, actorId, membership, patch)) throw new ForbiddenError();
   refuseRightHandFields(current, patch);
-  // A model named as its endpoint lists it, on the agent's endpoint key (or the one sent with it): its full id. A known
-  // model sent alone is a catalog or OpenRouter pick (the picker sends endpoint models by their full id), even when the
-  // endpoint lists the same id, so it moves keys below instead.
-  if (patch.model && !isAutoModel(patch.model) && !parseCustomModel(patch.model)) {
-    const sentKey = patch.credentialId !== undefined;
-    if (sentKey || !(await modelInfoFor(db, patch.model, orgId))) {
-      const credentialId = sentKey ? patch.credentialId : current.credentialId;
-      const qualified = await endpointModel(db, orgId, { model: patch.model, credentialId });
-      if (qualified.model !== patch.model) patch = { ...patch, model: qualified.model };
-    }
-  }
-  // A model of another provider than the agent's own key (the model picker sends only the model): the key would refuse
-  // every turn, so the agent goes on the workspace's default key for the new provider.
-  if (patch.credentialId === undefined && patch.model && !isAutoModel(patch.model) && !parseCustomModel(patch.model)) {
-    if (current.credentialId) {
-      const [key, model] = await Promise.all([
-        usableCredentialRow(db, orgId, current.credentialId),
-        modelInfoFor(db, patch.model, orgId),
-      ]);
-      if (key && model && key.provider !== model.provider) patch = { ...patch, credentialId: null };
-    }
-  }
-  // The connect flow may send only the key when the agent is already on Automatic.
-  if (patch.credentialId !== undefined || isAutoModel(patch.model)) {
-    const selected = await endpointModel(db, orgId, {
-      model: patch.model ?? current.model,
-      credentialId: patch.credentialId === undefined ? current.credentialId : patch.credentialId,
-    });
-    if (selected.model && selected.model !== (patch.model ?? current.model))
-      patch = { ...patch, model: selected.model };
+  // The model and key it ends up with (`resolveAgentModel`): whichever of them differs joins the change.
+  let pair: ModelKey | undefined;
+  if (patch.model !== undefined || patch.credentialId !== undefined) {
+    pair = await resolveAgentModel(db, orgId, patch, current);
+    patch = {
+      ...patch,
+      ...(patch.model !== undefined || pair.model !== current.model ? { model: pair.model } : {}),
+      ...(patch.credentialId !== undefined || pair.credentialId !== current.credentialId
+        ? { credentialId: pair.credentialId }
+        : {}),
+    };
   }
   const cleaned =
     patch.handle === undefined ? patch : { ...patch, handle: patch.handle.trim().replace(/^@/, "").toLowerCase() };
@@ -699,7 +767,8 @@ export async function updateAgent(
     cleaned.autonomyBrakes === undefined
       ? cleaned
       : { ...cleaned, autonomyBrakes: chosenAutonomy({ ...current.autonomyBrakes, ...cleaned.autonomyBrakes }) };
-  await validateAgentFields(db, orgId, input);
+  // A new model is checked with the key it ends up on, even one the change keeps.
+  await validateAgentFields(db, orgId, input.model === undefined ? input : { ...input, ...pair });
   const handle = input.handle;
   const taken = handle === undefined ? null : await takenHandles(db, orgId, agentId);
   if (handle !== undefined && taken?.has(handle)) throw handleTaken(handle, taken);

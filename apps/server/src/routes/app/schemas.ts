@@ -19,7 +19,15 @@ import {
   WALLPAPER_PHOTO_PATH,
   WORKSPACE_MODES,
 } from "@agenteschat/engine";
-import { CONTEXT_LIMITS, ENDPOINT_APIS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@agenteschat/providers";
+import {
+  CONTEXT_LIMITS,
+  ENDPOINT_APIS,
+  ENDPOINT_EFFORT_LEVELS,
+  ENDPOINT_STYLES,
+  type EndpointEffortLevel,
+  MODEL_TIERS,
+  PROVIDER_IDS,
+} from "@agenteschat/providers";
 import { z } from "@hono/zod-openapi";
 
 /** What we do to the workspace's own computer (`shownMaintenance`, ADR 0257), which the apps say instead of offline. */
@@ -412,8 +420,16 @@ const EndpointDiscovered = z
     image: EndpointAttachmentDiscovery.optional(),
     pdf: EndpointAttachmentDiscovery.optional(),
     api: z.object({ value: EndpointApi, source: EndpointMetadataSource, discoveredAt: z.iso.datetime() }).optional(),
+    efforts: z
+      .object({ value: z.array(z.string()), source: EndpointMetadataSource, discoveredAt: z.iso.datetime() })
+      .optional(),
   })
   .passthrough();
+const EndpointLegacyEfforts = z.object({
+  value: z.array(z.string()),
+  source: EndpointMetadataSource,
+  discoveredAt: z.iso.datetime().optional(),
+});
 const EndpointLegacyDiscovered = z
   .object({
     discoveredAt: z.iso.datetime(),
@@ -421,8 +437,19 @@ const EndpointLegacyDiscovered = z
     prices: z.object({ source: EndpointMetadataSource, value: EndpointPartialPrices }).optional(),
     image: EndpointLegacyAttachment.optional(),
     pdf: EndpointLegacyAttachment.optional(),
+    efforts: EndpointLegacyEfforts.optional(),
   })
   .passthrough();
+
+/** Any model id the API takes: the longest is an endpoint's, `custom:<credential's uuid>:<up to 200 characters>`. */
+export const ModelId = z.string().min(1).max(244);
+
+// The engine says which levels it takes (`endpoint.efforts`): here only their shape, so that code reaches the app.
+const EndpointEffortOverrides = z.array(z.string()).openapi({
+  description: "The levels the model takes, picked by hand: at least one, each once.",
+  items: { type: "string", enum: [...ENDPOINT_EFFORT_LEVELS] },
+  minItems: 1,
+}) as z.ZodType<EndpointEffortLevel[], string[]>;
 
 export const EndpointModel = z
   .object({
@@ -436,6 +463,7 @@ export const EndpointModel = z
       image: z.boolean().optional(),
       pdf: z.boolean().optional(),
       api: EndpointApi.optional(),
+      efforts: EndpointEffortOverrides.optional(),
     }).optional(),
     discovered: z.union([EndpointDiscovered, EndpointLegacyDiscovered]).optional(),
     apiCheckedAt: z.iso.datetime().optional(),
@@ -1193,12 +1221,20 @@ export const PlanModelOut = z
   })
   .openapi("PlanModel");
 
+export const BrainEffort = z.enum(BRAIN_EFFORTS).openapi("BrainEffort", {
+  description: "How hard a computer brain thinks (Claude Code `--effort`; Codex maps `xhigh` and `max` to `high`).",
+});
+
 export const Model = z
   .object({
     id: z.string(),
     label: z.string(),
     provider: z.string(),
     contextWindow: z.number().int().openapi({ description: "Its context window in tokens." }),
+    efforts: z.array(BrainEffort).optional().openapi({
+      description:
+        "The reasoning effort levels it takes, lowest first. Absent: unknown, the apps offer every level up to high.",
+    }),
     inputUsdPerMTok: z.number(),
     outputUsdPerMTok: z.number(),
     pick: z.boolean().optional().openapi({
@@ -1295,10 +1331,6 @@ export const BrainOption = z
       }),
   })
   .openapi("BrainOption");
-
-export const BrainEffort = z.enum(BRAIN_EFFORTS).openapi("BrainEffort", {
-  description: "How hard a computer brain thinks (Claude Code `--effort`; Codex maps `xhigh` and `max` to `high`).",
-});
 
 /** The effort setting: a level, or `auto` (picked per run with the model tier). */
 export const BrainSpeed = z.enum(BRAIN_SPEEDS).openapi("BrainSpeed", {
@@ -1539,9 +1571,9 @@ export const AgentBrain = z
 export const AgentSetup = z
   .object({
     brain: BrainKind,
-    model: z.string().max(80).nullable().openapi({
+    model: ModelId.nullable().openapi({
       description:
-        "The API brain: the agent's model (`auto` or a catalog id). A computer brain: its model as `PUT …/brain` takes it; null = the brain's default.",
+        "The API brain: the agent's model (`auto`, a catalog id or a workspace endpoint's `custom:` id). A computer brain: its model as `PUT …/brain` takes it; null = the brain's default.",
     }),
     key: z.uuid().nullable().optional().openapi({
       description: "The API brain's key; null = the workspace's default; omitted = each agent keeps its own.",

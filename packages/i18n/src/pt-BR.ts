@@ -11583,6 +11583,11 @@ export const ptBR = {
       cacheWrite: "Gravação no cache",
       image: "Imagem",
       pdf: "PDF",
+      effort: "Esforço de raciocínio",
+      effortHint:
+        "Os níveis que este modelo aceita. Sem escolha, vale o que o próprio endpoint lista; quando ele não lista nenhum, o esforço vai como pedido.",
+      effortFound: "O endpoint lista: {{levels}}",
+      effortEmpty: "Nenhum nível escolhido: o modelo decide.",
       unknown: "Desconhecido",
       yes: "Aceita",
       no: "Não aceita",
@@ -17573,6 +17578,12 @@ export const ptBR = {
     },
     /** Refusals in plain words: each server code that needs no line of its own shares one of these. */
     said: {
+      endpointEfforts: "Confira os níveis de esforço e tente de novo.",
+      endpointApi: "Confira a API do endpoint e tente de novo.",
+      endpointLimits: "Confira os limites do modelo e tente de novo.",
+      endpointModelRemoved: "Este modelo não está mais na lista do endpoint. Escolha outro modelo.",
+      endpointModelOtherKey: "Este modelo só pode ser usado com seu próprio endpoint.",
+      keyProviderMismatch: "Este modelo é de outro provedor. Escolha uma chave ou modelo compatível.",
       gone: "Isso não está mais aqui. Atualize a página e tente de novo.",
       alreadyDone: "Isso já foi respondido ou encerrado. Atualize para ver como ficou.",
       changed: "Isso mudou nesse meio-tempo. Atualize e tente de novo.",

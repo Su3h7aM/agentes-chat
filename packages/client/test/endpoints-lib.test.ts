@@ -7,11 +7,13 @@ import {
   endpointAddressLooksValid,
   endpointModelsOf,
   endpointReady,
+  modelEfforts,
   modelSummary,
   modelsShown,
   modelUnpriced,
   parsePrice,
   pendingAttachments,
+  setModelEfforts,
   withChecks,
   withEndpointAddress,
   withListedModels,
@@ -401,4 +403,41 @@ test("forced retest includes only fields the server can probe", () => {
       true,
     ),
   ).toEqual(["image", "pdf"]);
+});
+
+test("endpoint effort choices round trip and fall back to discovered levels", () => {
+  const discovered = {
+    efforts: { value: ["max", "unknown", "low"], source: "endpoint" as const, discoveredAt: "2026-01-01T00:00:00Z" },
+  };
+  const base = { id: "m", on: true, discovered };
+  expect(modelEfforts(base)).toEqual(["low", "max"]);
+  expect(modelEfforts({ id: "m", on: true })).toBeUndefined();
+  const chosen = setModelEfforts(base, ["max", "medium", "max"]);
+  expect(modelEfforts(chosen)).toEqual(["medium", "max"]);
+  const models = endpointModelsOf({ models: [chosen] });
+  expect(models?.[0]?.overrides?.efforts).toEqual(["medium", "max"]);
+  const restored = draftOfEndpoint("gateway", {
+    style: "openai",
+    baseURL: "https://gw.example/v1",
+    models: models ?? [],
+  });
+  expect(modelEfforts(restored.models[0]!)).toEqual(["medium", "max"]);
+  const cleared = setModelEfforts(restored.models[0]!, []);
+  expect(modelEfforts(cleared)).toEqual(["low", "max"]);
+  expect(endpointModelsOf({ models: [cleared] })?.[0]?.overrides?.efforts).toBeUndefined();
+  expect(endpointModelsOf({ models: [{ ...base, manual: { efforts: [] } }] })?.[0]?.overrides?.efforts).toBeUndefined();
+});
+
+test("unsupported discovered efforts and empty overrides remain unknown", () => {
+  const discovered = {
+    efforts: { value: ["minimal"], source: "endpoint" as const, discoveredAt: "2026-01-01T00:00:00Z" },
+  };
+  expect(modelEfforts({ id: "m", on: true, discovered })).toBeUndefined();
+  const draft = draftOfEndpoint("gateway", {
+    style: "openai",
+    baseURL: "https://example.com",
+    models: [{ id: "m", discovered, overrides: { efforts: [] } }],
+  });
+  expect(draft.models[0]?.manual?.efforts).toBeUndefined();
+  expect(modelEfforts(draft.models[0]!)).toBeUndefined();
 });

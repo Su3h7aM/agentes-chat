@@ -202,6 +202,10 @@ describe("the one choice", () => {
     expect(withModel(now, "auto")).toMatchObject({ model: "auto", effort: "auto" });
     expect(withModel({ ...now, effort: "auto" }, "sonnet")).toMatchObject({ model: "sonnet", effort: "medium" });
     expect(withModel(now, "opus")).toMatchObject({ model: "opus", effort: "high" });
+    expect(withModel({ ...now, effort: "auto" }, "custom:1:high-only", ["high"])).toMatchObject({
+      model: "custom:1:high-only",
+      effort: "high",
+    });
   });
 
   test("the picker's options run under their section's header", () => {

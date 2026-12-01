@@ -766,7 +766,7 @@ describe("a run of an agent on Automático", () => {
     const sent = f.provider.calls.at(-1);
     expect(sent?.request.model).toBe(customModelId(key.id, "good"));
     expect(sent?.apiKey).toBe("gw-key-1234567");
-    expect(sent?.endpoint).toEqual({ style: "openai", baseURL: "https://gw.example/v1" });
+    expect(sent?.endpoint).toEqual({ style: "openai", baseURL: "https://gw.example/v1", api: "chat" });
     expect((run?.transcript as { autoModel?: unknown } | null)?.autoModel).toMatchObject({
       tier: "medium",
       apiModel: customModelId(key.id, "good"),

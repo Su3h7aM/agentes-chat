@@ -15,6 +15,7 @@ import {
   shownLabel,
 } from "@agenteschat/client/lib/ai-accounts";
 import type { AiChoice, AiChoiceRow } from "@agenteschat/client/lib/ai-choice";
+import { type EffortLevel, effortLevel, shownEffort } from "@agenteschat/client/lib/brain-advanced";
 import { firstName } from "@agenteschat/client/lib/format";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planName } from "@agenteschat/client/lib/plans";
@@ -214,10 +215,12 @@ export function choiceText(t: TFunction, row: AiChoiceRow, locale: string, now =
   };
 }
 
-/** A choice with another model: Automático picks the effort too; a fixed model keeps the effort, medium after Automático. */
-export function withModel(choice: AiChoice, model: string): AiChoice {
+/** A choice with another model: Automático picks the effort too; a fixed model keeps (or clamps) the effort, medium after Automático. */
+export function withModel(choice: AiChoice, model: string, supported?: readonly EffortLevel[]): AiChoice {
   if (isAuto(model)) return { ...choice, model: AUTO, effort: "auto" };
-  return { ...choice, model, effort: !choice.effort || isAuto(choice.effort) ? "medium" : choice.effort };
+  const raw = !choice.effort || isAuto(choice.effort) ? "medium" : effortLevel(choice.effort);
+  const effort = supported?.length ? shownEffort(raw, supported) : raw;
+  return { ...choice, model, effort };
 }
 
 const kindRank = (kind: string) => {

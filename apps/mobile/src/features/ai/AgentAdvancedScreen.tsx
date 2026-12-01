@@ -171,6 +171,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                           view.brain,
                           view.brain === "model" ? agent?.model : view.effectiveModel,
                           view.options,
+                          models.data?.models,
                         )}
                         color={agentLook(agent).color}
                         kind={view.brain}

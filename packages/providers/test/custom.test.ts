@@ -6,13 +6,19 @@ import {
   createModelProviders,
   customModelId,
   customModelOf,
+  ENDPOINT_EFFORT_LEVELS,
+  type EndpointApi,
   endpointModelId,
   endpointOutputLimit,
   isOpenRouterModel,
   listEndpointModels,
+  type ModelRequest,
   maxCostNanoUsd,
+  mergeEndpointApiRefresh,
   modelInfo,
   modelProvider,
+  nearestEffort,
+  normalizeEndpointDiscovery,
   outputTokensWithin,
   ProviderError,
   parseCustomModel,
@@ -234,7 +240,8 @@ describe("calls", () => {
       },
     );
     expect(requests[0]?.body.include).toBeUndefined();
-    expect(requests[0]?.body.reasoning).toBeUndefined();
+    // The effort asked goes, with none of the catalog's reasoning summaries.
+    expect(requests[0]?.body.reasoning).toEqual({ effort: "high" });
     expect(JSON.stringify(requests[0]?.body.input)).toContain("matching");
     expect(JSON.stringify(requests[0]?.body.input)).not.toContain("foreign");
     expect(JSON.stringify(requests[0]?.body.input)).not.toContain("other");
@@ -1059,4 +1066,291 @@ test("file modality is PDF only for the OpenRouter host", async () => {
   expect(openrouter[0]?.caps?.pdf).toBe(true);
   expect(generic[2]?.caps).toEqual({ image: false, pdf: false });
   expect(openrouter[2]?.caps).toEqual({ image: false, pdf: true });
+});
+
+test("effort advertisement: parsed, null is all efforts, absent is unknown, junk tokens dropped", async () => {
+  const listed = parseEndpointModels({
+    data: [
+      { id: "a", reasoning: { supported_efforts: ["high", "low", "bogus", 3] } },
+      { id: "b", reasoning: { supported_efforts: null } },
+      { id: "c" },
+      { id: "d", reasoning: { supported_efforts: { none: true } } },
+      { id: "e", reasoning: { supported_efforts: ["MEDIUM"] } },
+      { id: "f", supported_parameters: ["reasoning_effort"] },
+    ],
+  });
+  expect(listed[0]?.caps?.efforts).toEqual(["high", "low"]);
+  expect(listed[1]?.caps?.efforts).toEqual(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+  expect(listed[2]?.caps?.efforts).toBeUndefined();
+  expect(listed[3]?.caps?.efforts).toBeUndefined();
+  // Case is normalized before matching the known set.
+  expect(listed[4]?.caps?.efforts).toEqual(["medium"]);
+  // A supported_parameters mention alone means unknown, never an inference.
+  expect(listed[5]?.caps?.efforts).toBeUndefined();
+});
+
+test("effort discovery merges by source: endpoint beats probe beats catalog", async () => {
+  const { mergeEndpointDiscovery, mergeEndpointApiRefresh, normalizeEndpointDiscovery } = await import(
+    "../src/endpoint-discovery"
+  );
+  const at = "2026-01-01T00:00:00.000Z";
+  expect(
+    mergeEndpointDiscovery(
+      { efforts: { value: ["low"], source: "catalog", discoveredAt: at } },
+      { efforts: { value: ["high", "low"], source: "endpoint", discoveredAt: at } },
+    )?.efforts,
+  ).toEqual({ value: ["high", "low"], source: "endpoint", discoveredAt: at });
+  expect(
+    mergeEndpointDiscovery(
+      { efforts: { value: ["high"], source: "endpoint", discoveredAt: at } },
+      { efforts: { value: ["low"], source: "probe", discoveredAt: at } },
+    )?.efforts,
+  ).toEqual({ value: ["high"], source: "endpoint", discoveredAt: at });
+  // Legacy normalization carries efforts through like image/pdf.
+  expect(
+    normalizeEndpointDiscovery({
+      discoveredAt: at,
+      limits: { source: "endpoint", value: { contextWindow: 100 } },
+      efforts: { source: "probe", value: ["low"] },
+    } as never)?.efforts,
+  ).toEqual({ value: ["low"], source: "probe", discoveredAt: at });
+  // The API refresh merge keeps efforts joined by the same field rule.
+  expect(
+    mergeEndpointApiRefresh(
+      { efforts: { value: ["low"], source: "probe", discoveredAt: at } },
+      {
+        efforts: { value: ["high"], source: "endpoint", discoveredAt: at },
+        api: { value: "chat", source: "endpoint", discoveredAt: at },
+      },
+    ),
+  ).toMatchObject({ efforts: { value: ["high"], source: "endpoint" }, api: { value: "chat" } });
+});
+
+test("effort advertisement: each once in lowercase; a list with nothing known says nothing", () => {
+  const listed = parseEndpointModels({
+    data: [
+      { id: "repeats", reasoning: { supported_efforts: ["High", "low", "HIGH", "low"] } },
+      { id: "empty", reasoning: { supported_efforts: [] } },
+      { id: "junk", reasoning: { supported_efforts: ["ultra", 3, null, { level: "low" }] } },
+    ],
+  });
+  expect(listed[0]?.caps?.efforts).toEqual(["high", "low"]);
+  expect(listed[1]).toEqual({ id: "empty" });
+  expect(listed[2]).toEqual({ id: "junk" });
+});
+
+test("stored efforts are cleaned, so junk never replaces a good list", () => {
+  const at = "2026-01-01T00:00:00.000Z";
+  const later = "2026-02-01T00:00:00.000Z";
+  const efforts = (value: unknown, discoveredAt = at) =>
+    ({ efforts: { value, source: "endpoint" as const, discoveredAt } }) as never;
+  expect(normalizeEndpointDiscovery(efforts(["LOW", 3, "low", "ultra", "max"]))?.efforts?.value).toEqual([
+    "low",
+    "max",
+  ]);
+  expect(normalizeEndpointDiscovery(efforts([]))).toEqual({});
+  expect(normalizeEndpointDiscovery(efforts(["ultra"]))).toEqual({});
+  // The same listing sent back with junk keeps the stored list.
+  expect(mergeEndpointApiRefresh(efforts(["low"]), efforts(["ultra"], later), at, at)?.efforts?.value).toEqual(["low"]);
+});
+
+test("a newer listing replaces or removes efforts; an older one never brings them back", () => {
+  const old = "2026-01-01T00:00:00.000Z";
+  const fresh = "2026-02-01T00:00:00.000Z";
+  const listing = (value: string[], discoveredAt: string) => ({
+    efforts: { value, source: "endpoint" as const, discoveredAt },
+  });
+  const stored = listing(["low", "high"], old);
+  expect(mergeEndpointApiRefresh(stored, listing(["max"], fresh), old, fresh)?.efforts?.value).toEqual(["max"]);
+  expect(mergeEndpointApiRefresh(stored, undefined, old, fresh)?.efforts).toBeUndefined();
+  // A client that leaves discovery out, or sends the stored listing's time, drops nothing.
+  expect(mergeEndpointApiRefresh(stored, undefined, old, undefined)?.efforts).toEqual(stored.efforts);
+  expect(mergeEndpointApiRefresh(stored, {}, old, old)?.efforts).toEqual(stored.efforts);
+  // A stale copy: neither over the newer list, nor back after the newer listing named none.
+  expect(mergeEndpointApiRefresh(listing(["max"], fresh), stored, fresh, old)?.efforts?.value).toEqual(["max"]);
+  expect(mergeEndpointApiRefresh({}, stored, fresh, old)?.efforts).toBeUndefined();
+});
+
+describe("nearestEffort", () => {
+  test("the whole scale, `minimal` included; the stronger one on a tie", () => {
+    expect(nearestEffort("medium", ["none", "low", "high", "xhigh", "max"])).toBe("high");
+    expect(nearestEffort("low", ["low", "high"])).toBe("low");
+    expect(nearestEffort("minimal", ["minimal", "high"])).toBe("minimal");
+    expect(nearestEffort("low", ["minimal", "high"])).toBe("minimal");
+    expect(nearestEffort("minimal", ["none", "low"])).toBe("low");
+    expect(nearestEffort("max", ["minimal", "medium"])).toBe("medium");
+    expect(nearestEffort("high", ["ultra"])).toBeUndefined();
+  });
+
+  test("asking for no reasoning never turns it on, and asking for some keeps it on", () => {
+    expect(nearestEffort("none", ["low", "high"])).toBeUndefined();
+    expect(nearestEffort("none", ["minimal"])).toBeUndefined();
+    expect(nearestEffort("none", ["none", "high"])).toBe("none");
+    expect(nearestEffort("low", ["none", "max"])).toBe("max");
+    expect(nearestEffort("high", ["none"])).toBe("none");
+  });
+});
+
+describe("efforts as each API is sent them", () => {
+  const replies: Record<EndpointApi, string> = {
+    chat: chat([{ choices: [{ delta: {}, finish_reason: "stop" }] }]),
+    messages: sse([
+      {
+        type: "message_start",
+        message: {
+          id: "m",
+          type: "message",
+          role: "assistant",
+          content: [],
+          model: "m",
+          usage: { input_tokens: 1, output_tokens: 0 },
+        },
+      },
+      { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } },
+      { type: "message_stop" },
+    ]),
+    responses: sse(
+      ["response.created", "response.completed"].map((type) => ({
+        type,
+        response: {
+          id: "r",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "m",
+          output: [],
+          usage: { input_tokens: 1, output_tokens: 0, total_tokens: 1 },
+        },
+      })),
+    ),
+  };
+  const apis = Object.keys(replies) as EndpointApi[];
+  /** The body one call sends. `model` shares its id with the catalog's where a test says so. */
+  const sent = async (
+    api: EndpointApi,
+    effort: ModelRequest["effort"],
+    efforts?: readonly string[],
+    model = "claude-sonnet-5-5",
+  ) => {
+    const { fetcher, requests } = scripted(replies[api]);
+    await createCustomProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+      {
+        model: customModelId(CRED, model),
+        system: "s",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 100,
+        ...(effort ? { effort } : {}),
+      },
+      {
+        apiKey: "unused",
+        endpoint: { style: "openai", baseURL: "https://gw.example/v1", api, ...(efforts ? { efforts } : {}) },
+        onDelta() {},
+      },
+    );
+    return requests[0]?.body ?? {};
+  };
+  const effortIn = (api: EndpointApi, body: Record<string, unknown>) =>
+    api === "chat"
+      ? body.reasoning_effort
+      : api === "messages"
+        ? (body.output_config as { effort?: string } | undefined)?.effort
+        : (body.reasoning as { effort?: string } | undefined)?.effort;
+
+  test("every level a model lists goes as asked, `medium` and a catalog-like id included", async () => {
+    for (const api of apis)
+      for (const level of ENDPOINT_EFFORT_LEVELS)
+        for (const model of ["claude-sonnet-5-5", "gpt-6.2-sol", "own"])
+          expect([api, model, effortIn(api, await sent(api, level, ENDPOINT_EFFORT_LEVELS, model))]).toEqual([
+            api,
+            model,
+            level,
+          ]);
+    for (const api of apis) expect(effortIn(api, await sent(api, "minimal", ["minimal", "high"]))).toBe("minimal");
+  });
+
+  test("unknown efforts: low to high as asked, `xhigh` and `max` as `high`; no effort asked sends none", async () => {
+    for (const api of apis) {
+      for (const level of ["low", "medium", "high"] as const) expect(effortIn(api, await sent(api, level))).toBe(level);
+      for (const level of ["xhigh", "max"] as const) expect(effortIn(api, await sent(api, level))).toBe("high");
+      expect(effortIn(api, await sent(api, undefined, ENDPOINT_EFFORT_LEVELS))).toBeUndefined();
+    }
+  });
+
+  test("`none` never turns reasoning on, and turns it off only on a model that lists it", async () => {
+    for (const api of apis)
+      for (const efforts of [undefined, ["low", "high"]]) {
+        const body = await sent(api, "none", efforts);
+        expect(effortIn(api, body)).toBeUndefined();
+        expect(body.reasoning).toBeUndefined();
+        expect(body.thinking).toBeUndefined();
+      }
+    expect(effortIn("chat", await sent("chat", "none", ["none", "high"]))).toBe("none");
+    expect(effortIn("responses", await sent("responses", "none", ["none", "high"]))).toBe("none");
+    const messages = await sent("messages", "none", ["none", "high"]);
+    expect(messages.thinking).toEqual({ type: "disabled" });
+    expect(messages.output_config).toBeUndefined();
+  });
+
+  test("Responses: a model of unknown efforts that refuses `reasoning` answers without it, then stays so", async () => {
+    const seen: unknown[] = [];
+    const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { reasoning?: unknown };
+      seen.push(body.reasoning);
+      return body.reasoning
+        ? Response.json({ error: { message: "Unsupported parameter: 'reasoning.effort'" } }, { status: 400 })
+        : new Response(replies.responses, { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const provider = createCustomProvider({ fetch: fetcher, maxRetries: 0 });
+    const call = () =>
+      provider.stream(
+        {
+          model: customModelId(CRED, "plain"),
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort: "high",
+        },
+        {
+          apiKey: "unused",
+          endpoint: { style: "openai", baseURL: "https://plain.example/v1", api: "responses" },
+          onDelta() {},
+        },
+      );
+    await call();
+    await call();
+    expect(seen).toEqual([{ effort: "high" }, undefined, undefined]);
+  });
+
+  test("Chat Completions: a `none` the endpoint refuses goes again with no effort", async () => {
+    const seen: unknown[] = [];
+    const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { reasoning_effort?: string };
+      seen.push(body.reasoning_effort);
+      return body.reasoning_effort
+        ? Response.json(
+            { message: "reasoning_effort 'none' is not supported for this model; supported values: ['low', 'high']" },
+            { status: 400 },
+          )
+        : new Response(replies.chat, { headers: { "content-type": "text/event-stream" } });
+    }) as unknown as typeof fetch;
+    const provider = createCustomProvider({ fetch: fetcher, maxRetries: 0 });
+    const call = () =>
+      provider.stream(
+        {
+          model: customModelId(CRED, "thinks"),
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort: "none",
+        },
+        {
+          apiKey: "unused",
+          endpoint: { style: "openai", baseURL: "https://thinks.example/v1", efforts: ["none", "high"] },
+          onDelta() {},
+        },
+      );
+    await call();
+    await call();
+    expect(seen).toEqual(["none", undefined, undefined]);
+  });
 });
