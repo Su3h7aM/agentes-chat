@@ -67,6 +67,17 @@ const account = (id: string, over: Partial<MachineAccount> = {}): MachineAccount
 
 type View = Pick<AgentBrain, "accounts" | "account" | "ownSignIn" | "ownUsage">;
 
+test("endpoint listing hint and default-only custom efforts wiring are present", async () => {
+  const form = await Bun.file(new URL("../../src/features/ai/EndpointForm.tsx", import.meta.url).pathname).text();
+  const choice = await Bun.file(new URL("../../src/features/ai/AiChoice.tsx", import.meta.url).pathname).text();
+  const advanced = await Bun.file(
+    new URL("../../src/features/ai/AgentAdvancedScreen.tsx", import.meta.url).pathname,
+  ).text();
+  expect(form).toContain('t("endpoint.listedNew"');
+  expect(choice).toContain('active?.brain === "model" && active.type !== "workspace"');
+  expect(advanced).toContain('t("agentPage.work.brain.efforts.none")');
+});
+
 describe("the agent's AI", () => {
   test("only a plan brain has accounts to pick", () => {
     expect(accountKindOf("claude_code")).toBe("claude_code");
@@ -1682,6 +1693,7 @@ test("a custom model that reports only high has one effort on the ramp", async (
 
   const catalog = [{ id: "custom-reasoner", efforts: ["high"] }];
   expect(effortLevelsFor("model", "custom-reasoner", [], catalog)).toEqual(["high"]);
+  expect(effortLevelsFor("model", "custom:00000000-0000-0000-0000-000000000001:plain", [], catalog)).toEqual([]);
 });
 
 test("Desfazer after taking a login from another agent gives it back to that agent; an account at its limit asks first", async () => {

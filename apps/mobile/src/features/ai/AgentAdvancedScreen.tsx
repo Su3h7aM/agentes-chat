@@ -163,21 +163,32 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                       onPress={kind ? () => router.push(`/agent-model/${agentId}` as never) : undefined}
                     />
                   ) : (
-                    <View style={styles.ramp}>
-                      <EffortRamp
-                        value={effort.value}
-                        onChange={effort.change}
-                        levels={effortLevelsFor(
-                          view.brain,
-                          view.brain === "model" ? agent?.model : view.effectiveModel,
-                          view.options,
-                          models.data?.models,
-                        )}
-                        color={agentLook(agent).color}
-                        kind={view.brain}
-                        disabled={!view.canEdit}
-                      />
-                    </View>
+                    (() => {
+                      const effortLevels = effortLevelsFor(
+                        view.brain,
+                        view.brain === "model" ? agent?.model : view.effectiveModel,
+                        view.options,
+                        models.data?.models,
+                      );
+                      return view.brain === "model" && effortLevels.length === 0 ? (
+                        <GroupedRow
+                          label={t("agentPage.work.brain.effort")}
+                          value={t("agentPage.work.brain.efforts.none")}
+                          sub={t("agentPage.work.brain.effortText.none")}
+                        />
+                      ) : (
+                        <View style={styles.ramp}>
+                          <EffortRamp
+                            value={effort.value}
+                            onChange={effort.change}
+                            levels={effortLevels}
+                            color={agentLook(agent).color}
+                            kind={view.brain}
+                            disabled={!view.canEdit}
+                          />
+                        </View>
+                      );
+                    })()
                   )}
                 </GroupedList>
               </>

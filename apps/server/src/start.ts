@@ -81,6 +81,7 @@ import {
   publicHostAddress,
   publicHttpsFetch,
   queueEmbeddingBackfill,
+  rediscoverAllEndpoints,
   relayCredentials,
   resolveHostDns,
   retireHostTokens,
@@ -585,6 +586,20 @@ async function boot(
       run: async () => {
         const renamed = await friendlyMachineNames(database.db, adapters.pubsub);
         if (renamed > 0) log.info("computers named after their model and owner", { renamed });
+      },
+    },
+    // Custom endpoints saved before capability discovery run full discovery once on upgrade (ADR 0146 §8).
+    {
+      name: "endpoint-model-discovery",
+      once: true,
+      run: async () => {
+        const r = await rediscoverAllEndpoints(
+          database.db,
+          keyWrappers(),
+          { allowPrivate: allowsPrivateEndpoints(config) },
+          { gateway: engine.gateway },
+        );
+        if (r.done > 0 || r.failed > 0) log.info("custom endpoints rediscovered", r);
       },
     },
   ];

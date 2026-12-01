@@ -11541,6 +11541,8 @@ export const ptBR = {
     picks: "{{provider}} · Boas escolhas",
   },
   endpoint: {
+    listedNew_one: "{{count}} novo modelo encontrado abaixo.",
+    listedNew_other: "{{count}} novos modelos encontrados abaixo.",
     option: "Outro provedor",
     optionSub: "Compatível com OpenAI ou Claude: um gateway, Ollama, vLLM, LM Studio, LiteLLM",
     name: "Nome",

@@ -186,17 +186,22 @@ export function AiChoiceFields({
     current?.effort && !isAuto(current.effort) ? shownEffort(effortLevel(current.effort), efforts) : null;
   const effortName = (e: EffortLevel | null) => t(`agentPage.work.brain.efforts.${e ?? "none"}`);
   const pickEffort = async () => {
-    if (!current) return;
+    if (!current || efforts.length === 0) return;
     const picked = await pickOne({
       title: t("mobile.aiHub.choice.effort"),
-      options: efforts.map((e) => ({ key: e, label: effortName(e) })),
-      value: effort,
+      options: [
+        ...(active?.brain === "model" ? [{ key: "", label: effortName(null) }] : []),
+        ...efforts.map((e) => ({ key: e, label: effortName(e) })),
+      ],
+      value: active?.brain === "model" ? (effort ?? "") : effort,
       lit: true,
     });
     // Against what is stored, not shown: a stored level the model doesn't take shows as the one under it, which then
     // saves when picked.
     if (picked === null || picked === current.effort) return;
-    apply({ ...current, effort: picked as EffortLevel });
+    const next = picked === "" ? null : (picked as EffortLevel);
+    if (next === (current.effort ?? null)) return;
+    apply({ ...current, effort: next });
   };
 
   const account = selected ? choiceText(t, selected, i18n.language) : null;
@@ -227,13 +232,16 @@ export function AiChoiceFields({
             onPress={() => void pickModel()}
           />
         ) : null}
-        {efforts.length > 0 && !autoModel ? (
+        {(efforts.length > 0 || (active?.brain === "model" && active.type !== "workspace" && models.length > 0)) &&
+        !autoModel ? (
           <GroupedRow
             label={t("mobile.aiHub.choice.effort")}
-            value={effortName(effort ?? "medium")}
-            menu
+            value={
+              active?.brain === "model" ? effortName(efforts.length ? effort : null) : effortName(effort ?? "medium")
+            }
+            menu={efforts.length > 0}
             disabled={locked}
-            onPress={() => void pickEffort()}
+            onPress={efforts.length > 0 ? () => void pickEffort() : undefined}
           />
         ) : null}
       </GroupedList>

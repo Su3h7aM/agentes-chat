@@ -223,6 +223,67 @@ test("model default effort saves without becoming auto", async () => {
   expect(document.querySelectorAll(".ac-toast--error")).toHaveLength(0);
 });
 
+test("custom model without discovered or manual efforts offers only Padrão do modelo", async () => {
+  const state = seedState();
+  const credentialId = "cred-gateway";
+  state.credentials.push({
+    id: credentialId,
+    provider: "custom",
+    label: "Gateway Sul",
+    keyHint: "",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    revokedAt: null,
+    endpoint: {
+      style: "openai",
+      baseURL: "https://gateway.example/v1",
+      models: [{ id: "with-efforts" }, { id: "plain-model" }],
+    },
+  });
+  state.extraModels = [
+    {
+      id: `custom:${credentialId}:with-efforts`,
+      label: "With Efforts",
+      provider: "custom",
+      inputUsdPerMTok: 0,
+      outputUsdPerMTok: 0,
+      endpoint: { credentialId, name: "Gateway Sul" },
+      efforts: ["low", "high"],
+    },
+    {
+      id: `custom:${credentialId}:plain-model`,
+      label: "Plain Model",
+      provider: "custom",
+      inputUsdPerMTok: 0,
+      outputUsdPerMTok: 0,
+      endpoint: { credentialId, name: "Gateway Sul" },
+    },
+  ];
+  const api = createFakeApi(state);
+  const ada = state.agents.find((agent) => agent.id === ADA_ID);
+  if (ada) ada.model = `custom:${credentialId}:with-efforts`;
+  const readBrain = api.agents.brain;
+  api.agents.brain = async (orgId, agentId, scope) => ({
+    ...(await readBrain(orgId, agentId, scope)),
+    keyId: credentialId,
+  });
+  await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+  await settle(8);
+  const dialog = await brainDialog();
+  const field = (name: string) => within(dialog).getByRole("combobox", { name });
+  await pick(dialog, "Esforço", "Alto");
+  await pick(dialog, "Modelo", "Plain Model");
+  expect(field("Esforço").textContent).toBe("Padrão do modelo");
+  expect(state.calls.filter((call) => call.method === "agents.setBrain").at(-1)?.args[2]).toMatchObject({
+    effort: null,
+  });
+  fireEvent.keyDown(field("Esforço"), { key: "Enter" });
+  await settle(3);
+  const options = screen()
+    .getAllByRole("option")
+    .map((el) => el.textContent);
+  expect(options).toEqual(["Padrão do modelo"]);
+});
+
 test("fake API validates model and key combinations", async () => {
   const state = seedState();
   state.credentials.push({

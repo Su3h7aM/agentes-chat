@@ -11627,6 +11627,8 @@ export const en = {
     picks: "{{provider}} · Good picks",
   },
   endpoint: {
+    listedNew_one: "{{count}} new model found below.",
+    listedNew_other: "{{count}} new models found below.",
     option: "Other provider",
     optionSub: "OpenAI- or Claude-compatible: a gateway, Ollama, vLLM, LM Studio, LiteLLM",
     name: "Name",

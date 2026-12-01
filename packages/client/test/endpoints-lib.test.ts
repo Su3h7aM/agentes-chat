@@ -23,6 +23,19 @@ import {
 import { keyRuns, modelChoices, modelOnKey } from "../src/lib/providers";
 
 describe("the endpoint form", () => {
+  test("listing appends only new models unchecked and retains manual choices", () => {
+    const draft = draftOfEndpoint("gateway", {
+      style: "openai",
+      baseURL: "https://example.com",
+      models: [{ id: "old", overrides: { api: "responses" } }],
+    });
+    const result = withListedModels(draft, [{ id: "old" }, { id: "new" }]);
+    expect(result.models.map(({ id, on }) => ({ id, on }))).toEqual([
+      { id: "old", on: true },
+      { id: "new", on: false },
+    ]);
+    expect(endpointModelsOf(result)).toEqual([{ id: "old", overrides: { api: "responses" } }]);
+  });
   test("collapsed status identifies invalid values and missing prices without claiming a fallback", () => {
     const t = (key: string) => key;
     expect(modelSummary({ id: "a", on: true, manual: { input: "bad" } }, t)).toBe(

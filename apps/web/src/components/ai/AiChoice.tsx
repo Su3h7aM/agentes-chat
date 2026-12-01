@@ -363,16 +363,18 @@ export function AiChoiceFields({
   ];
   const pickModel = (v: string) => {
     if (!row || !shown || v === model) return;
-    // Automático picks the effort too; a fixed model clamps to supported levels (Médio after Automático), else its default.
+    // Automático picks the effort too; a fixed model clamps to supported levels (or null when none are known).
     const supported = state.efforts(row, v);
     const previous = effortOf(row.brain, shown.effort);
     const effort = isAuto(v)
       ? AUTO
-      : previous
-        ? shownEffort(previous, supported)
-        : isAuto(shown.effort) && supported.length
-          ? shownEffort("medium", supported)
-          : null;
+      : supported.length === 0
+        ? null
+        : previous
+          ? shownEffort(previous, supported)
+          : isAuto(shown.effort)
+            ? shownEffort("medium", supported)
+            : null;
     commit({ ...shown, model: v, ...(effort !== undefined ? { effort } : {}) }, row);
   };
 
@@ -393,7 +395,8 @@ export function AiChoiceFields({
 
   const showAccount = parts.includes("account");
   const showModel = parts.includes("model") && models.length > 0;
-  const showEffort = parts.includes("effort") && levels.length > 0;
+  const defaultOnlyEffort = row?.brain === "model" && row.type !== "workspace" && !autoModel && models.length > 0;
+  const showEffort = parts.includes("effort") && (levels.length > 0 || defaultOnlyEffort);
   // Nothing to show (a model of its own on a plan without a list, no levels): no empty block in the dialog's rhythm.
   if (!showAccount && !showModel && !showEffort) return null;
   // Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ.
@@ -517,7 +520,13 @@ export function AiChoiceFields({
             <Field label={t("agentPage.work.brain.effort")} id={`${id}-effort`}>
               <Select
                 value={
-                  autoModel ? AUTO : effort ? shownEffort(effort, levels) : row?.brain === "model" ? "" : undefined
+                  autoModel
+                    ? AUTO
+                    : levels.length && effort
+                      ? shownEffort(effort, levels)
+                      : row?.brain === "model"
+                        ? ""
+                        : undefined
                 }
                 onValueChange={pickEffort}
                 options={effortOptions}

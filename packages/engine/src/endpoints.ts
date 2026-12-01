@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
-import { OutboundAddressError } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@agenteschat/db";
+import { type KeyWrapper, OutboundAddressError } from "@agenteschat/adapters";
+import { and, asc, type Database, type Executor, eq, isNull, schema, sql } from "@agenteschat/db";
 import {
   customModelId,
   ENDPOINT_APIS,
@@ -23,7 +23,8 @@ import {
 } from "@agenteschat/providers";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
-import { enrichEndpointModel, loadEndpointCatalog } from "./endpoint-catalog";
+import { decryptCredentialRow } from "./credentials";
+import { type EndpointCatalogHint, enrichEndpointModel, loadEndpointCatalog } from "./endpoint-catalog";
 import { probeImage, probePdf } from "./endpoint-probe-assets";
 import { NotFoundError, ValidationError } from "./errors";
 import type { ModelGateway } from "./gateway";
@@ -315,7 +316,11 @@ function registerEndpointModels(
 }
 
 /** Backfill metadata away from the model call path. Compare the row before writing to preserve concurrent edits. */
-function needsEndpointCatalog(model: EndpointModel): boolean {
+const CATALOG_RECHECK_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function needsEndpointCatalog(model: EndpointModel, now = Date.now()): boolean {
+  // Matched (or found missing) lately: a model the catalog doesn't know would otherwise be looked up on every read.
+  if (model.catalogCheckedAt && now - Date.parse(model.catalogCheckedAt) < CATALOG_RECHECK_MS) return false;
   const discovery = model.discovered;
   if (!discovery || "discoveredAt" in discovery) return true;
   if (
@@ -324,6 +329,7 @@ function needsEndpointCatalog(model: EndpointModel): boolean {
       discovery.maxOutputTokens,
       discovery.image,
       discovery.pdf,
+      discovery.efforts,
       ...Object.values(discovery.prices ?? {}),
     ].some((field) => field?.source === "catalog")
   )
@@ -351,8 +357,11 @@ export async function backfillEndpointCatalog(db: Executor, orgId: string, read?
   for (const { id, options } of legacy) {
     const endpoint = options.endpoint;
     if (!endpoint) continue;
+    const catalogCheckedAt = new Date().toISOString();
     const models = endpoint.models.map((model) =>
-      needsEndpointCatalog(model) ? enrichEndpointModel(model, endpoint.baseURL, catalog) : model,
+      needsEndpointCatalog(model)
+        ? { ...enrichEndpointModel(model, endpoint.baseURL, catalog), catalogCheckedAt }
+        : model,
     );
     if (models.every((model, index) => model === endpoint.models[index])) continue;
     await db
@@ -372,10 +381,20 @@ export async function listEndpoint(
   db: Database,
   actorId: string,
   orgId: string,
-  input: { style?: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; apiKey?: string },
+  input: EndpointListingInput,
   net: EndpointNet,
-): Promise<{ baseURL: string; models: EndpointModel[]; listingStyle?: EndpointStyle; error?: string }> {
+): Promise<EndpointListing> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
+  const { status: _status, hints: _hints, ...listing } = await discoverEndpoint(input, net);
+  return listing;
+}
+
+type EndpointListingInput = { style?: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; apiKey?: string };
+type EndpointListing = { baseURL: string; models: EndpointModel[]; listingStyle?: EndpointStyle; error?: string };
+type InternalEndpointListing = EndpointListing & { status?: number; hints?: Map<string, EndpointCatalogHint> };
+
+/** `listEndpoint` without the permission check: also what rediscovery reads. */
+async function discoverEndpoint(input: EndpointListingInput, net: EndpointNet): Promise<InternalEndpointListing> {
   let baseURL = await endpointAddress(input.baseURL, input.style ?? "openai", net);
   try {
     let models: Awaited<ReturnType<typeof listEndpointModels>>;
@@ -402,45 +421,52 @@ export async function listEndpoint(
     const catalog = models.length ? await loadEndpointCatalog(net.fetch) : undefined;
     const discoveredAt = new Date().toISOString();
     const source = "endpoint" as const;
+    const hints = new Map<string, EndpointCatalogHint>();
     return {
       baseURL,
       listingStyle,
-      models: models
-        .map(
-          ({ caps, api, ...model }): EndpointModel =>
-            caps || api
-              ? {
-                  ...model,
-                  apiCheckedAt: discoveredAt,
-                  discovered: {
-                    ...(api ? { api: { source, value: api, discoveredAt } } : {}),
-                    ...(caps?.limits?.contextWindow === undefined
-                      ? {}
-                      : { contextWindow: { source, value: caps.limits.contextWindow, discoveredAt } }),
-                    ...(caps?.limits?.maxOutputTokens === undefined
-                      ? {}
-                      : { maxOutputTokens: { source, value: caps.limits.maxOutputTokens, discoveredAt } }),
-                    ...(caps?.prices
-                      ? {
-                          prices: Object.fromEntries(
-                            Object.entries(caps.prices)
-                              .filter(([, value]) => value !== undefined)
-                              .map(([key, value]) => [key, { source, value: Math.round(value * 1000), discoveredAt }]),
-                          ),
-                        }
-                      : {}),
-                    ...(caps?.image === undefined ? {} : { image: { source, value: caps.image, discoveredAt } }),
-                    ...(caps?.pdf === undefined ? {} : { pdf: { source, value: caps.pdf, discoveredAt } }),
-                    ...(caps?.efforts === undefined ? {} : { efforts: { source, value: caps.efforts, discoveredAt } }),
-                  },
-                }
-              : { ...model, apiCheckedAt: discoveredAt },
-        )
-        .map((model) => (catalog ? enrichEndpointModel(model, baseURL, catalog) : model)),
+      hints,
+      models: models.map(({ caps, api, hint, ...model }): EndpointModel => {
+        if (hint) hints.set(model.id, hint);
+        const stored: EndpointModel =
+          caps || api
+            ? {
+                ...model,
+                apiCheckedAt: discoveredAt,
+                discovered: {
+                  ...(api ? { api: { source, value: api, discoveredAt } } : {}),
+                  ...(caps?.limits?.contextWindow === undefined
+                    ? {}
+                    : { contextWindow: { source, value: caps.limits.contextWindow, discoveredAt } }),
+                  ...(caps?.limits?.maxOutputTokens === undefined
+                    ? {}
+                    : { maxOutputTokens: { source, value: caps.limits.maxOutputTokens, discoveredAt } }),
+                  ...(caps?.prices
+                    ? {
+                        prices: Object.fromEntries(
+                          Object.entries(caps.prices)
+                            .filter(([, value]) => value !== undefined)
+                            .map(([key, value]) => [key, { source, value: Math.round(value * 1000), discoveredAt }]),
+                        ),
+                      }
+                    : {}),
+                  ...(caps?.image === undefined ? {} : { image: { source, value: caps.image, discoveredAt } }),
+                  ...(caps?.pdf === undefined ? {} : { pdf: { source, value: caps.pdf, discoveredAt } }),
+                  ...(caps?.efforts === undefined ? {} : { efforts: { source, value: caps.efforts, discoveredAt } }),
+                },
+              }
+            : { ...model, apiCheckedAt: discoveredAt };
+        return catalog ? enrichEndpointModel(stored, baseURL, catalog, hint) : stored;
+      }),
     };
   } catch (error) {
     if (error instanceof OutboundAddressError) throw internalAddress(new URL(baseURL).hostname);
-    return { baseURL, models: [], error: redactCredentials(error instanceof Error ? error.message : String(error)) };
+    return {
+      baseURL,
+      models: [],
+      error: redactCredentials(error instanceof Error ? error.message : String(error)),
+      ...(error instanceof ProviderError && error.status !== undefined ? { status: error.status } : {}),
+    };
   }
 }
 
@@ -598,6 +624,16 @@ export async function probeEndpoint(
   input: { models?: string[]; force?: boolean },
 ): Promise<EndpointModel[]> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
+  return (await runProbeEndpoint(db, gateway, orgId, credentialId, input)).models;
+}
+
+async function runProbeEndpoint(
+  db: Database,
+  gateway: Pick<ModelGateway, "complete">,
+  orgId: string,
+  credentialId: string,
+  input: { models?: string[]; force?: boolean; allowUnchecked?: boolean } = {},
+): Promise<{ models: EndpointModel[]; changed: boolean }> {
   const where = and(
     eq(schema.providerCredentials.id, credentialId),
     eq(schema.providerCredentials.orgId, orgId),
@@ -610,13 +646,13 @@ export async function probeEndpoint(
   const selected = input.models ? new Set(input.models) : undefined;
   const jobs = endpoint.models.flatMap((model) => {
     if (selected && !selected.has(model.id)) return [];
-    if (!input.force && (!model.check || model.check === "failed")) return [];
+    if (!input.force && (model.check === "failed" || (!input.allowUnchecked && !model.check))) return [];
     const types = ATTACHMENTS.filter((type) =>
       shouldProbeAttachment(model.discovered?.[type], model.overrides?.[type], input.force),
     );
     return types.length ? [{ model, types }] : [];
   });
-  if (!jobs.length) return endpoint.models;
+  if (!jobs.length) return { models: endpoint.models, changed: false };
   const results = new Map<string, Partial<Record<Attachment, boolean>>>();
   await Promise.all(
     Array.from({ length: Math.min(4, jobs.length) }, async () => {
@@ -628,7 +664,9 @@ export async function probeEndpoint(
       }
     }),
   );
+  let changed = false;
   const models = await db.transaction(async (tx) => {
+    changed = false;
     const [latest] = await tx.select().from(schema.providerCredentials).where(where).for("update");
     const current = latest?.options.endpoint;
     if (!current) throw new NotFoundError("Credential not found");
@@ -652,6 +690,7 @@ export async function probeEndpoint(
       const pdf =
         result.pdf !== undefined && model.overrides?.pdf === undefined && model.discovered?.pdf?.source !== "endpoint";
       if (!image && !pdf) return model;
+      changed = true;
       return {
         ...model,
         discovered: mergeEndpointDiscovery(model.discovered, {
@@ -660,15 +699,19 @@ export async function probeEndpoint(
         }),
       };
     });
-    await tx
-      .update(schema.providerCredentials)
-      .set({ options: { ...latest.options, endpoint: { ...current, models: updated } } })
-      .where(where);
+    if (changed) {
+      await tx
+        .update(schema.providerCredentials)
+        .set({ options: { ...latest.options, endpoint: { ...current, models: updated } } })
+        .where(where);
+    }
     return updated;
   });
-  caches.credentials.delete(`${orgId}:${credentialId}`);
-  caches.credentials.delete(`${orgId}:endpoints`);
-  return models;
+  if (changed) {
+    caches.credentials.delete(`${orgId}:${credentialId}`);
+    caches.credentials.delete(`${orgId}:endpoints`);
+  }
+  return { models, changed };
 }
 
 /** Changes which models an endpoint offers and their prices (admins); checks are run again by the caller. */
@@ -712,6 +755,188 @@ export async function updateEndpointModels(
   caches.credentials.delete(`${orgId}:${credentialId}`);
   caches.credentials.delete(`${orgId}:endpoints`);
   return next;
+}
+
+async function runRediscover(
+  db: Database,
+  keyWrappers: KeyWrapper[],
+  orgId: string,
+  credentialId: string,
+  net: EndpointNet,
+): Promise<{ outcome: "done" | "failed" | "skipped"; probeable: boolean }> {
+  const { providerCredentials } = schema;
+  const where = and(
+    eq(providerCredentials.id, credentialId),
+    eq(providerCredentials.orgId, orgId),
+    eq(providerCredentials.provider, "custom"),
+    isNull(providerCredentials.revokedAt),
+  );
+  const [row] = await db.select().from(providerCredentials).where(where);
+  const endpoint = row?.options.endpoint;
+  if (!row || !endpoint) return { outcome: "skipped", probeable: false };
+  const snapshot = { secretCiphertext: row.secretCiphertext, baseURL: endpoint.baseURL, style: endpoint.style };
+  const unchanged = (fresh: typeof row | undefined): fresh is typeof row =>
+    !!fresh?.options.endpoint &&
+    !fresh.revokedAt &&
+    fresh.secretCiphertext === snapshot.secretCiphertext &&
+    fresh.options.endpoint.baseURL === snapshot.baseURL &&
+    fresh.options.endpoint.style === snapshot.style;
+  const forget = () => {
+    caches.credentials.delete(`${orgId}:${credentialId}`);
+    caches.credentials.delete(`${orgId}:endpoints`);
+  };
+
+  let listed: InternalEndpointListing;
+  try {
+    const { apiKey } = await decryptCredentialRow(keyWrappers, row);
+    listed = await discoverEndpoint(
+      { style: endpoint.listingStyle ?? endpoint.style, baseURL: endpoint.baseURL, apiKey },
+      net,
+    );
+  } catch {
+    return { outcome: "failed", probeable: false };
+  }
+  if (listed.error) {
+    if (listed.status !== 404 && listed.status !== 405) return { outcome: "failed", probeable: false };
+    const catalog = await loadEndpointCatalog(net.fetch);
+    let catalogChanged = false;
+    if (catalog) {
+      let skipped = false;
+      try {
+        const updated = await db.transaction(async (tx) => {
+          const [fresh] = await tx.select().from(providerCredentials).where(where).for("update");
+          if (!unchanged(fresh) || !fresh.options.endpoint) {
+            skipped = true;
+            return undefined;
+          }
+          const current = fresh.options.endpoint;
+          const enriched = current.models.map((m) => enrichEndpointModel(m, current.baseURL, catalog));
+          if (!enriched.some((m, index) => m !== current.models[index])) return undefined;
+          const catalogCheckedAt = new Date().toISOString();
+          const stamped = enriched.map((m) => ({ ...m, catalogCheckedAt }));
+          await tx
+            .update(providerCredentials)
+            .set({ options: { ...fresh.options, endpoint: { ...current, models: stamped } } })
+            .where(where);
+          return stamped;
+        });
+        if (skipped) {
+          forget();
+          return { outcome: "skipped", probeable: false };
+        }
+        if (updated) {
+          forget();
+          catalogChanged = true;
+        }
+      } catch {
+        return { outcome: "failed", probeable: true };
+      }
+    }
+    return { outcome: catalogChanged ? "done" : "failed", probeable: true };
+  }
+
+  const catalog = await loadEndpointCatalog(net.fetch);
+  const listedById = new Map(listed.models.map((m) => [m.id, m]));
+  let saved = false;
+  try {
+    saved = await db.transaction(async (tx) => {
+      const [fresh] = await tx.select().from(providerCredentials).where(where).for("update");
+      // The key, address or API changed while the list was read: what it said is about another endpoint.
+      if (!unchanged(fresh) || !fresh.options.endpoint) return false;
+      const current = fresh.options.endpoint;
+      const merged = current.models.map((m): EndpointModel => {
+        const l = listedById.get(m.id);
+        if (!l) return m;
+        const discovered = mergeEndpointApiRefresh(m.discovered, l.discovered, m.apiCheckedAt, l.apiCheckedAt);
+        const { discovered: _d, apiCheckedAt: _a, ...kept } = m;
+        return {
+          ...kept,
+          ...(discovered ? { discovered } : {}),
+          ...(l.apiCheckedAt
+            ? { apiCheckedAt: l.apiCheckedAt }
+            : m.apiCheckedAt
+              ? { apiCheckedAt: m.apiCheckedAt }
+              : {}),
+        };
+      });
+      const cleaned = cleanEndpointModels(merged, current.models, current.style);
+      const catalogCheckedAt = new Date().toISOString();
+      const models = catalog
+        ? cleaned.map((m) => ({
+            ...enrichEndpointModel(m, current.baseURL, catalog, listed.hints?.get(m.id)),
+            catalogCheckedAt,
+          }))
+        : cleaned;
+      const listingStyle =
+        listed.listingStyle && listed.listingStyle !== (current.listingStyle ?? current.style)
+          ? listed.listingStyle
+          : current.listingStyle;
+      const next: StoredEndpoint = {
+        ...current,
+        ...(listingStyle ? { listingStyle } : {}),
+        models,
+      };
+      await tx
+        .update(providerCredentials)
+        .set({ options: { ...fresh.options, endpoint: next } })
+        .where(where);
+      return true;
+    });
+  } catch {
+    return { outcome: "failed", probeable: false };
+  }
+  forget();
+  if (!saved) return { outcome: "skipped", probeable: false };
+  return { outcome: "done", probeable: true };
+}
+
+/**
+ * Every live custom endpoint runs full 3-stage capability discovery once on upgrade (ADR 0146 §8): `/models`,
+ * `models.dev` catalog enrichment, and active attachment probing when a gateway is provided. One failing never stops
+ * the others; one changed while it was read is skipped and counted in neither.
+ */
+export async function rediscoverAllEndpoints(
+  db: Database,
+  keyWrappers: KeyWrapper[],
+  net: EndpointNet,
+  opts: { concurrency?: number; gateway?: Pick<ModelGateway, "complete"> } = {},
+): Promise<{ done: number; failed: number }> {
+  const { providerCredentials } = schema;
+  const rows = await db
+    .select({ id: providerCredentials.id, orgId: providerCredentials.orgId })
+    .from(providerCredentials)
+    .where(
+      and(
+        eq(providerCredentials.provider, "custom"),
+        isNull(providerCredentials.revokedAt),
+        sql`${providerCredentials.options} ? 'endpoint'`,
+      ),
+    )
+    .orderBy(asc(providerCredentials.id));
+  let done = 0;
+  let failed = 0;
+  const queue = [...rows];
+  const work = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        const r = await runRediscover(db, keyWrappers, next.orgId, next.id, net);
+        let probed = false;
+        if (r.probeable && opts.gateway) {
+          try {
+            probed = (await runProbeEndpoint(db, opts.gateway, next.orgId, next.id, { allowUnchecked: true })).changed;
+          } catch {
+            // Best-effort: never fail the sweep or lose Stage 1/2 work if probing throws.
+          }
+        }
+        if (r.outcome === "done" || (r.probeable && probed)) done++;
+        else if (r.outcome === "failed") failed++;
+      } catch {
+        failed++;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, opts.concurrency ?? 4) }, work));
+  return { done, failed };
 }
 
 /** The organizations of `userId` that have a live endpoint: whose models `GET /models` adds for them. */
