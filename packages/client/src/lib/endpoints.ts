@@ -4,10 +4,12 @@ import type {
   EndpointAttachment,
   EndpointCheck,
   EndpointCheckResult,
+  EndpointEffortLevel,
   EndpointModel,
   EndpointOverrides,
   EndpointStyle,
 } from "../api/types";
+import { EFFORT_LEVELS } from "./brain-advanced";
 
 /**
  * "Outro provedor" (ADR 0146), web and phone: a workspace's own OpenAI- or Anthropic-compatible endpoint (a gateway,
@@ -15,6 +17,7 @@ import type {
  */
 export const CUSTOM_PROVIDER = "custom";
 
+export const ENDPOINT_EFFORTS: readonly EndpointEffortLevel[] = EFFORT_LEVELS;
 export const ENDPOINT_STYLES: readonly EndpointStyle[] = ["openai", "anthropic"];
 export const ENDPOINT_API_LABELS = {
   chat: "Chat Completions",
@@ -31,7 +34,23 @@ export interface EndpointModelDraft extends Pick<EndpointModel, "id" | "label" |
   on: boolean;
   /** Typed by hand and absent from the provider's list: the one kind of model the form lets its person remove. */
   typed?: true;
-  manual?: Partial<Record<EndpointNumberField, string> & Record<EndpointAttachment, boolean>> & { api?: EndpointApi };
+  manual?: Partial<Record<EndpointNumberField, string> & Record<EndpointAttachment, boolean>> & {
+    api?: EndpointApi;
+    efforts?: EndpointEffortLevel[];
+  };
+}
+
+export function modelEfforts(m: EndpointModelDraft): readonly EndpointEffortLevel[] | undefined {
+  if (m.manual?.efforts !== undefined) return m.manual.efforts;
+  const discovered = m.discovered?.efforts?.value;
+  const levels = discovered && ENDPOINT_EFFORTS.filter((level) => discovered.includes(level));
+  return levels?.length ? levels : undefined;
+}
+
+export function setModelEfforts(m: EndpointModelDraft, levels: readonly EndpointEffortLevel[]): EndpointModelDraft {
+  const efforts = ENDPOINT_EFFORTS.filter((level) => levels.includes(level));
+  const { efforts: _efforts, ...manual } = m.manual ?? {};
+  return { ...m, manual: { ...manual, ...(efforts.length ? { efforts } : {}) } };
 }
 
 export interface EndpointDraft {
@@ -204,6 +223,7 @@ export function endpointModelsOf(draft: Pick<EndpointDraft, "models">): Endpoint
       if (value !== undefined) overrides[field] = value;
     }
     if (manual?.api !== undefined) overrides.api = manual.api;
+    if (manual?.efforts?.length) overrides.efforts = manual.efforts;
     models.push({
       id,
       ...(label ? { label } : {}),
@@ -275,7 +295,13 @@ export function draftOfEndpoint(
         discovered,
         apiCheckedAt,
         on: true,
-        manual: { ...typed, image: manual.image, pdf: manual.pdf, api: manual.api },
+        manual: {
+          ...typed,
+          image: manual.image,
+          pdf: manual.pdf,
+          api: manual.api,
+          ...(manual.efforts?.length ? { efforts: manual.efforts } : {}),
+        },
       };
     }),
   };

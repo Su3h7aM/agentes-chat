@@ -138,6 +138,8 @@ function withoutCatalogDiscovery(value: EndpointModelDiscovery | undefined): End
   return Object.keys(kept).length ? kept : undefined;
 }
 
+// models.dev names no effort support, so enrichment never writes `efforts`: an endpoint's own listing (or a manual
+// override) stays the only source, kept by `withoutCatalogDiscovery` and `mergeEndpointDiscovery` untouched.
 export function enrichEndpointModel(model: EndpointModel, baseURL: string, catalog: Catalog): EndpointModel {
   const base = apiPrefix(baseURL);
   const slash = model.id.indexOf("/");

@@ -9,16 +9,19 @@ import {
   draftOfEndpoint,
   ENDPOINT_API_LABELS,
   ENDPOINT_ATTACHMENTS,
+  ENDPOINT_EFFORTS,
   ENDPOINT_LIMITS,
   ENDPOINT_PRICES,
   ENDPOINT_SEARCH_FROM,
   type EndpointDraft,
+  type EndpointModelDraft,
   editNumber,
   emptyEndpointDraft,
   endpointAddressLooksValid,
   endpointBaseExample,
   endpointModelsOf,
   endpointReady,
+  modelEfforts,
   modelSummary,
   modelsShown,
   modelUnpricedInDraft,
@@ -26,6 +29,7 @@ import {
   parseLimit,
   parsePrice,
   pendingAttachments,
+  setModelEfforts,
   withChecks,
   withEndpointAddress,
   withListedModels,
@@ -39,6 +43,7 @@ import { StyleSheet, TextInput, View } from "react-native";
 import {
   Button,
   fieldText,
+  GROUPED_ROW,
   GroupedField,
   GroupedFooter,
   GroupedHeader,
@@ -480,6 +485,7 @@ export function EndpointForm({
                             );
                           })}
                         </GroupedList>
+                        <ModelEfforts model={m} onChange={(manual) => setModel(m.id, { manual })} />
                         {m.typed ? (
                           <GroupedList>
                             <GroupedRow
@@ -561,8 +567,66 @@ export function EndpointForm({
   );
 }
 
+function ModelEfforts({
+  model,
+  onChange,
+}: {
+  model: EndpointModelDraft;
+  onChange: (manual: EndpointModelDraft["manual"]) => void;
+}) {
+  const { t } = useTranslation();
+  const heading = t("endpoint.capabilities.effort");
+  const efforts = modelEfforts(model) ?? [];
+  const levelName = (level: (typeof ENDPOINT_EFFORTS)[number]) => t(`agentPage.work.brain.efforts.${level}`);
+  return (
+    <View>
+      <GroupedHeader
+        hint={{ name: t("common.about", { label: heading }), text: t("endpoint.capabilities.effortHint") }}
+      >
+        {heading}
+      </GroupedHeader>
+      <GroupedList>
+        {ENDPOINT_EFFORTS.map((level) => {
+          const picked = efforts.includes(level);
+          return (
+            <GroupedRow
+              key={level}
+              label={levelName(level)}
+              labelLines={0}
+              toggle={picked}
+              onPress={() =>
+                onChange(
+                  setModelEfforts(model, picked ? efforts.filter((e) => e !== level) : [...efforts, level]).manual,
+                )
+              }
+            />
+          );
+        })}
+      </GroupedList>
+      {model.manual?.efforts !== undefined ? (
+        <View style={styles.effortReset}>
+          <Button
+            variant="text"
+            size="sm"
+            wrap
+            label={`${t("endpoint.capabilities.manual")} · ${t("endpoint.capabilities.reset")}`}
+            onPress={() => onChange(setModelEfforts(model, []).manual)}
+          />
+        </View>
+      ) : (
+        <GroupedFooter>
+          {efforts.length > 0
+            ? t("endpoint.capabilities.effortFound", { levels: efforts.map(levelName).join(", ") })
+            : t("endpoint.capabilities.effortEmpty")}
+        </GroupedFooter>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   gap: { gap: 12 },
   addRow: { flexDirection: "row", alignItems: "center" },
+  effortReset: { paddingHorizontal: GROUPED_ROW.padX },
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
 });

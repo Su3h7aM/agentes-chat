@@ -22,7 +22,12 @@ import {
 } from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, giveBackLogin, loginHolders } from "@agenteschat/client/lib/ai-choice";
 import { brainLine, thinksWith } from "@agenteschat/client/lib/brain";
-import { advancedContents, effortLevelsFor, viewSpeedFits } from "@agenteschat/client/lib/brain-advanced";
+import {
+  advancedContents,
+  type EffortCatalog,
+  effortLevelsFor,
+  viewSpeedFits,
+} from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName, namesText } from "@agenteschat/client/lib/format";
@@ -883,11 +888,13 @@ const DOCK_CLEAR = 16;
 function EffortDock({
   agentId,
   scope,
+  models,
   shown,
   onHeight,
 }: {
   agentId: string;
   scope?: BrainScope;
+  models: EffortCatalog | undefined;
   shown: boolean;
   onHeight: (h: number) => void;
 }) {
@@ -919,7 +926,7 @@ function EffortDock({
               view.brain,
               view.brain === "model" ? dir.agentById.get(agentId)?.model : view.effectiveModel,
               view.options,
-              { catalog, provider: view.accounts.find((a) => a.id === view.account)?.provider },
+              models,
             )
           : []
       }
@@ -981,7 +988,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   const [tapped, setTapped] = useState<string | null>(null);
   const picked = pending.model !== undefined ? tapped : null;
   // Opened straight from a link too: the plans' lists come with it.
-  useModels();
+  const models = useModels().data?.models;
   const view = brain.data;
   const plan = view ? brainPlan(view) : undefined;
   const rows = view ? modelRows(t, view, plan) : [];
@@ -1041,7 +1048,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
                           brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
                         });
                         setTapped(r.value);
-                        void save(modelInput(r.value, view), done);
+                        void save(modelInput(r.value, view, models), done);
                       }}
                     />
                   );
@@ -1056,7 +1063,9 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
           </Note>
         ) : null}
       </ScrollView>
-      {hasModels ? <EffortDock agentId={agentId} scope={scope} shown={fixed} onHeight={setDock} /> : null}
+      {hasModels ? (
+        <EffortDock agentId={agentId} scope={scope} models={models} shown={fixed} onHeight={setDock} />
+      ) : null}
     </View>
   );
 }

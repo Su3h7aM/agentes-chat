@@ -164,6 +164,17 @@ describe("aiChoiceRows: one list for every picker", () => {
 });
 
 describe("what a row chooses and saves", () => {
+  test("switching keys clears the old model and preserves a default endpoint's identity", () => {
+    const current = { brain: "model" as const, key: "old", model: "gpt-4", effort: "high" as const };
+    const [oldRow, endpointRow] = aiChoiceRows(
+      hub([], [key("old"), key("endpoint", { provider: "custom", isDefault: true })]),
+      ctx({ current }),
+    );
+    if (!oldRow || !endpointRow) throw new Error("rows");
+    expect(aiChoiceOf(oldRow, current)).toMatchObject({ key: "old", model: "gpt-4", effort: "high" });
+    expect(aiChoiceOf(endpointRow, current)).toEqual({ brain: "model", key: "endpoint", model: "auto", effort: null });
+  });
+
   test("the model and effort stay while the brain stays; a key by its id, the default as null", () => {
     const [plan, def, other] = aiChoiceRows(hub([account("w1")], [key("k1", { isDefault: true }), key("k2")]), ctx());
     if (!plan || !def || !other) throw new Error("rows");

@@ -53,6 +53,7 @@ import {
   NotFoundError,
   orgOverview,
   orgSettingsFor,
+  pickerEfforts,
   pickerEndpoint,
   pickerModels,
   publishWorkspaceMode,
@@ -1645,6 +1646,7 @@ export function managementRoutes(deps: AppDeps) {
                 tier: ModelTier.optional().openapi({
                   description: "The size Automático uses it for on its provider's key, by default.",
                 }),
+                efforts: Model.shape.efforts,
                 endpoint: Model.shape.endpoint,
                 unpriced: Model.shape.unpriced,
                 estimated: Model.shape.estimated,
@@ -1678,6 +1680,7 @@ export function managementRoutes(deps: AppDeps) {
             outputUsdPerMTok: pricesAt(m).output / 1000,
             ...(m.pick !== undefined ? { pick: m.pick } : {}),
             ...(m.tier ? { tier: m.tier } : {}),
+            ...pickerEfforts(m),
             ...pickerEndpoint(id, m),
             ...(m.estimated ? { estimated: true } : {}),
           })),

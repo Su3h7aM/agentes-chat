@@ -184,11 +184,9 @@ type Effort = NonNullable<ModelRequest["effort"]>;
 export function effortWithin<E extends Effort>(effort: E | undefined): Exclude<E, "xhigh" | "max"> | "high" | undefined;
 export function effortWithin<E extends Effort>(
   effort: E | undefined,
-  info: ModelInfo | undefined,
-): E | ReasoningEffort | undefined;
-export function effortWithin(effort: Effort | undefined, info?: ModelInfo): Effort | undefined {
-  if (effort && effort !== "none" && info?.provider === "custom" && info.efforts)
-    return listedEffort(effort, info.efforts);
+  info: Pick<ModelInfo, "efforts"> | undefined,
+): E | "high" | undefined;
+export function effortWithin(effort: Effort | undefined, info?: Pick<ModelInfo, "efforts">): Effort | undefined {
   return (effort === "xhigh" || effort === "max") && !info?.efforts?.includes(effort) ? "high" : effort;
 }
 

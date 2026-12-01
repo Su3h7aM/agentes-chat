@@ -1,3 +1,4 @@
+import { listedEffortTokens } from "./effort";
 import type { EndpointApi } from "./types";
 
 export type DiscoverySource = "endpoint" | "probe" | "catalog";
@@ -9,6 +10,7 @@ export interface EndpointModelDiscovery {
   prices?: Partial<Record<DiscoveryPrice, Discovered<number>>>;
   image?: Discovered<boolean>;
   pdf?: Discovered<boolean>;
+  efforts?: Discovered<string[]>;
   api?: Discovered<EndpointApi>;
 }
 export function shouldProbeAttachment(
@@ -40,11 +42,20 @@ function choose<T>(a?: Discovered<T>, b?: Discovered<T>): Discovered<T> | undefi
     ? b
     : a;
 }
+/** `discovery` with only the efforts we know, each once; a list with none left says nothing and is dropped. */
+function withKnownEfforts(discovery: EndpointModelDiscovery): EndpointModelDiscovery {
+  const { efforts, ...rest } = discovery;
+  if (!efforts) return discovery;
+  const value = listedEffortTokens(efforts.value);
+  if (!value) return rest;
+  const same = value.length === efforts.value.length && value.every((level, i) => level === efforts.value[i]);
+  return same ? discovery : { ...rest, efforts: { ...efforts, value } };
+}
 export function normalizeEndpointDiscovery(
   value?: EndpointModelDiscovery | LegacyEndpointDiscovery,
 ): EndpointModelDiscovery | undefined {
   if (!value) return undefined;
-  if (!("discoveredAt" in value)) return value;
+  if (!("discoveredAt" in value)) return withKnownEfforts(value);
   const legacy = value as LegacyEndpointDiscovery & EndpointModelDiscovery;
   const { discoveredAt: date, limits, ...rest } = legacy;
   const groupedPrices =
@@ -82,11 +93,17 @@ export function normalizeEndpointDiscovery(
       };
     }
   }
-  for (const key of ["image", "pdf"] as const) {
-    const entry = legacy[key];
-    if (entry) result[key] = { ...entry, discoveredAt: entry.discoveredAt ?? date };
+  // Legacy rows hold these as `{ source, value }`; the cast avoids a `boolean & string[]` union.
+  const byKey = legacy as unknown as Record<string, Discovered<unknown> | undefined>;
+  for (const key of ["image", "pdf", "efforts"] as const) {
+    const entry = byKey[key];
+    if (entry)
+      (result as unknown as Record<string, Discovered<unknown>>)[key] = {
+        ...entry,
+        discoveredAt: entry.discoveredAt ?? date,
+      };
   }
-  return result;
+  return withKnownEfforts(result);
 }
 export function mergeEndpointDiscovery(
   a?: EndpointModelDiscovery | LegacyEndpointDiscovery,
@@ -100,10 +117,10 @@ export function mergeEndpointDiscovery(
     ...second,
     ...(first?.prices || second?.prices ? { prices: { ...first?.prices, ...second?.prices } } : {}),
   };
-  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf", "api"] as const) {
+  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf", "efforts", "api"] as const) {
     const chosen = choose(
-      first?.[key] as Discovered<number | boolean | EndpointApi> | undefined,
-      second?.[key] as Discovered<number | boolean | EndpointApi> | undefined,
+      first?.[key] as Discovered<number | boolean | string[] | EndpointApi> | undefined,
+      second?.[key] as Discovered<number | boolean | string[] | EndpointApi> | undefined,
     );
     if (chosen) Object.assign(result, { [key]: chosen });
   }
@@ -117,7 +134,7 @@ export function mergeEndpointDiscovery(
   return result;
 }
 
-/** Merge an authoritative API refresh, including a listing that contains no API metadata. */
+/** Merge an authoritative listing refresh (its API and efforts), including one that names neither. */
 export function mergeEndpointApiRefresh(
   before: EndpointModelDiscovery | LegacyEndpointDiscovery | undefined,
   incoming: EndpointModelDiscovery | LegacyEndpointDiscovery | undefined,
@@ -135,6 +152,15 @@ export function mergeEndpointApiRefresh(
   } else if (previousAt && incomingAt && Date.parse(previousAt) > Date.parse(incomingAt)) {
     if (first?.api) merged.api = first.api;
     else if (merged.api?.source === "endpoint") delete merged.api;
+  }
+  // Its efforts are the listing's too: a newer listing replaces them, or removes them when it names none, and an older
+  // one never brings them back. The same listing keeps what a client left out.
+  const listedAt = previousAt ?? (first?.efforts?.source === "endpoint" ? first.efforts.discoveredAt : undefined);
+  const newer = listedAt && incomingAt ? Date.parse(incomingAt) - Date.parse(listedAt) : 0;
+  if (newer) {
+    const latest = newer > 0 ? second?.efforts : first?.efforts;
+    if (latest) merged.efforts = latest;
+    else if (merged.efforts?.source === "endpoint") delete merged.efforts;
   }
   return merged;
 }
