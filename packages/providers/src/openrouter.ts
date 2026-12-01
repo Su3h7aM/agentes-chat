@@ -10,6 +10,7 @@ import {
   type TokenPrices,
   usdToNanoUsd,
 } from "./catalog";
+import { EFFORT_SCALE, nearestEffort, type ReasoningEffort } from "./effort";
 import {
   decodeImage,
   type ImageRequest,
@@ -86,8 +87,8 @@ export const OPENROUTER_PICKS: readonly {
 ];
 
 /** OpenRouter's reasoning efforts, highest first, as its list gives them. */
-const EFFORTS = ["max", "xhigh", "high", "medium", "low", "minimal", "none"] as const;
-type Effort = (typeof EFFORTS)[number];
+const EFFORTS: readonly ReasoningEffort[] = [...EFFORT_SCALE].reverse();
+type Effort = ReasoningEffort;
 const isEffort = (v: unknown): v is Effort => EFFORTS.includes(v as Effort);
 
 const CHAT = "/api/v1/chat/completions";
@@ -438,29 +439,6 @@ function toMessages(request: ModelRequest, claude: boolean, reads: AttachmentRea
   return out;
 }
 
-/** Our effort scale, weakest first: an endpoint's refusal is matched against it. */
-const EFFORT_ORDER = ["none", "low", "medium", "high", "xhigh", "max"] as const;
-
-/** The value nearest `wanted` among `supported`, the stronger one on a tie: never less thinking than was asked. */
-function nearestEffort(wanted: string, supported: readonly string[]): string | undefined {
-  const order = (value: string) => EFFORT_ORDER.indexOf(value as (typeof EFFORT_ORDER)[number]);
-  const wantedAt = order(wanted);
-  let best: string | undefined;
-  for (const value of supported) {
-    const at = order(value);
-    if (at < 0) continue;
-    if (best === undefined) {
-      best = value;
-      continue;
-    }
-    if (wantedAt < 0) continue;
-    const distance = Math.abs(at - wantedAt);
-    const bestDistance = Math.abs(order(best) - wantedAt);
-    if (distance < bestDistance || (distance === bestDistance && at > order(best))) best = value;
-  }
-  return best;
-}
-
 /**
  * What a compatible endpoint's 400 says about the effort it refused, when it says. Mistral, for one, has no `medium`:
  * `reasoning_effort 'medium' is not supported for this model; supported values: ['none', 'low', 'high', 'xhigh', 'max']`.
@@ -485,13 +463,26 @@ function effortRefusal(error: unknown): { wanted: string; supported: string[] } 
 /** What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every. */
 const effortSupport = new Map<string, readonly string[]>();
 
-function toBody(request: ModelRequest, compatible: boolean, reads: AttachmentReads, scope: string) {
+/**
+ * Chat Completions' own `reasoning_effort` for another server's model (a workspace's endpoint, ADR 0146), which
+ * OpenAI, vLLM, LiteLLM and most gateways take. `xhigh` and `max` go as `high` unless the model lists them. `none`
+ * is left out unless the model lists it, since not every model can turn thinking off; so is a request with no effort.
+ */
+function compatibleEffort(effort: ModelRequest["effort"], efforts: readonly string[] | undefined) {
+  if (effort === "none") return efforts?.includes("none") ? effort : undefined;
+  return effortWithin(effort, { efforts });
+}
+
+function toBody(
+  request: ModelRequest,
+  compatible: boolean,
+  reads: AttachmentReads,
+  scope: string,
+  efforts?: readonly string[],
+) {
   const claude = !compatible && isClaude(request.model);
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
-  // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
-  // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
-  const reasoningEffort =
-    compatible && request.effort && request.effort !== "none" ? effortWithin(request.effort) : undefined;
+  const reasoningEffort = compatible ? compatibleEffort(request.effort, efforts) : undefined;
   return {
     model: request.model,
     messages: toMessages(request, claude, reads, scope),
@@ -650,14 +641,20 @@ export function createOpenRouterProvider(
           compatible !== undefined,
           reads,
           compatible?.scope ?? "openrouter",
+          endpoint?.efforts,
         ) as unknown as Record<string, unknown>;
         const supportKey = compatible ? `${compatible.baseURL}|${request.model}` : undefined;
         const support = supportKey ? effortSupport.get(supportKey) : undefined;
         const asked = typeof body.reasoning_effort === "string" ? body.reasoning_effort : undefined;
-        if (support && asked) {
-          const near = nearestEffort(asked, support);
+        // Sends the nearest of `supported`. A refused `none` sends nothing: no reasoning asked never turns it on.
+        const remap = (wanted: string, supported: readonly string[]) => {
+          const near = nearestEffort(wanted, supported);
           if (near) body.reasoning_effort = near;
-        }
+          else if (wanted === "none") delete body.reasoning_effort;
+          else return false;
+          return true;
+        };
+        if (support && asked) remap(asked, support);
         const open = (payload: Record<string, unknown>) =>
           client.chat.completions.create(payload as unknown as ChatCompletionCreateParamsStreaming, {
             signal: request.signal,
@@ -668,10 +665,8 @@ export function createOpenRouterProvider(
         } catch (error) {
           // A 400 comes before any stream: nothing was said yet, so the nearest effort it does take is worth one retry.
           const refused = supportKey ? effortRefusal(error) : undefined;
-          const near = refused ? nearestEffort(refused.wanted, refused.supported) : undefined;
-          if (!refused || !near || !supportKey) throw error;
+          if (!refused || !supportKey || !remap(refused.wanted, refused.supported)) throw error;
           effortSupport.set(supportKey, refused.supported);
-          body.reasoning_effort = near;
           stream = await open(body);
         }
         for await (const raw of stream) {

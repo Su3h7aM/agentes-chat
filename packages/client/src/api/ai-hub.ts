@@ -11,13 +11,14 @@ import {
   aiChoiceRows,
   aiChoiceSetup,
 } from "../lib/ai-choice";
-import type { EffortLevel } from "../lib/brain-advanced";
+import type { EffortCatalog, EffortLevel } from "../lib/brain-advanced";
 import type { ModelRow } from "../lib/brain-picker";
 import { useApi } from "./context";
 import { keys } from "./keys";
 import { useMissionBrain, useSetMissionBrain } from "./missions";
 import {
   useAgentBrain,
+  useAgentDetail,
   useAiAccounts,
   useBrainMachines,
   useMe,
@@ -103,7 +104,7 @@ export interface AiChoiceState {
   /** The "Modelo" select for a row, worded with the app's `t`. */
   models: (row: AiChoiceRow, t: TFunction) => ModelRow[];
   /** The "Esforço" select for a row on `model` (as the choice stores it). */
-  efforts: (row: AiChoiceRow, model: string | null | undefined) => readonly EffortLevel[];
+  efforts: (row: AiChoiceRow, model: string | null | undefined, known?: EffortCatalog) => readonly EffortLevel[];
   /** The choice a row makes (its model and effort kept while the brain stays). */
   choose: (row: AiChoiceRow) => AiChoice;
   /**
@@ -112,6 +113,8 @@ export interface AiChoiceState {
    */
   save: (choice: AiChoice, options?: { preview?: boolean }) => Promise<AgentSetupResult[] | null>;
   saving: boolean;
+  /** The brain or agent detail is still fetching part of the current choice. */
+  refreshing: boolean;
   loading: boolean;
   /** The caller may change it (an agent's owner or who manages it; a mission before Start). */
   canEdit: boolean;
@@ -137,13 +140,10 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
   const { hub, loading } = useAiHub(orgId);
   const viewerId = me.data?.user.id ?? "";
   const brainTarget = target.kind === "agent" || target.kind === "lodi";
-  const brain = useAgentBrain(
-    orgId,
-    agentId(target),
-    brainTarget,
-    false,
-    target.kind === "lodi" ? target.scope : undefined,
-  );
+  const scope = target.kind === "lodi" ? target.scope : undefined;
+  const brain = useAgentBrain(orgId, agentId(target), brainTarget, false, scope);
+  // The API brain's model is stored on the agent, separately from its brain settings.
+  const detail = useAgentDetail(orgId, agentId(target), brain.data?.brain === "model" && scope !== "mine");
   const machines = useBrainMachines(orgId);
   const newSetup = useNewAgentSetup(orgId, target.kind === "newAgent");
   const mission = useMissionBrain(orgId, missionId(target), target.kind === "mission");
@@ -154,6 +154,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
 
   const current = currentOf(target, {
     brain: brain.data,
+    apiModel: scope !== "mine" ? detail.data?.model : undefined,
     newSetup: newSetup.data,
     mission: mission.data,
     autoModels: settings.data?.autoModels,
@@ -183,7 +184,6 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
       switch (target.kind) {
         case "agent":
         case "lodi": {
-          const scope = target.kind === "lodi" ? target.scope : undefined;
           // On the API the model is the agent's own field (`…/brain` refuses one for the API brain); a person's own
           // Lodi on the API is the workspace's, whose model isn't theirs to change.
           if (choice.brain === "model") {
@@ -227,11 +227,13 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
           return null;
       }
     },
-    onSuccess: () => {
-      if (brainTarget || target.kind === "agents")
-        for (const key of [keys.agentPages(orgId), keys.agents(orgId), keys.aiStatus(orgId)])
-          void qc.invalidateQueries({ queryKey: key });
+    meta: { silent: true },
+    onSettled: (_result, error) => {
+      if (error) void qc.invalidateQueries({ queryKey: keys.models });
       void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      if (!brainTarget && target.kind !== "agents") return;
+      for (const key of [keys.agentPages(orgId), keys.agents(orgId), keys.aiStatus(orgId)])
+        void qc.invalidateQueries({ queryKey: key });
     },
   });
 
@@ -241,10 +243,11 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     current,
     selected: rows.find((r) => r.selected) ?? null,
     models: (row, t) => aiChoiceModels(t, row, { current, options: optionsFor(row), models: catalog }),
-    efforts: (row, model) => aiChoiceEfforts(row, model, optionsFor(row)),
+    efforts: (row, model, known = catalog) => aiChoiceEfforts(row, model, optionsFor(row), known),
     choose: (row) => aiChoiceOf(row, current),
     save: (choice, options) => mutation.mutateAsync({ choice, ...(options?.preview ? { preview: true } : {}) }),
     saving: mutation.isPending,
+    refreshing: brainTarget && (brain.isFetching || detail.isFetching),
     loading:
       loading ||
       (brainTarget && brain.isLoading) ||
@@ -261,6 +264,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
 export function currentOf(
   target: AiChoiceTarget,
   from: {
+    apiModel?: string;
     brain?: {
       brain: AiChoice["brain"];
       account: string | null;
@@ -290,7 +294,7 @@ export function currentOf(
         brain: b.brain,
         account: b.brain === "model" ? null : b.account,
         machineId: b.computer?.machineId ?? null,
-        model: b.model,
+        model: b.brain === "model" ? (from.apiModel ?? b.model) : b.model,
         effort: b.effort,
         ...(b.brain === "model" && b.keyId ? { usesKey: b.keyId } : {}),
       };

@@ -74,7 +74,8 @@ const INTERRUPTED_NOTE = "This part of the response was interrupted before it fi
  * streaming, `countTokens` and `output_config.format`. Structured output is a
  * `structured_output` tool, forced where `tool_choice: any` is honored, and
  * its input comes back as the reply's JSON text. Medium effort is sent as
- * `high`: Kimi and GLM take only low, high and max. Tool results' images are left out too, unless `compat.images`
+ * `high`: Kimi and GLM take only low, high and max. A workspace's endpoint (`id: "custom"`) is asked the effort
+ * as it comes, `xhigh` and `max` as `high` unless its model lists them (`Endpoint.efforts`). Tool results' images are left out too, unless `compat.images`
  * says the model reads them (Claude served by Amazon Bedrock), or pictures alone where the model's row says `images`.
  */
 export function createAnthropicProvider(
@@ -111,7 +112,10 @@ export function createAnthropicProvider(
     id,
     async stream(input, { endpoint, apiKey, workspaceId, onDelta, onNote }): Promise<ModelResult> {
       const request = laidOut(input);
-      const info = MODEL_CATALOG[request.model];
+      // A workspace endpoint's model (ADR 0146) is never read from our catalog, though it may share an id with it.
+      const custom = id === "custom";
+      const info = custom ? undefined : MODEL_CATALOG[request.model];
+      const efforts = custom ? endpoint?.efforts : info?.efforts;
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
       const answerSchema = compat ? request.outputSchema : undefined;
@@ -132,10 +136,16 @@ export function createAnthropicProvider(
       // `none`: thinking off where the model allows it, `low` elsewhere. With thinking off a compatible
       // endpoint gets no effort: MiniMax takes one only on the model that always thinks. A forced tool is refused
       // while the model thinks, so that answer goes without thinking, or unforced on a model that always thinks.
-      const thinkingOff = (request.effort === "none" || forced) && info?.leastThinking === "off";
+      const canStop = custom ? efforts?.includes("none") : info?.leastThinking === "off";
+      const thinkingOff = (request.effort === "none" || forced) && canStop === true;
+      // A workspace endpoint's model that doesn't list `none` is sent no effort for it, never `low`.
       const asked =
-        thinkingOff && compat ? undefined : request.effort === "none" ? "low" : effortWithin(request.effort, info);
-      const effort = compat && asked === "medium" ? "high" : asked;
+        (thinkingOff && compat) || (custom && request.effort === "none")
+          ? undefined
+          : request.effort === "none"
+            ? "low"
+            : effortWithin(request.effort, { efforts });
+      const effort = compat && !custom && asked === "medium" ? "high" : asked;
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,
@@ -188,7 +198,8 @@ export function createAnthropicProvider(
             ? {
                 output_config: {
                   ...(format ? { format: { type: "json_schema" as const, schema: format } } : {}),
-                  ...(effort ? { effort } : {}),
+                  // `minimal` isn't Claude's: only an endpoint's model that lists it is asked it.
+                  ...(effort ? { effort: effort as Exclude<typeof effort, "none" | "minimal"> } : {}),
                 },
               }
             : {}),

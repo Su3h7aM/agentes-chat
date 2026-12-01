@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from "./effort";
 import type { ImageCallOptions, ImageRequest, ImageResult } from "./images";
 
 /**
@@ -170,9 +171,10 @@ export interface ModelRequest {
   /**
    * How much reasoning to spend. Providers without the notion ignore it. Default: the provider's.
    * `none`: the least the model allows (its catalog `leastThinking`), else `low`. `xhigh` and `max`: where the model
-   * takes them (its catalog `efforts`), else `high` (`effortWithin`).
+   * takes them (its catalog `efforts`), else `high` (`effortWithin`). `minimal` is only asked of a workspace
+   * endpoint's model that lists it, whose `none` also goes only when listed (else nothing is sent).
    */
-  effort?: "none" | "low" | "medium" | "high" | "xhigh" | "max";
+  effort?: ReasoningEffort;
   /**
    * `1h`: the breakpoints of the stable prefix (stable tools, system blocks marked `cache`) last an hour where the
    * provider offers it (Anthropic's extended TTL, written at 2× the input price); the conversation's tail keeps the
@@ -274,6 +276,8 @@ export interface Endpoint {
   /** The model's API, discovered from the endpoint or overridden by an admin. Absent: the endpoint's style. */
   api?: EndpointApi;
   reads?: AttachmentReads;
+  /** The reasoning efforts the model is known to take (its listing's or the admin's). Absent: unknown. */
+  efforts?: readonly string[];
 }
 
 export interface ModelProvider {

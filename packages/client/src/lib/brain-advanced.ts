@@ -17,18 +17,24 @@ export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 export const EFFORT_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 const UP_TO_HIGH: readonly EffortLevel[] = ["low", "medium", "high"];
 const FIXED_PLAN_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "max"];
+export type EffortCatalog = readonly { id: string; efforts?: readonly string[] }[];
 
 /**
- * The effort levels a model takes on `kind`, lowest first: its catalog row's (`efforts`), else up to high, as the
- * gateway sends them (`effortWithin`). `model` is a catalog id (an alias resolved, `[1m]` and dates allowed). Codex,
- * Grok and Antigravity's CLIs stop at high; Cursor and OpenCode take none, nor an Antigravity slug that names its level.
+ * The effort levels a model takes on `kind`, lowest first. Check the API catalog first, then the static catalog,
+ * then fall back to levels up to high. `model` is a resolved catalog id. The Codex, Grok and Antigravity CLIs stop
+ * at high. Cursor, OpenCode and Antigravity slugs that name their level have no effort choices.
  * No `model` at all: the fixed list the pickers before the one AI choice show (a key's three, a plan's four).
  */
-export function effortLevelsOf(kind: BrainKind | undefined, model?: string | null): readonly EffortLevel[] {
+export function effortLevelsOf(
+  kind: BrainKind | undefined,
+  model?: string | null,
+  known?: EffortCatalog,
+): readonly EffortLevel[] {
   if (model === undefined) return kind === "model" ? UP_TO_HIGH : FIXED_PLAN_LEVELS;
   if (kind === "cursor" || kind === "opencode") return [];
   if (kind === "antigravity" && model && ANTIGRAVITY_LEVEL.test(model)) return [];
-  const listed = model ? MODEL_CATALOG[catalogModelOf(model) ?? ""]?.efforts : undefined;
+  const reported = model ? known?.find((row) => row.id === model)?.efforts : undefined;
+  const listed = reported?.length ? reported : model ? MODEL_CATALOG[catalogModelOf(model) ?? ""]?.efforts : undefined;
   const levels = listed ? EFFORT_LEVELS.filter((l) => listed.includes(l)) : UP_TO_HIGH;
   return kind === "codex" || kind === "grok" || kind === "antigravity"
     ? levels.filter((l) => UP_TO_HIGH.includes(l))
@@ -43,13 +49,14 @@ export function effortLevelsFor(
   kind: BrainKind,
   model: string | null | undefined,
   options: readonly Pick<BrainOption, "kind" | "models" | "defaultModel">[],
+  known?: EffortCatalog,
 ): readonly EffortLevel[] {
   const option = options.find((o) => o.kind === kind);
   const value = model ?? option?.defaultModel;
   const found = option?.models.find((m) => m.value === value);
   // A Devin family's own levels, as its account listed them (ADR 0253).
   if (found?.efforts?.length) return EFFORT_LEVELS.filter((l) => found.efforts?.includes(l));
-  return effortLevelsOf(kind, found?.modelId ?? value ?? null);
+  return effortLevelsOf(kind, found?.modelId ?? value ?? null, known);
 }
 
 /** A stored effort as one of `levels`: one the model doesn't take runs as its highest level under it. */

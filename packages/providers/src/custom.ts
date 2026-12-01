@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { createAnthropicProvider } from "./anthropic";
 import { parseCustomModel } from "./catalog";
+import { EFFORT_SCALE, listedEffortTokens, type ReasoningEffort } from "./effort";
 import { createOpenAIProvider, openAIImages } from "./openai";
 import { createOpenRouterProvider } from "./openrouter";
 import {
@@ -45,6 +46,8 @@ export interface ListedEndpointModel {
     prices?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
     image?: boolean;
     pdf?: boolean;
+    /** Effort tokens the endpoint advertises for this model, lowercase, each once, order as listed. */
+    efforts?: ReasoningEffort[];
   };
 }
 
@@ -98,6 +101,12 @@ function pricesPerMillion(pricing: Raw) {
   };
 }
 
+/** The efforts a model's row advertises (`reasoning.supported_efforts`); `null` means the model takes them all. */
+function listedEfforts(row: Raw): ReasoningEffort[] | undefined {
+  const listed = obj(row.reasoning)?.supported_efforts;
+  return listed === null ? [...EFFORT_SCALE] : listedEffortTokens(listed);
+}
+
 function listedCapabilities(row: Raw, fileIsPdf: boolean): ListedEndpointModel["caps"] {
   const top = obj(row.top_provider);
   const architecture = obj(row.architecture);
@@ -121,10 +130,12 @@ function listedCapabilities(row: Raw, fileIsPdf: boolean): ListedEndpointModel["
     ),
   };
   const prices = pricesPerMillion(obj(row.pricing) ?? {});
+  const efforts = listedEfforts(row);
   const caps = {
     ...(Object.values(limits).some((value) => value !== undefined) ? { limits } : {}),
     ...(Object.values(prices).some((value) => value !== undefined) ? { prices } : {}),
     ...(modalities ? inputAttachmentCapabilities(modalities, fileIsPdf) : {}),
+    ...(efforts ? { efforts } : {}),
   };
   return Object.keys(caps).length ? caps : undefined;
 }

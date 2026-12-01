@@ -5,6 +5,13 @@ import type { AgentBrain, Credential, MachineAccount, PlanUsage } from "@agentes
 import { newAgentStart } from "@agenteschat/client/lib/agent-setup";
 import { accountTitle, ownSignInTitle } from "@agenteschat/client/lib/ai-accounts";
 import { setupPlanQuestion } from "@agenteschat/client/lib/audience";
+import { effortLevelsFor } from "@agenteschat/client/lib/brain-advanced";
+import {
+  type EndpointModelDraft,
+  endpointModelsOf,
+  modelEfforts,
+  setModelEfforts,
+} from "@agenteschat/client/lib/endpoints";
 import { CURSOR_KEY_PLAN, geminiPersonal, planOf, planReplies, signInKey } from "@agenteschat/client/lib/plans";
 import { markOf } from "@agenteschat/ui/brand/marks";
 import type { TFunction } from "i18next";
@@ -1067,7 +1074,7 @@ describe("the agent's AI", () => {
     // The screens are components the tests can't render: what they wire in, as text.
     const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
     expect(screen).toContain("router.push(`/agent-model/");
-    expect(screen).toContain("void save(modelInput(r.value, view), done);");
+    expect(screen).toContain("void save(modelInput(r.value, view, models), done);");
     expect(screen).toContain("modelSections(rows).map(");
     expect(screen).toContain("<GroupedHeader>{providerLabel(s.maker)}</GroupedHeader>");
     expect(screen).toContain('hint: { name: t("common.about", { label: r.label }), text: r.note }');
@@ -1456,6 +1463,28 @@ describe("Outro provedor on the phone", () => {
     expect(form).toContain("expanded={openModel === m.id}");
     expect(form).toContain("sub={modelSummary(m, t)}");
   });
+
+  test("adding an effort saves a manual list and resetting restores the discovered list", async () => {
+    const form = await Bun.file(new URL("../../src/features/ai/EndpointForm.tsx", import.meta.url).pathname).text();
+    expect(form).toContain("<ModelEfforts model={m} onChange={(manual) => setModel(m.id, { manual })} />");
+    expect(form).toContain("ENDPOINT_EFFORTS.map((level) =>");
+    expect(form).toContain("toggle={picked}");
+    expect(form).toContain("setModelEfforts(model, picked ? efforts.filter((e) => e !== level) : [...efforts, level])");
+    expect(form).toContain("onPress={() => onChange(setModelEfforts(model, []).manual)}");
+
+    const model: EndpointModelDraft = {
+      id: "custom-reasoner",
+      on: true,
+      discovered: { efforts: { value: ["high"], source: "endpoint", discoveredAt: "2026-11-30T12:00:00Z" } },
+    };
+    const picked = setModelEfforts(model, [...(modelEfforts(model) ?? []), "low"]);
+    expect(modelEfforts(picked)).toEqual(["low", "high"]);
+    expect(endpointModelsOf({ models: [picked] })?.[0]?.overrides?.efforts).toEqual(["low", "high"]);
+
+    const reset = setModelEfforts(picked, []);
+    expect(modelEfforts(reset)).toEqual(["high"]);
+    expect(endpointModelsOf({ models: [reset] })?.[0]?.overrides).toEqual({});
+  });
 });
 
 describe("the order of use at a limit (ADR 0041 §6)", () => {
@@ -1654,6 +1683,17 @@ test("the effort is one row everywhere, at one height: Automático first on a pl
   expect(choice).toContain('target.kind !== "mission" && (models.length > 0 || efforts.length > 0 || state.loading) ?');
   expect(choice).not.toContain('"medium"');
   expect(choice).toContain("if (!controlled && aiChoiceAsks(row, agentId)) return setAsking(row);");
+});
+
+test("a custom model that reports only high has one effort on the ramp", async () => {
+  const read = (file: string) => Bun.file(new URL(`../../src/features/ai/${file}`, import.meta.url).pathname).text();
+  const [ai, advanced] = await Promise.all([read("AgentAiScreen.tsx"), read("AgentAdvancedScreen.tsx")]);
+  expect(ai).toMatch(/effortLevelsFor\([\s\S]*?effectiveModel,\s*view\.options,\s*models,\s*\)/);
+  expect(ai).toMatch(/<EffortDock\b[^>]*models=\{models\}/);
+  expect(advanced).toMatch(/effortLevelsFor\([^)]*effectiveModel,\s*view\.options,\s*models\.data\?\.models,\s*\)/);
+
+  const catalog = [{ id: "custom-reasoner", efforts: ["high"] }];
+  expect(effortLevelsFor("model", "custom-reasoner", [], catalog)).toEqual(["high"]);
 });
 
 test("Desfazer after taking a login from another agent gives it back to that agent; an account at its limit asks first", async () => {

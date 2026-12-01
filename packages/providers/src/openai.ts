@@ -47,7 +47,8 @@ import {
  *   in tool loops. Blocks from other providers are dropped.
  * - `outputSchema` → `text.format` JSON Schema (strict); `effort` →
  *   `reasoning.effort` on reasoning models (`none` only on one that can
- *   turn reasoning off, `low` on the others).
+ *   turn reasoning off, `low` on the others). A workspace endpoint's model (`customScope`) is sent the effort it
+ *   is asked, by `Endpoint.efforts`.
  * - Usage: `input_tokens` includes cached and cache-write tokens; we split
  *   them so each is priced at its own rate.
  * - Mid-stream failures carry what was received (`ProviderError.partial`).
@@ -76,7 +77,7 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta, onNote }): Promise<ModelResult> {
+    async stream(input, { apiKey, organization, project, endpoint, onDelta, onNote }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -85,8 +86,21 @@ export function createOpenAIProvider(
         outputTokens: null,
         outputChars: 0,
       };
-      const info = options.customScope ? undefined : MODEL_CATALOG[request.model];
-      const effort = request.effort === "none" && info?.leastThinking !== "off" ? "low" : effortWithin(request.effort);
+      const custom = options.customScope !== undefined;
+      const info = custom ? undefined : MODEL_CATALOG[request.model];
+      // A workspace endpoint's model (ADR 0146): the effort asked, `xhigh` and `max` as `high` unless it lists them,
+      // `none` only where it lists it. Our own: the catalog says which reason and which can stop.
+      const efforts = custom ? endpoint?.efforts : undefined;
+      const effort = custom
+        ? request.effort === "none" && !efforts?.includes("none")
+          ? undefined
+          : effortWithin(request.effort, { efforts })
+        : request.effort === "none" && info?.leastThinking !== "off"
+          ? "low"
+          : effortWithin(request.effort);
+      // What an endpoint refused is remembered, so only its first turn pays for learning it.
+      const supportKey = custom && !efforts ? `${options.baseURL}|${request.model}` : undefined;
+      let reasons = custom ? !(supportKey && noReasoning.has(supportKey)) : info?.reasoning === true;
       const call = async (summary: boolean) => {
         const stream = client(apiKey, organization, project).responses.stream(
           {
@@ -109,9 +123,7 @@ export function createOpenAIProvider(
                   },
                 }
               : {}),
-            ...(info?.reasoning && effort
-              ? { reasoning: { effort, ...(summary ? { summary: "auto" as const } : {}) } }
-              : {}),
+            ...(reasons && effort ? { reasoning: { effort, ...(summary ? { summary: "auto" as const } : {}) } } : {}),
           },
           { signal: request.signal },
         );
@@ -142,8 +154,16 @@ export function createOpenAIProvider(
         try {
           return await call(summary);
         } catch (error) {
+          if (partial.outputChars > 0) throw error;
+          // An endpoint's model of unknown efforts may take none: the same call goes once without `reasoning`.
+          if (supportKey && reasons && effort && refusesReasoning(error)) {
+            reasons = false;
+            const result = await call(false);
+            noReasoning.add(supportKey);
+            return result;
+          }
           // An organization OpenAI hasn't verified is refused reasoning summaries: the same call goes without them.
-          if (!summary || !refusesSummary(error) || partial.outputChars > 0) throw error;
+          if (!summary || !refusesSummary(error)) throw error;
           return await call(false);
         }
       } catch (error) {
@@ -160,6 +180,13 @@ export function createOpenAIProvider(
 /** A 400 about reasoning summaries (an organization not verified for them): worth the call without them. */
 const refusesSummary = (error: unknown) =>
   error instanceof OpenAI.BadRequestError && /summar|verif/i.test(error.message);
+
+/** The endpoint models that refused `reasoning`, per `${baseURL}|${model}`. */
+const noReasoning = new Set<string>();
+
+/** A 400 about the `reasoning` field itself: worth the call without it. */
+const refusesReasoning = (error: unknown) =>
+  error instanceof OpenAI.BadRequestError && /reasoning/i.test(error.message);
 
 /** A picture GPT Image refused to make: its moderation, in the API's codes or words. */
 const IMAGE_REFUSED =

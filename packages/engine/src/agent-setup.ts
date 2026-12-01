@@ -1,6 +1,6 @@
 import { type BrainSpeed, isBrainSpeed } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
-import { AUTO_MODEL, type ContextLimit, isAutoModel, isContextLimit } from "@agenteschat/providers";
+import { AUTO_MODEL, type ContextLimit, isAutoModel, isContextLimit, parseCustomModel } from "@agenteschat/providers";
 import { type CodingPlan, planOf } from "@agenteschat/providers/plans";
 import {
   type Agent,
@@ -143,10 +143,13 @@ function readSetup(input: AgentSetupInput): Setup {
     if (typeof input.model !== "string" || !input.model) {
       throw new ValidationError("The API brain needs a model", "brain.invalid_model");
     }
+    const key = input.key === undefined ? undefined : nullableId(input.key, "key");
+    // A workspace endpoint's model runs on its own key (ADR 0146): naming none means that one.
+    const own = parseCustomModel(input.model)?.credentialId;
     return {
       brain: "model",
       model: input.model,
-      ...(input.key !== undefined ? { key: nullableId(input.key, "key") } : {}),
+      ...(own && !key ? { key: own } : key !== undefined ? { key } : {}),
       contextTokens,
       ...autonomy,
     };

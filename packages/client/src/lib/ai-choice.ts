@@ -16,7 +16,7 @@ import type {
   ModelTier,
 } from "../api/types";
 import { ACCOUNT_KINDS, accountTitle, orderAccounts, shownLabel } from "./ai-accounts";
-import { type EffortLevel, effortLevelsFor } from "./brain-advanced";
+import { type EffortCatalog, type EffortLevel, effortLevelsFor } from "./brain-advanced";
 import { type ModelRow, modelRows } from "./brain-picker";
 import { firstName } from "./format";
 import { isPlanId, planOf } from "./plans";
@@ -256,20 +256,26 @@ export const aiChoiceEfforts = (
   row: AiChoiceRow,
   model: string | null | undefined,
   options: readonly BrainOption[],
-): readonly EffortLevel[] => (row.type === "workspace" ? [] : effortLevelsFor(row.brain, model, options));
+  known?: EffortCatalog,
+): readonly EffortLevel[] => (row.type === "workspace" ? [] : effortLevelsFor(row.brain, model, options, known));
 
 /** The choice a row makes, keeping the model and effort when the brain stays. */
 export function aiChoiceOf(row: AiChoiceRow, current: AiChoice | null): AiChoice {
   // Lodi's "A do workspace": the workspace's own AI, nothing of the person's to carry.
   if (row.type === "workspace") return { brain: "model" };
-  const keep = current?.brain === row.brain;
+  const keep = current?.brain === row.brain && (row.type !== "key" || (!!row.apiKey && keyChosen(current, row.apiKey)));
   const rest = keep
     ? { model: current?.model ?? null, effort: current?.effort ?? null }
     : { model: null, effort: null };
   if (row.type === "plan" && row.account)
     return { brain: row.brain, account: row.account.id, machineId: row.account.machineId, ...rest };
   if (row.type === "key")
-    return { brain: "model", key: row.apiKey?.isDefault ? null : (row.apiKey?.id ?? null), ...rest };
+    return {
+      brain: "model",
+      key: row.apiKey?.isDefault && row.apiKey.provider !== "custom" ? null : (row.apiKey?.id ?? null),
+      ...rest,
+      ...(!keep && current?.brain === "model" ? { model: AUTO } : {}),
+    };
   return { brain: row.brain, ...rest };
 }
 

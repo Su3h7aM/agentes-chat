@@ -13,7 +13,7 @@ import type {
 import { ownsAgentMe } from "./agent-owner";
 import { accountChoices, accountTitle, ownSignInReady, shownLabel } from "./ai-accounts";
 import { thinksWith } from "./brain";
-import { isClaudeAlias } from "./brain-advanced";
+import { type EffortCatalog, effortLevelsFor, effortOf, isClaudeAlias, shownEffort } from "./brain-advanced";
 import { namesComputers } from "./machines";
 import {
   kindOf,
@@ -464,11 +464,19 @@ export function modelRows(
 /** What picking a model saves, as the web's dialog does: Automático picks the effort too; a fixed one keeps the effort. */
 export function modelInput(
   value: string,
-  view: Pick<AgentBrain, "options" | "brain">,
+  view: Pick<AgentBrain, "effort" | "options" | "brain">,
+  known?: EffortCatalog,
 ): Pick<AgentBrainInput, "model" | "effort"> {
   if (isAuto(value)) return { model: AUTO, effort: AUTO };
   const defaultModel = view.options.find((o) => o.kind === view.brain)?.defaultModel;
-  return { model: value === defaultModel ? null : value };
+  const levels = effortLevelsFor(view.brain, value, view.options, known);
+  const old = effortOf(view.brain, view.effort);
+  const effort = levels.length
+    ? isAuto(view.effort)
+      ? shownEffort("medium", levels)
+      : old && shownEffort(old, levels)
+    : null;
+  return { model: value === defaultModel ? null : value, ...(effort && effort !== view.effort ? { effort } : {}) };
 }
 
 /** Those rows as a select's options: what each is under its name, grouped by maker where a plan has several. */

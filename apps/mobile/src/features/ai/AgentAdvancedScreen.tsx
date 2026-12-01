@@ -170,6 +170,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                         view.brain,
                         view.brain === "model" ? agent?.model : view.effectiveModel,
                         view.options,
+                        models.data?.models,
                       )}
                       kind={view.brain}
                       disabled={!view.canEdit}

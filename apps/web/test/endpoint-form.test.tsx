@@ -152,6 +152,55 @@ describe("Outro provedor in Settings › Chaves de IA", () => {
     });
   });
 
+  test("discovered effort levels can be overridden, reset, saved and reopened", async () => {
+    const at = "2026-11-01T10:00:00.000Z";
+    const discovered = { efforts: { source: "endpoint" as const, value: ["high" as const], discoveredAt: at } };
+    const state = seedState({
+      credentials: [
+        {
+          id: "saved-gw",
+          provider: "custom",
+          label: "My gateway",
+          keyHint: "4567",
+          endpoint: { style: "openai", baseURL: "https://gw.example/v1", models: [{ id: "model-a" }] },
+          createdAt: at,
+          revokedAt: null,
+        },
+      ],
+      endpointList: { baseURL: "https://gw.example/v1", models: [{ id: "model-a", discovered }] },
+    });
+    await renderApp(`/org/${ORG_ID}/settings/keys`, { api: createFakeApi(state) });
+    await settle(5);
+    await click(screen().getByRole("button", { name: "Modelos" }));
+    let dialog = screen().getByRole("dialog", { name: "Modelos de My gateway" });
+    await click(within(dialog).getByRole("button", { name: "Buscar modelos" }));
+    await click(dialog.querySelector(".endpoint-model summary") as Element);
+    expect(dialog.textContent).toContain("O endpoint lista: Alto");
+    for (const name of ["Baixo", "Médio", "Alto", "Muito alto", "Máximo"]) {
+      expect(within(dialog).getByRole("checkbox", { name }).getAttribute("aria-checked")).toBe(
+        name === "Alto" ? "true" : "false",
+      );
+    }
+    await click(within(dialog).getByRole("checkbox", { name: "Muito alto" }));
+    const reset = () => within(dialog).getByRole("button", { name: "Esforço de raciocínio · Usar valor descoberto" });
+    expect(reset().textContent).toContain("Manual");
+    await click(reset());
+    expect(within(dialog).getByRole("checkbox", { name: "Muito alto" }).getAttribute("aria-checked")).toBe("false");
+    expect(dialog.textContent).toContain("O endpoint lista: Alto");
+    await click(within(dialog).getByRole("checkbox", { name: "Muito alto" }));
+    await click(within(dialog).getByRole("button", { name: "Salvar e testar de novo" }));
+    expect(state.calls.find((c) => c.method === "agents.setEndpointModels")?.args[2]).toEqual([
+      { id: "model-a", discovered, overrides: { efforts: ["high", "xhigh"] } },
+    ]);
+    await click(within(dialog).getByRole("button", { name: "Concluir" }));
+    await click(screen().getByRole("button", { name: "Modelos" }));
+    dialog = screen().getByRole("dialog", { name: "Modelos de My gateway" });
+    await click(dialog.querySelector(".endpoint-model summary") as Element);
+    expect(within(dialog).getByRole("checkbox", { name: "Alto" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByRole("checkbox", { name: "Muito alto" }).getAttribute("aria-checked")).toBe("true");
+    expect(reset()).toBeDefined();
+  });
+
   test("retest is disabled when both attachments are manually set", async () => {
     const state = seedState({
       credentials: [

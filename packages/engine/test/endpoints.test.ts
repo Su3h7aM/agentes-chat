@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { noPlatformCredentials } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
-import { contextWindowOf, customModelId, MODEL_CATALOG, ProviderError } from "@agenteschat/providers";
+import {
+  contextWindowOf,
+  createCustomProvider,
+  customModelId,
+  type EndpointApi,
+  MODEL_CATALOG,
+  ProviderError,
+} from "@agenteschat/providers";
+import { scripted, sse } from "../../providers/test/scripted";
 import {
   agentAiState,
   allowsPrivateEndpoints,
+  applyAgentSetup,
   BudgetExceededError,
   backfillEndpointCatalog,
   checkCredential,
@@ -11,6 +21,7 @@ import {
   cleanEndpointModels,
   createAgent,
   createCredential,
+  createModelGateway,
   type EndpointModel,
   endpointAddress,
   endpointPricesFromUsd,
@@ -18,6 +29,7 @@ import {
   listEndpoint,
   modelInfoFor,
   pickerModels,
+  revokeCredential,
   rotateCredential,
   updateAgent,
   updateEndpointModels,
@@ -544,7 +556,7 @@ describe("calls", () => {
     // Its model only runs on its own endpoint.
     await expect(
       updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model, credentialId: f.credential.id }),
-    ).rejects.toThrow("its own endpoint");
+    ).rejects.toMatchObject({ code: "endpoint.model_other_key", message: expect.stringContaining("its own endpoint") });
   });
 });
 
@@ -604,6 +616,394 @@ describe("the test call", () => {
     expect(saved?.endpoint?.models[0]?.check).toBeUndefined();
     expect(await checkCredential(f.db, f.gateway, f.owner.id, f.org.id, cred.id)).toBe("unchecked");
   });
+});
+
+describe("efforts", () => {
+  test("the endpoint's listed efforts are stored as discovered and read as the model's efforts", async () => {
+    f = await setup();
+    const fetcher = (async () =>
+      Response.json({
+        data: [{ id: "m", reasoning: { supported_efforts: ["low", "high"] } }],
+      })) as unknown as typeof fetch;
+    const result = await listEndpoint(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { style: "openai", baseURL: "https://gw.example/v1" },
+      { ...cloud, fetch: fetcher },
+    );
+    expect(result.models[0]?.discovered?.efforts).toMatchObject({ source: "endpoint", value: ["low", "high"] });
+    const cred = await addEndpoint(f, result.models);
+    expect(await modelInfoFor(f.db, customModelId(cred.id, "m"), f.org.id)).toMatchObject({ efforts: ["low", "high"] });
+  });
+
+  test("a manual override wins over discovered efforts", async () => {
+    f = await setup();
+    const discoveredAt = "2026-11-25T00:00:00.000Z";
+    const cred = await addEndpoint(f, [
+      {
+        id: "m",
+        discovered: { efforts: { source: "endpoint", value: ["low", "high"], discoveredAt } },
+        overrides: { efforts: ["medium", "max"] },
+      },
+    ]);
+    const info = () => modelInfoFor(f.db, customModelId(cred.id, "m"), f.org.id);
+    expect((await info())?.efforts).toEqual(["medium", "max"]);
+    await updateEndpointModels(f.db, f.owner.id, f.org.id, cred.id, [{ id: "m", overrides: {} }]);
+    expect((await info())?.efforts).toEqual(["low", "high"]);
+  });
+
+  test("override efforts are validated: known UI levels, at least one, no repeats", async () => {
+    f = await setup();
+    const cred = await addEndpoint(f);
+    const bad = [
+      [{ id: "llama-4", overrides: { efforts: [] } }],
+      [{ id: "llama-4", overrides: { efforts: ["low", "low"] } }],
+      [{ id: "llama-4", overrides: { efforts: ["none"] } }],
+      [{ id: "llama-4", overrides: { efforts: ["minimal"] } }],
+      [{ id: "llama-4", overrides: { efforts: ["ultra"] } }],
+    ] as unknown as EndpointModel[][];
+    for (const models of bad)
+      await expect(updateEndpointModels(f.db, f.owner.id, f.org.id, cred.id, models)).rejects.toThrow(/effort/i);
+    await updateEndpointModels(f.db, f.owner.id, f.org.id, cred.id, [
+      { id: "llama-4", overrides: { efforts: ["low", "max"] } },
+    ]);
+    expect((await modelInfoFor(f.db, customModelId(cred.id, "llama-4"), f.org.id))?.efforts).toEqual(["low", "max"]);
+  });
+
+  test("the gateway maps the effort to the nearest the model takes; unknown stays as asked", async () => {
+    f = await setup();
+    const cred = await addEndpoint(f, [
+      {
+        id: "narrow",
+        discovered: {
+          efforts: { source: "endpoint", value: ["low", "high"], discoveredAt: "2026-11-25T00:00:00.000Z" },
+        },
+      },
+      { id: "unknown" },
+    ]);
+    const narrow = customModelId(cred.id, "narrow");
+    const unknown = customModelId(cred.id, "unknown");
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: narrow, credentialId: cred.id });
+    const run = (model: string) =>
+      updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model, credentialId: cred.id }).then(() =>
+        f.gateway.stream({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort: "medium",
+          onDelta() {},
+        }),
+      );
+    await run(narrow);
+    // `medium` is not listed: the stronger neighbor `high` goes out (never less thinking than asked).
+    expect(f.provider.calls.at(-1)?.request.effort).toBe("high");
+    await run(unknown);
+    expect(f.provider.calls.at(-1)?.request.effort).toBe("medium");
+  });
+
+  test("catalog enrichment leaves discovered efforts alone", async () => {
+    f = await setup();
+    const discoveredAt = "2026-01-01T00:00:00.000Z";
+    const efforts = { value: ["low"], source: "endpoint" as const, discoveredAt };
+    const cred = await addEndpoint(f, [{ id: "m", discovered: { efforts } }]);
+    const read = (async () =>
+      Response.json({
+        gw: { api: "https://gw.example/v1", models: { m: { limit: { context: 200 } } } },
+      })) as unknown as typeof fetch;
+    await backfillEndpointCatalog(f.db, f.org.id, read);
+    const [row] = await f.db
+      .select()
+      .from(schema.providerCredentials)
+      .where(eq(schema.providerCredentials.id, cred.id));
+    expect(row?.options.endpoint?.models[0]?.discovered?.efforts).toEqual(efforts);
+  });
+});
+
+describe("an agent's model and key", () => {
+  /** A workspace with two endpoints and an OpenAI key besides its Anthropic one, and the agent's changes. */
+  async function pairs() {
+    f = await setup();
+    const gw = await addEndpoint(f, [{ id: "first" }, { id: "chosen" }]);
+    const other = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Second",
+        apiKey: "gw-key-7654321",
+        endpoint: { style: "openai", baseURL: "https://gw.example/second/v1", models: [{ id: "first" }] },
+      },
+      { net: cloud },
+    );
+    const openai = await createCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, {
+      provider: "openai",
+      label: "openai",
+      apiKey: "gw-key-1234567",
+    });
+    const catalogOf = (provider: string) => {
+      const found = Object.entries(MODEL_CATALOG).find(([, m]) => m.provider === provider)?.[0];
+      if (!found) throw new Error(`no ${provider} model in the catalog`);
+      return found;
+    };
+    const change = async (patch: Parameters<typeof updateAgent>[4]) => {
+      const a = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, patch);
+      return [a.model, a.credentialId];
+    };
+    return {
+      gw,
+      other,
+      openai,
+      anthropic: f.credential,
+      claude: catalogOf("anthropic"),
+      gpt: catalogOf("openai"),
+      chosen: customModelId(gw.id, "chosen"),
+      first: customModelId(gw.id, "first"),
+      second: customModelId(other.id, "first"),
+      change,
+    };
+  }
+
+  test("an endpoint's model picked alone takes its endpoint's key, whatever key the agent had", async () => {
+    const p = await pairs();
+    await p.change({ model: p.claude, credentialId: p.anthropic.id });
+    expect(await p.change({ model: p.chosen })).toEqual([p.chosen, p.gw.id]);
+    expect(await p.change({ model: p.second })).toEqual([p.second, p.other.id]);
+    // Naming no key with it means its own too.
+    expect(await p.change({ model: p.chosen, credentialId: null })).toEqual([p.chosen, p.gw.id]);
+  });
+
+  test("a key picked alone keeps the model it can run, and replaces one it can't", async () => {
+    const p = await pairs();
+    expect(await p.change({ credentialId: p.gw.id })).toEqual([p.first, p.gw.id]);
+    await p.change({ model: p.chosen });
+    expect(await p.change({ credentialId: p.gw.id })).toEqual([p.chosen, p.gw.id]);
+    expect(await p.change({ credentialId: p.other.id })).toEqual([p.second, p.other.id]);
+    expect(await p.change({ credentialId: p.openai.id })).toEqual(["auto", p.openai.id]);
+    expect(await p.change({ credentialId: p.anthropic.id })).toEqual(["auto", p.anthropic.id]);
+    await p.change({ model: p.chosen });
+    expect(await p.change({ credentialId: null })).toEqual(["auto", null]);
+    // A catalog model stays on a key of its provider, and on the workspace's default.
+    await p.change({ model: p.claude });
+    expect(await p.change({ credentialId: p.anthropic.id })).toEqual([p.claude, p.anthropic.id]);
+    expect(await p.change({ credentialId: null })).toEqual([p.claude, null]);
+    expect(await p.change({ credentialId: p.openai.id })).toEqual(["auto", p.openai.id]);
+    await p.change({ model: p.claude, credentialId: p.anthropic.id });
+    expect(await p.change({ credentialId: p.gw.id })).toEqual([p.first, p.gw.id]);
+  });
+
+  test("Automatic goes to the named key's endpoint, and stays on the agent's", async () => {
+    const p = await pairs();
+    expect(await p.change({ model: "auto", credentialId: p.gw.id })).toEqual([p.first, p.gw.id]);
+    await p.change({ model: p.chosen });
+    expect(await p.change({ model: "auto" })).toEqual([p.first, p.gw.id]);
+    expect(await p.change({ model: "auto", credentialId: p.openai.id })).toEqual(["auto", p.openai.id]);
+    expect(await p.change({ model: "auto", credentialId: null })).toEqual(["auto", null]);
+  });
+
+  test("a pair that can't run is refused with its code, and the agent stays as it was", async () => {
+    const p = await pairs();
+    await p.change({ model: p.chosen });
+    const refusals = [
+      [{ model: customModelId(p.gw.id, "gone") }, "endpoint.model_removed"],
+      [{ model: customModelId(p.gw.id, "gone"), credentialId: p.gw.id }, "endpoint.model_removed"],
+      [{ model: customModelId(crypto.randomUUID(), "first") }, "endpoint.model_removed"],
+      [{ model: `custom:${"-".repeat(36)}:first` }, "endpoint.model_removed"],
+      [{ model: "not-listed", credentialId: p.gw.id }, "endpoint.model_removed"],
+      [{ model: "not-listed" }, "endpoint.model_removed"],
+      [{ model: p.chosen, credentialId: p.other.id }, "endpoint.model_other_key"],
+      [{ model: p.chosen, credentialId: p.openai.id }, "endpoint.model_other_key"],
+      [{ model: p.claude, credentialId: p.openai.id }, "agent.key_provider_mismatch"],
+      [{ model: p.claude, credentialId: p.gw.id }, "agent.key_provider_mismatch"],
+      [{ model: p.gpt, credentialId: p.anthropic.id }, "agent.key_provider_mismatch"],
+    ] as const;
+    for (const [patch, code] of refusals) await expect(p.change(patch)).rejects.toMatchObject({ code });
+    await expect(p.change({ credentialId: crypto.randomUUID() })).rejects.toThrow("does not belong");
+    expect(await p.change({ name: "Dev" })).toEqual([p.chosen, p.gw.id]);
+  });
+
+  test("a model its endpoint no longer lists: other changes go through, a new key or pick replaces it", async () => {
+    const p = await pairs();
+    await p.change({ model: p.chosen });
+    await updateEndpointModels(f.db, f.owner.id, f.org.id, p.gw.id, [{ id: "first" }]);
+    expect(await p.change({ name: "Renamed" })).toEqual([p.chosen, p.gw.id]);
+    await expect(p.change({ model: p.chosen })).rejects.toMatchObject({ code: "endpoint.model_removed" });
+    expect(await p.change({ credentialId: p.gw.id })).toEqual([p.first, p.gw.id]);
+  });
+
+  test("a new model leaves a key that was revoked", async () => {
+    const p = await pairs();
+    await p.change({ model: p.gpt, credentialId: p.openai.id });
+    await revokeCredential(f.db, f.owner.id, f.org.id, p.openai.id);
+    expect(await p.change({ model: p.claude })).toEqual([p.claude, null]);
+  });
+
+  test("a new agent takes the same rules", async () => {
+    const p = await pairs();
+    const create = (handle: string, fields: { model?: string; credentialId?: string | null }, model = "auto") =>
+      createAgent(f.db, f.owner.id, f.org.id, { name: handle, handle, ...fields }, { model }).then((a) => [
+        a.model,
+        a.credentialId,
+      ]);
+    expect(await create("picked", { model: p.chosen })).toEqual([p.chosen, p.gw.id]);
+    expect(await create("on-endpoint", { credentialId: p.gw.id }, p.claude)).toEqual([p.first, p.gw.id]);
+    expect(await create("on-openai", { credentialId: p.openai.id }, p.claude)).toEqual(["auto", p.openai.id]);
+    await expect(create("crossed", { model: p.chosen, credentialId: p.other.id })).rejects.toMatchObject({
+      code: "endpoint.model_other_key",
+    });
+    await expect(create("mixed", { model: p.claude, credentialId: p.openai.id })).rejects.toMatchObject({
+      code: "agent.key_provider_mismatch",
+    });
+  });
+
+  test("a setup naming an endpoint's model and no key means its key, and leaves it pinned", async () => {
+    const p = await pairs();
+    await p.change({ model: p.chosen });
+    const apply = (key: string | null) =>
+      applyAgentSetup({ db: f.db }, f.owner.id, f.org.id, {
+        setup: { brain: "model", model: p.chosen, key },
+        agentIds: [f.agent.id],
+      });
+    expect(await apply(null)).toMatchObject([{ status: "same" }]);
+    expect(await p.change({ name: "Dev" })).toEqual([p.chosen, p.gw.id]);
+    await expect(apply(p.other.id)).rejects.toMatchObject({ code: "endpoint.model_other_key" });
+  });
+});
+
+describe("efforts to the endpoint", () => {
+  test("saved discovery keeps only known efforts, each once; one that is no list is refused", async () => {
+    f = await setup();
+    const discoveredAt = "2026-11-25T00:00:00.000Z";
+    const efforts = (value: unknown) =>
+      ({ efforts: { source: "endpoint", value, discoveredAt } }) as unknown as EndpointModel["discovered"];
+    const [mixed, junk] = cleanEndpointModels([
+      { id: "mixed", discovered: efforts(["HIGH", 3, "high", "ultra", "low"]) },
+      { id: "junk", discovered: efforts(["ultra"]) },
+    ]);
+    expect((mixed?.discovered as { efforts?: { value: string[] } } | undefined)?.efforts?.value).toEqual([
+      "high",
+      "low",
+    ]);
+    expect(junk?.discovered).toEqual({});
+    expect(() => cleanEndpointModels([{ id: "m", discovered: efforts("high") }])).toThrow(
+      expect.objectContaining({ code: "endpoint.efforts" }),
+    );
+  });
+
+  test("a newer listing that names no efforts removes the stored ones", async () => {
+    f = await setup();
+    const old = "2026-01-01T00:00:00.000Z";
+    const cred = await addEndpoint(f, [
+      {
+        id: "m",
+        apiCheckedAt: old,
+        discovered: { efforts: { source: "endpoint", value: ["low"], discoveredAt: old } },
+      },
+    ]);
+    const save = (apiCheckedAt?: string) =>
+      updateEndpointModels(f.db, f.owner.id, f.org.id, cred.id, [
+        { id: "m", ...(apiCheckedAt ? { apiCheckedAt } : {}) },
+      ]);
+    const efforts = async () => (await modelInfoFor(f.db, customModelId(cred.id, "m"), f.org.id))?.efforts;
+    await save();
+    await save(old);
+    expect(await efforts()).toEqual(["low"]);
+    await save("2026-02-01T00:00:00.000Z");
+    expect(await efforts()).toBeUndefined();
+  });
+
+  const replies: Record<EndpointApi, string> = {
+    chat: `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+    messages: sse([
+      {
+        type: "message_start",
+        message: {
+          id: "m",
+          type: "message",
+          role: "assistant",
+          content: [],
+          model: "m",
+          usage: { input_tokens: 1, output_tokens: 0 },
+        },
+      },
+      { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } },
+      { type: "message_stop" },
+    ]),
+    responses: sse(
+      ["response.created", "response.completed"].map((type) => ({
+        type,
+        response: {
+          id: "r",
+          object: "response",
+          created_at: 1,
+          status: "completed",
+          model: "m",
+          output: [],
+          usage: { input_tokens: 1, output_tokens: 0, total_tokens: 1 },
+        },
+      })),
+    ),
+  };
+
+  for (const api of Object.keys(replies) as EndpointApi[])
+    test(`through the gateway and the ${api} adapter: the nearest listed effort, none only where listed`, async () => {
+      f = await setup();
+      const cred = await addEndpoint(f, [
+        { id: "claude-sonnet-5-5", overrides: { api, efforts: ["medium", "xhigh", "max"] } },
+        { id: "unknown", overrides: { api } },
+      ]);
+      const { fetcher, requests } = scripted(replies[api]);
+      const gateway = createModelGateway({
+        db: f.db,
+        keyWrappers: [f.keyWrapper],
+        providers: { custom: createCustomProvider({ fetch: fetcher, maxRetries: 0 }) },
+        platformCredentials: noPlatformCredentials,
+      });
+      const sent = async (id: string, effort: "none" | "low" | "medium" | "high" | "xhigh" | "max") => {
+        const model = customModelId(cred.id, id);
+        await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model });
+        await gateway.stream({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          system: "s",
+          messages: [{ role: "user", content: "hi" }],
+          maxTokens: 100,
+          effort,
+          onDelta() {},
+        });
+        const body = requests.at(-1)?.body as {
+          reasoning_effort?: string;
+          output_config?: { effort?: string };
+          reasoning?: { effort?: string };
+        };
+        return body.reasoning_effort ?? body.output_config?.effort ?? body.reasoning?.effort;
+      };
+      const listed = "claude-sonnet-5-5";
+      expect(await sent(listed, "low")).toBe("medium");
+      expect(await sent(listed, "medium")).toBe("medium");
+      expect(await sent(listed, "high")).toBe("xhigh");
+      expect(await sent(listed, "xhigh")).toBe("xhigh");
+      expect(await sent(listed, "max")).toBe("max");
+      expect(await sent(listed, "none")).toBeUndefined();
+      expect(await sent("unknown", "medium")).toBe("medium");
+      expect(await sent("unknown", "max")).toBe("high");
+      expect(await sent("unknown", "none")).toBeUndefined();
+      // The organization's own call (the endpoint's test, summaries) maps the same way.
+      await gateway.complete({
+        orgId: f.org.id,
+        kind: "summary",
+        model: customModelId(cred.id, listed),
+        system: "s",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 100,
+        effort: "none",
+      });
+      expect(JSON.stringify(requests.at(-1)?.body)).not.toContain("effort");
+    });
 });
 
 test("complete endpoint modalities take precedence over catalog attachments", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { AgentBrain } from "../src/api/types";
+import { type AiChoiceRow, aiChoiceEfforts } from "../src/lib/ai-choice";
 import {
   brainLine,
   engineOfBrain,
@@ -27,6 +28,7 @@ import {
   shownEffort,
   viewSpeedFits,
 } from "../src/lib/brain-advanced";
+import { modelInput } from "../src/lib/brain-picker";
 import { autoContextLine } from "../src/lib/context-limits";
 
 describe("the engine an agent thinks with", () => {
@@ -246,7 +248,11 @@ describe("Velocidade (ADR 0149)", () => {
         defaultModel: null,
       },
     ];
-    expect(effortLevelsFor("devin", "swe-2", devin)).toEqual(["medium", "high", "max"]);
+    expect(effortLevelsFor("devin", "swe-2", devin, [{ id: "swe-2", efforts: ["low"] }])).toEqual([
+      "medium",
+      "high",
+      "max",
+    ]);
     expect(shownEffort("max", ["low", "medium", "high"])).toBe("high");
     expect(shownEffort("xhigh", ["low", "medium", "high", "xhigh", "max"])).toBe("xhigh");
     expect([null, "auto", "low", "medium", "high", "xhigh", "max"].map((e) => effortOf("model", e))).toEqual([
@@ -265,6 +271,55 @@ describe("Velocidade (ADR 0149)", () => {
       "high",
     ]);
     expect(effortTextOf("codex", "medium")).toBe("medium");
+  });
+});
+
+describe("effort levels from the API model catalog", () => {
+  const model = "custom:00000000-0000-0000-0000-000000000001:reasoner";
+  const highOnly = [{ id: model, efforts: ["high"] }];
+
+  test("uses the exact model's reported levels and falls back when they are absent", () => {
+    expect(effortLevelsOf("model", model, highOnly)).toEqual(["high"]);
+    expect(effortLevelsOf("model", model, [{ id: model, efforts: ["low", "high"] }])).toEqual(["low", "high"]);
+    expect(effortLevelsOf("model", `${model}-other`, highOnly)).toEqual(["low", "medium", "high"]);
+    expect(effortLevelsOf("model", "claude-sonnet-5-5", [{ id: "claude-sonnet-5-5", efforts: [] }])).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+  });
+
+  test("clamps known Codex model levels to high", () => {
+    const known = [{ id: "gpt-6.2-sol", efforts: ["high", "xhigh"] }];
+    expect(effortLevelsOf("codex", "gpt-6.2-sol", known)).toEqual(["high"]);
+  });
+
+  test("resolves a stored alias to the model with reported levels", () => {
+    const options = [
+      {
+        kind: "model" as const,
+        models: [{ value: "reasoner", label: "Reasoner", modelId: model }],
+        defaultModel: null,
+      },
+    ];
+    expect(effortLevelsFor("model", "reasoner", options, highOnly)).toEqual(["high"]);
+  });
+
+  test("uses reported levels on key rows and hides effort on the workspace row", () => {
+    const key: AiChoiceRow = {
+      key: "key:endpoint",
+      type: "key",
+      group: "keys",
+      brain: "model",
+      usable: true,
+      selected: true,
+    };
+    expect(aiChoiceEfforts(key, model, [], highOnly)).toEqual(["high"]);
+    expect(
+      aiChoiceEfforts({ ...key, key: "workspace", type: "workspace", group: "workspace" }, model, [], highOnly),
+    ).toEqual([]);
   });
 });
 
@@ -298,5 +353,17 @@ describe("Run code on a computer brain (ADR 0252 addendum)", () => {
     expect(runCodeNote(tt, "sandbox", "codex", "none")).toBe("access.lockedShell");
     expect(runCodeNote(tt, "sandbox", "model", "read")).toBeNull();
     expect(runCodeNote(tt, "drive", "claude_code", "read")).toBeNull();
+  });
+});
+
+test("model selection clamps the previous effort to the model's supported levels", () => {
+  const known = [{ id: "narrow", efforts: ["high"] }];
+  expect(modelInput("narrow", { brain: "model", effort: "auto", options: [] }, known)).toEqual({
+    model: "narrow",
+    effort: "high",
+  });
+  expect(modelInput("narrow", { brain: "model", effort: "low", options: [] }, known)).toEqual({
+    model: "narrow",
+    effort: "high",
   });
 });

@@ -12008,6 +12008,11 @@ export const en = {
       cacheWrite: "Cache write",
       image: "Image",
       pdf: "PDF",
+      effort: "Reasoning effort",
+      effortHint:
+        "The levels this model takes. Left alone, the endpoint's own listing decides; when it lists none, an effort is still sent as asked.",
+      effortFound: "The endpoint lists: {{levels}}",
+      effortEmpty: "No level picked: the model decides.",
       unknown: "Unknown",
       yes: "Supported",
       no: "Unsupported",
@@ -18343,6 +18348,12 @@ export const en = {
     },
     /** Refusals in plain words: each server code that needs no line of its own shares one of these. */
     said: {
+      endpointEfforts: "Check the effort levels and try again.",
+      endpointApi: "Check the endpoint API and try again.",
+      endpointLimits: "Check the model limits and try again.",
+      endpointModelRemoved: "This model is no longer listed on the endpoint. Pick another model.",
+      endpointModelOtherKey: "This model can only be used with its own endpoint.",
+      keyProviderMismatch: "This model belongs to a different provider. Pick a matching key or model.",
       gone: "This isn't here anymore. Refresh the page and try again.",
       alreadyDone: "This was already answered or finished. Refresh to see how it stands.",
       changed: "This changed in the meantime. Refresh and try again.",
