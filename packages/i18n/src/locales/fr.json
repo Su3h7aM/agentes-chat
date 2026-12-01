@@ -11498,6 +11498,30 @@
     "picks": "{{provider}} · Bons choix"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Automatique",
+      "api": "API du modèle",
+      "apiFallback": "{{api}} en secours",
+      "contextWindow": "Fenêtre de contexte (tokens)",
+      "maxOutputTokens": "Sortie maximale (tokens)",
+      "cacheRead": "Lecture du cache",
+      "cacheWrite": "Écriture du cache",
+      "image": "Image",
+      "pdf": "PDF",
+      "effort": "Effort de raisonnement",
+      "effortHint": "Les niveaux acceptés par ce modèle. Sans choix, la liste du point de terminaison lui-même s'applique. Quand il n'en liste aucun, l'effort est envoyé comme demandé.",
+      "effortFound": "Le point de terminaison liste : {{levels}}",
+      "effortEmpty": "Aucun niveau choisi : le modèle décide.",
+      "unknown": "Inconnu",
+      "yes": "Pris en charge",
+      "no": "Non pris en charge",
+      "manual": "Manuel",
+      "reset": "Utiliser la valeur découverte",
+      "invalidLimit": "Saisissez un nombre entier positif.",
+      "testing": "Test des pièces jointes…",
+      "retest": "Retester les pièces jointes",
+      "failed": "Impossible de tester les pièces jointes."
+    },
     "option": "Autre fournisseur",
     "optionSub": "Compatible OpenAI ou Claude : une passerelle, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Nom",
@@ -11540,7 +11564,17 @@
     "done": "Terminer",
     "models": "Modèles",
     "modelsTitle": "Modèles de {{name}}",
-    "budgetUnpriced": "Le modèle de cet agent n'a pas de prix, son budget ne peut donc pas compter ce qu'il dépense. Ses tokens sont comptés."
+    "budgetUnpriced": "Le modèle de cet agent n'a pas de prix, son budget ne peut donc pas compter ce qu'il dépense. Ses tokens sont comptés.",
+    "deselectModel": "Désélectionner {{model}}",
+    "listedNew_one": "{{count}} nouveau modèle trouvé ci-dessous.",
+    "listedNew_other": "{{count}} nouveaux modèles trouvés ci-dessous.",
+    "manageModels": "Gérer les modèles",
+    "modelAttachments": "Pièces jointes",
+    "modelInvalidValues": "Vérifier les valeurs invalides",
+    "modelLimits": "Limites",
+    "modelMissingPrice": "Prix manquant",
+    "modelPrices": "Prix",
+    "selectModel": "Sélectionner {{model}}"
   },
   "timezone": {
     "search": "Rechercher un fuseau horaire",
@@ -18009,7 +18043,13 @@
       "serverKey": "Cette clé est définie dans les réglages du serveur.",
       "input": "Cela n'a pas abouti. Vérifiez ce que vous avez rempli et réessayez.",
       "conflict": "Ce n'est pas possible pour le moment. Actualisez et réessayez.",
-      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez."
+      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez.",
+      "endpointApi": "Vérifiez l'API du point de terminaison et réessayez.",
+      "endpointEfforts": "Vérifiez les niveaux d'effort et réessayez.",
+      "endpointLimits": "Vérifiez les limites du modèle et réessayez.",
+      "endpointModelOtherKey": "Ce modèle ne peut être utilisé qu'avec son propre point de terminaison.",
+      "endpointModelRemoved": "Ce modèle n'est plus répertorié sur le point de terminaison. Choisissez un autre modèle.",
+      "keyProviderMismatch": "Ce modèle appartient à un autre fournisseur. Choisissez une clé ou un modèle compatible."
     },
     "codeSession": {
       "noComputer": "Cet agent n'a pas encore d'ordinateur. Donnez-lui-en un dans ses paramètres pour coder avec lui.",

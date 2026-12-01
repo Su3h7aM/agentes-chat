@@ -278,10 +278,10 @@ describe("effort levels from the API model catalog", () => {
   const model = "custom:00000000-0000-0000-0000-000000000001:reasoner";
   const highOnly = [{ id: model, efforts: ["high"] }];
 
-  test("uses the exact model's reported levels and falls back when they are absent", () => {
+  test("uses the exact model's reported levels and leaves unconfigured custom models empty", () => {
     expect(effortLevelsOf("model", model, highOnly)).toEqual(["high"]);
     expect(effortLevelsOf("model", model, [{ id: model, efforts: ["low", "high"] }])).toEqual(["low", "high"]);
-    expect(effortLevelsOf("model", `${model}-other`, highOnly)).toEqual(["low", "medium", "high"]);
+    expect(effortLevelsOf("model", `${model}-other`, highOnly)).toEqual([]);
     expect(effortLevelsOf("model", "claude-sonnet-5-5", [{ id: "claude-sonnet-5-5", efforts: [] }])).toEqual([
       "low",
       "medium",

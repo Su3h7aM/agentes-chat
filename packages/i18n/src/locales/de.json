@@ -11087,6 +11087,30 @@
     "picks": "{{provider}} · Gute Wahl"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Automatisch",
+      "api": "Modell-API",
+      "apiFallback": "{{api}}-Fallback",
+      "contextWindow": "Kontextfenster (Tokens)",
+      "maxOutputTokens": "Maximale Ausgabe (Tokens)",
+      "cacheRead": "Cache gelesen",
+      "cacheWrite": "Cache geschrieben",
+      "image": "Bild",
+      "pdf": "PDF",
+      "effort": "Denkaufwand",
+      "effortHint": "Die Stufen, die dieses Modell annimmt. Ohne Auswahl gilt, was der Endpunkt selbst auflistet. Listet er keine, wird der Aufwand wie angefragt gesendet.",
+      "effortFound": "Der Endpunkt listet: {{levels}}",
+      "effortEmpty": "Keine Stufe gewählt: Das Modell entscheidet.",
+      "unknown": "Unbekannt",
+      "yes": "Unterstützt",
+      "no": "Nicht unterstützt",
+      "manual": "Manuell",
+      "reset": "Erkannten Wert verwenden",
+      "invalidLimit": "Geben Sie eine positive ganze Zahl ein.",
+      "testing": "Anhänge werden getestet…",
+      "retest": "Anhänge erneut testen",
+      "failed": "Anhänge konnten nicht getestet werden."
+    },
     "option": "Anderer Anbieter",
     "optionSub": "OpenAI- oder Claude-kompatibel: ein Gateway, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Name",
@@ -11129,7 +11153,17 @@
     "done": "Fertig",
     "models": "Modelle",
     "modelsTitle": "Modelle von {{name}}",
-    "budgetUnpriced": "Das Modell dieses Agenten hat keinen Preis, daher kann sein Budget nicht zählen, was er ausgibt. Seine Tokens werden gezählt."
+    "budgetUnpriced": "Das Modell dieses Agenten hat keinen Preis, daher kann sein Budget nicht zählen, was er ausgibt. Seine Tokens werden gezählt.",
+    "deselectModel": "{{model}} abwählen",
+    "listedNew_one": "{{count}} neues Modell unten gefunden.",
+    "listedNew_other": "{{count}} neue Modelle unten gefunden.",
+    "manageModels": "Modelle verwalten",
+    "modelAttachments": "Anhänge",
+    "modelInvalidValues": "Ungültige Werte prüfen",
+    "modelLimits": "Limits",
+    "modelMissingPrice": "Preis fehlt",
+    "modelPrices": "Preise",
+    "selectModel": "{{model}} auswählen"
   },
   "timezone": {
     "search": "Zeitzone suchen",
@@ -17417,7 +17451,13 @@
       "serverKey": "Dieser Schlüssel steht in den Einstellungen des Servers.",
       "input": "Das hat nicht geklappt. Prüf deine Angaben und versuch es noch einmal.",
       "conflict": "Das geht gerade nicht. Lade neu und versuch es noch einmal.",
-      "computer": "Der Computer konnte das gerade nicht tun. Prüf, ob er an ist, und versuch es noch einmal."
+      "computer": "Der Computer konnte das gerade nicht tun. Prüf, ob er an ist, und versuch es noch einmal.",
+      "endpointApi": "Prüfen Sie die Endpunkt-API und versuchen Sie es erneut.",
+      "endpointEfforts": "Prüfen Sie die Aufwandstufen und versuchen Sie es erneut.",
+      "endpointLimits": "Prüfen Sie die Modelllimits und versuchen Sie es erneut.",
+      "endpointModelOtherKey": "Dieses Modell kann nur mit seinem eigenen Endpunkt verwendet werden.",
+      "endpointModelRemoved": "Dieses Modell wird vom Endpunkt nicht mehr gelistet. Wählen Sie ein anderes Modell.",
+      "keyProviderMismatch": "Dieses Modell gehört zu einem anderen Anbieter. Wählen Sie einen passenden Schlüssel oder ein anderes Modell."
     },
     "codeSession": {
       "noComputer": "Dieser Agent hat noch keinen Computer. Gib ihm in seinen Einstellungen einen, um mit ihm zu programmieren.",

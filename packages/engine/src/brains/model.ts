@@ -1,5 +1,6 @@
 import {
   agentOutputTokens,
+  isCustomModel,
   type ModelMessage,
   type ModelRequest,
   modelInfo,
@@ -161,6 +162,7 @@ export class ModelBrain implements Brain {
  */
 export function turnEffort(model: string, effort: BrainTurn["effort"]): ModelRequest["effort"] {
   if (effort) return effort;
+  if (isCustomModel(model) || model.startsWith("custom:")) return undefined;
   const info = modelInfo(model);
   return info?.maxOutputTokens && (info.efforts || info.reasoning) ? "high" : undefined;
 }

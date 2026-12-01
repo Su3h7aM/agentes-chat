@@ -11016,6 +11016,30 @@
     "picks": "{{provider}} · İyi seçenekler"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Otomatik",
+      "api": "Model API'si",
+      "apiFallback": "{{api}} yedeği",
+      "contextWindow": "Bağlam penceresi (token)",
+      "maxOutputTokens": "Maksimum çıktı (token)",
+      "cacheRead": "Önbellek okuma",
+      "cacheWrite": "Önbellek yazma",
+      "image": "Görüntü",
+      "pdf": "PDF",
+      "effort": "Akıl yürütme çabası",
+      "effortHint": "Bu modelin kabul ettiği düzeyler. Seçim yapmazsanız uç noktanın kendi listesi geçerlidir. Hiçbiri listelenmezse çaba istendiği gibi gönderilir.",
+      "effortFound": "Uç nokta listeliyor: {{levels}}",
+      "effortEmpty": "Düzey seçilmedi: modeli model belirler.",
+      "unknown": "Bilinmiyor",
+      "yes": "Destekleniyor",
+      "no": "Desteklenmiyor",
+      "manual": "El ile",
+      "reset": "Algılanan değeri kullan",
+      "invalidLimit": "Pozitif bir tam sayı girin.",
+      "testing": "Ekler test ediliyor…",
+      "retest": "Ekleri yeniden test et",
+      "failed": "Ekler test edilemedi."
+    },
     "option": "Başka bir sağlayıcı",
     "optionSub": "OpenAI veya Claude uyumlu: bir ağ geçidi, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Ad",
@@ -11058,7 +11082,17 @@
     "done": "Bitti",
     "models": "Modeller",
     "modelsTitle": "{{name}} modelleri",
-    "budgetUnpriced": "Bu ajanın modelinin fiyatı yok, bu yüzden bütçesi harcadığını sayamaz. Token'ları sayılır."
+    "budgetUnpriced": "Bu ajanın modelinin fiyatı yok, bu yüzden bütçesi harcadığını sayamaz. Token'ları sayılır.",
+    "deselectModel": "{{model}} seçimini kaldır",
+    "listedNew_one": "{{count}} yeni model aşağıda bulundu.",
+    "listedNew_other": "{{count}} yeni model aşağıda bulundu.",
+    "manageModels": "Modelleri yönet",
+    "modelAttachments": "Ekler",
+    "modelInvalidValues": "Geçersiz değerleri kontrol et",
+    "modelLimits": "Sınırlar",
+    "modelMissingPrice": "Fiyat eksik",
+    "modelPrices": "Fiyatlar",
+    "selectModel": "{{model}} seç"
   },
   "timezone": {
     "search": "Saat dilimi ara",
@@ -17337,7 +17371,13 @@
       "serverKey": "Bu anahtar sunucunun ayarlarında tanımlı.",
       "input": "Olmadı. Doldurduklarınızı kontrol edip tekrar deneyin.",
       "conflict": "Bu şu anda yapılamıyor. Yenileyip tekrar deneyin.",
-      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin."
+      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin.",
+      "endpointApi": "Uç nokta API'sini kontrol edip yeniden deneyin.",
+      "endpointEfforts": "Çaba düzeylerini kontrol edip yeniden deneyin.",
+      "endpointLimits": "Model sınırlarını kontrol edip yeniden deneyin.",
+      "endpointModelOtherKey": "Bu model yalnızca kendi uç noktasıyla kullanılabilir.",
+      "endpointModelRemoved": "Bu model artık uç noktada listelenmiyor. Başka bir model seçin.",
+      "keyProviderMismatch": "Bu model başka bir sağlayıcıya ait. Uygun bir anahtar veya model seçin."
     },
     "codeSession": {
       "noComputer": "Bu ajanın henüz bir bilgisayarı yok. Onunla kod yazmak için ayarlarından ona bir bilgisayar verin.",

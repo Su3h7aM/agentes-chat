@@ -10621,6 +10621,30 @@
     "picks": "{{provider}} · おすすめ"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "自動",
+      "api": "モデル API",
+      "apiFallback": "{{api}} フォールバック",
+      "contextWindow": "コンテキストウィンドウ（トークン）",
+      "maxOutputTokens": "最大出力（トークン）",
+      "cacheRead": "キャッシュ読み取り",
+      "cacheWrite": "キャッシュ書き込み",
+      "image": "画像",
+      "pdf": "PDF",
+      "effort": "推論の強さ",
+      "effortHint": "このモデルが受け付けるレベル。選択しない場合はエンドポイント自体のリストが適用されます。何もリストされていない場合、要求どおりに努力量が送信されます。",
+      "effortFound": "エンドポイントのリスト: {{levels}}",
+      "effortEmpty": "レベル未選択: モデルが決定します。",
+      "unknown": "不明",
+      "yes": "対応",
+      "no": "非対応",
+      "manual": "手動",
+      "reset": "検出値を使用",
+      "invalidLimit": "正の整数を入力してください。",
+      "testing": "添付ファイルをテストしています…",
+      "retest": "添付ファイルを再テスト",
+      "failed": "添付ファイルをテストできませんでした。"
+    },
     "option": "その他のプロバイダー",
     "optionSub": "OpenAI または Claude 互換: ゲートウェイ、Ollama、vLLM、LM Studio、LiteLLM",
     "name": "名前",
@@ -10663,7 +10687,16 @@
     "done": "完了",
     "models": "モデル",
     "modelsTitle": "{{name}} のモデル",
-    "budgetUnpriced": "このエージェントのモデルには料金がないため、予算で使った金額を数えられません。トークン数は数えられます。"
+    "budgetUnpriced": "このエージェントのモデルには料金がないため、予算で使った金額を数えられません。トークン数は数えられます。",
+    "deselectModel": "{{model}} の選択を解除",
+    "listedNew_other": "{{count}} 件の新しいモデルが下に見つかりました。",
+    "manageModels": "モデルを管理",
+    "modelAttachments": "添付ファイル",
+    "modelInvalidValues": "無効な値を確認",
+    "modelLimits": "制限",
+    "modelMissingPrice": "価格がありません",
+    "modelPrices": "価格",
+    "selectModel": "{{model}} を選択"
   },
   "timezone": {
     "search": "タイムゾーンを検索",
@@ -16764,7 +16797,13 @@
       "serverKey": "このキーはサーバーの設定で指定されています。",
       "input": "うまくいきませんでした。入力内容を確認して、もう一度お試しください。",
       "conflict": "今はできません。更新して、もう一度お試しください。",
-      "computer": "コンピューターが今はこれを実行できませんでした。電源が入っているか確認して、もう一度お試しください。"
+      "computer": "コンピューターが今はこれを実行できませんでした。電源が入っているか確認して、もう一度お試しください。",
+      "endpointApi": "エンドポイント API を確認して、もう一度試してください。",
+      "endpointEfforts": "努力レベルを確認して、もう一度試してください。",
+      "endpointLimits": "モデルの制限を確認して、もう一度試してください。",
+      "endpointModelOtherKey": "このモデルは専用エンドポイントでのみ使用できます。",
+      "endpointModelRemoved": "このモデルはエンドポイントに表示されなくなりました。別のモデルを選んでください。",
+      "keyProviderMismatch": "このモデルは別のプロバイダーに属しています。対応するキーまたはモデルを選んでください。"
     },
     "codeSession": {
       "noComputer": "このエージェントにはまだコンピューターがありません。一緒にコードを書くには、エージェントの設定でコンピューターを割り当ててください。",

@@ -10615,6 +10615,30 @@
     "picks": "{{provider}} · 추천 모델"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "자동",
+      "api": "모델 API",
+      "apiFallback": "{{api}} 폴백",
+      "contextWindow": "컨텍스트 윈도우(토큰)",
+      "maxOutputTokens": "최대 출력(토큰)",
+      "cacheRead": "캐시 읽기",
+      "cacheWrite": "캐시 쓰기",
+      "image": "이미지",
+      "pdf": "PDF",
+      "effort": "추론 노력",
+      "effortHint": "이 모델이 허용하는 수준. 선택하지 않으면 엔드포인트 자체 목록이 적용됩니다. 나열된 것이 없으면 요청한 대로 노력이 전송됩니다.",
+      "effortFound": "엔드포인트 목록: {{levels}}",
+      "effortEmpty": "선택한 수준 없음: 모델이 결정합니다.",
+      "unknown": "알 수 없음",
+      "yes": "지원됨",
+      "no": "지원되지 않음",
+      "manual": "수동",
+      "reset": "감지된 값 사용",
+      "invalidLimit": "양의 정수를 입력하세요.",
+      "testing": "첨부 파일을 테스트하는 중…",
+      "retest": "첨부 파일 다시 테스트",
+      "failed": "첨부 파일을 테스트할 수 없었습니다."
+    },
     "option": "다른 제공자",
     "optionSub": "OpenAI 또는 Claude 호환: 게이트웨이, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "이름",
@@ -10657,7 +10681,16 @@
     "done": "완료",
     "models": "모델",
     "modelsTitle": "{{name}}의 모델",
-    "budgetUnpriced": "이 에이전트의 모델에는 가격이 없어서 예산이 쓴 금액을 셀 수 없습니다. 토큰은 집계됩니다."
+    "budgetUnpriced": "이 에이전트의 모델에는 가격이 없어서 예산이 쓴 금액을 셀 수 없습니다. 토큰은 집계됩니다.",
+    "deselectModel": "{{model}} 선택 해제",
+    "listedNew_other": "{{count}}개의 새 모델을 아래에서 찾았습니다.",
+    "manageModels": "모델 관리",
+    "modelAttachments": "첨부 파일",
+    "modelInvalidValues": "잘못된 값 확인",
+    "modelLimits": "제한",
+    "modelMissingPrice": "가격 없음",
+    "modelPrices": "가격",
+    "selectModel": "{{model}} 선택"
   },
   "timezone": {
     "search": "시간대 검색",
@@ -16758,7 +16791,13 @@
       "serverKey": "이 키는 서버 설정에 있어요.",
       "input": "잘 되지 않았어요. 입력한 내용을 확인하고 다시 시도해 주세요.",
       "conflict": "지금은 할 수 없어요. 새로고침하고 다시 시도해 주세요.",
-      "computer": "컴퓨터가 지금은 이 일을 하지 못했어요. 켜져 있는지 확인하고 다시 시도해 주세요."
+      "computer": "컴퓨터가 지금은 이 일을 하지 못했어요. 켜져 있는지 확인하고 다시 시도해 주세요.",
+      "endpointApi": "엔드포인트 API를 확인하고 다시 시도하세요.",
+      "endpointEfforts": "노력 수준을 확인하고 다시 시도하세요.",
+      "endpointLimits": "모델 제한을 확인하고 다시 시도하세요.",
+      "endpointModelOtherKey": "이 모델은 전용 엔드포인트에서만 사용할 수 있습니다.",
+      "endpointModelRemoved": "이 모델은 더 이상 엔드포인트에 표시되지 않습니다. 다른 모델을 선택하세요.",
+      "keyProviderMismatch": "이 모델은 다른 공급자 소속입니다. 맞는 키나 모델을 선택하세요."
     },
     "codeSession": {
       "noComputer": "이 에이전트는 아직 컴퓨터가 없어요. 함께 코딩하려면 에이전트 설정에서 컴퓨터를 지정하세요.",

@@ -176,8 +176,10 @@ describe("model lists", () => {
     await listEndpointModels({ style: "anthropic", baseURL: "https://gw.example/anthropic" }, "k-123456789", ok);
     expect(seen[0]?.url).toBe("https://gw.example/v1/models");
     expect(seen[0]?.headers.get("authorization")).toBe("Bearer k-123456789");
-    expect(seen[1]?.url).toBe("https://gw.example/anthropic/v1/models");
-    expect(seen[1]?.headers.get("x-api-key")).toBe("k-123456789");
+    expect(seen[1]?.url).toBe("https://gw.example/model/info");
+    expect(seen[1]?.headers.get("authorization")).toBe("Bearer k-123456789");
+    expect(seen[2]?.url).toBe("https://gw.example/anthropic/v1/models");
+    expect(seen[2]?.headers.get("x-api-key")).toBe("k-123456789");
     const refused = listEndpointModels({ style: "openai", baseURL: "https://gw.example/v1" }, "k", answer("", 401));
     await expect(refused).rejects.toThrow("the provider answered 401");
     const huge = answer(JSON.stringify({ data: [{ id: "x".repeat(2_100_000) }] }));
@@ -952,12 +954,179 @@ test("model discovery reads explicit capabilities and leaves absent metadata unk
   ]);
 });
 
-test("OpenRouter file input is PDF support", () => {
-  const [model] = parseEndpointModels(
+test("OpenRouter file input is PDF support via option or dynamic OpenRouter shape", () => {
+  const [explicit] = parseEndpointModels(
     { data: [{ id: "m", architecture: { input_modalities: ["text", "file"] } }] },
     { fileIsPdf: true },
   );
-  expect(model?.caps?.pdf).toBe(true);
+  expect(explicit?.caps?.pdf).toBe(true);
+  const [dynamic] = parseEndpointModels({
+    data: [
+      {
+        id: "openrouter-routed",
+        architecture: { modality: "text+image+file->text", input_modalities: ["text", "image", "file"] },
+      },
+    ],
+  });
+  expect(dynamic?.caps).toMatchObject({ image: true, pdf: true });
+});
+
+test("parseEndpointModels extracts capabilities dynamically across Anthropic, OpenCode, Magpie, CLIProxyAPI, LiteLLM and Google", () => {
+  const parsed = parseEndpointModels({
+    data: [
+      {
+        id: "claude-opus-5-5",
+        display_name: "Claude Opus 5.5",
+        max_input_tokens: 200_000,
+        max_tokens: 64_000,
+        capabilities: {
+          image_input: { supported: true },
+          pdf_input: { supported: true },
+          effort: {
+            supported: true,
+            low: { supported: true },
+            medium: { supported: true },
+            high: { supported: true },
+            max: { supported: true },
+          },
+        },
+      },
+      {
+        id: "glm-5.3",
+        name: "GLM 5.3",
+        canonical_id: "zhipuai/glm-5.3",
+        owned_by: "opencode",
+        recommended_api: "chat-completions",
+        limit: { context: 1_000_000, output: 131_072 },
+        modalities: { input: ["text", "image/jpeg", "application/pdf"] },
+        cost: {
+          text: {
+            input: { price: 1.4, cache: { read: 0.26, write: 1.75 } },
+            output: { price: 4.4 },
+          },
+        },
+        capabilities: { reasoning: { supported: true, effort: ["low", "high", "max"] } },
+      },
+      {
+        id: "magpie-model",
+        reasoning: true,
+        supported_reasoning_levels: [{ effort: "low" }, { effort: "high" }],
+      },
+      {
+        id: "cliproxy-model",
+        max_completion_tokens: 32_768,
+        thinking: { levels: ["low", "medium", "xhigh"] },
+      },
+      {
+        id: "litellm-inline",
+        litellm_params: { model: "openai/gpt-5" },
+        model_info: {
+          max_input_tokens: 400_000,
+          max_output_tokens: 128_000,
+          input_cost_per_token: 0.00000125,
+          output_cost_per_token: 0.00001,
+          cache_read_input_token_cost: 0.000000125,
+          cache_creation_input_token_cost: 0.0000015,
+          supports_vision: true,
+          supports_pdf_input: false,
+          supported_endpoints: ["/v1/responses"],
+          supported_effort_levels: ["minimal", "low", "high"],
+        },
+      },
+      {
+        id: "gemini-2.5-pro",
+        displayName: "Gemini 2.5 Pro",
+        baseModelId: "google/gemini-2.5-pro",
+        inputTokenLimit: 1_048_576,
+        outputTokenLimit: 65_536,
+        reasoning_options: [{ type: "effort", values: ["low", "high"] }],
+      },
+    ],
+  });
+  expect(parsed[0]).toEqual({
+    id: "claude-opus-5-5",
+    label: "Claude Opus 5.5",
+    caps: {
+      limits: { contextWindow: 200_000, maxOutputTokens: 64_000 },
+      image: true,
+      pdf: true,
+      efforts: ["low", "medium", "high", "max"],
+    },
+  });
+  expect(parsed[1]).toEqual({
+    id: "glm-5.3",
+    label: "GLM 5.3",
+    api: "chat",
+    caps: {
+      limits: { contextWindow: 1_000_000, maxOutputTokens: 131_072 },
+      prices: { input: 1.4, output: 4.4, cacheRead: 0.26, cacheWrite: 1.75 },
+      image: true,
+      pdf: true,
+      efforts: ["low", "high", "max"],
+    },
+    hint: { canonicalId: "zhipuai/glm-5.3", ownedBy: "opencode" },
+  });
+  expect(parsed[2]?.caps?.efforts).toEqual(["low", "high"]);
+  expect(parsed[3]).toEqual({
+    id: "cliproxy-model",
+    caps: { limits: { maxOutputTokens: 32_768 }, efforts: ["low", "medium", "xhigh"] },
+  });
+  expect(parsed[4]).toEqual({
+    id: "litellm-inline",
+    api: "responses",
+    caps: {
+      limits: { contextWindow: 400_000, maxOutputTokens: 128_000 },
+      prices: { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.5 },
+      image: true,
+      pdf: false,
+      efforts: ["minimal", "low", "high"],
+    },
+    hint: { canonicalId: "openai/gpt-5" },
+  });
+  expect(parsed[5]).toEqual({
+    id: "gemini-2.5-pro",
+    label: "Gemini 2.5 Pro",
+    caps: { limits: { contextWindow: 1_048_576, maxOutputTokens: 65_536 }, efforts: ["low", "high"] },
+    hint: { canonicalId: "google/gemini-2.5-pro" },
+  });
+});
+
+test("listEndpointModels enriches thin OpenAI listings via /model/info fallback without failing on 404", async () => {
+  const fetcher = (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.endsWith("/models")) return Response.json({ data: [{ id: "sonnet" }] });
+    if (u.endsWith("/model/info")) {
+      return Response.json({
+        data: [
+          {
+            model_name: "sonnet",
+            litellm_params: { model: "anthropic/claude-sonnet-5-5" },
+            model_info: {
+              max_input_tokens: 200_000,
+              max_output_tokens: 64_000,
+              input_cost_per_token: 0.000003,
+              output_cost_per_token: 0.000015,
+              supports_vision: true,
+              supports_pdf_input: true,
+            },
+          },
+        ],
+      });
+    }
+    return new Response("not found", { status: 404 });
+  }) as unknown as typeof fetch;
+
+  const [enriched] = await listEndpointModels({ style: "openai", baseURL: "https://litellm.example/v1" }, "k", fetcher);
+  expect(enriched).toEqual({
+    id: "sonnet",
+    caps: {
+      limits: { contextWindow: 200_000, maxOutputTokens: 64_000 },
+      prices: { input: 3, output: 15, cacheRead: undefined, cacheWrite: undefined },
+      image: true,
+      pdf: true,
+    },
+    hint: { canonicalId: "anthropic/claude-sonnet-5-5" },
+  });
 });
 
 test("discovery merges per field by source and timestamp, preserving zero and false", async () => {
@@ -1046,26 +1215,29 @@ test("legacy grouped prices preserve unrecognized price fields", async () => {
   });
 });
 
-test("file modality is PDF only for the OpenRouter host", async () => {
+test("file modality is PDF only for OpenRouter-shaped rows, regardless of host", async () => {
   const body = {
     data: [
       { id: "m", input_modalities: ["file"] },
       { id: "p", input_modalities: ["pdf"] },
       { id: "mixed", input_modalities: ["text", "file"] },
+      {
+        id: "router",
+        architecture: { modality: "text+file->text", input_modalities: ["text", "file"] },
+      },
+      {
+        id: "router-file-only",
+        architecture: { modality: "file->text", input_modalities: ["file"] },
+      },
     ],
   };
   const http = (async () => Response.json(body)) as unknown as typeof fetch;
-  const generic = await listEndpointModels({ style: "openai", baseURL: "https://gateway.example/v1" }, "key", http);
-  const openrouter = await listEndpointModels(
-    { style: "openai", baseURL: "https://openrouter.ai/api/v1" },
-    "key",
-    http,
-  );
-  expect(generic[0]?.caps).toBeUndefined();
-  expect(generic[1]?.caps?.pdf).toBe(true);
-  expect(openrouter[0]?.caps?.pdf).toBe(true);
-  expect(generic[2]?.caps).toEqual({ image: false, pdf: false });
-  expect(openrouter[2]?.caps).toEqual({ image: false, pdf: true });
+  const listed = await listEndpointModels({ style: "openai", baseURL: "https://gateway.example/v1" }, "key", http);
+  expect(listed[0]?.caps).toBeUndefined();
+  expect(listed[1]?.caps?.pdf).toBe(true);
+  expect(listed[2]?.caps).toEqual({ image: false, pdf: false });
+  expect(listed[3]?.caps).toEqual({ image: false, pdf: true });
+  expect(listed[4]?.caps).toEqual({ pdf: true });
 });
 
 test("effort advertisement: parsed, null is all efforts, absent is unknown, junk tokens dropped", async () => {

@@ -373,3 +373,76 @@ test("efforts: refused with their code, legacy discovery accepted, the same on b
     expect(list.get("claude-sonnet-5-5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
   }
 });
+
+test("endpoint-models extracts dynamic multi-schema capabilities including efforts, pricing, and modalities", async () => {
+  const http = (async (url: string | URL | Request) => {
+    if (String(url).includes("models.dev")) return Response.json({});
+    return Response.json({
+      data: [
+        {
+          id: "claude-opus-5-5",
+          display_name: "Claude Opus 5.5",
+          max_input_tokens: 200_000,
+          max_tokens: 64_000,
+          capabilities: {
+            image_input: { supported: true },
+            pdf_input: { supported: true },
+            effort: {
+              supported: true,
+              low: { supported: true },
+              medium: { supported: true },
+              high: { supported: true },
+              max: { supported: true },
+            },
+          },
+        },
+        {
+          id: "glm-5.3",
+          recommended_api: "chat-completions",
+          limit: { context: 1_000_000, output: 131_072 },
+          cost: { text: { input: { price: 1.4, cache: { read: 0.26 } }, output: { price: 4.4 } } },
+          modalities: { input: ["text", "image/jpeg", "application/pdf"] },
+          capabilities: { reasoning: { supported: true, effort: ["low", "high", "max"] } },
+        },
+      ],
+    });
+  }) as unknown as typeof fetch;
+  t = await createTestServer({ http, resolveHost, env: { ALLOW_SIGNUP: "true" } });
+  const owner = browser(t);
+  await signUp(owner, "dynamic-models@example.com");
+  const { orgId } = await seedOrg(owner);
+  const res = await owner(`/api/app/organizations/${orgId}/credentials/endpoint-models`, {
+    json: { style: "openai", baseURL: "https://custom-proxy.example/v1", apiKey: "k" },
+  });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as {
+    models: { id: string; label?: string; discovered?: Record<string, unknown> }[];
+  };
+  expect(body.models[0]).toMatchObject({
+    id: "claude-opus-5-5",
+    label: "Claude Opus 5.5",
+    discovered: {
+      contextWindow: { source: "endpoint", value: 200_000 },
+      maxOutputTokens: { source: "endpoint", value: 64_000 },
+      image: { source: "endpoint", value: true },
+      pdf: { source: "endpoint", value: true },
+      efforts: { source: "endpoint", value: ["low", "medium", "high", "max"] },
+    },
+  });
+  expect(body.models[1]).toMatchObject({
+    id: "glm-5.3",
+    discovered: {
+      api: { source: "endpoint", value: "chat" },
+      contextWindow: { source: "endpoint", value: 1_000_000 },
+      maxOutputTokens: { source: "endpoint", value: 131_072 },
+      prices: {
+        input: { source: "endpoint", value: 1.4 },
+        output: { source: "endpoint", value: 4.4 },
+        cacheRead: { source: "endpoint", value: 0.26 },
+      },
+      image: { source: "endpoint", value: true },
+      pdf: { source: "endpoint", value: true },
+      efforts: { source: "endpoint", value: ["low", "high", "max"] },
+    },
+  });
+});

@@ -11781,6 +11781,8 @@ export const ptBR = {
     picks: "{{provider}} · Boas escolhas",
   },
   endpoint: {
+    listedNew_one: "{{count}} novo modelo encontrado abaixo.",
+    listedNew_other: "{{count}} novos modelos encontrados abaixo.",
     option: "Outro provedor",
     optionSub: "Compatível com OpenAI ou Claude: um gateway, Ollama, vLLM, LM Studio, LiteLLM",
     name: "Nome",
@@ -11825,7 +11827,7 @@ export const ptBR = {
       pdf: "PDF",
       effort: "Esforço de raciocínio",
       effortHint:
-        "Os níveis que este modelo aceita. Sem escolha, vale o que o próprio endpoint lista; quando ele não lista nenhum, o esforço vai como pedido.",
+        "Os níveis que este modelo aceita. Sem escolha, vale o que o próprio endpoint lista. Quando ele não lista nenhum, o esforço vai como pedido.",
       effortFound: "O endpoint lista: {{levels}}",
       effortEmpty: "Nenhum nível escolhido: o modelo decide.",
       unknown: "Desconhecido",

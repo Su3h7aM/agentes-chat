@@ -10677,6 +10677,30 @@
     "picks": "{{provider}} · Pilihan bagus"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Otomatis",
+      "api": "API model",
+      "apiFallback": "{{api}} cadangan",
+      "contextWindow": "Jendela konteks (token)",
+      "maxOutputTokens": "Output maksimum (token)",
+      "cacheRead": "Baca cache",
+      "cacheWrite": "Tulis cache",
+      "image": "Gambar",
+      "pdf": "PDF",
+      "effort": "Usaha penalaran",
+      "effortHint": "Tingkat yang diterima model ini. Tanpa pilihan, yang berlaku adalah daftar endpoint itu sendiri. Jika tidak ada yang terdaftar, usaha tetap dikirim sebagaimana diminta.",
+      "effortFound": "Endpoint mencantumkan: {{levels}}",
+      "effortEmpty": "Tidak ada tingkat dipilih: model yang memutuskan.",
+      "unknown": "Tidak diketahui",
+      "yes": "Didukung",
+      "no": "Tidak didukung",
+      "manual": "Manual",
+      "reset": "Gunakan nilai yang terdeteksi",
+      "invalidLimit": "Masukkan bilangan bulat positif.",
+      "testing": "Menguji lampiran…",
+      "retest": "Uji lampiran lagi",
+      "failed": "Tidak dapat menguji lampiran."
+    },
     "option": "Penyedia lain",
     "optionSub": "Kompatibel dengan OpenAI atau Claude: gateway, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Nama",
@@ -10719,7 +10743,16 @@
     "done": "Selesai",
     "models": "Model",
     "modelsTitle": "Model {{name}}",
-    "budgetUnpriced": "Model agen ini tidak punya harga, jadi anggarannya tidak bisa menghitung pengeluarannya. Tokennya tetap dihitung."
+    "budgetUnpriced": "Model agen ini tidak punya harga, jadi anggarannya tidak bisa menghitung pengeluarannya. Tokennya tetap dihitung.",
+    "deselectModel": "Batal pilih {{model}}",
+    "listedNew_other": "{{count}} model baru ditemukan di bawah.",
+    "manageModels": "Kelola model",
+    "modelAttachments": "Lampiran",
+    "modelInvalidValues": "Periksa nilai yang tidak valid",
+    "modelLimits": "Batas",
+    "modelMissingPrice": "Harga hilang",
+    "modelPrices": "Harga",
+    "selectModel": "Pilih {{model}}"
   },
   "timezone": {
     "search": "Cari zona waktu",
@@ -16824,7 +16857,13 @@
       "serverKey": "Kunci ini ada di pengaturan server.",
       "input": "Itu tidak berhasil. Periksa isianmu dan coba lagi.",
       "conflict": "Itu tidak bisa dilakukan sekarang. Muat ulang dan coba lagi.",
-      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi."
+      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi.",
+      "endpointApi": "Periksa API endpoint dan coba lagi.",
+      "endpointEfforts": "Periksa tingkat usaha dan coba lagi.",
+      "endpointLimits": "Periksa batas model dan coba lagi.",
+      "endpointModelOtherKey": "Model ini hanya dapat digunakan dengan endpoint-nya sendiri.",
+      "endpointModelRemoved": "Model ini tidak lagi terdaftar di endpoint. Pilih model lain.",
+      "keyProviderMismatch": "Model ini milik penyedia lain. Pilih kunci atau model yang cocok."
     },
     "codeSession": {
       "noComputer": "Agen ini belum punya komputer. Beri satu lewat pengaturannya untuk menulis kode bersamanya.",

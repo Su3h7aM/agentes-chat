@@ -11128,6 +11128,30 @@
     "picks": "{{provider}} · Goede keuzes"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Automatisch",
+      "api": "Model-API",
+      "apiFallback": "{{api}} reserve",
+      "contextWindow": "Contextvenster (tokens)",
+      "maxOutputTokens": "Maximale uitvoer (tokens)",
+      "cacheRead": "Cachelezing",
+      "cacheWrite": "Cache schrijven",
+      "image": "Afbeelding",
+      "pdf": "PDF",
+      "effort": "Redeneerinspanning",
+      "effortHint": "De niveaus die dit model accepteert. Zonder keuze geldt wat het eindpunt zelf opsomt. Als het er geen opsomt, wordt de inspanning verstuurd zoals gevraagd.",
+      "effortFound": "Het eindpunt somt op: {{levels}}",
+      "effortEmpty": "Geen niveau gekozen: het model beslist.",
+      "unknown": "Onbekend",
+      "yes": "Ondersteund",
+      "no": "Niet ondersteund",
+      "manual": "Handmatig",
+      "reset": "Waarde uit detectie gebruiken",
+      "invalidLimit": "Voer een positief geheel getal in.",
+      "testing": "Bijlagen worden getest…",
+      "retest": "Bijlagen opnieuw testen",
+      "failed": "Bijlagen konden niet worden getest."
+    },
     "option": "Andere provider",
     "optionSub": "Compatibel met OpenAI of Claude: een gateway, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Naam",
@@ -11170,7 +11194,17 @@
     "done": "Klaar",
     "models": "Modellen",
     "modelsTitle": "Modellen van {{name}}",
-    "budgetUnpriced": "Het model van deze agent heeft geen prijs, dus het budget kan niet tellen wat het uitgeeft. De tokens worden geteld."
+    "budgetUnpriced": "Het model van deze agent heeft geen prijs, dus het budget kan niet tellen wat het uitgeeft. De tokens worden geteld.",
+    "deselectModel": "Deselecteer {{model}}",
+    "listedNew_one": "{{count}} nieuw model hieronder gevonden.",
+    "listedNew_other": "{{count}} nieuwe modellen hieronder gevonden.",
+    "manageModels": "Modellen beheren",
+    "modelAttachments": "Bijlagen",
+    "modelInvalidValues": "Controleer ongeldige waarden",
+    "modelLimits": "Limieten",
+    "modelMissingPrice": "Prijs ontbreekt",
+    "modelPrices": "Prijzen",
+    "selectModel": "Selecteer {{model}}"
   },
   "timezone": {
     "search": "Tijdzone zoeken",
@@ -17482,7 +17516,13 @@
       "serverKey": "Deze sleutel staat in de instellingen van de server.",
       "input": "Dat lukte niet. Controleer wat je hebt ingevuld en probeer het opnieuw.",
       "conflict": "Dat kan nu niet. Vernieuw en probeer het opnieuw.",
-      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw."
+      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw.",
+      "endpointApi": "Controleer de eindpunt-API en probeer het opnieuw.",
+      "endpointEfforts": "Controleer de inspanningsniveaus en probeer het opnieuw.",
+      "endpointLimits": "Controleer de modellimieten en probeer het opnieuw.",
+      "endpointModelOtherKey": "Dit model kan alleen met zijn eigen eindpunt worden gebruikt.",
+      "endpointModelRemoved": "Dit model staat niet meer op het eindpunt. Kies een ander model.",
+      "keyProviderMismatch": "Dit model hoort bij een andere provider. Kies een passende sleutel of een ander model."
     },
     "codeSession": {
       "noComputer": "Deze agent heeft nog geen computer. Geef er een in de instellingen van de agent om ermee te programmeren.",

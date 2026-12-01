@@ -283,17 +283,19 @@ const masked = (
 
 /**
  * The effort a custom endpoint model is asked for (ADR 0146): the nearest its known efforts take, mapped before the
- * call so a refusal costs no turn, and none at all for `none` on a model that doesn't list it. A catalog model, or an
- * unknown or empty list: the request's own.
+ * call so a refusal costs no turn, and none at all for `none` on a model that doesn't list it. When a custom model has
+ * no discovered or manually configured efforts, omit any effort (including a stale stored one) so the provider uses
+ * its own model default. Built-in catalog models keep the request's own effort.
  */
 const effortForCustomModel = (
   model: string,
   effort: ModelRequest["effort"],
   info: ModelInfo,
-): ModelRequest["effort"] =>
-  isCustomModel(model) && effort && info.efforts?.length
-    ? (nearestEffort(effort, info.efforts) as ModelRequest["effort"])
-    : effort;
+): ModelRequest["effort"] => {
+  if (!isCustomModel(model)) return effort;
+  if (!effort || !info.efforts?.length) return undefined;
+  return nearestEffort(effort, info.efforts) as ModelRequest["effort"];
+};
 
 /** A workspace endpoint with what its model is known to take, as the adapter reads it (ADR 0146). */
 const endpointFor = (endpoint: Endpoint, info: ModelInfo, reads = info.reads): Endpoint => ({
@@ -1029,7 +1031,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const info = await infoFor(agent.orgId, agent.model);
 
       // A custom endpoint model whose supported efforts are known goes out already mapped (ADR 0146): the nearest
-      // it takes, so the refusal costs no turn. Unknown or empty: the adapter learns it from the refusal instead.
+      // it takes, so the refusal costs no turn. Unknown or empty: omit effort so the provider uses its model default.
       const effort = effortForCustomModel(agent.model, call.effort, info);
       const request: ModelRequest = {
         model: agent.model,
@@ -1491,6 +1493,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const provider = providerFor(providerId);
       const key = await orgKey(call.orgId, providerId, call.model);
       const info = await infoFor(call.orgId, call.model);
+      const effort = effortForCustomModel(call.model, call.effort, info);
       const request: ModelRequest = {
         model: call.model,
         system: call.system,
@@ -1498,7 +1501,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         maxTokens: await capOf(call.maxTokens, info, provider, call.model, key),
         ...(call.tools ? { tools: call.tools } : {}),
         outputSchema: call.outputSchema,
-        effort: effortForCustomModel(call.model, call.effort, info),
+        ...(effort ? { effort } : {}),
         signal: call.signal,
       };
       const base = {

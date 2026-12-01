@@ -476,7 +476,11 @@ export function modelInput(
       ? shownEffort("medium", levels)
       : old && shownEffort(old, levels)
     : null;
-  return { model: value === defaultModel ? null : value, ...(effort && effort !== view.effort ? { effort } : {}) };
+  const resetEffort = view.brain === "model" && levels.length === 0 && (view.effort ?? null) !== null;
+  return {
+    model: value === defaultModel ? null : value,
+    ...(resetEffort ? { effort: null } : effort && effort !== view.effort ? { effort } : {}),
+  };
 }
 
 /** Those rows as a select's options: what each is under its name, grouped by maker where a plan has several. */

@@ -70,6 +70,8 @@ export interface StoredEndpoint {
     apiCheckedAt?: string;
     /** The last test call: answered and called a tool, answered without calling it, or failed. */
     check?: "ok" | "no_tools" | "failed";
+    /** When the model catalog was last matched against this model, found or not: the backfill waits 30 days after. */
+    catalogCheckedAt?: string;
   }[];
 }
 

@@ -27,8 +27,10 @@ import {
   endpointPricesFromUsd,
   listCredentials,
   listEndpoint,
+  type ModelGateway,
   modelInfoFor,
   pickerModels,
+  rediscoverAllEndpoints,
   revokeCredential,
   rotateCredential,
   updateAgent,
@@ -671,7 +673,7 @@ describe("efforts", () => {
     expect((await modelInfoFor(f.db, customModelId(cred.id, "llama-4"), f.org.id))?.efforts).toEqual(["low", "max"]);
   });
 
-  test("the gateway maps the effort to the nearest the model takes; unknown stays as asked", async () => {
+  test("the gateway maps the effort to the nearest the model takes; unknown omits effort", async () => {
     f = await setup();
     const cred = await addEndpoint(f, [
       {
@@ -685,7 +687,7 @@ describe("efforts", () => {
     const narrow = customModelId(cred.id, "narrow");
     const unknown = customModelId(cred.id, "unknown");
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: narrow, credentialId: cred.id });
-    const run = (model: string) =>
+    const run = (model: string, effort: "medium" | "high" = "medium") =>
       updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model, credentialId: cred.id }).then(() =>
         f.gateway.stream({
           orgId: f.org.id,
@@ -693,7 +695,7 @@ describe("efforts", () => {
           system: "s",
           messages: [{ role: "user", content: "hi" }],
           maxTokens: 100,
-          effort: "medium",
+          effort,
           onDelta() {},
         }),
       );
@@ -701,7 +703,9 @@ describe("efforts", () => {
     // `medium` is not listed: the stronger neighbor `high` goes out (never less thinking than asked).
     expect(f.provider.calls.at(-1)?.request.effort).toBe("high");
     await run(unknown);
-    expect(f.provider.calls.at(-1)?.request.effort).toBe("medium");
+    expect(f.provider.calls.at(-1)?.request.effort).toBeUndefined();
+    await run(unknown, "high");
+    expect(f.provider.calls.at(-1)?.request.effort).toBeUndefined();
   });
 
   test("catalog enrichment leaves discovered efforts alone", async () => {
@@ -989,8 +993,8 @@ describe("efforts to the endpoint", () => {
       expect(await sent(listed, "xhigh")).toBe("xhigh");
       expect(await sent(listed, "max")).toBe("max");
       expect(await sent(listed, "none")).toBeUndefined();
-      expect(await sent("unknown", "medium")).toBe("medium");
-      expect(await sent("unknown", "max")).toBe("high");
+      expect(await sent("unknown", "medium")).toBeUndefined();
+      expect(await sent("unknown", "max")).toBeUndefined();
       expect(await sent("unknown", "none")).toBeUndefined();
       // The organization's own call (the endpoint's test, summaries) maps the same way.
       await gateway.complete({
@@ -1284,5 +1288,558 @@ test("saving models preserves unknown stored fields and accepts new ones", async
     id: "m",
     futureSetting: { enabled: true },
     anotherSetting: 7,
+  });
+});
+
+describe("rediscovery", () => {
+  /** A gateway whose list a test changes; counts list reads. The catalog knows nothing. */
+  const gateway = () => {
+    const state = {
+      list: [] as unknown[],
+      status: 200,
+      reads: 0,
+      fail: false,
+    };
+    const fetch: typeof globalThis.fetch = (async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.includes("models.dev")) return Response.json({});
+      state.reads++;
+      if (state.fail) throw new Error("connect ECONNREFUSED");
+      if (state.status !== 200) return new Response("no", { status: state.status });
+      return Response.json({ data: state.list });
+    }) as unknown as typeof fetch;
+    return { state, net: { ...cloud, fetch } };
+  };
+  const row = async (id: string) =>
+    (await f.db.select().from(schema.providerCredentials).where(eq(schema.providerCredentials.id, id)))[0];
+
+  test("an old endpoint gains its listed efforts on boot; overrides, prices and labels stay", async () => {
+    f = await setup();
+    const g = gateway();
+    const cred = await addEndpoint(f, [
+      {
+        id: "m",
+        label: "Mine",
+        prices: endpointPricesFromUsd({ input: 1, output: 2 }),
+        overrides: { contextWindow: 9000 },
+      },
+    ]);
+    g.state.list = [{ id: "m", reasoning: { supported_efforts: ["low", "high"] } }];
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 1, failed: 0 });
+    const stored = (await row(cred.id))?.options.endpoint?.models[0];
+    expect(stored).toMatchObject({ id: "m", label: "Mine", overrides: { contextWindow: 9000 } });
+    expect(stored?.prices).toBeDefined();
+    expect(await modelInfoFor(f.db, customModelId(cred.id, "m"), f.org.id)).toMatchObject({ efforts: ["low", "high"] });
+  });
+
+  test("the boot task lists every live endpoint, one read each", async () => {
+    f = await setup();
+    const g = gateway();
+    const a = await addEndpoint(f, [{ id: "m" }]);
+    const b = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Second",
+        apiKey: "{{SECRET_second}}",
+        endpoint: { style: "openai", baseURL: "https://gw2.example/v1", models: [{ id: "m" }] },
+      },
+      { net: cloud },
+    );
+    g.state.list = [{ id: "m", reasoning: { supported_efforts: ["low"] } }];
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 2, failed: 0 });
+    expect(g.state.reads).toBe(2);
+    for (const id of [a.id, b.id])
+      expect((await row(id))?.options.endpoint?.models[0]?.discovered?.efforts?.value).toEqual(["low"]);
+  });
+
+  test("a model the list leaves out keeps everything; a new one is never auto-saved", async () => {
+    f = await setup();
+    const g = gateway();
+    const discoveredAt = "2026-11-01T00:00:00.000Z";
+    const cred = await addEndpoint(f, [
+      { id: "kept" },
+      {
+        id: "gone",
+        apiCheckedAt: discoveredAt,
+        overrides: { image: true },
+        discovered: {
+          api: { source: "endpoint", value: "responses", discoveredAt },
+          efforts: { source: "endpoint", value: ["low"], discoveredAt },
+        },
+      },
+    ]);
+    const before = (await row(cred.id))?.options.endpoint?.models[1];
+    g.state.list = [{ id: "kept" }, { id: "fresh", reasoning: { supported_efforts: ["high"] } }];
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 1, failed: 0 });
+    const stored = (await row(cred.id))?.options.endpoint?.models ?? [];
+    expect(stored.map((m) => m.id)).toEqual(["kept", "gone"]);
+    expect(stored[1]).toEqual(before as EndpointModel);
+  });
+
+  test("an empty list changes nothing", async () => {
+    f = await setup();
+    const g = gateway();
+    const cred = await addEndpoint(f, [{ id: "m", label: "M" }]);
+    const models = (await row(cred.id))?.options.endpoint?.models;
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 1, failed: 0 });
+    const after = (await row(cred.id))?.options.endpoint;
+    expect(after?.models).toEqual(models ?? []);
+  });
+
+  for (const kind of ["offline", "401", "404"] as const) {
+    test(`${kind}: nothing is written by the boot task`, async () => {
+      f = await setup();
+      const g = gateway();
+      if (kind === "offline") g.state.fail = true;
+      else g.state.status = Number(kind);
+      const cred = await addEndpoint(f, [{ id: "m" }]);
+      const before = (await row(cred.id))?.options;
+      expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 0, failed: 1 });
+      expect((await row(cred.id))?.options).toEqual(before ?? {});
+    });
+  }
+
+  test("the Cloud refuses an address that turned internal during boot discovery", async () => {
+    f = await setup();
+    const g = gateway();
+    const cred = await addEndpoint(f, [{ id: "m" }]);
+    const [current] = await f.db
+      .select()
+      .from(schema.providerCredentials)
+      .where(eq(schema.providerCredentials.id, cred.id));
+    const endpoint = current?.options.endpoint;
+    if (!current || !endpoint) throw new Error("no endpoint");
+    for (const baseURL of ["http://gw.example/v1", "https://inside.example/v1"]) {
+      await f.db
+        .update(schema.providerCredentials)
+        .set({ options: { ...current.options, endpoint: { ...endpoint, baseURL } } })
+        .where(eq(schema.providerCredentials.id, cred.id));
+      const before = (await row(cred.id))?.options;
+      expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 0, failed: 1 });
+      expect((await row(cred.id))?.options).toEqual(before ?? {});
+      expect(g.state.reads).toBe(0);
+    }
+  });
+
+  test("a changed API clears the model's test and probed support", async () => {
+    f = await setup();
+    const g = gateway();
+    const discoveredAt = "2026-01-01T00:00:00.000Z";
+    const cred = await addEndpoint(f, [
+      { id: "m", discovered: { image: { source: "probe", value: true, discoveredAt } } },
+    ]);
+    const [current] = await f.db
+      .select()
+      .from(schema.providerCredentials)
+      .where(eq(schema.providerCredentials.id, cred.id));
+    const endpoint = current?.options.endpoint;
+    if (!current || !endpoint) throw new Error("no endpoint");
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: {
+          ...current.options,
+          endpoint: { ...endpoint, models: endpoint.models.map((m) => ({ ...m, check: "ok" as const })) },
+        },
+      })
+      .where(eq(schema.providerCredentials.id, cred.id));
+    g.state.list = [{ id: "m", native_endpoints: ["/v1/responses"] }];
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 1, failed: 0 });
+    const updated = (await row(cred.id))?.options.endpoint?.models[0];
+    expect(updated?.discovered?.api?.value).toBe("responses");
+    expect(updated?.check).toBeUndefined();
+    expect(updated?.discovered?.image).toBeUndefined();
+  });
+
+  test("an edit made while the list was read is kept; a rotated key skips the result", async () => {
+    f = await setup();
+    const g = gateway();
+    const cred = await addEndpoint(f, [{ id: "m" }]);
+    g.state.list = [{ id: "m", reasoning: { supported_efforts: ["low"] } }];
+    const slow = g.net.fetch;
+    let during: (() => Promise<void>) | undefined;
+    const net = {
+      ...g.net,
+      fetch: (async (url: string | URL | Request) => {
+        if (!String(url).includes("models.dev") && during) {
+          const run = during;
+          during = undefined;
+          await run();
+        }
+        return slow(url as string);
+      }) as unknown as typeof fetch,
+    };
+    during = () =>
+      updateEndpointModels(f.db, f.owner.id, f.org.id, cred.id, [{ id: "m", label: "Renamed" }]).then(() => {});
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], net)).toEqual({ done: 1, failed: 0 });
+    const renamed = (await row(cred.id))?.options.endpoint?.models[0];
+    expect(renamed).toMatchObject({ id: "m", label: "Renamed" });
+    expect(renamed?.discovered?.efforts?.value).toEqual(["low"]);
+
+    const other = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Other",
+        apiKey: "{{SECRET_other}}",
+        endpoint: { style: "openai", baseURL: "https://gw2.example/v1", models: [{ id: "m" }] },
+      },
+      { net: cloud },
+    );
+    const beforeOther = (await row(other.id))?.options.endpoint?.models;
+    during = () =>
+      rotateCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, other.id, { apiKey: "{{SECRET_rotated_3}}" }).then(
+        () => {},
+      );
+    // Only `other` (gw2) changes mid-read: `cred` is done, `other` is skipped and unchanged.
+    const once = {
+      ...net,
+      fetch: (async (url: string | URL | Request) =>
+        String(url).includes("gw2.example")
+          ? net.fetch(url as string)
+          : slow(url as string)) as unknown as typeof fetch,
+    };
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], once, { concurrency: 1 })).toEqual({
+      done: 1,
+      failed: 0,
+    });
+    const afterOther = (await row(other.id))?.options.endpoint;
+    expect(afterOther?.models.map(({ check: _c, ...m }) => m)).toEqual(
+      beforeOther?.map(({ check: _c, ...m }) => m) ?? [],
+    );
+  });
+
+  test("a poison endpoint fails alone; the healthy one is still refreshed", async () => {
+    f = await setup();
+    const g = gateway();
+    g.state.list = [{ id: "m", reasoning: { supported_efforts: ["low"] } }];
+    const poison = await addEndpoint(f, [{ id: "m" }]);
+    const current = (await row(poison.id))?.options;
+    const currentEndpoint = current?.endpoint;
+    if (!currentEndpoint) throw new Error("expected endpoint");
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: {
+          ...current,
+          endpoint: { ...currentEndpoint, models: [{ id: "m", overrides: { contextWindow: 0 } }] },
+        },
+      })
+      .where(eq(schema.providerCredentials.id, poison.id));
+    const healthy = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Healthy",
+        apiKey: "{{SECRET_healthy}}",
+        endpoint: { style: "openai", baseURL: "https://gw.example/v1", models: [{ id: "m" }] },
+      },
+      { net: cloud },
+    );
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: {
+          endpoint: { style: "openai", baseURL: "https://gw.example/v1", models: [{ id: "m" }] },
+        },
+      })
+      .where(eq(schema.providerCredentials.id, healthy.id));
+
+    const poisoned = (await row(poison.id))?.options;
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net, { concurrency: 1 })).toEqual({
+      done: 1,
+      failed: 1,
+    });
+    expect((await row(poison.id))?.options).toEqual(poisoned ?? {});
+    expect((await row(healthy.id))?.options.endpoint?.models[0]?.discovered?.efforts?.value).toEqual(["low"]);
+  });
+
+  test("the boot task skips revoked endpoints and other providers", async () => {
+    f = await setup();
+    const g = gateway();
+    g.state.list = [{ id: "m" }];
+    const revoked = await addEndpoint(f, [{ id: "m" }]);
+    await revokeCredential(f.db, f.owner.id, f.org.id, revoked.id);
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], g.net)).toEqual({ done: 0, failed: 0 });
+    expect(g.state.reads).toBe(0);
+  });
+
+  test("a model the catalog doesn't know is looked up once, not on every read", async () => {
+    f = await setup();
+    await addEndpoint(f, [{ id: "unknown-bare" }]);
+    let calls = 0;
+    const read = (async () => {
+      calls++;
+      return Response.json({});
+    }) as unknown as typeof fetch;
+    await backfillEndpointCatalog(f.db, f.org.id, read);
+    await backfillEndpointCatalog(f.db, f.org.id, read);
+    expect(calls).toBe(1);
+  });
+
+  test("the boot task runs all three stages: listing, catalog (including omitted models) and active probe", async () => {
+    f = await setup();
+    const discoveredAt = "2026-01-01T00:00:00.000Z";
+    const cred = await addEndpoint(f, [
+      { id: "listed" },
+      { id: "known-caps" },
+      { id: "omitted" },
+      { id: "broken" },
+      {
+        id: "recheck-api",
+        discovered: { image: { source: "probe", value: true, discoveredAt } },
+      },
+    ]);
+    const [stored] = [await row(cred.id)];
+    const storedEndpoint = stored?.options.endpoint;
+    if (!stored || !storedEndpoint) throw new Error("missing endpoint");
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: {
+          ...stored.options,
+          endpoint: {
+            ...storedEndpoint,
+            models: storedEndpoint.models.map((m) =>
+              m.id === "known-caps" || m.id === "recheck-api"
+                ? { ...m, check: "ok" as const }
+                : m.id === "broken"
+                  ? { ...m, check: "failed" as const }
+                  : m,
+            ),
+          },
+        },
+      })
+      .where(eq(schema.providerCredentials.id, cred.id));
+
+    const catalogBody = {
+      openai: {
+        api: "https://gw.example/v1",
+        models: {
+          omitted: {
+            modalities: { input: ["text", "image"] },
+            limit: { context: 64_000, output: 8192 },
+            cost: { input: 1.5, output: 3 },
+          },
+        },
+      },
+    };
+    const listingRows = [
+      {
+        id: "listed",
+        native_endpoints: ["/v1/responses"],
+        context_length: 128_000,
+        max_output_tokens: 4096,
+        pricing: { prompt: "0.000001", completion: "0.000002" },
+        reasoning: { supported_efforts: ["low", "high"] },
+      },
+      { id: "known-caps", input_modalities: ["text", "image"] },
+      { id: "recheck-api", native_endpoints: ["/v1/responses"] },
+      { id: "broken" },
+    ];
+    const fetch = (async (url: string | URL | Request) =>
+      String(url).includes("models.dev")
+        ? Response.json(catalogBody)
+        : Response.json({ data: listingRows })) as unknown as typeof globalThis.fetch;
+
+    const probedModels: string[] = [];
+    const gw = {
+      complete: async (input: Parameters<ModelGateway["complete"]>[0]) => {
+        probedModels.push(input.model);
+        const reads = Object.keys(input.endpointReads ?? {});
+        if (reads.length === 2 || reads[0] === "image") throw new ProviderError("unsupported", false, 415);
+        const messages = input.messages as Array<{
+          content?: Array<{ images?: Array<{ mediaType: string; data: string }> }>;
+        }>;
+        const pdf = messages
+          .flatMap((m) => (Array.isArray(m.content) ? m.content.flatMap((c) => c.images ?? []) : []))
+          .find((img) => img.mediaType === "application/pdf");
+        const code = pdf && /\((\d{6})\) Tj/.exec(Buffer.from(pdf.data, "base64").toString())?.[1];
+        return { text: code ?? "", stopReason: "end_turn" as const };
+      },
+    } as unknown as Pick<ModelGateway, "complete">;
+
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], { ...cloud, fetch }, { gateway: gw })).toEqual({
+      done: 1,
+      failed: 0,
+    });
+
+    const models = (await row(cred.id))?.options.endpoint?.models ?? [];
+    const byId = new Map(models.map((m) => [m.id, m]));
+    for (const model of models) expect(model.catalogCheckedAt).toBeString();
+
+    expect(byId.get("listed")?.discovered).toMatchObject({
+      api: { source: "endpoint", value: "responses" },
+      contextWindow: { source: "endpoint", value: 128_000 },
+      maxOutputTokens: { source: "endpoint", value: 4096 },
+      prices: {
+        input: { source: "endpoint", value: 1000 },
+        output: { source: "endpoint", value: 2000 },
+      },
+      efforts: { source: "endpoint", value: ["low", "high"] },
+      image: { source: "probe", value: false },
+      pdf: { source: "probe", value: true },
+    });
+    expect(byId.get("known-caps")?.discovered).toMatchObject({
+      image: { source: "endpoint", value: true },
+      pdf: { source: "endpoint", value: false },
+    });
+    expect(byId.get("omitted")?.discovered).toMatchObject({
+      contextWindow: { source: "catalog", value: 64_000 },
+      maxOutputTokens: { source: "catalog", value: 8192 },
+      prices: {
+        input: { source: "catalog", value: 1500 },
+        output: { source: "catalog", value: 3000 },
+      },
+      image: { source: "probe", value: false },
+      pdf: { source: "probe", value: true },
+    });
+    expect(byId.get("recheck-api")).toMatchObject({
+      discovered: {
+        api: { source: "endpoint", value: "responses" },
+        image: { source: "probe", value: false },
+        pdf: { source: "probe", value: true },
+      },
+    });
+    expect(byId.get("recheck-api")?.check).toBeUndefined();
+    expect(byId.get("broken")?.discovered).toBeUndefined();
+
+    expect(probedModels.some((m) => m.endsWith(":known-caps"))).toBe(false);
+    expect(probedModels.some((m) => m.endsWith(":broken"))).toBe(false);
+    expect(probedModels.some((m) => m.endsWith(":listed"))).toBe(true);
+    expect(probedModels.some((m) => m.endsWith(":omitted"))).toBe(true);
+    expect(probedModels.some((m) => m.endsWith(":recheck-api"))).toBe(true);
+  });
+
+  test("the boot task falls back to catalog and active probe when /models answers 404", async () => {
+    f = await setup();
+    const cred = await addEndpoint(f, [{ id: "omitted" }]);
+    const catalogBody = {
+      openai: {
+        api: "https://gw.example/v1",
+        models: {
+          omitted: {
+            modalities: { input: ["text", "image"] },
+            limit: { context: 32_000 },
+          },
+        },
+      },
+    };
+    const fetch = (async (url: string | URL | Request) =>
+      String(url).includes("models.dev")
+        ? Response.json(catalogBody)
+        : new Response("not found", { status: 404 })) as unknown as typeof globalThis.fetch;
+
+    const gw = {
+      complete: async (input: Parameters<ModelGateway["complete"]>[0]) => {
+        const reads = Object.keys(input.endpointReads ?? {});
+        if (reads.length === 2 || reads[0] === "image") throw new ProviderError("unsupported", false, 415);
+        const messages = input.messages as Array<{
+          content?: Array<{ images?: Array<{ mediaType: string; data: string }> }>;
+        }>;
+        const pdf = messages
+          .flatMap((m) => (Array.isArray(m.content) ? m.content.flatMap((c) => c.images ?? []) : []))
+          .find((img) => img.mediaType === "application/pdf");
+        const code = pdf && /\((\d{6})\) Tj/.exec(Buffer.from(pdf.data, "base64").toString())?.[1];
+        return { text: code ?? "", stopReason: "end_turn" as const };
+      },
+    } as unknown as Pick<ModelGateway, "complete">;
+
+    expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], { ...cloud, fetch }, { gateway: gw })).toEqual({
+      done: 1,
+      failed: 0,
+    });
+    const stored = (await row(cred.id))?.options.endpoint?.models[0];
+    expect(stored?.catalogCheckedAt).toBeString();
+    expect(stored?.discovered).toMatchObject({
+      contextWindow: { source: "catalog", value: 32_000 },
+      image: { source: "probe", value: false },
+      pdf: { source: "probe", value: true },
+    });
+  });
+
+  test("the boot task writes nothing and does not probe on 401 or offline even when models.dev is reachable", async () => {
+    f = await setup();
+    const cred = await addEndpoint(f, [{ id: "omitted" }]);
+    const before = (await row(cred.id))?.options;
+    const catalogBody = {
+      openai: {
+        api: "https://gw.example/v1",
+        models: { omitted: { modalities: { input: ["text", "image"] }, limit: { context: 32_000 } } },
+      },
+    };
+    let probeCalls = 0;
+    const gw = {
+      complete: async () => {
+        probeCalls++;
+        return { text: "", stopReason: "end_turn" as const };
+      },
+    } as unknown as Pick<ModelGateway, "complete">;
+
+    for (const mode of ["401", "offline"] as const) {
+      const fetch = (async (url: string | URL | Request) => {
+        if (String(url).includes("models.dev")) return Response.json(catalogBody);
+        if (mode === "offline") throw new Error("connect ECONNREFUSED");
+        return new Response("unauthorized", { status: 401 });
+      }) as unknown as typeof globalThis.fetch;
+
+      expect(await rediscoverAllEndpoints(f.db, [f.keyWrapper], { ...cloud, fetch }, { gateway: gw })).toEqual({
+        done: 0,
+        failed: 1,
+      });
+      expect((await row(cred.id))?.options).toEqual(before ?? {});
+      expect(probeCalls).toBe(0);
+    }
+  });
+
+  test("listEndpoint enriches bare/owned proxy models dynamically via models.dev efforts and limits", async () => {
+    f = await setup();
+    const catalogBody = {
+      anthropic: {
+        models: {
+          "claude-sonnet-5-5": {
+            limit: { context: 1_000_000, output: 128_000 },
+            cost: { input: 2, output: 10 },
+            modalities: { input: ["text", "image", "pdf"] },
+            reasoning_options: [{ type: "effort", values: ["low", "medium", "high", "xhigh", "max"] }],
+          },
+        },
+      },
+    };
+    const fetch = (async (url: string | URL | Request) =>
+      String(url).includes("models.dev")
+        ? Response.json(catalogBody)
+        : Response.json({
+            data: [{ id: "sonnet-alias", owned_by: "anthropic", canonical_id: "anthropic/claude-sonnet-5-5" }],
+          })) as unknown as typeof globalThis.fetch;
+    const listed = await listEndpoint(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { style: "openai", baseURL: "https://proxy.example/v1" },
+      { ...cloud, fetch },
+    );
+    expect(listed.models[0]).toMatchObject({
+      id: "sonnet-alias",
+      discovered: {
+        contextWindow: { source: "catalog", value: 1_000_000 },
+        maxOutputTokens: { source: "catalog", value: 128_000 },
+        prices: { input: { source: "catalog", value: 2000 }, output: { source: "catalog", value: 10_000 } },
+        image: { source: "catalog", value: true },
+        pdf: { source: "catalog", value: true },
+        efforts: { source: "catalog", value: ["low", "medium", "high", "xhigh", "max"] },
+      },
+    });
+    expect("hint" in (listed.models[0] ?? {})).toBe(false);
   });
 });

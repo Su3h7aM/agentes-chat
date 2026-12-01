@@ -11902,6 +11902,30 @@
     "picks": "{{provider}} · Dobre wybory"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Automatycznie",
+      "api": "API modelu",
+      "apiFallback": "{{api}} jako zapasowe",
+      "contextWindow": "Okno kontekstu (tokeny)",
+      "maxOutputTokens": "Maksymalna odpowiedź (tokeny)",
+      "cacheRead": "Odczyt pamięci podręcznej",
+      "cacheWrite": "Zapis pamięci podręcznej",
+      "image": "Obraz",
+      "pdf": "PDF",
+      "effort": "Wysiłek rozumowania",
+      "effortHint": "Poziomy akceptowane przez ten model. Bez wyboru obowiązuje lista samego punktu końcowego. Gdy żaden nie jest wymieniony, wysiłek jest wysyłany zgodnie z żądaniem.",
+      "effortFound": "Punkt końcowy wymienia: {{levels}}",
+      "effortEmpty": "Nie wybrano poziomu: decyduje model.",
+      "unknown": "Nieznane",
+      "yes": "Obsługiwane",
+      "no": "Nieobsługiwane",
+      "manual": "Ręcznie",
+      "reset": "Użyj wykrytej wartości",
+      "invalidLimit": "Wpisz liczbę całkowitą dodatnią.",
+      "testing": "Testowanie załączników…",
+      "retest": "Przetestuj załączniki ponownie",
+      "failed": "Nie udało się przetestować załączników."
+    },
     "option": "Inny dostawca",
     "optionSub": "Zgodny z OpenAI lub Claude: bramka, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Nazwa",
@@ -11944,7 +11968,19 @@
     "done": "Gotowe",
     "models": "Modele",
     "modelsTitle": "Modele: {{name}}",
-    "budgetUnpriced": "Model tego agenta nie ma ceny, więc budżet nie może policzyć, ile wydaje. Jego tokeny są liczone."
+    "budgetUnpriced": "Model tego agenta nie ma ceny, więc budżet nie może policzyć, ile wydaje. Jego tokeny są liczone.",
+    "deselectModel": "Odznacz {{model}}",
+    "listedNew_one": "{{count}} nowy model znaleziony poniżej.",
+    "listedNew_other": "{{count}} nowych modeli znalezionych poniżej.",
+    "manageModels": "Zarządzaj modelami",
+    "modelAttachments": "Załączniki",
+    "modelInvalidValues": "Sprawdź nieprawidłowe wartości",
+    "modelLimits": "Limity",
+    "modelMissingPrice": "Brak ceny",
+    "modelPrices": "Ceny",
+    "selectModel": "Wybierz {{model}}",
+    "listedNew_few": "{{count}} nowe modele znalezione poniżej.",
+    "listedNew_many": "{{count}} nowych modeli znalezionych poniżej."
   },
   "timezone": {
     "search": "Szukaj strefy czasowej",
@@ -18620,7 +18656,13 @@
       "serverKey": "Ten klucz jest w ustawieniach serwera.",
       "input": "Nie udało się. Sprawdź, co wpisano, i spróbuj ponownie.",
       "conflict": "Teraz nie można tego zrobić. Odśwież i spróbuj ponownie.",
-      "computer": "Komputer nie mógł tego teraz zrobić. Sprawdź, czy jest włączony, i spróbuj ponownie."
+      "computer": "Komputer nie mógł tego teraz zrobić. Sprawdź, czy jest włączony, i spróbuj ponownie.",
+      "endpointApi": "Sprawdź API punktu końcowego i spróbuj ponownie.",
+      "endpointEfforts": "Sprawdź poziomy wysiłku i spróbuj ponownie.",
+      "endpointLimits": "Sprawdź limity modelu i spróbuj ponownie.",
+      "endpointModelOtherKey": "Ten model może być używany tylko z własnym punktem końcowym.",
+      "endpointModelRemoved": "Ten model nie jest już wymieniony w punkcie końcowym. Wybierz inny model.",
+      "keyProviderMismatch": "Ten model należy do innego dostawcy. Wybierz pasujący klucz lub model."
     },
     "codeSession": {
       "noComputer": "Ten agent nie ma jeszcze komputera. Daj mu go w jego ustawieniach, żeby z nim programować.",

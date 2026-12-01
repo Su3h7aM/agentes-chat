@@ -117,15 +117,16 @@ test("identified model does not inherit other providers' missing capabilities", 
   expect(qualified.discovered?.pdf).toBeUndefined();
 });
 
-test("only explicit hosts identify api-less providers", () => {
+test("unlisted hosts require dynamic payload hints or unique canonicals", () => {
   const catalog = indexEndpointCatalog({
     alpha: { models: { model: { cost: { input: 1 } } } },
     openai: { models: { model: { cost: { input: 2 } } } },
   });
-  for (const url of ["https://api.alpha.example/v1", "https://api.alpha.co/v1"])
+  for (const url of ["https://api.alpha.example/v1", "https://api.openai.com/v1"])
     expect(enrichEndpointModel({ id: "model" }, url, catalog).discovered?.prices).toBeUndefined();
   expect(
-    enrichEndpointModel({ id: "model" }, "https://api.openai.com/v1", catalog).discovered?.prices?.input?.value,
+    enrichEndpointModel({ id: "model" }, "https://proxy.example/v1", catalog, { ownedBy: "openai" }).discovered?.prices
+      ?.input?.value,
   ).toBe(2000);
 });
 
@@ -220,9 +221,9 @@ test("unidentified models discard only stale catalog discovery", () => {
       catalog,
     ),
   ).toEqual({ id: "gpt-4o" });
-  expect(enrichEndpointModel(model, "https://api.openai.com/v1", catalog).discovered?.contextWindow).toEqual(
-    model.discovered.contextWindow,
-  );
+  expect(
+    enrichEndpointModel(model, "https://proxy.example/v1", catalog, { ownedBy: "openai" }).discovered?.contextWindow,
+  ).toEqual(model.discovered.contextWindow);
 });
 
 test("identified catalog discovery refreshes changed values, drops absent values and keeps stronger evidence", () => {
@@ -293,4 +294,53 @@ test("endpoint and probe values beat changed catalog limits and modalities", () 
   expect(enrichEndpointModel({ id: "m", discovered }, "https://alpha.example/v1", catalog).discovered).toEqual(
     discovered,
   );
+});
+
+test("catalog extracts reasoning_options efforts and resolves proxy models dynamically without host hardcodes", () => {
+  const catalog = indexEndpointCatalog({
+    anthropic: {
+      models: {
+        "claude-opus-5-5": {
+          limit: { context: 1_000_000, output: 128_000 },
+          cost: { input: 4, output: 20, cache_read: 0.4, cache_write: 5 },
+          modalities: { input: ["text", "image", "pdf"] },
+          reasoning_options: [{ type: "effort", values: ["low", "medium", "high", "xhigh", "max"] }],
+        },
+      },
+    },
+    openrouter: {
+      api: "https://openrouter.ai/api/v1",
+      models: {
+        "anthropic/claude-opus-5-5": {
+          canonical_model_id: "anthropic/claude-opus-5-5",
+          limit: { context: 1_000_000 },
+        },
+      },
+    },
+  });
+
+  // 1. Bare proxy model resolved uniquely via canonical_model_id (zero host hardcoding).
+  const bare = enrichEndpointModel({ id: "claude-opus-5-5" }, "https://my-proxy.internal/v1", catalog);
+  expect(bare.discovered).toMatchObject({
+    contextWindow: { source: "catalog", value: 1_000_000 },
+    maxOutputTokens: { source: "catalog", value: 128_000 },
+    image: { source: "catalog", value: true },
+    pdf: { source: "catalog", value: true },
+    efforts: { source: "catalog", value: ["low", "medium", "high", "xhigh", "max"] },
+    prices: { input: { source: "catalog", value: 4000 } },
+  });
+
+  // 2. Multi-segment proxy ID (`remote-magpie/anthropic/claude-opus-5-5`) resolves via provider segment.
+  const nested = enrichEndpointModel(
+    { id: "remote-magpie/anthropic/claude-opus-5-5" },
+    "https://my-proxy.internal/v1",
+    catalog,
+  );
+  expect(nested.discovered?.efforts?.value).toEqual(["low", "medium", "high", "xhigh", "max"]);
+
+  // 3. Explicit canonicalId hint wins even if model ID is aliased.
+  const aliased = enrichEndpointModel({ id: "opus-alias" }, "https://my-proxy.internal/v1", catalog, {
+    canonicalId: "anthropic/claude-opus-5-5",
+  });
+  expect(aliased.discovered?.contextWindow?.value).toBe(1_000_000);
 });

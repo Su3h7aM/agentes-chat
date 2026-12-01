@@ -49,16 +49,23 @@ export interface ListedEndpointModel {
     /** Effort tokens the endpoint advertises for this model, lowercase, each once, order as listed. */
     efforts?: ReasoningEffort[];
   };
+  /** Non-persisted upstream identity hints parsed from `/models` for catalog enrichment. */
+  hint?: {
+    canonicalId?: string;
+    ownedBy?: string;
+  };
 }
 
 const tokenLimit = (...values: unknown[]) =>
   values.find((value): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0);
 
+const boolFlag = (value: unknown): boolean | undefined => (typeof value === "boolean" ? value : undefined);
+
 export function inputAttachmentCapabilities(input: string[], fileIsPdf = false): { image?: boolean; pdf?: boolean } {
   const values = input.map((value) => value.trim().toLowerCase());
-  const complete = values.includes("text");
-  const image = values.includes("image");
-  const pdf = values.includes("pdf") || (fileIsPdf && values.includes("file"));
+  const complete = values.includes("text") || values.includes("text/plain");
+  const image = values.some((v) => v === "image" || v.startsWith("image/"));
+  const pdf = values.some((v) => v === "pdf" || v === "application/pdf" || (fileIsPdf && v === "file"));
   return {
     ...(image || complete ? { image } : {}),
     ...(pdf || complete ? { pdf } : {}),
@@ -71,10 +78,16 @@ const API_BY_PATH: Record<string, EndpointApi> = {
   "/v1/responses": "responses",
 };
 
-function listedApi(row: Raw): EndpointApi | undefined {
-  if (!Array.isArray(row.native_endpoints) || row.native_endpoints.length === 0) return undefined;
+const RECOMMENDED_API: Record<string, EndpointApi> = {
+  "chat-completions": "chat",
+  responses: "responses",
+  messages: "messages",
+};
+
+function pathsApi(paths: unknown): EndpointApi | undefined {
+  if (!Array.isArray(paths) || paths.length === 0) return undefined;
   const apis = new Set<EndpointApi>();
-  for (const value of row.native_endpoints) {
+  for (const value of paths) {
     if (typeof value !== "string") return undefined;
     const path = value.endsWith("/") ? value.slice(0, -1) : value;
     const api = Object.hasOwn(API_BY_PATH, path) ? API_BY_PATH[path] : undefined;
@@ -84,66 +97,189 @@ function listedApi(row: Raw): EndpointApi | undefined {
   return apis.size === 1 ? [...apis][0] : undefined;
 }
 
-function pricesPerMillion(pricing: Raw) {
-  const read = (...values: unknown[]) => {
-    for (const value of values) {
-      if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) continue;
-      const usd = Number(value) * 1_000_000;
-      // Match the range the credential API accepts and preserve an explicitly free price.
-      if (Number.isFinite(usd) && usd >= 0 && usd <= 10_000) return usd;
-    }
-  };
+function listedApi(row: Raw, info: Raw | null): EndpointApi | undefined {
+  const native = pathsApi(row.native_endpoints);
+  if (native) return native;
+  if (typeof row.recommended_api === "string" && Object.hasOwn(RECOMMENDED_API, row.recommended_api)) {
+    return RECOMMENDED_API[row.recommended_api];
+  }
+  return pathsApi(info?.supported_endpoints);
+}
+
+function readUsdPrice(scale: number, ...values: unknown[]): number | undefined {
+  for (const value of values) {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) continue;
+    const usd = Number(value) * scale;
+    // Match the range the credential API accepts and preserve an explicitly free price.
+    if (Number.isFinite(usd) && usd >= 0 && usd <= 10_000) return usd;
+  }
+}
+
+function extractPrices(row: Raw, info: Raw | null) {
+  const pricing = obj(row.pricing);
+  const cost = obj(row.cost);
+  const costText = obj(cost?.text);
+  const costInput = obj(costText?.input);
+  const costCache = obj(costInput?.cache);
+  const costOutput = obj(costText?.output);
+  const perToken = 1_000_000;
   return {
-    input: read(pricing.prompt, pricing.input),
-    output: read(pricing.completion, pricing.output),
-    cacheRead: read(pricing.input_cache_read, pricing.cache_read),
-    cacheWrite: read(pricing.input_cache_write, pricing.cache_write),
+    input:
+      readUsdPrice(perToken, pricing?.prompt, pricing?.input, row.input_cost_per_token, info?.input_cost_per_token) ??
+      readUsdPrice(1, costInput?.price, cost?.input),
+    output:
+      readUsdPrice(
+        perToken,
+        pricing?.completion,
+        pricing?.output,
+        row.output_cost_per_token,
+        info?.output_cost_per_token,
+      ) ?? readUsdPrice(1, costOutput?.price, cost?.output),
+    cacheRead:
+      readUsdPrice(
+        perToken,
+        pricing?.input_cache_read,
+        pricing?.cache_read,
+        row.cache_read_input_token_cost,
+        info?.cache_read_input_token_cost,
+      ) ?? readUsdPrice(1, costCache?.read, cost?.cache_read),
+    cacheWrite:
+      readUsdPrice(
+        perToken,
+        pricing?.input_cache_write,
+        pricing?.cache_write,
+        row.cache_creation_input_token_cost,
+        info?.cache_creation_input_token_cost,
+      ) ?? readUsdPrice(1, costCache?.write, cost?.cache_write),
   };
 }
 
-/** The efforts a model's row advertises (`reasoning.supported_efforts`); `null` means the model takes them all. */
-function listedEfforts(row: Raw): ReasoningEffort[] | undefined {
-  const listed = obj(row.reasoning)?.supported_efforts;
-  return listed === null ? [...EFFORT_SCALE] : listedEffortTokens(listed);
+/** Effort levels advertised across OpenRouter, Magpie, Anthropic, OpenCode, CLIProxyAPI, LiteLLM, and models.dev shapes. */
+function listedEfforts(row: Raw, info: Raw | null): ReasoningEffort[] | undefined {
+  const reasoning = obj(row.reasoning);
+  if (reasoning?.supported_efforts === null) return [...EFFORT_SCALE];
+  const openRouter = listedEffortTokens(reasoning?.supported_efforts);
+  if (openRouter) return openRouter;
+
+  const magpieFlat = listedEffortTokens(row.reasoning_levels);
+  if (magpieFlat) return magpieFlat;
+  if (Array.isArray(row.supported_reasoning_levels)) {
+    const magpie = listedEffortTokens(
+      row.supported_reasoning_levels.map((item) => (typeof item === "string" ? item : obj(item)?.effort)),
+    );
+    if (magpie) return magpie;
+  }
+
+  const capabilities = obj(row.capabilities);
+  const capEffort = obj(capabilities?.effort);
+  if (capEffort && capEffort.supported !== false) {
+    const anthropic = listedEffortTokens(EFFORT_SCALE.filter((level) => obj(capEffort[level])?.supported === true));
+    if (anthropic) return anthropic;
+  }
+
+  const openCode = listedEffortTokens(obj(capabilities?.reasoning)?.effort);
+  if (openCode) return openCode;
+
+  const cliProxy = listedEffortTokens(obj(row.thinking)?.levels);
+  if (cliProxy) return cliProxy;
+
+  const extended = listedEffortTokens(
+    row.supported_effort_levels ?? row.reasoning_efforts ?? info?.supported_effort_levels ?? info?.reasoning_efforts,
+  );
+  if (extended) return extended;
+
+  if (Array.isArray(row.reasoning_options)) {
+    const entry = row.reasoning_options.map(obj).find((o) => o?.type === "effort");
+    return listedEffortTokens(entry?.values);
+  }
 }
 
-function listedCapabilities(row: Raw, fileIsPdf: boolean): ListedEndpointModel["caps"] {
+function listedCapabilities(row: Raw, info: Raw | null, fileIsPdf: boolean): ListedEndpointModel["caps"] {
   const top = obj(row.top_provider);
-  const architecture = obj(row.architecture);
-  const modalities = [row.input_modalities, architecture?.input_modalities, obj(row.modalities)?.input].find(
+  const limit = obj(row.limit);
+  const arch = obj(row.architecture);
+  const capabilities = obj(row.capabilities);
+  const pricing = obj(row.pricing);
+  const modalities = [
+    row.input_modalities,
+    arch?.input_modalities,
+    obj(row.modalities)?.input,
+    info?.input_modalities,
+  ].find(
     (value): value is string[] => Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === "string"),
   );
+  const openRouterShaped = Boolean(
+    arch?.input_modalities &&
+      (typeof arch.modality === "string" || pricing?.prompt !== undefined || Array.isArray(row.supported_parameters)),
+  );
+  const fromModalities = modalities ? inputAttachmentCapabilities(modalities, fileIsPdf || openRouterShaped) : {};
+  const image =
+    fromModalities.image ??
+    boolFlag(obj(capabilities?.image_input)?.supported) ??
+    boolFlag(row.supports_vision) ??
+    boolFlag(info?.supports_vision);
+  const pdf =
+    fromModalities.pdf ??
+    boolFlag(obj(capabilities?.pdf_input)?.supported) ??
+    boolFlag(row.supports_pdf_input) ??
+    boolFlag(info?.supports_pdf_input);
   const limits = {
     contextWindow: tokenLimit(
       row.context_length,
       row.context_window,
+      row.max_model_len,
+      row.max_context_length,
+      row.max_input_tokens,
+      row.inputTokenLimit,
+      limit?.context,
       top?.context_length,
       top?.context_window,
-      row.max_input_tokens,
       top?.max_input_tokens,
+      info?.max_input_tokens,
+      info?.context_length,
+      info?.context_window,
     ),
     maxOutputTokens: tokenLimit(
       row.max_output_tokens,
       row.max_completion_tokens,
+      row.max_tokens,
+      row.output_token_limit,
+      row.outputTokenLimit,
+      limit?.output,
       top?.max_output_tokens,
       top?.max_completion_tokens,
+      info?.max_output_tokens,
+      info?.max_tokens,
     ),
   };
-  const prices = pricesPerMillion(obj(row.pricing) ?? {});
-  const efforts = listedEfforts(row);
+  const prices = extractPrices(row, info);
+  const efforts = listedEfforts(row, info);
   const caps = {
     ...(Object.values(limits).some((value) => value !== undefined) ? { limits } : {}),
     ...(Object.values(prices).some((value) => value !== undefined) ? { prices } : {}),
-    ...(modalities ? inputAttachmentCapabilities(modalities, fileIsPdf) : {}),
+    ...(image === undefined ? {} : { image }),
+    ...(pdf === undefined ? {} : { pdf }),
     ...(efforts ? { efforts } : {}),
   };
   return Object.keys(caps).length ? caps : undefined;
 }
 
+function rowHint(row: Raw): ListedEndpointModel["hint"] {
+  const canonicalId = [row.canonical_id, row.canonical_model_id, row.baseModelId, obj(row.litellm_params)?.model]
+    .find((v): v is string => typeof v === "string" && v.trim().length > 0)
+    ?.trim();
+  const ownedBy = [row.owned_by, row.provider]
+    .find((v): v is string => typeof v === "string" && v.trim().length > 0)
+    ?.trim()
+    .toLowerCase();
+  return canonicalId || ownedBy
+    ? { ...(canonicalId ? { canonicalId } : {}), ...(ownedBy ? { ownedBy } : {}) }
+    : undefined;
+}
+
 /**
  * The model ids an endpoint lists: `{ data: [{ id }] }` (OpenAI's and Anthropic's `GET /v1/models`, LiteLLM, vLLM,
- * LM Studio, Ollama's `/v1`), or Ollama's own `{ models: [{ model | name }] }`. Outside data: ids that don't look
- * like one are dropped, repeats too, at most 500.
+ * LM Studio, OpenRouter, OpenCode, Magpie, CLIProxyAPI, Google), or Ollama's own `{ models: [{ model | name }] }`.
  */
 export function parseEndpointModels(body: unknown, options: { fileIsPdf?: boolean } = {}): ListedEndpointModel[] {
   const root = obj(body);
@@ -155,14 +291,21 @@ export function parseEndpointModels(body: unknown, options: { fileIsPdf?: boolea
     const id = r && [r.id, r.model, r.name].find((v): v is string => typeof v === "string");
     if (!id || !MODEL_ID.test(id) || seen.has(id)) continue;
     seen.add(id);
-    const name = r.display_name;
-    const api = listedApi(r);
-    const caps = listedCapabilities(r, options.fileIsPdf === true);
+    const info = obj(r.model_info);
+    const rawName = [
+      r.display_name,
+      r.displayName,
+      typeof r.name === "string" && r.name.trim() !== id && !r.name.trim().startsWith("models/") ? r.name : undefined,
+    ].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+    const api = listedApi(r, info);
+    const caps = listedCapabilities(r, info, options.fileIsPdf === true);
+    const hint = rowHint(r);
     out.push({
       id,
-      ...(typeof name === "string" && name.trim() && name.length <= 120 ? { label: name.trim() } : {}),
+      ...(rawName ? { label: rawName.trim().slice(0, 120) } : {}),
       ...(api ? { api } : {}),
       ...(caps ? { caps } : {}),
+      ...(hint ? { hint } : {}),
     });
     if (out.length >= MAX_LISTED) break;
   }
@@ -229,7 +372,65 @@ export async function listEndpointModels(
   signal: AbortSignal = AbortSignal.timeout(LIST_TIMEOUT_MS),
 ): Promise<ListedEndpointModel[]> {
   const body = await endpointModelList(endpoint, apiKey, http, signal);
-  return parseEndpointModels(body, { fileIsPdf: new URL(endpoint.baseURL).hostname.toLowerCase() === "openrouter.ai" });
+  const parsed = parseEndpointModels(body);
+  if (endpoint.style !== "openai" || parsed.length === 0 || parsed.some((m) => m.caps || m.api)) return parsed;
+  const infoMap = await fetchLiteLlmModelInfo(endpoint.baseURL, apiKey, http, signal);
+  if (!infoMap?.size) return parsed;
+  return parsed.map((model) => {
+    const extra = infoMap.get(model.id);
+    if (!extra) return model;
+    const mergedHint =
+      extra.canonicalId || model.hint
+        ? {
+            ...model.hint,
+            ...(extra.canonicalId ? { canonicalId: model.hint?.canonicalId ?? extra.canonicalId } : {}),
+          }
+        : undefined;
+    return {
+      ...model,
+      ...(extra.api ? { api: extra.api } : {}),
+      ...(extra.caps ? { caps: extra.caps } : {}),
+      ...(mergedHint ? { hint: mergedHint } : {}),
+    };
+  });
+}
+
+async function fetchLiteLlmModelInfo(
+  rawBaseURL: string,
+  apiKey: string,
+  http: typeof fetch,
+  signal: AbortSignal,
+): Promise<Map<string, { api?: EndpointApi; caps?: ListedEndpointModel["caps"]; canonicalId?: string }> | undefined> {
+  const url = `${normalizeEndpointBase(rawBaseURL, "openai").replace(/\/v1$/, "")}/model/info`;
+  try {
+    const res = await http(url, {
+      headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const root = obj(await cappedJson(res, LIST_MAX_BYTES));
+    if (!Array.isArray(root?.data)) return undefined;
+    const map = new Map<string, { api?: EndpointApi; caps?: ListedEndpointModel["caps"]; canonicalId?: string }>();
+    for (const item of root.data) {
+      const r = obj(item);
+      if (!r) continue;
+      const info = obj(r.model_info);
+      const api = listedApi(r, info);
+      const caps = listedCapabilities(r, info, false);
+      const canonicalId = rowHint(r)?.canonicalId;
+      if (!api && !caps && !canonicalId) continue;
+      const entry = { ...(api ? { api } : {}), ...(caps ? { caps } : {}), ...(canonicalId ? { canonicalId } : {}) };
+      for (const name of [r.model_name, info?.id]) {
+        if (typeof name === "string" && MODEL_ID.test(name.trim())) map.set(name.trim(), entry);
+      }
+    }
+    return map;
+  } catch {
+    return undefined;
+  }
 }
 
 /** An endpoint's `GET /models` body (`listEndpointModels`). */

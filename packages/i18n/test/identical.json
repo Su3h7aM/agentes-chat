@@ -254,6 +254,8 @@
       "vault.kindPlural.loginTitle",
       "vault.source.bitwarden.field.clientId",
       "vault.source.bitwarden.field.clientSecret",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamPlan.card.skills",
@@ -590,6 +592,8 @@
       "vault.field.websitePlaceholder",
       "vault.scope.personal",
       "vault.tab.personal",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamPlan.card.skills",
@@ -1065,6 +1069,9 @@
       "vault.row.agents",
       "vault.use.routine",
       "settings.account.agentStyleSimple",
+      "endpoint.capabilities.image",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamPlan.card.routines",
@@ -1688,6 +1695,9 @@
       "vault.source.bitwarden.field.server",
       "vault.tab.team",
       "vault.use.routine",
+      "endpoint.modelLimits",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "endpoint.name",
@@ -2168,6 +2178,8 @@
       "vault.source.bitwarden.field.server",
       "vault.tab.team",
       "vault.use.routine",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "endpoint.priceInShort",
@@ -2807,6 +2819,8 @@
       "vault.source.bitwarden.field.server",
       "vault.tab.team",
       "vault.use.routine",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamPlan.card.routines",
@@ -3162,6 +3176,8 @@
       "wiki.legend.obsidian",
       "wiki.import.source.obsidian",
       "wiki.markdown",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamTemplates.channels.iara",
@@ -3362,6 +3378,8 @@
       "wiki.legend.obsidian",
       "wiki.import.source.obsidian",
       "wiki.markdown",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamTemplates.channels.iara",
@@ -3547,6 +3565,8 @@
       "wiki.legend.obsidian",
       "wiki.import.source.obsidian",
       "wiki.markdown",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamTemplates.channels.iara",
@@ -3870,6 +3890,8 @@
       "vault.kind.login",
       "vault.source.bitwarden.field.folder",
       "vault.source.bitwarden.field.server",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "endpoint.priceInShort",
@@ -4152,6 +4174,8 @@
       "settings.section.vault",
       "vault.field.keyNamePlaceholder",
       "vault.field.websitePlaceholder",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamTemplates.agents.ada.role",
@@ -4471,6 +4495,8 @@
       "vault.kind.login",
       "vault.row.agents",
       "vault.source.bitwarden.field.folder",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamPlan.card.agents",
@@ -4738,6 +4764,8 @@
       "settings.section.vault",
       "vault.field.keyNamePlaceholder",
       "vault.field.websitePlaceholder",
+      "endpoint.capabilities.manual",
+      "endpoint.capabilities.pdf",
       "endpoint.styles.openai",
       "endpoint.styles.anthropic",
       "teamTemplates.channels.iara",
@@ -4798,11 +4826,32 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": ["auth.server.placeholder", "push.ask.minutes"],
-    "es": ["auth.server.placeholder", "push.ask.minutes"],
-    "fr": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
-    "de": ["a11y.agentPlain", "auth.connect.on", "auth.server.line", "auth.server.placeholder"],
-    "it": ["auth.connect.on", "auth.server.line", "auth.server.placeholder", "push.ask.minutes"],
+    "pt-BR": [
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "es": [
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "fr": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "de": [
+      "a11y.agentPlain",
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder"
+    ],
+    "it": [
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
     "nl": [
       "a11y.agent",
       "a11y.agentPlain",
@@ -4811,13 +4860,32 @@
       "auth.server.placeholder",
       "push.ask.minutes"
     ],
-    "ja": ["auth.server.placeholder"],
-    "ko": ["auth.server.placeholder"],
-    "zh-Hans": ["auth.server.placeholder"],
-    "id": ["auth.connect.on", "auth.server.line", "auth.server.placeholder"],
-    "pl": ["a11y.agent", "a11y.agentPlain", "auth.server.placeholder", "push.ask.minutes"],
-    "ru": ["auth.server.placeholder"],
-    "tr": ["auth.server.placeholder"]
+    "ja": [
+      "auth.server.placeholder"
+    ],
+    "ko": [
+      "auth.server.placeholder"
+    ],
+    "zh-Hans": [
+      "auth.server.placeholder"
+    ],
+    "id": [
+      "auth.connect.on",
+      "auth.server.line",
+      "auth.server.placeholder"
+    ],
+    "pl": [
+      "a11y.agent",
+      "a11y.agentPlain",
+      "auth.server.placeholder",
+      "push.ask.minutes"
+    ],
+    "ru": [
+      "auth.server.placeholder"
+    ],
+    "tr": [
+      "auth.server.placeholder"
+    ]
   },
   "mobile-features": {
     "pt-BR": [

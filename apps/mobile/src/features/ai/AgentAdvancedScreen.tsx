@@ -163,18 +163,29 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                       onPress={kind ? () => router.push(`/agent-model/${agentId}` as never) : undefined}
                     />
                   ) : (
-                    <EffortRow
-                      value={effort.value}
-                      onChange={effort.change}
-                      levels={effortLevelsFor(
+                    (() => {
+                      const effortLevels = effortLevelsFor(
                         view.brain,
                         view.brain === "model" ? agent?.model : view.effectiveModel,
                         view.options,
                         models.data?.models,
-                      )}
-                      kind={view.brain}
-                      disabled={!view.canEdit}
-                    />
+                      );
+                      return view.brain === "model" && effortLevels.length === 0 ? (
+                        <GroupedRow
+                          label={t("agentPage.work.brain.effort")}
+                          value={t("agentPage.work.brain.efforts.none")}
+                          sub={t("agentPage.work.brain.effortText.none")}
+                        />
+                      ) : (
+                        <EffortRow
+                          value={effort.value}
+                          onChange={effort.change}
+                          levels={effortLevels}
+                          kind={view.brain}
+                          disabled={!view.canEdit}
+                        />
+                      );
+                    })()
                   )}
                 </GroupedList>
               </>

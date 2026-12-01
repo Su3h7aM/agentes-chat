@@ -1,4 +1,4 @@
-import { catalogModelOf, MODEL_CATALOG } from "@agenteschat/providers/catalog";
+import { catalogModelOf, isCustomModel, MODEL_CATALOG } from "@agenteschat/providers/catalog";
 import { ANTIGRAVITY_LEVEL, speedFits } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
 import type { AgentBrain, BrainKind, BrainOption, BrainSpeed } from "../api/types";
@@ -17,13 +17,12 @@ export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
 export const EFFORT_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "xhigh", "max"];
 const UP_TO_HIGH: readonly EffortLevel[] = ["low", "medium", "high"];
 const FIXED_PLAN_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "max"];
-export type EffortCatalog = readonly { id: string; efforts?: readonly string[] }[];
+export type EffortCatalog = readonly { id: string; efforts?: readonly string[]; endpoint?: unknown }[];
 
 /**
  * The effort levels a model takes on `kind`, lowest first. Check the API catalog first, then the static catalog,
- * then fall back to levels up to high. `model` is a resolved catalog id. The Codex, Grok and Antigravity CLIs stop
- * at high. Cursor, OpenCode and Antigravity slugs that name their level have no effort choices.
- * No `model` at all: the fixed list the pickers before the one AI choice show (a key's three, a plan's four).
+ * then fall back to levels up to high (custom endpoint models return `[]` when none were discovered or configured so
+ * they stay at "Padrão do modelo").
  */
 export function effortLevelsOf(
   kind: BrainKind | undefined,
@@ -33,7 +32,11 @@ export function effortLevelsOf(
   if (model === undefined) return kind === "model" ? UP_TO_HIGH : FIXED_PLAN_LEVELS;
   if (kind === "cursor" || kind === "opencode") return [];
   if (kind === "antigravity" && model && ANTIGRAVITY_LEVEL.test(model)) return [];
-  const reported = model ? known?.find((row) => row.id === model)?.efforts : undefined;
+  const listedRow = model ? known?.find((row) => row.id === model) : undefined;
+  const reported = listedRow?.efforts;
+  if (model && (isCustomModel(model) || model.startsWith("custom:") || listedRow?.endpoint !== undefined)) {
+    return reported?.length ? EFFORT_LEVELS.filter((l) => reported.includes(l)) : [];
+  }
   const listed = reported?.length ? reported : model ? MODEL_CATALOG[catalogModelOf(model) ?? ""]?.efforts : undefined;
   const levels = listed ? EFFORT_LEVELS.filter((l) => listed.includes(l)) : UP_TO_HIGH;
   return kind === "codex" || kind === "grok" || kind === "antigravity"

@@ -11965,6 +11965,8 @@ export const en = {
     picks: "{{provider}} · Good picks",
   },
   endpoint: {
+    listedNew_one: "{{count}} new model found below.",
+    listedNew_other: "{{count}} new models found below.",
     option: "Other provider",
     optionSub: "OpenAI- or Claude-compatible: a gateway, Ollama, vLLM, LM Studio, LiteLLM",
     name: "Name",
@@ -12010,7 +12012,7 @@ export const en = {
       pdf: "PDF",
       effort: "Reasoning effort",
       effortHint:
-        "The levels this model takes. Left alone, the endpoint's own listing decides; when it lists none, an effort is still sent as asked.",
+        "The levels this model takes. Left alone, the endpoint's own listing decides. When it lists none, an effort is still sent as asked.",
       effortFound: "The endpoint lists: {{levels}}",
       effortEmpty: "No level picked: the model decides.",
       unknown: "Unknown",

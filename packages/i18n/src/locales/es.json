@@ -11445,6 +11445,30 @@
     "picks": "{{provider}} · Buenas opciones"
   },
   "endpoint": {
+    "capabilities": {
+      "automatic": "Automático",
+      "api": "API del modelo",
+      "apiFallback": "{{api}} como alternativa",
+      "contextWindow": "Ventana de contexto (tokens)",
+      "maxOutputTokens": "Salida máxima (tokens)",
+      "cacheRead": "Lectura de caché",
+      "cacheWrite": "Escritura de caché",
+      "image": "Imagen",
+      "pdf": "PDF",
+      "effort": "Esfuerzo de razonamiento",
+      "effortHint": "Los niveles que acepta este modelo. Sin elección, vale lo que lista el propio endpoint. Cuando no lista ninguno, el esfuerzo se envía como se pidió.",
+      "effortFound": "El endpoint lista: {{levels}}",
+      "effortEmpty": "Sin nivel elegido: lo decide el modelo.",
+      "unknown": "Desconocido",
+      "yes": "Compatible",
+      "no": "No compatible",
+      "manual": "Manual",
+      "reset": "Usar el valor descubierto",
+      "invalidLimit": "Escriba un número entero positivo.",
+      "testing": "Probando archivos adjuntos…",
+      "retest": "Probar los adjuntos de nuevo",
+      "failed": "No se pudieron probar los adjuntos."
+    },
     "option": "Otro proveedor",
     "optionSub": "Compatible con OpenAI o Claude: un gateway, Ollama, vLLM, LM Studio, LiteLLM",
     "name": "Nombre",
@@ -11487,7 +11511,17 @@
     "done": "Listo",
     "models": "Modelos",
     "modelsTitle": "Modelos de {{name}}",
-    "budgetUnpriced": "El modelo de este agente no tiene precio, así que su presupuesto no puede contar lo que gasta. Sus tokens sí se cuentan."
+    "budgetUnpriced": "El modelo de este agente no tiene precio, así que su presupuesto no puede contar lo que gasta. Sus tokens sí se cuentan.",
+    "deselectModel": "Deseleccionar {{model}}",
+    "listedNew_one": "{{count}} modelo nuevo encontrado abajo.",
+    "listedNew_other": "{{count}} modelos nuevos encontrados abajo.",
+    "manageModels": "Gestionar modelos",
+    "modelAttachments": "Adjuntos",
+    "modelInvalidValues": "Revisar valores no válidos",
+    "modelLimits": "Límites",
+    "modelMissingPrice": "Precio faltante",
+    "modelPrices": "Precios",
+    "selectModel": "Seleccionar {{model}}"
   },
   "timezone": {
     "search": "Buscar zona horaria",
@@ -17930,7 +17964,13 @@
       "serverKey": "Esta clave está en la configuración del servidor.",
       "input": "No funcionó. Revisa lo que completaste e inténtalo de nuevo.",
       "conflict": "Eso no se puede hacer ahora. Actualiza e inténtalo de nuevo.",
-      "computer": "La computadora no pudo hacer esto ahora. Revisa que esté encendida e inténtalo de nuevo."
+      "computer": "La computadora no pudo hacer esto ahora. Revisa que esté encendida e inténtalo de nuevo.",
+      "endpointApi": "Revise la API del endpoint e inténtelo de nuevo.",
+      "endpointEfforts": "Revise los niveles de esfuerzo e inténtelo de nuevo.",
+      "endpointLimits": "Revise los límites del modelo e inténtelo de nuevo.",
+      "endpointModelOtherKey": "Este modelo solo puede usarse con su propio endpoint.",
+      "endpointModelRemoved": "Este modelo ya no aparece en el endpoint. Elija otro modelo.",
+      "keyProviderMismatch": "Este modelo pertenece a otro proveedor. Elija una clave o un modelo compatible."
     },
     "codeSession": {
       "noComputer": "Este agente todavía no tiene computadora. Dale una en su configuración para programar con él.",

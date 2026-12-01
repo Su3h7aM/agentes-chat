@@ -9,6 +9,7 @@ import {
   giveBackLogin,
   loginHolders,
 } from "@agenteschat/client/lib/ai-choice";
+import { type EffortLevel, effortLevel, shownEffort } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { isAuto } from "@agenteschat/client/lib/providers";
 import { type ReactNode, useState } from "react";
@@ -179,7 +180,31 @@ export function AiChoiceFields({
   };
 
   const autoModel = !model || isAuto(model.value);
-  const efforts = active && target.kind !== "mission" ? state.efforts(active, autoModel ? null : model.value) : [];
+  const efforts =
+    active && target.kind !== "mission"
+      ? state.efforts(active, isAuto(model?.value) ? null : (model?.value ?? null))
+      : [];
+  const effort: EffortLevel | null =
+    current?.effort && !isAuto(current.effort) ? shownEffort(effortLevel(current.effort), efforts) : null;
+  const effortName = (e: EffortLevel | null) => t(`agentPage.work.brain.efforts.${e ?? "none"}`);
+  const pickEffort = async () => {
+    if (!current || efforts.length === 0) return;
+    const picked = await pickOne({
+      title: t("mobile.aiHub.choice.effort"),
+      options: [
+        ...(active?.brain === "model" ? [{ key: "", label: effortName(null) }] : []),
+        ...efforts.map((e) => ({ key: e, label: effortName(e) })),
+      ],
+      value: active?.brain === "model" ? (effort ?? "") : effort,
+      lit: true,
+    });
+    // Against what is stored, not shown: a stored level the model doesn't take shows as the one under it, which then
+    // saves when picked.
+    if (picked === null || picked === current.effort) return;
+    const next = picked === "" ? null : (picked as EffortLevel);
+    if (next === (current.effort ?? null)) return;
+    apply({ ...current, effort: next });
+  };
 
   const account = selected ? choiceText(t, selected, i18n.language) : null;
   // Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ.
@@ -209,8 +234,8 @@ export function AiChoiceFields({
             onPress={() => void pickModel()}
           />
         ) : null}
-        {/* Esforço stays under Modelo whatever the model takes, so switching models never moves what is under it. */}
-        {target.kind !== "mission" && (models.length > 0 || efforts.length > 0 || state.loading) ? (
+        {(efforts.length > 0 || (active?.brain === "model" && active.type !== "workspace" && models.length > 0)) &&
+        !autoModel ? (
           <EffortRow
             value={current?.effort}
             onChange={(effort) => current && apply({ ...current, effort })}
