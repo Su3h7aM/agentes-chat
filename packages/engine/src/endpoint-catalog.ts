@@ -3,10 +3,17 @@ import { readCapped } from "@agenteschat/adapters";
 import {
   type EndpointModelDiscovery,
   inputAttachmentCapabilities,
+  listedEffortTokens,
   mergeEndpointDiscovery,
   normalizeEndpointDiscovery,
+  type ReasoningEffort,
 } from "@agenteschat/providers";
 import type { EndpointModel } from "./endpoints";
+
+export type EndpointCatalogHint = {
+  canonicalId?: string;
+  ownedBy?: string;
+};
 
 type Capabilities = {
   contextWindow?: number;
@@ -17,18 +24,13 @@ type Capabilities = {
   cacheWrite?: number;
   image?: boolean;
   pdf?: boolean;
+  efforts?: ReasoningEffort[];
 };
 type Provider = {
   key: string;
   api?: string;
   models: Map<string, Capabilities>;
   canonical: Map<string, Capabilities[]>;
-};
-const HOST_PROVIDERS: Record<string, string> = {
-  "api.openai.com": "openai",
-  "api.anthropic.com": "anthropic",
-  "generativelanguage.googleapis.com": "google",
-  "api.x.ai": "xai",
 };
 const TTL = 24 * 60 * 60 * 1000;
 const RETRY = 60_000;
@@ -57,23 +59,40 @@ function apiPrefix(raw: unknown): string | undefined {
   }
 }
 
+function catalogEfforts(value: unknown): ReasoningEffort[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const entry = value.map(record).find((item) => item.type === "effort");
+  return listedEffortTokens(entry?.values);
+}
+
 export function indexEndpointCatalog(body: unknown) {
   const providers: Provider[] = [];
-  const add = (index: Map<string, Capabilities[]>, id: string, caps: Capabilities) => {
+  const providersByKey = new Map<string, Provider>();
+  const bareCanonicals = new Map<string, Set<string>>();
+  const canonicalEntries = new Map<string, Capabilities[]>();
+  const add = <T>(index: Map<string, T[]>, id: string, entry: T) => {
     const entries = index.get(id);
-    if (entries) entries.push(caps);
-    else index.set(id, [caps]);
+    if (entries) entries.push(entry);
+    else index.set(id, [entry]);
+  };
+  const addCanonicalKey = (alias: string, canonicalId: string) => {
+    const set = bareCanonicals.get(alias);
+    if (set) set.add(canonicalId);
+    else bareCanonicals.set(alias, new Set([canonicalId]));
   };
   for (const [key, rawProvider] of Object.entries(record(body))) {
     const provider = record(rawProvider);
     const models = new Map<string, Capabilities>();
     const providerCanonical = new Map<string, Capabilities[]>();
-    providers.push({ key, api: apiPrefix(provider.api), models, canonical: providerCanonical });
+    const entry: Provider = { key, api: apiPrefix(provider.api), models, canonical: providerCanonical };
+    providers.push(entry);
+    providersByKey.set(key, entry);
     for (const [id, rawModel] of Object.entries(record(provider.models))) {
       const model = record(rawModel);
       const input = record(model.modalities).input;
       const limits = record(model.limit);
       const cost = record(model.cost);
+      const efforts = catalogEfforts(model.reasoning_options);
       const caps: Capabilities = {
         contextWindow: tokens(limits.context),
         maxOutputTokens: tokens(limits.output),
@@ -84,14 +103,27 @@ export function indexEndpointCatalog(body: unknown) {
         ...(Array.isArray(input) && input.every((item) => typeof item === "string")
           ? inputAttachmentCapabilities(input)
           : {}),
+        ...(efforts ? { efforts } : {}),
       };
       models.set(id, caps);
-      if (typeof model.canonical_model_id === "string") {
-        add(providerCanonical, model.canonical_model_id, caps);
+      if (typeof model.canonical_model_id === "string" && model.canonical_model_id.trim()) {
+        const canonical = model.canonical_model_id.trim();
+        add(providerCanonical, canonical, caps);
+        add(canonicalEntries, canonical, caps);
+        if (canonical.includes("/")) {
+          const slash = id.lastIndexOf("/");
+          addCanonicalKey(id, canonical);
+          if (slash >= 0) addCanonicalKey(id.slice(slash + 1), canonical);
+        }
       }
     }
   }
-  return { providers: providers.sort((a, b) => (b.api?.length ?? 0) - (a.api?.length ?? 0)) };
+  return {
+    providers: providers.sort((a, b) => (b.api?.length ?? 0) - (a.api?.length ?? 0)),
+    providersByKey,
+    bareCanonicals,
+    canonicalEntries,
+  };
 }
 
 type Catalog = ReturnType<typeof indexEndpointCatalog>;
@@ -138,38 +170,120 @@ function withoutCatalogDiscovery(value: EndpointModelDiscovery | undefined): End
   return Object.keys(kept).length ? kept : undefined;
 }
 
-// models.dev names no effort support, so enrichment never writes `efforts`: an endpoint's own listing (or a manual
-// override) stays the only source, kept by `withoutCatalogDiscovery` and `mergeEndpointDiscovery` untouched.
-export function enrichEndpointModel(model: EndpointModel, baseURL: string, catalog: Catalog): EndpointModel {
+function lookupInProvider(provider: Provider, modelId: string, canonicalId?: string): Capabilities | undefined {
+  const slash = modelId.indexOf("/");
+  const bare = slash < 0 ? modelId : modelId.slice(slash + 1);
+  const lookupId = slash < 0 || modelId.slice(0, slash) === provider.key ? bare : modelId;
+  const exact = provider.models.get(modelId) ?? provider.models.get(lookupId);
+  if (exact) return exact;
+  if (canonicalId) {
+    const byHint = provider.canonical.get(canonicalId);
+    if (byHint?.length === 1) return byHint[0];
+  }
+  const aliases = provider.canonical.get(modelId) ?? provider.canonical.get(lookupId);
+  return aliases?.length === 1 ? aliases[0] : undefined;
+}
+
+function resolveCanonical(catalog: Catalog, key: string): string | undefined {
+  const canonicals = catalog.bareCanonicals.get(key);
+  if (!canonicals || canonicals.size === 0) return undefined;
+  if (canonicals.size === 1) return [...canonicals][0];
+  const suffix = `/${key}`;
+  const exactMatches = [...canonicals].filter((c) => c.endsWith(suffix));
+  return exactMatches.length === 1 ? exactMatches[0] : undefined;
+}
+
+function lookupCatalogModel(
+  modelId: string,
+  baseURL: string,
+  catalog: Catalog,
+  hint?: EndpointCatalogHint,
+): Capabilities | undefined {
   const base = apiPrefix(baseURL);
-  const slash = model.id.indexOf("/");
-  const bare = slash < 0 ? model.id : model.id.slice(slash + 1);
   const urlMatches = catalog.providers.filter(({ api }) => api && (api === base || base?.startsWith(`${api}/`)));
   const longest = urlMatches[0]?.api?.length;
   const urlProviders = urlMatches.filter((p) => p.api?.length === longest);
-  let host = "";
-  try {
-    host = new globalThis.URL(baseURL).hostname.toLowerCase();
-  } catch {}
-  const nameMatches = catalog.providers.filter(
-    (p) => !p.api && ((slash > 0 && model.id.slice(0, slash) === p.key) || HOST_PROVIDERS[host] === p.key),
-  );
-  const candidates = urlProviders.length ? urlProviders : nameMatches;
-  const provider = candidates.length === 1 ? candidates[0] : undefined;
-  const lookupId = slash < 0 || model.id.slice(0, slash) === provider?.key ? bare : model.id;
-  const exact = provider?.models.get(model.id) ?? provider?.models.get(lookupId);
-  const aliases = provider?.canonical.get(model.id) ?? provider?.canonical.get(lookupId);
-  const known = exact ?? (aliases?.length === 1 ? aliases[0] : undefined);
+  if (urlProviders.length > 0) {
+    return urlProviders.length === 1 && urlProviders[0]
+      ? lookupInProvider(urlProviders[0], modelId, hint?.canonicalId)
+      : undefined;
+  }
+
+  // Layer 2: Unlisted custom proxy URL — match using explicit provider/canonical hints or qualified IDs.
+  if (hint?.canonicalId?.includes("/")) {
+    const slash = hint.canonicalId.indexOf("/");
+    const prov = catalog.providersByKey.get(hint.canonicalId.slice(0, slash));
+    const found = prov && lookupInProvider(prov, hint.canonicalId.slice(slash + 1), hint.canonicalId);
+    if (found) return found;
+  }
+  let explicitSinglePrefixUnmatched = false;
+  const firstSlash = modelId.indexOf("/");
+  if (firstSlash > 0) {
+    const firstProv = catalog.providersByKey.get(modelId.slice(0, firstSlash));
+    if (firstProv) {
+      const found = lookupInProvider(firstProv, modelId, hint?.canonicalId);
+      if (found) return found;
+      if (modelId.indexOf("/", firstSlash + 1) < 0) explicitSinglePrefixUnmatched = true;
+    }
+    const lastSlash = modelId.lastIndexOf("/");
+    if (lastSlash > firstSlash) {
+      const prefix = modelId.slice(0, lastSlash);
+      const segSlash = prefix.lastIndexOf("/");
+      const secondLast = segSlash < 0 ? prefix : prefix.slice(segSlash + 1);
+      const suffixModel = modelId.slice(lastSlash + 1);
+      const nestedProv = catalog.providersByKey.get(secondLast);
+      if (nestedProv) {
+        const found = lookupInProvider(nestedProv, suffixModel, hint?.canonicalId);
+        if (found) return found;
+      }
+    }
+  }
+  if (hint?.ownedBy) {
+    const ownedProv = catalog.providersByKey.get(hint.ownedBy);
+    if (ownedProv) {
+      const bare = modelId.includes("/") ? modelId.slice(modelId.lastIndexOf("/") + 1) : modelId;
+      const found = lookupInProvider(ownedProv, modelId, hint.canonicalId) ?? lookupInProvider(ownedProv, bare);
+      if (found) return found;
+    }
+  }
+  if (explicitSinglePrefixUnmatched) return undefined;
+
+  // Layer 3: Bare/unprefixed proxy model ID — resolve only via a sole canonical identity in models.dev.
+  const bare = modelId.includes("/") ? modelId.slice(modelId.lastIndexOf("/") + 1) : modelId;
+  const canonical =
+    (hint?.canonicalId && !hint.canonicalId.includes("/") ? resolveCanonical(catalog, hint.canonicalId) : undefined) ??
+    resolveCanonical(catalog, modelId) ??
+    (bare !== modelId ? resolveCanonical(catalog, bare) : undefined);
+  if (!canonical) return undefined;
+  const slash = canonical.indexOf("/");
+  if (slash > 0) {
+    const ownerProv = catalog.providersByKey.get(canonical.slice(0, slash));
+    if (ownerProv) {
+      const found = lookupInProvider(ownerProv, canonical.slice(slash + 1), canonical);
+      if (found) return found;
+    }
+  }
+  const entries = catalog.canonicalEntries.get(canonical);
+  return entries?.length === 1 ? entries[0] : undefined;
+}
+
+export function enrichEndpointModel(
+  model: EndpointModel,
+  baseURL: string,
+  catalog: Catalog,
+  hint?: EndpointCatalogHint,
+): EndpointModel {
+  const known = lookupCatalogModel(model.id, baseURL, catalog, hint);
   const normalized = normalizeEndpointDiscovery(model.discovered);
   const existing = withoutCatalogDiscovery(normalized);
   const now = new Date().toISOString();
   const discovered: EndpointModelDiscovery = {};
-  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf"] as const) {
+  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf", "efforts"] as const) {
     const value = known?.[key];
     if (value !== undefined && !existing?.[key]) {
       const prior = normalized?.[key];
       const field =
-        prior?.source === "catalog" && prior.value === value
+        prior?.source === "catalog" && isDeepStrictEqual(prior.value, value)
           ? prior
           : { value, source: "catalog" as const, discoveredAt: now };
       Object.assign(discovered, { [key]: field });

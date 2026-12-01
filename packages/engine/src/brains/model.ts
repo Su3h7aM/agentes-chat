@@ -1,5 +1,6 @@
 import {
   agentOutputTokens,
+  isCustomModel,
   type ModelMessage,
   type ModelRequest,
   modelInfo,
@@ -168,6 +169,7 @@ export class ModelBrain implements Brain {
  */
 export function turnEffort(model: string, effort: BrainTurn["effort"]): ModelRequest["effort"] {
   if (effort) return effort;
+  if (isCustomModel(model) || model.startsWith("custom:")) return undefined;
   const info = modelInfo(model);
   // Discovering a workspace endpoint's limits must not change an unset effort into an explicit high.
   if (info?.provider === "custom") return undefined;

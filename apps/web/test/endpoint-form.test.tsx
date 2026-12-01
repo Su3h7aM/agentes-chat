@@ -17,6 +17,42 @@ const click = async (el: Element) => {
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 
 describe("Outro provedor in Settings › Chaves de IA", () => {
+  test("Modelos → Buscar modelos updates active metadata, leaves new models unchecked and reports them", async () => {
+    const at = "2026-11-01T10:00:00.000Z";
+    const discovered = { efforts: { source: "endpoint" as const, value: ["high"], discoveredAt: at } };
+    const state = seedState({
+      credentials: [
+        {
+          id: "saved-gw",
+          provider: "custom",
+          label: "My gateway",
+          keyHint: "4567",
+          endpoint: {
+            style: "openai",
+            baseURL: "https://gw.example/v1",
+            models: [{ id: "active", overrides: { api: "responses" } }],
+          },
+          createdAt: at,
+          revokedAt: null,
+        },
+      ],
+      endpointList: { baseURL: "https://gw.example/v1", models: [{ id: "active", discovered }, { id: "new" }] },
+    });
+    await renderApp(`/org/${ORG_ID}/settings/keys`, { api: createFakeApi(state) });
+    await settle(5);
+    expect(screen().queryByRole("button", { name: "Atualizar modelos" })).toBeNull();
+    await click(screen().getByRole("button", { name: "Modelos" }));
+    const dialog = screen().getByRole("dialog", { name: "Modelos de My gateway" });
+    await click(within(dialog).getByRole("button", { name: "Buscar modelos" }));
+    expect(within(dialog).getByText("1 novo modelo encontrado abaixo.")).toBeTruthy();
+    expect(within(dialog).getByRole("checkbox", { name: "active" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByRole("checkbox", { name: "new" }).getAttribute("aria-checked")).toBe("false");
+    await click(within(dialog).getByRole("button", { name: "Salvar e testar de novo" }));
+    expect(state.calls.find((c) => c.method === "agents.setEndpointModels")?.args[2]).toEqual([
+      { id: "active", overrides: { api: "responses" }, discovered },
+    ]);
+  });
+
   test("named, its models fetched and typed, prices on one, saved and tested: each model's result shows", async () => {
     const state = seedState({
       endpointList: {

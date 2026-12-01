@@ -117,6 +117,7 @@ export function EndpointForm({
   const input = [fieldText("callout"), styles.input, { color: c.ink }];
   const locked = saving || listing;
 
+  const [listedNew, setListedNew] = useState(0);
   const fetchModels = async () => {
     const requestedBaseURL = draft.baseURL.trim();
     setListing(true);
@@ -130,6 +131,9 @@ export function EndpointForm({
               baseURL: draft.baseURL.trim(),
               apiKey: draft.apiKey.trim() || undefined,
             },
+      );
+      setListedNew(
+        credential && !r.error ? r.models.filter((m) => !draft.models.some((old) => old.id === m.id)).length : 0,
       );
       setDraft((d) =>
         credential || d.baseURL.trim() === requestedBaseURL
@@ -341,6 +345,11 @@ export function EndpointForm({
         {listError ? (
           <Note icon="x" inset>
             {t("endpoint.listFailed", { error: listError })}
+          </Note>
+        ) : null}
+        {listedNew > 0 ? (
+          <Note icon="info" inset>
+            {t("endpoint.listedNew", { count: listedNew })}
           </Note>
         ) : null}
         {draft.models.length > 0 ? (

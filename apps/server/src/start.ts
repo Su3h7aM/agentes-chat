@@ -95,6 +95,7 @@ import {
   publicHostAddress,
   publicHttpsFetch,
   queueEmbeddingBackfill,
+  rediscoverAllEndpoints,
   relayCredentials,
   resolveHostDns,
   retireHostTokens,
@@ -630,13 +631,18 @@ async function boot(
         if (renamed > 0) log.info("computers named after their model and owner", { renamed });
       },
     },
-    // Search's stored folded words for rows from before migration 0443. Last: on a big database it takes a while.
+    // Custom endpoints saved before capability discovery run full discovery once on upgrade (ADR 0146 §8).
     {
-      name: "search-fold-tsv",
+      name: "endpoint-model-discovery",
       once: true,
       run: async () => {
-        const filled = await backfillFoldedSearch(database.db);
-        if (filled > 0) log.info("search documents' folded words stored", { filled });
+        const r = await rediscoverAllEndpoints(
+          database.db,
+          keyWrappers(),
+          { allowPrivate: allowsPrivateEndpoints(config) },
+          { gateway: engine.gateway },
+        );
+        if (r.done > 0 || r.failed > 0) log.info("custom endpoints rediscovered", r);
       },
     },
   ];

@@ -57,10 +57,12 @@ test("an agent's call with no server cap gets the model's room at its effort, wi
   f = undefined as unknown as Fixture;
 });
 
-test("no effort set: high only where the model's output limit is known, else the provider's default", () => {
+test("no effort set: high only where the model's output limit is known, else the provider's default; custom models stay unset", () => {
   expect(turnEffort("claude-opus-5-5", undefined)).toBe("high");
   expect(turnEffort("gpt-6.2-sol", undefined)).toBeUndefined();
   expect(turnEffort("gpt-6.2-sol", "low")).toBe("low");
+  expect(turnEffort("custom:00000000-0000-0000-0000-000000000001:reasoner", undefined)).toBeUndefined();
+  expect(turnEffort("custom:00000000-0000-0000-0000-000000000001:reasoner", "low")).toBe("low");
 });
 
 test("a model whose limit no row knows: its provider's refusal names it, the call goes again within it, the key keeps it", async () => {

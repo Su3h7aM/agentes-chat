@@ -143,6 +143,7 @@ export function EndpointForm({
     setOpenModel((open) => (open === id ? null : open));
     typedBox.current?.focus();
   };
+  const [listedNew, setListedNew] = useState(0);
   const fetchModels = () => {
     const input = credential
       ? { credentialId: credential.id }
@@ -151,7 +152,10 @@ export function EndpointForm({
           apiKey: draft.apiKey.trim() || undefined,
         };
     list.mutate(input, {
-      onSuccess: (r) =>
+      onSuccess: (r) => {
+        setListedNew(
+          credential && !r.error ? r.models.filter((m) => !draft.models.some((old) => old.id === m.id)).length : 0,
+        );
         setDraft((d) =>
           credential || d.baseURL.trim() === input.baseURL
             ? {
@@ -160,7 +164,8 @@ export function EndpointForm({
                 listingStyle: r.listingStyle ?? d.listingStyle,
               }
             : d,
-        ),
+        );
+      },
     });
   };
   const showResults = (cred: Credential, checks: EndpointCheck[]) => {
@@ -359,6 +364,11 @@ export function EndpointForm({
                 </span>
               </button>
             </div>
+            {listedNew > 0 && (
+              <p className="small muted" role="status">
+                {t("endpoint.listedNew", { count: listedNew })}
+              </p>
+            )}
             {searching && (
               <SearchField
                 aria-label={t("endpoint.search")}
