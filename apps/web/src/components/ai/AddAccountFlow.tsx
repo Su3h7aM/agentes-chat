@@ -131,6 +131,7 @@ export function AddAccount(props: AddAccountProps) {
   // login is left on the computer with none to think for.
   const [attempt, setAttempt] = useState(0);
   const [signedIn, setSignedIn] = useState<string[]>([]);
+  const signedInIds = new Set(signedIn);
   const { fanOut, onAdded } = props;
   // A new sign-in where the person already has that plan's account on that computer: Entrar de novo on it first
   // (already chosen when it's signed out), Outra conta beside it. Decided once, so the account signing in doesn't
@@ -194,7 +195,7 @@ export function AddAccount(props: AddAccountProps) {
         key={`${attempt}:${chosen}`}
         {...props}
         {...again}
-        {...(fanOut ? { fanOut: fanOut.filter((x) => !signedIn.includes(x.id)) } : {})}
+        {...(fanOut ? { fanOut: fanOut.filter((x) => !signedInIds.has(x.id)) } : {})}
         onAdded={(account, target) => {
           if (target) setSignedIn((s) => [...s, target]);
           onAdded(account, target);

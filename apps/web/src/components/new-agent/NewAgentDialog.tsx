@@ -416,7 +416,9 @@ export function NewAgentDialog({
       .filter((s) => s.defaultForNewAgents || titles.some((x) => x && (norm(s.name) === x || norm(s.name).includes(x))))
       .map((s) => s.id);
   };
-  const chosenSkills = (draft.skills ?? suggestedSkills(sel)).filter((id) => lib.some((s) => s.id === id));
+  const libIds = new Set(lib.map((s) => s.id));
+  const chosenSkills = (draft.skills ?? suggestedSkills(sel)).filter((id) => libIds.has(id));
+  const chosenSkillIds = new Set(chosenSkills);
   const skillName = (id: string) => lib.find((s) => s.id === id)?.name ?? "";
 
   // Name ideas while an agent from scratch has none: a pool that fits what it will do, else the usual one.
@@ -685,7 +687,7 @@ export function NewAgentDialog({
           api.skills.setForAgent(
             org.id,
             agent.id,
-            skills.map((s) => ({ skillId: s.id, enabled: chosenSkills.includes(s.id) })),
+            skills.map((s) => ({ skillId: s.id, enabled: chosenSkillIds.has(s.id) })),
           ),
         );
       // Its AI was set after it was made: what the workspace knew of who can think is from before it existed.
@@ -755,7 +757,7 @@ export function NewAgentDialog({
     setPending(null);
     forgetReturn();
   }, [pending, connectedApps]);
-  const skillsLeft = lib.filter((s) => !chosenSkills.includes(s.id));
+  const skillsLeft = lib.filter((s) => !chosenSkillIds.has(s.id));
   const appName = (id: string) => {
     const def = defs.get(id);
     return def ? connectorName(t, def) : id;
@@ -838,13 +840,9 @@ export function NewAgentDialog({
     }
     const suggestedThen = suggestedSkills("proposal");
     for (const id of toggled(chosenSkills, suggestedThen))
-      change(
-        `skill:${id}`,
-        <Icon name="book" size={16} />,
-        skillName(id),
-        chosenSkills.includes(id) ? added : removed,
-        { skills: chosenSkills.includes(id) ? chosenSkills.filter((x) => x !== id) : [...chosenSkills, id] },
-      );
+      change(`skill:${id}`, <Icon name="book" size={16} />, skillName(id), chosenSkillIds.has(id) ? added : removed, {
+        skills: chosenSkillIds.has(id) ? chosenSkills.filter((x) => x !== id) : [...chosenSkills, id],
+      });
     const nowChannels = draft.channels ?? [];
     for (const id of toggled(nowChannels, was.channels ?? []))
       change(

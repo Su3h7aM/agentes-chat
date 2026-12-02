@@ -339,17 +339,18 @@ function RenameDialog({
       width={420}
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!name || busy) return;
           setBusy(true);
-          api.machines.renameAccount(org.id, account.machineId, account.id, name).then(
-            () => onSaved(name),
-            () => {
-              toast.show(t("agentPage.work.failed"), "error");
-              setBusy(false);
-            },
-          );
+          try {
+            await api.machines.renameAccount(org.id, account.machineId, account.id, name);
+          } catch {
+            toast.show(t("agentPage.work.failed"), "error");
+            setBusy(false);
+            return;
+          }
+          onSaved(name);
         }}
       >
         <Locked when={busy}>

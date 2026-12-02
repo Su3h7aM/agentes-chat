@@ -52,8 +52,9 @@ export function AppsPickerDialog({
   );
   const found = searchCatalog(offered, q, (d) => `${connectorName(t, d)} ${connectorDescription(t, d)}`);
   const byName = (a: ConnectorDef, b: ConnectorDef) => connectorName(t, a).localeCompare(connectorName(t, b));
+  const suggestedIds = new Set(suggested);
   const top = suggested.flatMap((id) => found.filter((d) => d.id === id));
-  const rest = found.filter((d) => !suggested.includes(d.id));
+  const rest = found.filter((d) => !suggestedIds.has(d.id));
   // The rest: what is connected here first (one click away), then the catalog by name.
   const groups = [
     {
