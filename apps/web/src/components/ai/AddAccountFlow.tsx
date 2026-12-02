@@ -22,7 +22,7 @@ import { GEMINI_ENTERPRISE_PROVIDER, planKeyFits, signInKey } from "@agenteschat
 import { accountCodeAad, INSECURE_CONTEXT, sealSecret } from "@agenteschat/client/lib/secret-box";
 import { AffixInput, Button, cx, Icon, InfoHint, Locked, ProviderLogo, SettingNote, SwapLabel } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -140,13 +140,12 @@ export function AddAccount(props: AddAccountProps) {
   const ai = useAiAccounts(org.id, offers);
   const [reuse, setReuse] = useState<MachineAccount | null>();
   const [pick, setPick] = useState<"again" | "new">();
-  useEffect(() => {
-    if (reuse !== undefined || (offers && ai.isPending)) return;
+  if (reuse === undefined && (!offers || !ai.isPending)) {
     const found = offers
       ? reusableAccount(ai.data?.accounts, { machineId: props.machineId, kind: props.kind, provider: props.provider })
       : undefined;
     setReuse(found ?? null);
-  }, [reuse, offers, ai.isPending, ai.data, props.machineId, props.kind, props.provider]);
+  }
   if (reuse === undefined) return <Icon name="spinner" size={14} />;
   const chosen = reuse ? (pick ?? (signInOf(reuse) === "signed_out" ? "again" : undefined)) : "new";
   const label = reuse ? accountInLine(t, reuse) : "";
@@ -335,7 +334,6 @@ function AddAccountFlow({
   /** The link the browser wouldn't copy (WebKit refuses a write once the click's gesture is spent), shown to copy by hand. */
   const [linkToCopy, setLinkToCopy] = useState<string | null>(null);
   // Signed in, but not as the account it was for (the hint): theirs to use or not.
-  const [other, setOther] = useState<MachineAccount | null>(null);
   // "Usar" on another account a sign-in again came back as (`keptSignIn`): on its way, or why it didn't go.
   const [keeping, setKeeping] = useState(false);
   const [keepFailed, setKeepFailed] = useState<string | null>(null);
@@ -395,7 +393,6 @@ function AddAccountFlow({
     );
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per mount ("Tentar de novo" remounts)
   useEffect(() => {
     gone.current = false;
     return () => {
@@ -405,7 +402,7 @@ function AddAccountFlow({
       for (const run of runs)
         void api.machines.cancelAccountLogin(org.id, run.machineId, run.loginId).catch(() => undefined);
     };
-  }, []);
+  }, [api, org.id]);
 
   const begun = login !== null || fan.length > 0;
   useEffect(() => {
@@ -413,16 +410,18 @@ function AddAccountFlow({
     return () => onSigningIn?.(false);
   }, [begun, onSigningIn]);
 
+  const account = result?.state === "done" ? result.account : undefined;
+  const other = account && otherThanHint(hint, account) ? account : null;
+  const reportAccount = useEffectEvent((signedIn: MachineAccount) => onAdded(signedIn));
   useEffect(() => {
     if (!result || result.state === "waiting" || !login) return;
     // Ended on the computer: nothing left to stop.
     running.current = running.current.filter((r) => r.loginId !== login.loginId);
-    if (result.state === "done" && result.account && !reported.current) {
+    if (account && !other && !reported.current) {
       reported.current = true;
-      if (otherThanHint(hint, result.account)) setOther(result.account);
-      else onAdded(result.account);
+      reportAccount(account);
     }
-  }, [result, login, hint, onAdded]);
+  }, [result, login, account, other]);
 
   /** One login a key went to (`fanOut`) ended on the computer. */
   const fanEnd = (loginId: string, end: AccountLoginStatus) => {
@@ -639,7 +638,7 @@ function AddAccountFlow({
             aria-describedby={keyHintId}
             onChange={(e) => take(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 if (valid && ready && !loading) void send();
               }
@@ -1145,6 +1144,9 @@ function LoginWatch({
   const status = useAccountLogin(org.id, machineId, loginId);
   const end = status.data;
   const read = loginRead(status);
-  useEffect(() => onRead(loginId, end, read), [end, read, loginId, onRead]);
+  const notify = useEffectEvent((id: string, result: AccountLoginStatus | undefined, status: LoginRead) =>
+    onRead(id, result, status),
+  );
+  useEffect(() => notify(loginId, end, read), [end, read, loginId]);
   return null;
 }

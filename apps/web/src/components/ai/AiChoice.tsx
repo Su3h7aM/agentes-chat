@@ -30,7 +30,7 @@ import {
   type SelectOption,
 } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
 import "./ai-choice.css";
@@ -285,9 +285,7 @@ export function AiChoiceFields({
     pending !== null &&
     (sameChoice(state.rows, state.current, pending.choice) ||
       (!state.saving && !state.refreshing && !sameChoice(state.rows, state.current, pending.before)));
-  useEffect(() => {
-    if (reconciled) setPending(null);
-  }, [reconciled]);
+  if (reconciled) setPending(null);
   const shown = value ?? (reconciled ? null : pending?.choice) ?? state.current;
   const row = rowOfChoice(state.rows, shown) ?? (shown ? undefined : state.selected) ?? undefined;
   const locked = disabled || !state.canEdit || state.saving;
