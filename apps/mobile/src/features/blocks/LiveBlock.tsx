@@ -3,7 +3,7 @@ import { type BlockEvent, blockEvent, blockPage, DRAFT_SETTLE_MS } from "@agente
 import { chartRamp } from "@agenteschat/ui/sky/chart";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -99,7 +99,9 @@ function BlockWebView({
   const c = useColors();
   const theme = scheme === "dark" ? "dark" : "light";
   const sharedRef = useRef(shared);
-  sharedRef.current = shared;
+  useLayoutEffect(() => {
+    sharedRef.current = shared;
+  }, [shared]);
 
   // Built once per block: a new theme is sent to it, and a rebuild would lose what the person set.
   // biome-ignore lint/correctness/useExhaustiveDependencies: see above; `life`: a page the system ended comes back
@@ -215,6 +217,7 @@ export function LiveBlock({
   const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
   const [run, setRun] = useState(screen || (keptOf(blockKey).run ?? false));
   const changedAt = useRef(0);
+  const draftText = useRef<string | undefined>(undefined);
   // Taller than the card: cut with a fade, "Ver mais" under it, which opens it whole for good.
   const tall = !screen && height > INLINE_HEIGHT;
   const openWhole = () => {
@@ -234,10 +237,11 @@ export function LiveBlock({
       if (e.type === "state") fromPage(e.state, e.used);
       if (e.type === "draw") void draw(e.name, e.options);
       if (e.type !== "draft") return;
-      setDraft((old) => {
-        if (old?.text !== e.text) changedAt.current = Date.now();
-        return e;
-      });
+      if (draftText.current !== e.text) {
+        draftText.current = e.text;
+        changedAt.current = Date.now();
+      }
+      setDraft(e);
     },
     [fromPage, draw],
   );

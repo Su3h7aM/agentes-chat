@@ -1,7 +1,7 @@
 import { useLinkingURL } from "expo-linking";
 import { usePathname } from "expo-router";
 import { ShareIntentModule, useShareIntent } from "expo-share-intent";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { reportError } from "@/lib/error-reports";
 import { router } from "@/ui/navigation";
@@ -37,9 +37,13 @@ export function ShareInbox() {
   const url = useLinkingURL();
   const pathname = usePathname();
   const where = useRef(pathname);
-  where.current = pathname;
+  useLayoutEffect(() => {
+    where.current = pathname;
+  }, [pathname]);
   const link = useRef(url);
-  link.current = url;
+  useLayoutEffect(() => {
+    link.current = url;
+  }, [url]);
   // The link whose share was taken (or reported lost): it is asked for no more.
   const settled = useRef<string | null>(null);
   useEffect(() => {
@@ -55,11 +59,13 @@ export function ShareInbox() {
 
   useEffect(() => {
     if (Platform.OS !== "ios" || !isShareLink(url) || settled.current === url) return;
-    const timers = SHARE_ASK_AGAIN_MS.map((ms) =>
-      setTimeout(() => {
-        if (settled.current !== url) void ShareIntentModule?.getShareIntent(url);
-      }, ms),
-    );
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const ms of SHARE_ASK_AGAIN_MS)
+      timers.push(
+        setTimeout(() => {
+          if (settled.current !== url) void ShareIntentModule?.getShareIntent(url);
+        }, ms),
+      );
     const lost = setTimeout(() => {
       if (settled.current === url) return;
       settled.current = url;

@@ -1,7 +1,7 @@
 import { useAuthConfig } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { markTerms, searchTerms } from "@agenteschat/client/lib/search-filters";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,7 +36,9 @@ export function useFoundSettings(q: string): FoundSetting[] {
 export function useOpenSetting() {
   const pickers = useMePickers();
   const latest = useRef(pickers);
-  latest.current = pickers;
+  useLayoutEffect(() => {
+    latest.current = pickers;
+  }, [pickers]);
   return useCallback((entry: SettingEntry) => {
     if (entry.pick === "sounds") latest.current.pickSound();
     else if (entry.pick === "appearance") latest.current.pickTheme();

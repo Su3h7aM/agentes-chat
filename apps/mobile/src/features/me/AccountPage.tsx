@@ -13,7 +13,7 @@ import { isEmail } from "@agenteschat/client/lib/text";
 import { filterZones, type ZoneOption, zoneOptions } from "@agenteschat/ui/timezones";
 import { type SheetDetent, TrueSheet } from "@lodev09/react-native-true-sheet";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -642,7 +642,9 @@ function ZoneSheetRows({
   );
   // One pick for every row, whatever the owner hands down on each render: the rows stay as they were drawn.
   const pickRef = useRef(onPick);
-  pickRef.current = onPick;
+  useLayoutEffect(() => {
+    pickRef.current = onPick;
+  }, [onPick]);
   const pick = useCallback((zone: string) => pickRef.current(zone), []);
   // A group starts after a header (or the top) and ends before the next one (or the end).
   const edge = (i: number) => {

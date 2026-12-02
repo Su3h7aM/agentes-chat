@@ -23,7 +23,7 @@ import { canClearAll, teamWatchOf } from "@agenteschat/client/lib/notifications"
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, {
@@ -189,7 +189,10 @@ export function ActivityScreen() {
     (filter === "all" || filter === "waiting") &&
     !reduced;
   const hadWaiting = useRef(false);
-  if (waiting.length > 0) hadWaiting.current = true;
+  const waitingNow = waiting.length > 0;
+  useLayoutEffect(() => {
+    if (waitingNow) hadWaiting.current = true;
+  }, [waitingNow]);
   const cheer = clear && hadWaiting.current;
   useEffect(() => {
     if (clear) hadWaiting.current = false;

@@ -19,7 +19,7 @@ import {
   suggestedLevels,
 } from "@agenteschat/client/lib/setup-checklist";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
@@ -472,7 +472,9 @@ export function useDoneSay<S extends string>(ready: boolean, doneNow: readonly S
   const seen = useRef<Set<S> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const say = useRef(sayOf);
-  say.current = sayOf;
+  useLayoutEffect(() => {
+    say.current = sayOf;
+  }, [sayOf]);
   const doneKey = doneNow.join();
   useEffect(() => {
     if (!ready) return;

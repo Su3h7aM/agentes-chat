@@ -27,7 +27,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useNavigation } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
@@ -151,7 +151,9 @@ export function useRevealHere(
   const waiting = useRevealFor(fileId);
   const inView = useFileInView();
   const latest = useRef(show);
-  latest.current = show;
+  useLayoutEffect(() => {
+    latest.current = show;
+  }, [show]);
   useEffect(() => {
     if (!waiting || !inView || !ready) return;
     takeReveal(fileId);

@@ -14,7 +14,7 @@ import {
   requestRecordingPermissionsAsync,
 } from "expo-audio";
 import { File, Paths } from "expo-file-system";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Alert, AppState, Linking, Platform } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -192,7 +192,9 @@ export function useVoiceTake(target: VoiceTarget) {
    * the same stretch twice. */
   const ending = useRef(false);
   const targetRef = useRef(target);
-  targetRef.current = target;
+  useLayoutEffect(() => {
+    targetRef.current = target;
+  }, [target]);
   /** The microphone's permission as last read: known granted, the hold starts with no wait on the system. */
   const granted = useRef<boolean | null>(null);
   /** The recorder getting ready while the finger is down (`warm`): true once it is ready to record at once. */

@@ -53,7 +53,7 @@ import { modelChoices, usableModels } from "@agenteschat/client/lib/providers";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Image } from "expo-image";
 import { useNavigation } from "expo-router";
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -172,9 +172,9 @@ export function NewAgentScreen({
   const orgId = useOrgId();
   const proposal = useAgentProposal(orgId, proposalId);
   // The draft as it was when it opened: once created here the proposal is closed, and the form stays on.
-  const opened = useRef<AgentProposal | null>(null);
-  if (proposal.data?.canDecide && opened.current?.messageId !== proposal.data.messageId) opened.current = proposal.data;
-  if (proposalId && !opened.current) {
+  const [opened, setOpened] = useState<AgentProposal | null>(null);
+  if (proposal.data?.canDecide && opened?.messageId !== proposal.data.messageId) setOpened(proposal.data);
+  if (proposalId && !opened) {
     // Nothing to go on with: the bar's back leaves.
     return (
       <SettingsPage title={t("newAgent.title")}>
@@ -199,7 +199,7 @@ export function NewAgentScreen({
       </SettingsPage>
     );
   }
-  return <FlowStart what={initialWhat} from={opened.current} channelId={channelId} accountId={accountId} />;
+  return <FlowStart what={initialWhat} from={opened} channelId={channelId} accountId={accountId} />;
 }
 
 /**
@@ -288,8 +288,10 @@ function StepBody({ step, ...props }: StepProps & { step: PhoneStep }) {
 function useDraft(): NewAgentDraft | null {
   const live = useNewAgent();
   const last = useRef(live);
-  if (live) last.current = live;
-  return last.current;
+  useLayoutEffect(() => {
+    if (live) last.current = live;
+  }, [live]);
+  return live ?? last.current;
 }
 
 /** Where the step stands, as the bar's subtitle ("2 of 4"); a step opened from Revisar to change it counts nothing. */

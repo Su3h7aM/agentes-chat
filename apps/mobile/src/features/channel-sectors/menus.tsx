@@ -2,7 +2,7 @@ import { useChannels, useDuplicateChannel, useMuteChannel } from "@agenteschat/c
 import { errorText } from "@agenteschat/client/lib/errors";
 import { managesChannel } from "@agenteschat/client/lib/permissions";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -150,7 +150,9 @@ export function useRowMenus() {
   };
   // One function for every render (the rows are memoized), always running the latest menu.
   const latest = useRef({ rowMenu, rowActions });
-  latest.current = { rowMenu, rowActions };
+  useLayoutEffect(() => {
+    latest.current = { rowMenu, rowActions };
+  });
   const openRowMenu = useCallback((r: ConversationRow) => latest.current.rowMenu(r), []);
   const rowActionsOf = useCallback((r: ConversationRow) => latest.current.rowActions(r), []);
   // The swipe's words for a row: its menu's pin action's, without making the whole menu; null: none.

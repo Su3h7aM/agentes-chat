@@ -1,5 +1,15 @@
 import { TrueSheet } from "@lodev09/react-native-true-sheet";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Keyboard, ScrollView, type ScrollViewInstance } from "react-native";
 import { SHEET_X, SheetContent, useSheetBody, useSheetProps } from "@/ui";
 import { SheetLists } from "@/ui/Grouped";
@@ -41,7 +51,9 @@ export function SheetHostProvider({ children }: { children: ReactNode }) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [open, setOpen] = useState(false);
   const stepsRef = useRef(steps);
-  stepsRef.current = steps;
+  useLayoutEffect(() => {
+    stepsRef.current = steps;
+  }, [steps]);
   const sheets = useRef(new Map<string, TrueSheet>());
   const seq = useRef(0);
   const isOpen = useRef(false);
@@ -115,7 +127,8 @@ export function SheetHostProvider({ children }: { children: ReactNode }) {
           start(next);
           return;
         }
-        setSteps((list) => [...list, { key: `step-${++seq.current}`, content: next }]);
+        const key = `step-${++seq.current}`;
+        setSteps((list) => [...list, { key, content: next }]);
       },
       back: () => {
         const list = stepsRef.current;

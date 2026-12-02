@@ -1,7 +1,7 @@
 import type { ConnectLink } from "@agenteschat/client";
 import { newComputerOf } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -81,10 +81,10 @@ function AppFlow() {
   const { org } = useOrg();
   const meId = useMeId();
   const list = useDevices();
-  const known = useRef<Set<string> | null>(null);
+  const [known, setKnown] = useState<Set<string> | null>(null);
   // From a list read now, not the cache: a computer that joined while nothing watched isn't the new one.
-  if (!known.current && list.data && !list.isFetching) known.current = new Set(list.data.devices.map((d) => d.id));
-  const found = known.current ? newComputerOf(list.data?.devices, known.current, meId ?? undefined) : undefined;
+  if (!known && list.data && !list.isFetching) setKnown(new Set(list.data.devices.map((d) => d.id)));
+  const found = known ? newComputerOf(list.data?.devices, known, meId ?? undefined) : undefined;
   const state = found ? "done" : "now";
   return (
     <SettingsPage

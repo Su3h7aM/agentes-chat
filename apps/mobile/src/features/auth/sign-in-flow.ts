@@ -1,5 +1,5 @@
 import type { SignInOptions } from "@agenteschat/client";
-import { useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 /*
  * Sign in and sign up as pushed screens: the e-mail first (`/sign-in`, `/sign-up`), then each step the server's answer
@@ -95,7 +95,10 @@ export function useSignInFlow(id: string): SignInFlow | null {
 export function useSignInStepFlow(id: string) {
   const live = useSignInFlow(id);
   const last = useRef<SignInFlow | null>(null);
-  if (live) last.current = live;
-  const opened = useRef(last.current !== null);
-  return { flow: last.current, opened: opened.current };
+  const flow = live ?? last.current;
+  const opened = useRef(flow !== null);
+  useLayoutEffect(() => {
+    if (live) last.current = live;
+  }, [live]);
+  return { flow, opened: opened.current };
 }

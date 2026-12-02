@@ -11,7 +11,7 @@ import {
 } from "@agenteschat/ui/blocks/spec";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -474,7 +474,9 @@ function Slider({
     said.value = value;
   }, [value, said]);
   const shareNow = useRef(share);
-  shareNow.current = share;
+  useLayoutEffect(() => {
+    shareNow.current = share;
+  }, [share]);
   // Let go between two steps: the thumb lands on the step the value took.
   const settle = () => {
     x.value = withTiming(shareNow.current, { duration: 120, easing: motion.easeOut });

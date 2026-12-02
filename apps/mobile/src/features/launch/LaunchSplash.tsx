@@ -2,7 +2,7 @@ import { drawAgent, type Pose } from "@agenteschat/ui/agent/engine";
 import { Canvas, createPicture, Path, Picture, type SkPicture, usePathValue } from "@shopify/react-native-skia";
 import { BlurView } from "expo-blur";
 import { useNetworkState } from "expo-network";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -134,7 +134,9 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   }, [asking, reduced, up]);
 
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
   const finish = useCallback(() => done.current(), []);
   useEffect(() => {
     if (!found) return;
