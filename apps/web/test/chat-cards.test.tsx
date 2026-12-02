@@ -5,7 +5,7 @@ setupDom();
 
 import type { AgentAction, LiveWork, Message, Run } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
@@ -36,7 +36,9 @@ const call = (id: string, tool: string, over: Partial<LiveWork> = {}): LiveWork 
 let show: (work: LiveWork[], done: boolean) => void = () => {};
 function Live({ work, done }: { work: LiveWork[]; done: boolean }) {
   const [now, setNow] = useState({ work, done });
-  show = (w, d) => setNow({ work: w, done: d });
+  useLayoutEffect(() => {
+    show = (w, d) => setNow({ work: w, done: d });
+  }, []);
   return <LiveTools work={now.work} agentName="Ada" done={now.done} />;
 }
 const rerender = (work: LiveWork[], done = false) => act(async () => show(work, done));

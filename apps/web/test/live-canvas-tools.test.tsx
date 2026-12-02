@@ -14,6 +14,7 @@ import {
 import { addShape, readShapes, type ShapeView } from "@agenteschat/live";
 import type { PeerUser } from "@agenteschat/live/awareness";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import type * as Y from "yjs";
 import { Canvas } from "@/components/live/canvas";
 import { layerRows } from "@/components/live/canvas/layers";
@@ -57,8 +58,10 @@ function Harness({
   agent?: Agent | null;
 }) {
   const live = useLiveRoom(ORG_ID, file.id, { socketFactory, baseUrl: "https://app.example.com", me: ME });
+  useLayoutEffect(() => {
+    if (live.room && live.loaded) onRoom(live.room);
+  }, [live.room, live.loaded, onRoom]);
   if (!live.room || !live.loaded) return null;
-  onRoom(live.room);
   return (
     <FileAgentContext.Provider value={agent}>
       <Canvas
