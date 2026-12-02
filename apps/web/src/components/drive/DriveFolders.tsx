@@ -25,7 +25,7 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { type DragEvent, type MouseEvent, useEffect, useState } from "react";
+import { type DragEvent, type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
@@ -105,9 +105,11 @@ function NameDialog({
   const { t } = useTranslation();
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [previous, setPrevious] = useState({ open, initial });
+  if (previous.open !== open || previous.initial !== initial) {
+    setPrevious({ open, initial });
     if (open) setName(initial);
-  }, [open, initial]);
+  }
   const empty = !name.trim();
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={title} closeLabel={t("common.close")} width={420}>
@@ -164,14 +166,17 @@ function MoveDialog({
   onMove: (folderId: string | null) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const [dest, setDest] = useState(TOP);
+  const [dest, setDest] = useState(from ?? TOP);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!drag) return;
-    setDest(from ? from : TOP);
-    setQ("");
-  }, [drag, from]);
+  const [previous, setPrevious] = useState({ drag, from });
+  if (previous.drag !== drag || previous.from !== from) {
+    setPrevious({ drag, from });
+    if (drag) {
+      setDest(from ?? TOP);
+      setQ("");
+    }
+  }
   const blocked = new Set((drag?.folders ?? []).flatMap((id) => [...folderAndInside(folders, id)]));
   const needle = q.trim().toLocaleLowerCase();
   const outline = folderOutline(folders).filter(({ folder }) => !blocked.has(folder.id));

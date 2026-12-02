@@ -515,8 +515,7 @@ function ItemDialog({
     setTried(true);
     if (Object.keys(draftErrors(t, item.kind, draft, secret ?? undefined, secret !== null)).length > 0) return;
     setSaving(true);
-    const saved = await actions.update(item.id, patch);
-    setSaving(false);
+    const saved = await actions.update(item.id, patch).finally(() => setSaving(false));
     if (!saved) return;
     toast.show(t("vault.item.saved"));
     onClose();

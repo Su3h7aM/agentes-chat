@@ -11,7 +11,7 @@ import {
   taskSeconds,
 } from "@agenteschat/client/lib/missions";
 import { Button, DetailsDialog, Icon, type IconName, Segmented } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkingFace } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -275,13 +275,17 @@ function TaskLog({ task, live }: { task: MachineTask; live: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const output = useTaskOutput(org.id, task.id, true);
-  const [lines, setLines] = useState<string[]>([]);
-  useEffect(() => {
-    if (output.data) setLines(output.data.lines);
-  }, [output.data]);
-  useEffect(() => {
-    if (live) setLines((prev) => appendOutputLine(prev, task.lastLine));
-  }, [live, task.lastLine]);
+  const lastLine = live ? task.lastLine : null;
+  const [log, setLog] = useState(() => ({
+    source: output.data,
+    lastLine,
+    lines: appendOutputLine(output.data?.lines ?? [], lastLine),
+  }));
+  if (log.source !== output.data || log.lastLine !== lastLine) {
+    const lines = log.source !== output.data && output.data ? output.data.lines : log.lines;
+    setLog({ source: output.data, lastLine, lines: appendOutputLine(lines, lastLine) });
+  }
+  const { lines } = log;
   const empty = lines.length === 0;
   return (
     <div className="mi-log-wrap">

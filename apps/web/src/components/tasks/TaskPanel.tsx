@@ -14,7 +14,7 @@ import {
 } from "@agenteschat/client/lib/task-manager";
 import { formatDuration } from "@agenteschat/client/lib/work";
 import { Button, Chip, GroupHeading, PixelStop } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -72,11 +72,11 @@ export function TaskPanel({
   const steps = useTaskSteps(org.id, runId, working ? TASK_MANAGER_POLL_MS : false);
   // Once it stops working its steps are asked once more, so its last call says how it ended.
   const refetch = steps.refetch;
-  const [wasWorking, setWasWorking] = useState(working);
+  const wasWorking = useRef(working);
   useEffect(() => {
-    if (wasWorking && !working) void refetch();
-    setWasWorking(working);
-  }, [working, wasWorking, refetch]);
+    if (wasWorking.current && !working) void refetch();
+    wasWorking.current = working;
+  }, [working, refetch]);
   const [sent, setSent] = useState<string | null>(null);
 
   const source = last ?? ended;

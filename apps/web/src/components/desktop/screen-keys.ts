@@ -48,6 +48,7 @@ export function useScreenKeys({
     /** Caps Lock and Num Lock as the last key had them: noVNC syncs the computer's to what each key it gets says. */
     let locks: KeyboardEventInit = {};
     let tick: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
     // On noVNC's own canvas, not a picture held over it while the mode switches (`holdPicture`). Cancelable: the
     // dialog's own Esc listener sees a replayed Esc too, and must be able to keep the dialog open.
     const replay = (type: "keydown" | "keyup", init: KeyboardEventInit) => {
@@ -75,7 +76,10 @@ export function useScreenKeys({
       // With no code, noVNC presses and lets go of the key's character.
       else for (const key of text) replay("keydown", { key, ...locks });
     };
-    const copied = () => copyBack(nextCopy(waiting), (text, written) => on.current.onCopied(text, written));
+    const copied = () =>
+      copyBack(nextCopy(waiting), (text, written) => {
+        if (!disposed) on.current.onCopied(text, written);
+      });
     const keydown = (e: KeyboardEvent) => {
       e.stopPropagation();
       locks = locksOf(e);
@@ -133,6 +137,7 @@ export function useScreenKeys({
     ];
     for (const [name, fn] of listeners) el.addEventListener(name, fn);
     return () => {
+      disposed = true;
       for (const [name, fn] of listeners) el.removeEventListener(name, fn);
       clearTimeout(tick);
       blur();

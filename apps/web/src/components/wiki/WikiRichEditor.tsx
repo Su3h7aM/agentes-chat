@@ -173,19 +173,19 @@ export const WikiRichEditor = forwardRef<
   );
   useImperativeHandle(ref, () => ({ markdown: read, focus: () => box.current?.focus() }), [read]);
 
-  // The page goes in once; afterwards the browser owns the text (React never re-renders it).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the editor opens
+  const [initial] = useState({ value, title, autoFocus });
+  // The page goes in once; afterwards the browser owns the text.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const rich = richFromMarkdown(value, { title });
+    const rich = richFromMarkdown(initial.value, { title: initial.title });
     el.innerHTML = rich.html;
     const snapshots = new Map<number, string>();
     for (const c of Array.from(el.children) as HTMLElement[])
       if (c.dataset.b !== undefined) snapshots.set(Number(c.dataset.b), c.outerHTML);
-    doc.current = { original: value, sources: rich.sources, snapshots, lead: rich.lead };
-    if (autoFocus) el.focus();
-  }, []);
+    doc.current = { original: initial.value, sources: rich.sources, snapshots, lead: rich.lead };
+    if (initial.autoFocus) el.focus();
+  }, [initial]);
 
   const emit = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);

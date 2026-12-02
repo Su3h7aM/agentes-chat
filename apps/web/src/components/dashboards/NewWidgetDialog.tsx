@@ -49,7 +49,7 @@ import {
   type WidgetSpec,
 } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPickerDialog } from "@/components/agents/AgentPickerDialog";
@@ -92,15 +92,16 @@ export interface NewWidgetDialogProps {
  * on. Used by a board's page and by Home.
  */
 export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask" }: NewWidgetDialogProps) {
+  if (!open) return null;
+  return <OpenNewWidgetDialog orgId={orgId} onClose={onClose} dashboardId={dashboardId} tab={tab} />;
+}
+
+function OpenNewWidgetDialog({ orgId, onClose, dashboardId, tab }: Omit<NewWidgetDialogProps, "open">) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<Mode>(tab);
-  // Closed: the next opening starts the way it was asked to.
-  useEffect(() => {
-    if (!open) setMode(tab);
-  }, [open, tab]);
+  const [mode, setMode] = useState<Mode>(tab ?? "ask");
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={mode === "pin" ? t("dashboards.newWidget.pinTitle") : t("dashboards.newWidget.title")}
       description={mode === "pin" ? t("dashboards.newWidget.pinSubtitle") : t("dashboards.newWidget.cardSubtitle")}
@@ -108,9 +109,7 @@ export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask"
       width={620}
       className="db-dialog nw"
     >
-      {open && (
-        <NewWidgetBody orgId={orgId} dashboardId={dashboardId} mode={mode} setMode={setMode} onClose={onClose} />
-      )}
+      <NewWidgetBody orgId={orgId} dashboardId={dashboardId} mode={mode} setMode={setMode} onClose={onClose} />
     </Dialog>
   );
 }
@@ -324,11 +323,11 @@ function NewWidgetBody({
     void test.mutateAsync(input).then(made, refused);
   };
   // Once per dialog: a status the server still disagrees with can't test again and again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `runTest` changes each render; once its agent has an AI
+  const retryWithAi = useEffectEvent(runTest);
   useEffect(() => {
     if (!aiBack || retested.current) return;
     retested.current = true;
-    runTest();
+    retryWithAi();
   }, [aiBack]);
 
   /** Stop: the build ends (its draft goes, and its run with it) and the ask is back as it was written. */

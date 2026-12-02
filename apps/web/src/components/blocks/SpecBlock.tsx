@@ -10,7 +10,7 @@ import {
   parseBlockSpec,
   viewBlock,
 } from "@agenteschat/ui/blocks/spec";
-import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChartAccent, ChartView } from "@/components/ChartBlock";
 import { useOrg } from "@/components/org-context";
@@ -402,17 +402,14 @@ function MoreLabel() {
 
 /** The block's answer, large. A value the server just drew rolls into place, the same moment for everyone. */
 function Result({ label, text, change }: { label: string; text: string; change: BlockChange | undefined }) {
-  const first = useRef(true);
   const [roll, setRoll] = useState(0);
   // A new draw is a new `at`.
   const drawnAt = change?.drawn ? change.at : null;
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+  const [previousDraw, setPreviousDraw] = useState(drawnAt);
+  if (drawnAt !== previousDraw) {
+    setPreviousDraw(drawnAt);
     if (drawnAt) setRoll((n) => n + 1);
-  }, [drawnAt]);
+  }
   return (
     <div className="spec-block__result">
       <span>{label}</span>

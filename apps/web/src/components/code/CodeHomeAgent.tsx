@@ -90,10 +90,12 @@ export function CodeHomeAgent({
     home?.addEventListener("pointermove", move);
     home?.addEventListener("pointerleave", leave);
     let frame = 0;
+    let running = false;
     let last = performance.now();
     let seen = true;
     let disposed = false;
     const tick = (t: number) => {
+      if (disposed) return;
       const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
       last = t;
       const k = 1 - Math.exp(-dt * 3.2);
@@ -101,10 +103,11 @@ export function CodeHomeAgent({
       now.y += (aim.y - now.y) * k;
       view.draw(TILT.yaw * now.x, TILT.pitch * now.y, idlePose(t / 1000, seed).blink, (t - born) / 1000);
       if (seen && !document.hidden) frame = requestAnimationFrame(tick);
-      else frame = 0;
+      else running = false;
     };
     const resume = () => {
-      if (disposed || frame || !seen || document.hidden) return;
+      if (disposed || running || !seen || document.hidden) return;
+      running = true;
       last = performance.now();
       frame = requestAnimationFrame(tick);
     };

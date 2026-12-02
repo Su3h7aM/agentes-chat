@@ -23,8 +23,11 @@ import {
   type CSSProperties,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -96,10 +99,6 @@ export function TimeGrid({
   const { t, i18n } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
-  const gestureRef = useRef<Gesture | null>(null);
-  useLayoutEffect(() => {
-    gestureRef.current = gesture;
-  }, [gesture]);
   const suppressClick = useRef(false);
   const bars = layoutBars(items, days);
   const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
@@ -108,13 +107,12 @@ export function TimeGrid({
   // Opens scrolled to ~07:00 or a little before the first event (once per set of days).
   const daysKey = days.map(toYmd).join(",");
   const scrolledFor = useRef("");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll once per set of days, when items first arrive
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || loading || scrolledFor.current === daysKey) return;
     scrolledFor.current = daysKey;
     el.scrollTop = (initialScrollMinutes(items, days) / 60) * HOUR_PX;
-  }, [daysKey, loading]);
+  }, [daysKey, loading, items, days]);
 
   // How tall each block and reminder is drawn: a name that wraps reaches past its slot, and what starts under it
   // then goes beside it, never under it (`layoutDay`). For one set of days at one width they only grow
@@ -123,12 +121,12 @@ export function TimeGrid({
   // height. The grid's own width, not the scroll area's: a scrollbar that comes and goes with what is drawn must not
   // start it over.
   const [measured, setMeasured] = useState<{ at: string; days: readonly DayMeasure[] }>(() => ({ at: "", days: [] }));
-  const held = days.map((d) => dayItemsKey(items, d));
+  const held = useMemo(() => days.map((d) => dayItemsKey(items, d)), [days, items]);
   const heightsOn = (i: number) => {
     const day = measured.at.startsWith(`${daysKey}@`) ? measured.days[i] : undefined;
     return day ? keptHeights(day.heights, day.held, held[i] as string) : NO_HEIGHTS;
   };
-  useLayoutEffect(() => {
+  const measure = useCallback(() => {
     const at = `${daysKey}@${scroller.current?.parentElement?.clientWidth ?? 0}`;
     const cols = scroller.current?.querySelectorAll<HTMLElement>(".cal-week__col");
     const next = held.map((h, i): DayMeasure => {
@@ -140,7 +138,16 @@ export function TimeGrid({
       return was?.held === h && was.heights === heights ? was : { held: h, heights };
     });
     if (measured.at !== at || next.some((day, i) => day !== measured.days[i])) setMeasured({ at, days: next });
-  });
+  }, [daysKey, held, measured]);
+  useLayoutEffect(() => {
+    measure();
+    const grid = scroller.current?.parentElement;
+    if (!grid || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    for (const item of grid.querySelectorAll<HTMLElement>("[data-measure]")) observer.observe(item);
+    return () => observer.disconnect();
+  }, [measure]);
 
   const colAt = (clientX: number, clientY: number) => {
     const hit = typeof document.elementFromPoint === "function" ? document.elementFromPoint(clientX, clientY) : null;
@@ -148,54 +155,57 @@ export function TimeGrid({
     return col ? Number(col.dataset.colIndex) : null;
   };
 
-  // Pointer moves and the release, wherever the pointer goes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: listen while a gesture lasts; the latest state is in a ref
-  useEffect(() => {
-    if (!gesture) return;
-    const move = (e: PointerEvent) => {
-      const g = gestureRef.current;
-      if (!g) return;
-      const dx = e.clientX - g.x0;
-      const dy = e.clientY - g.y0;
+  const moving = gesture !== null;
+  const move = useEffectEvent((e: PointerEvent) => {
+    const over = colAt(e.clientX, e.clientY);
+    const { clientX, clientY } = e;
+    setGesture((g) => {
+      if (!g) return g;
+      const dx = clientX - g.x0;
+      const dy = clientY - g.y0;
       const moved = g.moved || Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP;
       if (g.kind === "create") {
-        setGesture({ ...g, colY1: g.colY0 + dy, moved });
-        return;
+        return { ...g, colY1: g.colY0 + dy, moved };
       }
       const dMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
-      const over = g.kind === "move" ? colAt(e.clientX, e.clientY) : null;
-      setGesture({ ...g, dMin, dDay: over === null ? g.dDay : over - g.dayIndex, moved });
-    };
-    const up = () => {
-      const g = gestureRef.current;
-      setGesture(null);
-      if (!g) return;
-      const day = days[g.dayIndex];
-      if (!day) return;
-      if (g.kind === "create") {
-        onCreate(dragRange(day, g.colY0, g.moved ? g.colY1 : g.colY0));
-        return;
-      }
-      if (!g.moved || !g.item) return;
-      suppressClick.current = true;
-      const it = g.item;
-      if (g.kind === "move") {
-        const start = addMinutes(shiftDays(it.start, g.dDay), g.dMin);
-        onMove(it, { start, end: new Date(start.getTime() + (it.end.getTime() - it.start.getTime())) });
-      } else {
-        const end = addMinutes(it.end, g.dMin);
-        onMove(it, { start: it.start, end: end > it.start ? end : addMinutes(it.start, SNAP_MIN) });
-      }
-    };
-    window.addEventListener("pointermove", move);
+      return { ...g, dMin, dDay: g.kind === "move" && over !== null ? over - g.dayIndex : g.dDay, moved };
+    });
+  });
+  const finish = useEffectEvent((e: PointerEvent) => {
+    const g = gesture;
+    setGesture(null);
+    if (!g || e.type === "pointercancel") return;
+    const day = days[g.dayIndex];
+    if (!day) return;
+    if (g.kind === "create") {
+      onCreate(dragRange(day, g.colY0, g.moved ? g.colY1 : g.colY0));
+      return;
+    }
+    if (!g.moved || !g.item) return;
+    suppressClick.current = true;
+    const it = g.item;
+    if (g.kind === "move") {
+      const start = addMinutes(shiftDays(it.start, g.dDay), g.dMin);
+      onMove(it, { start, end: new Date(start.getTime() + (it.end.getTime() - it.start.getTime())) });
+    } else {
+      const end = addMinutes(it.end, g.dMin);
+      onMove(it, { start: it.start, end: end > it.start ? end : addMinutes(it.start, SNAP_MIN) });
+    }
+  });
+  // Pointer moves and the release, wherever the pointer goes.
+  useEffect(() => {
+    if (!moving) return;
+    const update = (e: PointerEvent) => move(e);
+    const up = (e: PointerEvent) => finish(e);
+    window.addEventListener("pointermove", update);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     return () => {
-      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointermove", update);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
     };
-  }, [gesture !== null]);
+  }, [moving]);
 
   const startCreate = (e: ReactPointerEvent<HTMLDivElement>, dayIndex: number) => {
     if (e.button !== 0 || e.target !== e.currentTarget) return;

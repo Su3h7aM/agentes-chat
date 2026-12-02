@@ -57,7 +57,10 @@ export function LodiCursor() {
   const lodi = dir.agents.find(isRightHand);
   const pointer = useRef<HTMLSpanElement>(null);
   const at = useRef<Point>({ x: 0, y: 0 });
-  const [shown, setShown] = useState(false);
+  const [shownFor, setShownFor] = useState<Arrival | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const raf = useRef(0);
+  const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const live = useRef({ drawerOpen: false, compact: false, lodi: false });
   const drawerOpen = drawer?.open ?? false;
   const compact = drawer?.compact ?? false;
@@ -71,6 +74,7 @@ export function LodiCursor() {
     step({ presses, instant, ...to }) {
       const el = pointer.current;
       if (!el) return;
+      cancelAnimationFrame(raf.current);
       const from = at.current;
       const place = (p: Point) => {
         at.current = p;
@@ -82,13 +86,14 @@ export function LodiCursor() {
       const glide = (now: number) => {
         const k = Math.min(1, (now - t0) / ms);
         place(k >= 1 ? to : glidePoint(from, to, k, 1));
-        if (k < 1) requestAnimationFrame(glide);
+        if (k < 1) raf.current = requestAnimationFrame(glide);
         else if (presses) {
           el.classList.add("is-press");
-          setTimeout(() => el.classList.remove("is-press"), RUN.pressMs / 2);
+          clearTimeout(press.current);
+          press.current = setTimeout(() => el.classList.remove("is-press"), RUN.pressMs / 2);
         }
       };
-      requestAnimationFrame(glide);
+      raf.current = requestAnimationFrame(glide);
     },
   });
 
@@ -113,11 +118,12 @@ export function LodiCursor() {
   }, [drawer?.open]);
 
   useEffect(() => {
-    if (!state.waiting) return;
-    const a = arrivals.take();
+    const a = state.waiting;
     if (!a) return;
     const stop = new AbortController();
     const { signal } = stop;
+    let disposed = false;
+    active.current = stop;
     const unskip = arrivals.onSkip(() => stop.abort());
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") stop.abort();
@@ -126,6 +132,7 @@ export function LodiCursor() {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const run = async () => {
       await wait(RUN.settleMs);
+      if (signal.aborted) return;
       const { nav, channels, agents } = await rowsOf(a, signal);
       const rows = [...channels, ...agents];
       if (signal.aborted || rows.length === 0) return;
@@ -136,7 +143,7 @@ export function LodiCursor() {
         const box = document.querySelector<HTMLElement>(".nav-toggle")?.getBoundingClientRect();
         if (!box || box.width === 0) return;
         cursor.current.step({ ...start, instant: true });
-        setShown(true);
+        setShownFor(a);
         await frame();
         const target = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
         const bunches = [
@@ -148,17 +155,21 @@ export function LodiCursor() {
           // It gathers the bunch where the person's eyes are, then drops it into the menu button.
           cursor.current.step(start);
           await wait(RUN.gatherMs + travelMs(target, start));
+          if (disposed || signal.aborted) break;
           cursor.current.step({ ...target, presses: 1 });
           await wait(RUN.dropMs + travelMs(start, target));
+          if (disposed || signal.aborted) break;
           arrivals.dropIntoDrawer(bunch);
         }
-        if (signal.aborted) arrivals.dropIntoDrawer({ channelIds: channels.map(idOf), agentIds: agents.map(idOf) });
+        if (signal.aborted && !disposed)
+          arrivals.dropIntoDrawer({ channelIds: channels.map(idOf), agentIds: agents.map(idOf) });
         return;
       }
       if (!inSight(nav, rows)) return drawIn(rows, signal);
       cursor.current.step({ ...start, instant: true });
-      setShown(true);
+      setShownFor(a);
       await frame();
+      if (signal.aborted) return;
       // A section's button beside its title (`SidebarSection`).
       const plus = (part: "channels" | "agents") =>
         document
@@ -174,22 +185,37 @@ export function LodiCursor() {
         signal,
       );
     };
-    void run().finally(() => {
+    const clean = () => {
       window.removeEventListener("keydown", esc);
       unskip();
-      setShown(false);
-      arrivals.done();
-    });
+    };
+    const finish = () => {
+      clean();
+      if (!disposed) arrivals.done(a);
+    };
+    void run().then(finish, finish);
+    const el = pointer.current;
     return () => {
-      window.removeEventListener("keydown", esc);
+      disposed = true;
+      clean();
       stop.abort();
+      cancelAnimationFrame(raf.current);
+      clearTimeout(press.current);
+      el?.classList.remove("is-press");
+      queueMicrotask(() => {
+        if (active.current === stop) arrivals.done(a);
+      });
     };
   }, [state.waiting]);
 
   if (!lodi) return null;
   const [, deep] = gradientOf(colorOf(lodi));
   return createPortal(
-    <div className="lodi-cursor" aria-hidden="true" data-shown={shown || undefined}>
+    <div
+      className="lodi-cursor"
+      aria-hidden="true"
+      data-shown={(shownFor !== null && shownFor === state.waiting) || undefined}
+    >
       <span ref={pointer} className="brw-cur lodi-cursor__cur" style={{ "--cursor": deep } as CSSProperties}>
         <CursorMark agentId={lodi.id} name={lodi.name} />
       </span>

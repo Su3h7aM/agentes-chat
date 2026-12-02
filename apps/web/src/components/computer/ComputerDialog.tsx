@@ -112,9 +112,13 @@ type BarShown = "all" | "head" | "none";
  */
 function useBar(on: boolean, control: boolean): BarShown {
   const [shown, setShown] = useState<BarShown>("all");
+  const [previous, setPrevious] = useState({ on, control });
+  if (on !== previous.on || control !== previous.control) {
+    setPrevious({ on, control });
+    setShown("all");
+  }
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- both timers (`timer`, `edge`) are cleared in the cleanup below
   useEffect(() => {
-    setShown("all");
     if (!on) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let edge: ReturnType<typeof setTimeout> | undefined;
@@ -170,11 +174,11 @@ function useBar(on: boolean, control: boolean): BarShown {
  */
 function useReadyFlash(surface: ComputerSurface | null) {
   const [flashing, setFlashing] = useState(false);
-  const was = useRef(surface);
-  useEffect(() => {
-    if (was.current === "preparing" && surface && surface !== "preparing" && surface !== "held") setFlashing(true);
-    was.current = surface;
-  }, [surface]);
+  const [previous, setPrevious] = useState(surface);
+  if (previous !== surface) {
+    setPrevious(surface);
+    if (previous === "preparing" && surface && surface !== "held") setFlashing(true);
+  }
   useEffect(() => {
     if (!flashing) return;
     const id = setTimeout(() => setFlashing(false), READY_FLASH_MS);
@@ -197,7 +201,8 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
   const [poll, setPoll] = useState<number | false>(POLL_MS);
   const view = useAgentComputer(agent, { poll: open ? poll : false, runs: true });
   const surface = view.facts ? surfaceOf(view.facts) : null;
-  useEffect(() => setPoll(surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS), [surface]);
+  const nextPoll = surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS;
+  if (poll !== nextPoll) setPoll(nextPoll);
   const [sub, setSub] = useState<HTMLElement | null>(null);
   const [acts, setActs] = useState<HTMLElement | null>(null);
   const [full, setFull] = useState(false);

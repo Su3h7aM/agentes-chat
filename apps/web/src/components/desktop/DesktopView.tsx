@@ -19,7 +19,7 @@ import { quoteExcerpt } from "@agenteschat/client/lib/reply";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { Button, cx, Icon } from "@agenteschat/ui";
 import type RFB from "@novnc/novnc";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { matchesNow, TOUCH, useMatchMedia } from "@/hooks/useMatchMedia";
@@ -157,6 +157,12 @@ export function DesktopView({
       : status.isError
         ? "unavailable"
         : "connecting";
+  // A changed state may let it open again (a screen switched on, a computer back).
+  const [previousBlocked, setPreviousBlocked] = useState(blocked);
+  if (previousBlocked !== blocked) {
+    setPreviousBlocked(blocked);
+    setGaveUp(false);
+  }
   const mode = s && !preview ? desktopMode(s, me.user.id) : "watch";
   // The mode as a connection ends: a hand back keeps its picture (`holdPicture`).
   const modeNow = useRef(mode);
@@ -179,6 +185,15 @@ export function DesktopView({
   // What the computer copied when the browser kept it out of the person's clipboard: the line under the screen
   // offers it until they copy it, copy again or hand back.
   const [got, setGot] = useState<string | null>(null);
+  const [wasInControl, setWasInControl] = useState(inControl);
+  if (wasInControl !== inControl) {
+    setWasInControl(inControl);
+    if (!inControl) {
+      setGot(null);
+      // The field goes with control and may be removed without a blur.
+      setTyping(false);
+    }
+  }
   const copyGot = (text: string) =>
     navigator.clipboard?.writeText(text).then(() => {
       setGot(null);
@@ -210,10 +225,6 @@ export function DesktopView({
       release();
     };
   }, [inControl]);
-
-  // A changed state may let it open again (a screen switched on, a computer back).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when what blocks it changes
-  useEffect(() => setGaveUp(false), [blocked]);
 
   // A socket opens in the mode of the moment. When the mode changes, one whose stream changes mode in place (its
   // first frame said so) stays: the server switches it, and noVNC starts again on it (ADR 0058 §17). Any other opens
@@ -381,6 +392,7 @@ export function DesktopView({
     );
     const end = () => {
       cancelled = true;
+      listening.abort();
       network?.removeEventListener("change", adjustEncoding);
       clearTimeout(timer);
       clearInterval(looking);
@@ -401,9 +413,7 @@ export function DesktopView({
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
-      network?.removeEventListener("change", adjustEncoding);
       end();
-      listening.abort();
     };
   }, [connect, round, org.id, agentId, seat, createSocket, refetch, copiedThere, preview]);
   // The page's last picture, when the dialog switches from it to the screen, waits here dimmed for the screen's
@@ -431,11 +441,7 @@ export function DesktopView({
     return () => window.removeEventListener("pageshow", back);
   }, []);
   useEffect(() => {
-    if (inControl) return;
-    setGot(null);
-    unsay();
-    // Its field goes with control, and a field removed while focused may get no blur.
-    setTyping(false);
+    if (!inControl) unsay();
   }, [inControl, unsay]);
   // In control, full screen starting or ending gives the keys back to the computer: a click on the full-screen
   // button leaves the browser's focus on it, where Space would toggle it and Esc would reach nothing.
@@ -447,14 +453,23 @@ export function DesktopView({
   const shown: DesktopViewState = blocked ?? view;
   const live = shown === "live";
   // Each stretch without the screen starts its clock: what it says, and when it gives up, count from there.
-  useEffect(() => {
+  const [wasLive, setWasLive] = useState(live);
+  if (wasLive !== live) {
+    setWasLive(live);
     if (live) setWhy(null);
-    else since.current = Date.now();
+  }
+  useEffect(() => {
+    if (!live) since.current = Date.now();
   }, [live]);
   const opening = !preview && !gaveUp && (shown === "connecting" || shown === "offline");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Tentar de novo (`fresh`) starts the wait again
+  const [wasOpening, setWasOpening] = useState(opening);
+  if (wasOpening !== opening) {
+    setWasOpening(opening);
+    if (!opening) setSlow(false);
+  }
   useEffect(() => {
-    setSlow(false);
+    // Tentar de novo starts the wait again.
+    void fresh;
     if (!opening) return;
     const timer = setTimeout(() => setSlow(true), DESKTOP_SLOW_MS);
     return () => clearTimeout(timer);
@@ -480,11 +495,14 @@ export function DesktopView({
   const settled = SETTLED.includes(shown);
   // A cover only a person's own step changes (`SETTLED`): the window's foot keeps no line under it.
   const final = settled && !live;
-  useEffect(() => setPoll(settled ? 30_000 : 5_000), [settled]);
+  const nextPoll = settled ? 30_000 : 5_000;
+  if (poll !== nextPoll) setPoll(nextPoll);
   const held = shown === "held";
-  useEffect(() => onHeld?.(held), [held, onHeld]);
+  const reportHeld = useEffectEvent((value: boolean) => onHeld?.(value));
+  useEffect(() => reportHeld(held), [held]);
   // Before paint: a card that leaves a refused view for its frames never shows this view's cover first.
-  useLayoutEffect(() => onView?.(shown), [shown, onView]);
+  const reportView = useEffectEvent((value: DesktopViewState) => onView?.(value));
+  useLayoutEffect(() => reportView(shown), [shown]);
   const handoff = s?.handoff ?? null;
   const asked = inControl && handoff?.kind === "ask" ? handoff.instructions : null;
   // Until the screen's state says who (right after a 4409), someone.
@@ -496,6 +514,7 @@ export function DesktopView({
     attempts.current = 0;
     since.current = Date.now();
     setWhy(null);
+    setSlow(false);
     setFresh((n) => n + 1);
     setView("connecting");
     if (gaveUp) setGaveUp(false);
