@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useState } from "react";
 import { type DetailsItem, OpenDetailsContext } from "@/components/details-link";
 import { lazyDialog } from "@/lib/lazy-dialog";
 
@@ -18,8 +18,11 @@ export function DetailsHost({ children }: { children: ReactNode }) {
   const [item, setItem] = useState<DetailsItem | null>(null);
   const close = useCallback(() => setItem(null), []);
   const href = useRouterState({ select: (s) => s.location.href });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: closes on every navigation
-  useEffect(() => setItem(null), [href]);
+  const [previousHref, setPreviousHref] = useState(href);
+  if (href !== previousHref) {
+    setPreviousHref(href);
+    setItem(null);
+  }
   return (
     <OpenDetailsContext.Provider value={setItem}>
       {children}

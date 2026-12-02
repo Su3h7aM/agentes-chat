@@ -330,6 +330,10 @@ function SurfaceNudgeRows({
  * digits the chat there shows.
  */
 export function SurfaceLinkDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return open ? <OpenSurfaceLinkDialog onClose={onClose} /> : null;
+}
+
+function OpenSurfaceLinkDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const api = useApi();
   const qc = useQueryClient();
@@ -353,11 +357,11 @@ export function SurfaceLinkDialog({ open, onClose }: { open: boolean; onClose: (
       setBefore(null);
     } else if (data) setBefore((b) => b ?? data.links.filter((l) => l.status === "active").map((l) => l.id));
   }, [open, data]);
+ if (before === null && data) setBefore(data.links.filter((l) => l.status === "active").map((l) => l.id));
 
   useQuery({
     queryKey: keys.surfaceLinks,
     queryFn: () => api.surfaces.list(),
-    enabled: open,
     refetchInterval: LINK_POLL_MS,
   });
   const row = surfaceRowOf(links.data);
@@ -375,7 +379,7 @@ export function SurfaceLinkDialog({ open, onClose }: { open: boolean; onClose: (
       const minted = await api.surfaces.mintCode(org.id);
       return { ...minted, endsAt: codeDeadline(minted, Date.now()) };
     },
-    enabled: open && (step === "code" || step === "wait"),
+    enabled: step === "code" || step === "wait",
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
     retry: false,
@@ -384,7 +388,7 @@ export function SurfaceLinkDialog({ open, onClose }: { open: boolean; onClose: (
     refetchOnWindowFocus: (q) =>
       q.state.data && !q.state.error && q.state.data.endsAt - RENEW_BEFORE_MS <= Date.now() ? "always" : false,
   });
-  const now = useNow(open && code.isSuccess && 1000);
+  const now = useNow(code.isSuccess && 1000);
   const busy = confirm.isPending || remove.isPending;
   // A sender still waiting (one linked to someone else, or not the person's) would bring the confirm back: it is
   // canceled first, and the step stays until it is gone, out of the cache too, so its card never comes back meanwhile.
@@ -427,7 +431,7 @@ export function SurfaceLinkDialog({ open, onClose }: { open: boolean; onClose: (
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && !busy && onClose()}
       title={title}
       closeLabel={t("common.close")}
