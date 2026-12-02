@@ -1,5 +1,5 @@
 import { formatInt } from "@agenteschat/client/lib/format";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -87,18 +87,21 @@ export function Count({ value, size = 14, inverted = false, color, fill, max, he
     k.set(1);
     k.set(withSpring(0, motion.snap));
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new label starts a roll
-  useEffect(() => {
-    if (label === shown) return;
+  const rollTo = useEffectEvent((label: string, reducedMotion: boolean) => {
     if (reducedMotion) {
+      k.set(0);
       setShown(label);
       return;
     }
+    if (label === shown) return;
     k.set(
       withTiming(-1, { duration: 110 }, (done) => {
         if (done) scheduleOnRN(arrive);
       }),
     );
+  });
+  useEffect(() => {
+    rollTo(label, reducedMotion);
   }, [label, reducedMotion]);
   const roll = useAnimatedStyle(() => ({
     opacity: 1 - Math.min(1, Math.abs(k.get())),

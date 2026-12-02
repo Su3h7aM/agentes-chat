@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -339,9 +340,9 @@ function ToastView({ item, replaced, onGone }: { item: Shown; replaced: boolean;
 
   // Felt as it comes in, in the same frame, by what it says: a failure buzzes as one, a done thing as one, the rest a
   // light tap. Once per toast (a toast replaced before it shows still came).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the toast arrives
+  const arrivalHaptic = useEffectEvent(() => toastHaptic(item.tone ?? toastToneOf(item.icon)));
   useEffect(() => {
-    toastHaptic(item.tone ?? toastToneOf(item.icon));
+    arrivalHaptic();
   }, []);
 
   useEffect(() => {
