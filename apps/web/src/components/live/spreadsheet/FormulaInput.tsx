@@ -133,10 +133,7 @@ export function FormulaAssist({
   const shown = !!anchor && (options.length > 0 || !!signature || !!problem);
   useLayoutEffect(() => {
     const field = anchor?.current;
-    if (!shown || !field) {
-      setAt(null);
-      return;
-    }
+    if (!shown || !field) return;
     // Follows the field each frame: the cell's editor moves when the grid scrolls under it.
     let id = 0;
     const place = () => {

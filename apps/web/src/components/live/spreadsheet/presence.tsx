@@ -1,5 +1,5 @@
 import type { Peer } from "@agenteschat/live/awareness";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { PeerCursor } from "../PeerCursor";
 import { PeerTag, peerWorking, usePeerLooks } from "../peers";
 import type { RangeMark } from "./draw";
@@ -80,8 +80,7 @@ export function useSheetPeers(
   }
 
   const signature = placed.map((p) => `${p.id}=${p.key}`).join("|");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when someone's range changed (`signature`)
-  useEffect(() => {
+  const updateRanges = useEffectEvent(() => {
     const at = Date.now();
     const gone: RangeMark[] = [];
     const seen = new Set<number>();
@@ -102,24 +101,38 @@ export function useSheetPeers(
       moved.current.set(p.id, { key: p.key, at });
       changed = true;
     }
-    for (const id of [...moved.current.keys()]) {
+    for (const id of moved.current.keys()) {
       if (seen.has(id)) continue;
       moved.current.delete(id);
       changed = true;
     }
     if (changed) setStamps(new Map(moved.current));
     if (gone.length) setFades((list) => [...list, ...gone]);
-    // Tags hide once their owner has been still a while.
-    const hide = setTimeout(() => setNow(Date.now()), TAG_MS + 50);
-    return () => clearTimeout(hide);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ranges are tracked by their coordinates and peer ids.
+  useEffect(() => {
+    updateRanges();
   }, [signature, reduced]);
+
+  // Each tag expires on its own clock even if another peer keeps moving.
+  useEffect(() => {
+    let next = Number.POSITIVE_INFINITY;
+    for (const { at } of stamps.values()) {
+      const expiry = at + TAG_MS;
+      if (expiry > now) next = Math.min(next, expiry);
+    }
+    if (!Number.isFinite(next)) return;
+    const hide = setTimeout(() => setNow(Date.now()), Math.max(0, next - Date.now()) + 1);
+    return () => clearTimeout(hide);
+  }, [stamps, now]);
 
   // Faded ranges leave the list.
   useEffect(() => {
-    if (!fades.length) return;
+    const fade = fades[0]?.fade;
+    if (!fade) return;
     const id = setTimeout(
       () => setFades((list) => list.filter((m) => m.fade && performance.now() - m.fade.from < m.fade.ms)),
-      FADE_MS + 50,
+      Math.max(0, fade.from + fade.ms - performance.now()) + 1,
     );
     return () => clearTimeout(id);
   }, [fades]);

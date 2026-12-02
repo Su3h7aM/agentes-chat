@@ -54,7 +54,9 @@ import { Button, Dialog, DialogFooter, isApple, modKey, useDarkTheme } from "@ag
 import {
   type ClipboardEvent,
   type KeyboardEvent,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -169,12 +171,22 @@ export function Spreadsheet(props: LiveEditorProps) {
       version >= 0 ? sheetIds(doc).map((id) => ({ id, name: sheetName(doc, id), tab: sheetTabColor(doc, id) })) : [],
     [doc, version],
   );
-  const [picked, setPicked] = useState<string | undefined>(search.sheet);
-  useEffect(() => {
-    if (search.sheet) setPicked(search.sheet);
-  }, [search.sheet]);
-  const sheet = picked && sheets.some((s) => s.id === picked) ? picked : sheets[0]?.id;
-  const current = sheets.find((s) => s.id === sheet);
+  const sheetById = useMemo(() => new Map(sheets.map((item) => [item.id, item])), [sheets]);
+  const followSel = following?.state.sel?.sheet;
+  const peerSheet = followSel?.sheet ?? following?.state.at?.sheet;
+  const followSheet = peerSheet && sheetById.has(peerSheet) ? peerSheet : undefined;
+  const address = search.sheet;
+  const [incoming, setIncoming] = useState(() => ({ address, followSheet }));
+  const [picked, setPicked] = useState(() => followSheet ?? address);
+  if (incoming.address !== address || incoming.followSheet !== followSheet) {
+    setIncoming({ address, followSheet });
+    const next =
+      (incoming.followSheet !== followSheet ? followSheet : undefined) ??
+      (incoming.address !== address ? address : undefined);
+    if (next) setPicked(next);
+  }
+  const sheet = picked && sheetById.has(picked) ? picked : sheets[0]?.id;
+  const current = sheet ? sheetById.get(sheet) : undefined;
 
   const source = useMemo(() => {
     if (!sheet || !engine) return null;
@@ -182,6 +194,7 @@ export function Spreadsheet(props: LiveEditorProps) {
     engine.setLocale(locale);
     return new DocSource(doc, engine, sheet, locale, version);
   }, [doc, engine, sheet, locale, version]);
+  const ready = state.loaded && source !== null;
   const size = source ? { rows: source.rows.count, cols: source.cols.count } : { rows: 0, cols: 0 };
 
   // ── Selection ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -296,78 +309,70 @@ export function Spreadsheet(props: LiveEditorProps) {
   }, [others.marks, inspection, sheet, dark, copyMark, edit]);
 
   // This person's own presence: where they are, what they selected, typing or not.
-  const selIds =
-    source && sheet
-      ? [source.rowIds[range.r1], source.colIds[range.c1], source.rowIds[range.r2], source.colIds[range.c2]]
-      : [];
-  const selKey = selIds.join(",");
+  const r1Id = source?.rowIds[range.r1];
+  const c1Id = source?.colIds[range.c1];
+  const r2Id = source?.rowIds[range.r2];
+  const c2Id = source?.colIds[range.c2];
   const typing = edit !== null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `selKey` stands for the ids it is made of
   useEffect(() => {
     if (!sheet) return;
-    const [r1, c1, r2, c2] = selIds;
     room.setLocal({
       at: { sheet },
       sel:
-        r1 && c1 && r2 && c2 ? { sheet: { sheet, r1, c1, r2, c2, ...(typing ? { editing: true } : {}) } } : undefined,
+        r1Id && c1Id && r2Id && c2Id
+          ? { sheet: { sheet, r1: r1Id, c1: c1Id, r2: r2Id, c2: c2Id, ...(typing ? { editing: true } : {}) } }
+          : undefined,
       mode: editable && (typing || recentlyEdited) ? "editing" : "viewing",
     });
-  }, [room, sheet, selKey, typing, recentlyEdited, editable]);
+  }, [room, sheet, r1Id, c1Id, r2Id, c2Id, typing, recentlyEdited, editable]);
   // Leaving the editor takes the selection away from the others' screens.
   useEffect(() => () => room.setLocal({ sel: undefined, at: undefined }), [room]);
 
   // "Ask an agent" and the page's header know what is selected.
   const label = current && source ? selectionLabel(current.name, range, size) : null;
   const rangeText = source ? rangeA1(range, size) : "";
+  const reportSelection = useEffectEvent(onSelection);
   useEffect(() => {
-    if (!label || !sheet) {
-      onSelection(null);
-      return;
-    }
-    onSelection({ label, sheet, range: rangeText });
-  }, [label, sheet, rangeText, onSelection]);
+    reportSelection(label && sheet ? { label, sheet, range: rangeText } : null);
+  }, [label, sheet, rangeText]);
 
   // Following someone: their sheet, and their range in view.
-  const followSel = following?.state.sel?.sheet;
-  const followSheet = followSel?.sheet ?? following?.state.at?.sheet;
-  const followKey = followSel
-    ? `${followSel.sheet}|${followSel.r1}|${followSel.c1}|${followSel.r2}|${followSel.c2}`
-    : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `followKey` stands for the followed selection
+  const writeFollowedSheet = useEffectEvent((id: string) => {
+    if (id !== address) onSearch({ sheet: id });
+  });
   useEffect(() => {
-    if (!following || !followSheet || !sheets.some((s) => s.id === followSheet)) return;
-    if (followSheet !== sheet) {
-      setPicked(followSheet);
-      onSearch({ sheet: followSheet });
-      return;
-    }
-    if (!followSel || !source) return;
-    const r1 = source.rowIndex(followSel.r1);
-    const c1 = source.colIndex(followSel.c1);
-    const r2 = source.rowIndex(followSel.r2);
-    const c2 = source.colIndex(followSel.c2);
-    if (r1 < 0 || c1 < 0 || r2 < 0 || c2 < 0) return;
+    if (followSheet) writeFollowedSheet(followSheet);
+  }, [followSheet]);
+  const followsRange = source && followSel && sheet === followSel.sheet;
+  const r1 = followsRange ? source.rowIndex(followSel.r1) : -1;
+  const c1 = followsRange ? source.colIndex(followSel.c1) : -1;
+  const r2 = followsRange ? source.rowIndex(followSel.r2) : -1;
+  const c2 = followsRange ? source.colIndex(followSel.c2) : -1;
+  useEffect(() => {
+    if (!ready || sheet !== followSheet || r1 < 0 || c1 < 0 || r2 < 0 || c2 < 0) return;
     grid.current?.reveal(normalize({ r: r1, c: c1 }, { r: r2, c: c2 }));
-  }, [following?.clientId, followSheet, followKey, sheet, source !== null]);
+  }, [ready, followSheet, sheet, r1, c1, r2, c2]);
   const ownMove = () => {
     if (following) onStopFollowing();
   };
 
   // ── Undo ────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const [undoState, setUndoState] = useState({ undo: 0, redo: 0 });
-  useEffect(() => {
-    const undo = room.undo;
-    const update = () => setUndoState({ undo: undo.undoStack.length, redo: undo.redoStack.length });
-    update();
-    undo.on("stack-item-added", update);
-    undo.on("stack-item-popped", update);
-    undo.on("stack-cleared", update);
-    return () => {
-      undo.off("stack-item-added", update);
-      undo.off("stack-item-popped", update);
-      undo.off("stack-cleared", update);
-    };
-  }, [room]);
+  const subscribeHistory = useCallback(
+    (update: () => void) => {
+      const undo = room.undo;
+      undo.on("stack-item-added", update);
+      undo.on("stack-item-popped", update);
+      undo.on("stack-cleared", update);
+      return () => {
+        undo.off("stack-item-added", update);
+        undo.off("stack-item-popped", update);
+        undo.off("stack-cleared", update);
+      };
+    },
+    [room],
+  );
+  const historyFlags = useCallback(() => (room.undo.canUndo() ? 1 : 0) + (room.undo.canRedo() ? 2 : 0), [room]);
+  const undoState = useSyncExternalStore(subscribeHistory, historyFlags, historyFlags);
   const undo = () => {
     if (!editable) return;
     room.undo.undo();
@@ -914,12 +919,17 @@ export function Spreadsheet(props: LiveEditorProps) {
     const keys = `${modKey()}${isApple() ? "" : "+"}V`;
     try {
       const items = await navigator.clipboard.read();
-      const data = new Map<string, string>();
-      for (const item of items) {
-        for (const type of item.types) {
-          if (type === "text/plain" || type === "text/html") data.set(type, await (await item.getType(type)).text());
-        }
-      }
+      const reads = items.flatMap((item) =>
+        item.types
+          .filter((type) => type === "text/plain" || type === "text/html")
+          .map((type) =>
+            item
+              .getType(type)
+              .then((blob) => blob.text())
+              .then((text) => [type, text] as const),
+          ),
+      );
+      const data = new Map<string, string>(await Promise.all(reads));
       const fake = { getData: (type: string) => data.get(type) ?? "" } as unknown as DataTransfer;
       pasteIn(readClipboard(fake), valuesOnly);
     } catch {
@@ -965,28 +975,20 @@ export function Spreadsheet(props: LiveEditorProps) {
     }
   };
 
-  const editRef = useRef(edit);
-  const undoRef = useRef(undo);
-  const redoRef = useRef(redo);
-  useLayoutEffect(() => {
-    editRef.current = edit;
-    undoRef.current = undo;
-    redoRef.current = redo;
+  const onHistoryInput = useEffectEvent((e: InputEvent) => {
+    if (edit || (e.inputType !== "historyUndo" && e.inputType !== "historyRedo")) return;
+    e.preventDefault();
+    if (e.inputType === "historyUndo") undo();
+    else redo();
   });
   // The Mac app's Edit menu sends undo and redo to the focused field; the grid's field holds no text of its own.
   useEffect(() => {
+    if (!ready) return;
     const el = cellInput.current;
     if (!el) return;
-    const onBefore = (e: InputEvent) => {
-      if (e.inputType !== "historyUndo" && e.inputType !== "historyRedo") return;
-      if (editRef.current) return;
-      e.preventDefault();
-      if (e.inputType === "historyUndo") undoRef.current();
-      else redoRef.current();
-    };
-    el.addEventListener("beforeinput", onBefore);
-    return () => el.removeEventListener("beforeinput", onBefore);
-  }, []);
+    el.addEventListener("beforeinput", onHistoryInput);
+    return () => el.removeEventListener("beforeinput", onHistoryInput);
+  }, [ready]);
   // ── Pointer ─────────────────────────────────────────────────────────────────────────────────────────────────────
   /**
    * A press and the drag after it: where it started and the selection the press made, so each cell the pointer
@@ -1282,17 +1284,19 @@ export function Spreadsheet(props: LiveEditorProps) {
   // A message's line about a range here (ADR 0199): its sheet, the range chosen and in view, once per click.
   const revealPart = props.reveal;
   const revealed = useRef<number | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per click (its key), as soon as a sheet can show it
-  useEffect(() => {
-    if (!revealPart || revealed.current === revealPart.key || !source) return;
-    const { sheet: id, range: text } = revealPart.selection;
+  const showRevealedRange = useEffectEvent((part: NonNullable<typeof revealPart>) => {
+    if (revealed.current === part.key) return;
+    const { sheet: id, range: text } = part.selection;
     const parsed = text ? parseA1Range(text) : null;
-    const target = id && sheets.some((s) => s.id === id) ? id : sheet;
+    const target = id && sheetById.has(id) ? id : sheet;
     if (!parsed || !target) return;
-    revealed.current = revealPart.key;
+    revealed.current = part.key;
     if (edit && !commit()) return;
     selectRange(target, parsed);
-  }, [revealPart?.key, source !== null]);
+  });
+  useEffect(() => {
+    if (revealPart && ready) showRevealedRange(revealPart);
+  }, [revealPart, ready]);
 
   // ── Sheets ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const switchSheet = (id: string) => {
@@ -1406,8 +1410,8 @@ export function Spreadsheet(props: LiveEditorProps) {
           merged={merged}
           frozen={frozen}
           active={sel.active}
-          canUndo={undoState.undo > 0}
-          canRedo={undoState.redo > 0}
+          canUndo={!!(undoState & 1)}
+          canRedo={!!(undoState & 2)}
           functionName={functionName}
           onUndo={undo}
           onRedo={redo}
