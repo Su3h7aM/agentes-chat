@@ -91,7 +91,11 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   // Its own timers: the shortest count, from the moment it is in view (`onLayout`: until then the native image covers
   // it, and a launch whose JavaScript starts slowly played the whole game under that image), and when to say why it
   // waits.
-  const [counted, setCounted] = useState(reduced);
+  const [phase, setPhase] = useState<"counting" | "counted" | "found">(reduced ? "counted" : "counting");
+  const readyNow = useRef(ready);
+  useLayoutEffect(() => {
+    readyNow.current = ready;
+  }, [ready]);
   const [late, setLate] = useState(false);
   const count = useRef<ReturnType<typeof setTimeout> | null>(null);
   const firstFrame = useRef<number | null>(null);
@@ -104,8 +108,8 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
     };
   }, []);
   // Once it finds you it goes, whatever happens next.
-  const [found, setFound] = useState(false);
-  if (ready && counted && !found) setFound(true);
+  if (ready && phase === "counted") setPhase("found");
+  const found = phase === "found";
   const asking = Boolean(waiting) && !found;
   const line = found || asking ? null : waitLine(late, offline);
 
@@ -165,7 +169,12 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
       firstFrame.current = null;
       markFirstFrame();
       onShown();
-      if (!reduced) count.current = setTimeout(() => setCounted(true), LAUNCH.counting * 1000);
+      if (!reduced) {
+        count.current = setTimeout(() => {
+          count.current = null;
+          setPhase(readyNow.current ? "found" : "counted");
+        }, LAUNCH.counting * 1000);
+      }
     });
   };
 

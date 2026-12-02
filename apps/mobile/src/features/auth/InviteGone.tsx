@@ -53,7 +53,8 @@ export function InviteGone({ token }: { token: string }) {
     },
     [],
   );
-  const [pending, setPending] = useState(false);
+  const [pendingRequest, setPendingRequest] = useState<symbol | null>(null);
+  const pending = pendingRequest !== null;
   const [error, setError] = useState<string | null>(null);
 
   if (state.isPending) return <InviteLoading />;
@@ -92,7 +93,7 @@ export function InviteGone({ token }: { token: string }) {
     if (request.current !== null) return;
     const submit = Symbol();
     request.current = submit;
-    setPending(true);
+    setPendingRequest(submit);
     setError(null);
     try {
       await api.invites.requestNew(token);
@@ -102,10 +103,8 @@ export function InviteGone({ token }: { token: string }) {
       // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
       setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
     } finally {
-      if (request.current === submit) {
-        request.current = null;
-        setPending(false);
-      }
+      if (request.current === submit) request.current = null;
+      setPendingRequest((owner) => (owner === submit ? null : owner));
     }
   };
   const lead = !emails

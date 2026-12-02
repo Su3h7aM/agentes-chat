@@ -464,6 +464,7 @@ export function CanvasPlane({
         settleMotion();
         return;
       }
+      settleSoon();
       try {
         moveShapes(doc, selected, dx, dy, LOCAL);
         const box = selUnion.value;
@@ -474,7 +475,6 @@ export function CanvasPlane({
       } catch {
         // Refused (the shape went meanwhile): it settles where it was.
       }
-      settleSoon();
     },
     [doc, selected, cs, selUnion, room, settleMotion, settleSoon],
   );
@@ -482,12 +482,12 @@ export function CanvasPlane({
     (box: WBox) => {
       const id = stretchId.value;
       if (!id) return;
+      settleSoon();
       try {
         resizeShape(doc, id, box, LOCAL);
       } catch {
         // Refused: it settles back.
       }
-      settleSoon();
     },
     [doc, stretchId, settleSoon],
   );
