@@ -10,7 +10,7 @@ import {
   strokePath,
 } from "@agenteschat/live/canvas";
 import { Button, Icon, PixelSpinner, Tip } from "@agenteschat/ui";
-import { type CSSProperties, memo, useState } from "react";
+import { type CSSProperties, memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
@@ -37,9 +37,12 @@ export interface ShapeBodyProps {
   editing: boolean;
   /** A page that takes the pointer now. */
   interacting: boolean;
-  /** A picture that just replaced its placeholder: it fades in. */
-  fresh: boolean;
+  /** A picture that just replaced its placeholder fades in; set it to decide that from outside. */
+  fresh?: boolean;
 }
+
+/** Ids of the placeholders on the plane: a picture that mounts in place of one fades in. */
+const placeholders = new Set<string>();
 
 /** A shape's text look as CSS (ADR 0220 §3): font, size, weight, color, alignment, spacing, capitals, padding. */
 export function canvasTextCss(style: CanvasTextStyle | undefined): CSSProperties {
@@ -130,10 +133,12 @@ function ShapeInside({ shape, editing, interacting, fresh }: ShapeBodyProps) {
   }
 }
 
-function ImageShape({ shape, fresh }: { shape: ShapeView; fresh: boolean }) {
+function ImageShape({ shape, fresh: freshOverride }: { shape: ShapeView; fresh?: boolean }) {
   const { t } = useTranslation();
   const env = useCanvasEnv();
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  // The placeholder unmounts after this first render, so the picture asks now whether it replaced one.
+  const [fresh] = useState(() => freshOverride ?? placeholders.has(shape.id));
   if (!shape.asset) return <div className="cnv-img cnv-img--missing" />;
   const alt = shape.alt ?? shape.gen?.prompt ?? t("live.canvas.kinds.image");
   const crop = shape.crop;
@@ -343,6 +348,11 @@ export function failureKey(error: string | undefined) {
  */
 function PendingShape({ shape }: { shape: ShapeView }) {
   const { t } = useTranslation();
+  const shapeId = shape.id;
+  useEffect(() => {
+    placeholders.add(shapeId);
+    return () => void placeholders.delete(shapeId);
+  }, [shapeId]);
   const env = useCanvasEnv();
   const { org } = useOrg();
   const dir = useDirectory(org.id);

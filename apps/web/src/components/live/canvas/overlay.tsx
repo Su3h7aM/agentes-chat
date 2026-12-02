@@ -51,6 +51,7 @@ export const Overlay = memo(function Overlay(props: OverlayProps) {
   const chosen = selected.map((id) => byId.get(id)).filter((s): s is ShapeView => !!s);
   const single = chosen.length === 1 ? chosen[0] : null;
   const toScreenPoint = (p: Point) => toScreen(cam, p);
+  const chosenIds = new Set(selected);
   return (
     <div className="cnv-over" aria-hidden={naming ? undefined : true}>
       {frames.map((f) => (
@@ -58,7 +59,7 @@ export const Overlay = memo(function Overlay(props: OverlayProps) {
           key={f.id}
           frame={f}
           cam={cam}
-          selected={selected.includes(f.id)}
+          selected={chosenIds.has(f.id)}
           naming={naming?.kind === "frame" && naming.id === f.id}
           readOnly={readOnly}
           onName={(value) => props.onName(f.id, "frame", value)}
@@ -322,7 +323,7 @@ function InlineInput({
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    if (e.key === "Enter") end(text);
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) end(text);
     else if (e.key === "Escape") end(null);
   };
   return (
