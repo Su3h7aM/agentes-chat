@@ -400,7 +400,10 @@ export function BrowserProfilesCard({ machine: m }: { machine: Machine }) {
   const outdated = m.browserProfiles === false;
   const [refusals, setRefusals] = useState<Record<string, Refusal>>({});
   const setRefusal = (id: string, r: Refusal | null) =>
-    setRefusals(({ [id]: _, ...rest }) => (r ? { ...rest, [id]: r } : rest));
+    setRefusals((all) => {
+      const rest = Object.fromEntries(Object.entries(all).filter(([key]) => key !== id));
+      return r ? { ...rest, [id]: r } : rest;
+    });
   const login = (p: BrowserProfile) =>
     actions.takeover.mutate(p.id, {
       onSuccess: (now) => {
