@@ -1,5 +1,5 @@
 import type { LiveRun, Message } from "@agenteschat/client";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { tapHaptic } from "../../shared/parts";
 import { stoppedOf } from "../turn";
@@ -7,7 +7,9 @@ import { stoppedOf } from "../turn";
 /** The latest of a function behind one that never changes: what it is handed to isn't redrawn when the function is. */
 export function useLatest<A extends unknown[], R>(fn: (...args: A) => R) {
   const ref = useRef(fn);
-  ref.current = fn;
+  useLayoutEffect(() => {
+    ref.current = fn;
+  }, [fn]);
   return useCallback((...args: A) => ref.current(...args), []);
 }
 

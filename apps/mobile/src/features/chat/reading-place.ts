@@ -36,7 +36,9 @@ const readSafely = (read: Reader): string | null => {
  */
 export function useReadingPlace(key: string, read: Reader, keepOnLeave: boolean) {
   const latest = useRef(read);
-  latest.current = read;
+  useLayoutEffect(() => {
+    latest.current = read;
+  }, [read]);
   useLayoutEffect(() => {
     const reader: Reader = () => latest.current();
     readers.set(key, [...(readers.get(key) ?? []), reader]);

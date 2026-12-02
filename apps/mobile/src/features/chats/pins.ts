@@ -16,7 +16,7 @@ import {
   type PinKind,
   toggleFavorite,
 } from "@agenteschat/client/lib/sidebar-view";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
@@ -77,7 +77,6 @@ export function usePins(): {
     const next = favoritesOf(view, dayOne, known);
     // A DM's new message reorders day one's candidates without changing the favorites: the list of before stays.
     const favorites = kept.current && sameList(kept.current, next) ? kept.current : next;
-    kept.current = favorites;
     const ids = (kind: FavoriteKind) =>
       favorites.flatMap((key) => (key.startsWith(`${kind}:`) ? [key.slice(kind.length + 1)] : []));
     return {
@@ -87,9 +86,15 @@ export function usePins(): {
       known,
     };
   }, [dms, dir.agents, dir.memberById, org, meId, groups, channels, view]);
+  const shownFavorites = shown.favorites;
+  useLayoutEffect(() => {
+    kept.current = shownFavorites;
+  }, [shownFavorites]);
   // `toggle` reads the latest of these: one function for every render.
   const latest = useRef({ shown, setView, t, toast });
-  latest.current = { shown, setView, t, toast };
+  useLayoutEffect(() => {
+    latest.current = { shown, setView, t, toast };
+  });
   const toggle = useCallback((kind: PinKind, id: string) => {
     const at = latest.current;
     const key = favoriteKey(KIND[kind], id);

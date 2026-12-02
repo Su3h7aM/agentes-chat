@@ -263,7 +263,9 @@ function Chat({
   );
   const screenSize = useRef<{ width: number; height: number } | null>(null);
   const walledRef = useRef(walled);
-  walledRef.current = walled;
+  useLayoutEffect(() => {
+    walledRef.current = walled;
+  }, [walled]);
   // The list mounts right after the screen's first frame (`listUp`), never in it: placing itself at its end, the list
   // draws and measures its first rows in the very task it mounts in (it measures in its layout effects), and the system
   // starts the push only once that task hands its views over. So the push starts on the bar, the composer and the
@@ -565,7 +567,9 @@ function Chat({
   const boxHeight = useSharedValue(openingDockHeight(Math.max(insets.bottom, 10) + DOCK_LINE));
   // Read while laying out the box: at the conversation's end and following it (not held where the person reads).
   const followingEnd = useRef(true);
-  followingEnd.current = atEnd && !readHold;
+  useLayoutEffect(() => {
+    followingEnd.current = atEnd && !readHold;
+  }, [atEnd, readHold]);
   // An agent's turn ending in front of the person, at the end: one light tap.
   const followingNow = useCallback(() => followingEnd.current, []);
   useTurnEndTap(runs, list, focused && !peeking, followingNow);

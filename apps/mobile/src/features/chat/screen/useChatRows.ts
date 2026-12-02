@@ -19,7 +19,7 @@ import { taskConversationOf } from "@agenteschat/client/lib/issues";
 import { handedReportsShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { markRowId, receiptMessageId } from "../agent-receipts";
 import { buildRows, inTimeOrder, keepSameRows } from "../logic";
@@ -220,7 +220,9 @@ export function useChatRows({
   const rowsComplete =
     openedOnPhone || ((isThread || !readable || channelThreads.isFetched) && consultations.isFetched);
   const rowsCompleteRef = useRef(rowsComplete);
-  rowsCompleteRef.current = rowsComplete;
+  useLayoutEffect(() => {
+    rowsCompleteRef.current = rowsComplete;
+  }, [rowsComplete]);
   // By their ids: the folds below are worked out again when a turn starts or posts, not on each of its steps.
   const liveTurnsKey = useMemo(
     () => atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId])).join(" "),
@@ -306,9 +308,11 @@ export function useShownRows({ rows, unseen, focused }: { rows: Row[]; unseen: U
       if (isQuietLine(r)) return isQuietLine(above) ? { ...r, afterLine: true } : r;
       return r.grouped && (above?.kind !== "message" || isQuietLine(above)) ? { ...r, newTurn: true } : r;
     });
-    shownRef.current = keepSameRows(shownRef.current, next);
-    return shownRef.current;
+    return keepSameRows(shownRef.current, next);
   }, [rows, dividerKey]);
+  useLayoutEffect(() => {
+    shownRef.current = shownRows;
+  }, [shownRows]);
   return { shownRows, setPlacedDivider };
 }
 

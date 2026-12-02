@@ -32,7 +32,7 @@ import { seenMessageId } from "@agenteschat/client/lib/seen";
 import { makingImage } from "@agenteschat/client/lib/work";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useIsPreview } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { frameClock } from "@/agent/clock";
 import { useOrg } from "@/providers/org";
 import type { ComposerWorking } from "@/ui";
@@ -266,10 +266,10 @@ export function useChatData({
   // An agent at work in its browser: its card in the conversation, open on demand. The same array while its runs are
   // the same objects: another agent's step (a new `runs` many times a second) leaves the rows built from it alone.
   const browsingRef = useRef<readonly LiveRun[]>([]);
-  const browsing = useMemo(() => {
-    browsingRef.current = sameItems(browsingRef.current, browsingRuns(runs));
-    return browsingRef.current;
-  }, [runs]);
+  const browsing = useMemo(() => sameItems(browsingRef.current, browsingRuns(runs)), [runs]);
+  useLayoutEffect(() => {
+    browsingRef.current = browsing;
+  }, [browsing]);
   // An agent making a picture: its place in the conversation, as the web's live row. Its row draws only who makes it,
   // so it is new only when that changes.
   const makingNow = runs.filter((r) => r.status !== "failed" && makingImage(r));

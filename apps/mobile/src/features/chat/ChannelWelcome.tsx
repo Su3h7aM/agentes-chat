@@ -1,7 +1,7 @@
 import { type Message, useChannels, useMe, useMembers, useOverview, useSidebarView } from "@agenteschat/client";
 import { joinNames, namesText, whenAt } from "@agenteschat/client/lib/format";
 import { agentActivitySince, dayPart, isNewDay, welcomeClock } from "@agenteschat/client/lib/welcome";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -154,7 +154,9 @@ export function ChannelWelcome({
     setTimeout(close, 190);
   };
   const away = useRef(putAway);
-  away.current = putAway;
+  useLayoutEffect(() => {
+    away.current = putAway;
+  });
   const autoCloses = Boolean(me) && greets && messages !== undefined && touched;
   useEffect(() => {
     if (!autoCloses) return;

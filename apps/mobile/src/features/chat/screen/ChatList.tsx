@@ -13,6 +13,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -315,20 +316,23 @@ export function useListPlacement({
     // A new list opens at the end (initialScrollAtEnd); only changes count from here, so the button never
     // flashes on open.
     setAtEnd(true);
-    return state.listen("isFollowingEnd", setAtEnd);
+    const off = state.listen("isFollowingEnd", setAtEnd);
+    return () => off();
   }, [showList, listRef, setAtEnd]);
 
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end, and a conversation asked to open at a message (a pin) at that message.
   // Read as the lists arrive: a notification can open it before them; one they don't have opens at its end.
-  const readFrom = useRef<{ at: string | null | undefined } | null | undefined>(undefined);
-  if (readFrom.current === undefined && (isThread || focusId || channel || dm || unlisted))
-    readFrom.current =
+  const [openFrom, setOpenFrom] = useState<{ at: string | null | undefined } | null | undefined>(undefined);
+  if (openFrom === undefined && (isThread || focusId || channel || dm || unlisted))
+    setOpenFrom(
       !isThread && !focusId && opensAtLastRead(org?.chatPrefs, channel?.unreadCount ?? dm?.unread ?? 0)
         ? { at: channel?.lastReadAt ?? dm?.lastReadAt }
-        : null;
-  const openFrom = readFrom.current;
-  opensAtEnd.current = openFrom === null && !focusId;
+        : null,
+    );
+  useLayoutEffect(() => {
+    opensAtEnd.current = openFrom === null && !focusId;
+  }, [openFrom, focusId]);
   // The list laid out (`onReady`) shows only once where it opens is settled: placed at its end and taken to the line
   // after, it showed its end and then jumped. `SHOW_LIST_MS` still shows it whatever happens.
   const listReady = useRef(false);
@@ -439,11 +443,13 @@ export function useListPlacement({
   // above. That root comes into view, flashed, instead of an end with nothing new (as on the web). Once, with what
   // was unread on opening; never over a message the screen was asked to open at.
   const openedUnread = useRef<{ count: number; at: string | null | undefined } | undefined>(undefined);
-  if (openedUnread.current === undefined && (channel || dm))
-    openedUnread.current = {
-      count: isThread || focusId ? 0 : (channel?.unreadCount ?? dm?.unread ?? 0),
-      at: channel?.lastReadAt ?? dm?.lastReadAt,
-    };
+  useLayoutEffect(() => {
+    if (openedUnread.current === undefined && (channel || dm))
+      openedUnread.current = {
+        count: isThread || focusId ? 0 : (channel?.unreadCount ?? dm?.unread ?? 0),
+        at: channel?.lastReadAt ?? dm?.lastReadAt,
+      };
+  }, [channel, dm, isThread, focusId]);
   const threadLanded = useRef(false);
   useEffect(() => {
     const opened = openedUnread.current;
@@ -518,7 +524,8 @@ export function useListPlacement({
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    return state.listen("totalSize", checkReading);
+    const off = state.listen("totalSize", checkReading);
+    return () => off();
   }, [showList, checkReading, listRef]);
   // A reply is judged against the room it landed in. One that fit with the keyboard down is never judged again over
   // the keyboard: a row changing size while the person types pulled the conversation up to that old reply's first line.
@@ -533,7 +540,8 @@ export function useListPlacement({
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    return state.listen("totalSize", watchList);
+    const off = state.listen("totalSize", watchList);
+    return () => off();
   }, [showList, watchList, listRef]);
 
   return {
@@ -1096,11 +1104,12 @@ const UnseenLine = memo(function UnseenLine() {
   );
 });
 
+let versionsGiven = 0;
+
 /** A number that moves each time `value` is another one (by identity): what a list compares to redraw its rows. */
 function useVersionOf(value: unknown): number {
-  const seen = useRef({ value, version: 0 });
-  if (seen.current.value !== value) seen.current = { value, version: seen.current.version + 1 };
-  return seen.current.version;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another `value` is the version's whole reason
+  return useMemo(() => ++versionsGiven, [value]);
 }
 
 /** The floating date (`DatePill`) with the day at the top of the list, which it reads itself. */
