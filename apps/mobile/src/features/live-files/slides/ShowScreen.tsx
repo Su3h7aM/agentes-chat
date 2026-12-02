@@ -100,9 +100,7 @@ function Show({
   const found = shown.findIndex((s) => s.id === currentId);
   const index = found >= 0 ? found : Math.max(0, Math.min(shown.length - 1, showStart(deck.slides, currentId)));
   const current: SlideData | null = shown[index] ?? null;
-  useEffect(() => {
-    if (current && current.id !== currentId) setCurrentId(current.id);
-  }, [current, currentId]);
+  if (current && current.id !== currentId) setCurrentId(current.id);
   const page = useRef(index);
   const turn = useCallback(
     (to: number, animated = true) => {
@@ -135,22 +133,20 @@ function Show({
   }, [theirSlide, shown, turn]);
   // They stopped presenting (or left): following ends, this screen stays where it is.
   const ended = following && presenter === null && room.status === "live";
-  useEffect(() => {
-    if (ended) setFollowingOn(false);
-  }, [ended]);
+  if (ended) setFollowingOn(false);
 
   // ── This person presenting ─────────────────────────────────────────────────────────────────────────────────────
   const presenting = follow === null;
-  const since = useRef(Date.now());
+  const [since] = useState(Date.now);
   const shownId = current?.id ?? null;
   useEffect(() => {
     if (!shownId) return;
     room.setLocal(
       presenting
-        ? { mode: "viewing", at: { slide: shownId }, presenting: { slide: shownId, since: since.current } }
+        ? { mode: "viewing", at: { slide: shownId }, presenting: { slide: shownId, since } }
         : { mode: "viewing", at: { slide: shownId } },
     );
-  }, [room, shownId, presenting]);
+  }, [room, shownId, presenting, since]);
   useEffect(
     () => () => {
       if (!room.destroyed) room.setLocal({ presenting: undefined });

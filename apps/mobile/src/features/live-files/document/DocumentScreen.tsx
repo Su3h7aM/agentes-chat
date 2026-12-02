@@ -238,13 +238,7 @@ function LiveDocument({
   };
   // Gone under the person (someone deleted it): nothing to edit.
   const editedGone = editing !== null && !blocks.some((b) => b.id === editing.id);
-  useEffect(() => {
-    if (editedGone) setEditing(null);
-  }, [editedGone]);
-  // The file turned read-only under the person: the field goes.
-  useEffect(() => {
-    if (readOnly) setEditing(null);
-  }, [readOnly]);
+  if (editing && (editedGone || readOnly)) setEditing(null);
 
   // Presence: the block being edited, for everyone else's screens (ADR 0200).
   const editingId = editing?.id ?? null;

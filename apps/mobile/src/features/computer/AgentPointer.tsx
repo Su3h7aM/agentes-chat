@@ -56,8 +56,12 @@ function useDesktopPointer(agentId: string): CountedPointer | null {
   const connection = useConnection();
   const shared = useSeat(agentId) !== undefined;
   const [pointer, setPointer] = useState<CountedPointer | null>(null);
-  useEffect(() => {
+  const [source, setSource] = useState({ connection, agentId, shared });
+  if (connection !== source.connection || agentId !== source.agentId || shared !== source.shared) {
+    setSource({ connection, agentId, shared });
     setPointer(null);
+  }
+  useEffect(() => {
     if (!connection) return;
     return connection.onUserEvent((event) => {
       const to = desktopPointerOf(event, agentId, shared);

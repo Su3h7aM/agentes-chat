@@ -90,17 +90,9 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const person = dir.memberById.get(r.requestedForUserId)?.name ?? t("channel.unknownPerson");
   const pending = r.status === "pending" && !expired;
   // It ended (an event, its deadline, a refusal): what was typed goes with the field.
-  useEffect(() => {
-    if (pending) return;
-    setValue("");
-    setUsername("");
-  }, [pending]);
-  // What they already keep in the Vault for it: shared in one press, before any field.
-  const { saved, loading: looking } = useSavedForSecret(orgId, r.id, mine && pending && offered);
-  const [another, setAnother] = useState(false);
-  const [picked, setPicked] = useState<number | null>(null);
-  const typing = saved.length === 0 || another;
-  const withUsername = asksUsername(r);
+  if (value !== "") {
+    if (!pending) setValue("");
+  }
 
   const done = (res: SecretRequest) => {
     asks?.settle(r.id);

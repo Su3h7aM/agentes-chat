@@ -181,32 +181,28 @@ function LiveSheet({
   const [reveal, setReveal] = useState<{ box: GridBox; n: number } | null>(null);
   const revealBox = useCallback((box: GridBox) => setReveal((r) => ({ box, n: (r?.n ?? 0) + 1 })), []);
   // Another sheet starts at its first cell; a sheet that lost rows or columns keeps the selection on it.
-  const shownSheet = useRef(sheetId);
-  useEffect(() => {
-    if (!layout) return;
-    if (shownSheet.current !== sheetId) {
-      shownSheet.current = sheetId;
+  const [shownSheet, setShownSheet] = useState(sheetId);
+  if (layout) {
+    if (shownSheet !== sheetId) {
+      setShownSheet(sheetId);
       setSelection(firstCell(layout.frozenRows, layout.frozenCols));
-      return;
-    }
-    setSelection((sel) => {
+    } else {
       const lastRow = Math.max(0, layout.rows - 1);
       const lastCol = Math.max(0, layout.cols - 1);
-      if (sel.row <= lastRow && sel.col <= lastCol && sel.box.r2 <= lastRow && sel.box.c2 <= lastCol) return sel;
-      const row = Math.min(sel.row, lastRow);
-      const col = Math.min(sel.col, lastCol);
-      return {
-        row,
-        col,
-        box: {
-          r1: Math.min(sel.box.r1, lastRow),
-          c1: Math.min(sel.box.c1, lastCol),
-          r2: Math.min(sel.box.r2, lastRow),
-          c2: Math.min(sel.box.c2, lastCol),
-        },
-      };
-    });
-  }, [layout, sheetId]);
+      const { row, col, box } = selection;
+      if (row > lastRow || col > lastCol || box.r2 > lastRow || box.c2 > lastCol)
+        setSelection({
+          row: Math.min(row, lastRow),
+          col: Math.min(col, lastCol),
+          box: {
+            r1: Math.min(box.r1, lastRow),
+            c1: Math.min(box.c1, lastCol),
+            r2: Math.min(box.r2, lastRow),
+            c2: Math.min(box.c2, lastCol),
+          },
+        });
+    }
+  }
 
   // ── Typing into a cell ─────────────────────────────────────────────────────────────────────────────────────────
   const [editing, setEditing] = useState<CellEditing | null>(null);
@@ -264,9 +260,7 @@ function LiveSheet({
     Keyboard.dismiss();
   };
   // The file turned read-only under the person: what they typed waits in the field no more.
-  useEffect(() => {
-    if (readOnly) setEditing(null);
-  }, [readOnly]);
+  if (readOnly && editing) setEditing(null);
 
   const onTapCell = (row: number, col: number, again: boolean): boolean => {
     if (editing) {
