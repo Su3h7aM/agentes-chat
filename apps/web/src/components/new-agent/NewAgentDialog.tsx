@@ -209,6 +209,13 @@ const norm = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A record without one key (a copy: never a computed destructuring the React Compiler cannot compile). */
+function without<V>(record: Record<string, V>, key: string): Record<string, V> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+}
+
 /** The words a text shares with another, by their first five letters (a rough "parecido"). */
 const stems = (text: string) =>
   new Set(
@@ -305,9 +312,10 @@ export function NewAgentDialog({
   // Name ideas for an agent from scratch: which three show, and the one pointed at (tried on in the bubble).
   const [nameRoll, setNameRoll] = useState(0);
   const [tryName, setTryName] = useState<string | null>(null);
-  const cover = useRef<HTMLDivElement>(null);
-  const hero = useRef<HTMLSpanElement>(null);
-  const bubble = useRef<HTMLDivElement>(null);
+  // Elements (not refs): the sky's callbacks and the handlers read them once they are on the page.
+  const [cover, setCover] = useState<HTMLDivElement | null>(null);
+  const [hero, setHero] = useState<HTMLSpanElement | null>(null);
+  const [bubble, setBubble] = useState<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const whatInput = useRef<HTMLTextAreaElement>(null);
@@ -412,11 +420,8 @@ export function NewAgentDialog({
   const skillName = (id: string) => lib.find((s) => s.id === id)?.name ?? "";
 
   // Name ideas while an agent from scratch has none: a pool that fits what it will do, else the usual one.
-  const takenNames = useMemo(
-    () => new Set((agents.data ?? []).map((a) => a.name.trim().toLocaleLowerCase())),
-    [agents.data],
-  );
-  const ideas = useMemo(() => {
+  const takenNames = new Set((agents.data ?? []).map((a) => a.name.trim().toLocaleLowerCase()));
+  const nameIdeas = (): string[] => {
     if (sel !== "zero" || draft.name.trim()) return [];
     const list = (key: string) =>
       tt(key)
@@ -433,7 +438,8 @@ export function NewAgentDialog({
     if (pool.length === 0) return [];
     const at = (nameRoll * 3) % pool.length;
     return [0, 1, 2].map((i) => pool[(at + i) % pool.length] ?? "").filter((n, i, all) => n && all.indexOf(n) === i);
-  }, [sel, draft.name, draft.what, nameRoll, takenNames, tt]);
+  };
+  const ideas = nameIdeas();
 
   // Its @: from the name; a taken one gets the next free one, and the card says so.
   const handles = useMemo(() => takenHandles(agents.data ?? [], members.data ?? []), [agents.data, members.data]);
@@ -456,7 +462,7 @@ export function NewAgentDialog({
   }, [role, mine, request.channelId]);
 
   // A starting point already made that sounds like what was written from scratch.
-  const similar = useMemo(() => {
+  const similarStarter = (): Pick | null => {
     if (sel !== "zero") return null;
     const words = stems(draft.what);
     if (words.size === 0) return null;
@@ -470,7 +476,8 @@ export function NewAgentDialog({
       if (score > 0 && (!best || score > best.score)) best = { pick, score };
     }
     return best?.pick ?? null;
-  }, [sel, draft.what, picks, tt]);
+  };
+  const similar = similarStarter();
 
   const nameOf = (pick: Pick) => {
     const d = drafts[pick];
@@ -541,7 +548,7 @@ export function NewAgentDialog({
   useLayoutEffect(() => {
     const from = hopFrom.current;
     hopFrom.current = null;
-    const to = hero.current;
+    const to = hero;
     if (!from || !to) return;
     const r = to.getBoundingClientRect();
     const dx = from.left + from.width / 2 - (r.left + r.width / 2);
@@ -575,7 +582,7 @@ export function NewAgentDialog({
       for (let i = 0; i < 6; i++) {
         setTryName(ideas[i % Math.max(1, ideas.length)] ?? null);
         setNameRoll((r) => r + 1);
-        await new Promise((r) => setTimeout(r, 55 + i * 16));
+        await sleep(55 + i * 16);
       }
     }
     setTryName(null);
@@ -589,12 +596,12 @@ export function NewAgentDialog({
     for (let i = 0; i < spins; i++) {
       next = randomAppearance(next) as Look;
       setPreview(next);
-      await new Promise((r) => setTimeout(r, 60 + i * 18));
+      await sleep(60 + i * 18);
     }
     setPreview(null);
     update({ look: next });
     react();
-    burst(hero.current, next.color);
+    burst(hero, next.color);
   };
 
   const submit = async () => {
@@ -694,7 +701,7 @@ export function NewAgentDialog({
         // "Create and try it": its first task waits in the composer of the chat that opens, unsent.
         if (task.trim()) setDraftFor(`agent:${agent.id}`, task.trim());
       }
-      const from = hero.current?.getBoundingClientRect();
+      const from = hero?.getBoundingClientRect();
       onCreated(from && !prefersReducedMotion() ? { agentId: agent.id, look: draft.look, from } : null);
       void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
     } catch (error) {
@@ -1024,17 +1031,17 @@ export function NewAgentDialog({
 
             {onCard && (
               <div className="tp-gallery__preview nac__card">
-                <div className="nac__cover" ref={cover} data-look={lookOpen || undefined}>
+                <div className="nac__cover" ref={setCover} data-look={lookOpen || undefined}>
                   <PixelSky
                     className="nac__sky"
                     options={agentCoverOptions(look.color as AgentColor, {
                       // It sits on the card's well: its last tone is the well's, in either theme.
                       surface: "--card-well",
-                      clear: () => [hero.current, bubble.current, cover.current?.querySelector(".nac__acts") ?? null],
-                      pool: facePool(cover, () => [hero.current]),
+                      clear: () => [hero, bubble, cover?.querySelector(".nac__acts") ?? null],
+                      pool: facePool({ current: cover }, () => [hero]),
                     })}
                   />
-                  <span className="nac__hero" ref={hero}>
+                  <span className="nac__hero" ref={setHero}>
                     <AgentAvatar
                       appearance={look}
                       name={name || t("newAgentCard.zero")}
@@ -1044,7 +1051,7 @@ export function NewAgentDialog({
                     />
                   </span>
                   {!lookOpen && (
-                    <div className="nac__bubble" ref={bubble}>
+                    <div className="nac__bubble" ref={setBubble}>
                       <p className="nac__hi">
                         <span>
                           {name
@@ -1063,7 +1070,7 @@ export function NewAgentDialog({
                           autoComplete="off"
                           spellCheck={false}
                           onChange={(e) => update({ name: e.target.value })}
-                          onFocus={() => gazeAt(bubble.current)}
+                          onFocus={() => gazeAt(bubble)}
                           onBlur={() => {
                             setGaze(null);
                             if (name) react();
@@ -1085,7 +1092,7 @@ export function NewAgentDialog({
                                 setTryName(null);
                                 update({ name: idea });
                                 react();
-                                burst(hero.current, look.color);
+                                burst(hero, look.color);
                               }}
                             >
                               {idea}
@@ -1111,7 +1118,7 @@ export function NewAgentDialog({
                         placeholder={t("newAgentCard.whatPlaceholder")}
                         aria-label={t("newAgentCard.what")}
                         onChange={(e) => update({ what: e.target.value })}
-                        onFocus={() => gazeAt(bubble.current)}
+                        onFocus={() => gazeAt(bubble)}
                         onBlur={() => setGaze(null)}
                       />
                       <Icon name="edit" size={14} className="nac__pen" />
@@ -1479,8 +1486,7 @@ export function NewAgentDialog({
             setMailOpen(null);
           }}
           onRemove={() => {
-            const { [mailOpen]: _gone, ...rest } = draft.mail ?? {};
-            update({ mail: rest });
+            update({ mail: without(draft.mail ?? {}, mailOpen) });
             setMailOpen(null);
           }}
           onClose={() => setMailOpen(null)}
@@ -1508,8 +1514,7 @@ export function NewAgentDialog({
             setAppOpen(null);
           }}
           onRemove={() => {
-            const { [appOpen]: _gone, ...rest } = draft.apps;
-            update({ apps: rest });
+            update({ apps: without(draft.apps, appOpen) });
             setAppOpen(null);
           }}
           onClose={() => setAppOpen(null)}
@@ -1746,7 +1751,9 @@ function AppLevelDialog({
 export function AgentFlight({ flight, onDone }: { flight: Flight; onDone: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  });
   useEffect(() => {
     let stop = false;
     let tries = 0;
@@ -1761,7 +1768,8 @@ export function AgentFlight({ flight, onDone }: { flight: Flight; onDone: () => 
       const me = el.current;
       if (!target || !me) {
         // Its row comes with the next agents' list; give up after about two seconds.
-        if (++tries < 120) requestAnimationFrame(go);
+        tries += 1;
+        if (tries < 120) requestAnimationFrame(go);
         else land();
         return;
       }
