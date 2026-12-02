@@ -1,9 +1,9 @@
 import { type ArtifactDetail, useOfficePreview, useOpenAs } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import type { DeckData } from "@agenteschat/live/office";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, type ListRenderItem, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { appHeaders, lastCookie } from "@/lib/auth";
 import { useOrg } from "@/providers/org";
@@ -63,9 +63,21 @@ export function DeckPage({ detail }: { detail: ArtifactDetail }) {
       return url ? { uri: url, headers } : null;
     };
   }, [deck]);
+  const slideWidth = width - SCREEN_X * 2;
+  const renderSlide = useCallback<ListRenderItem<SketchSlide>>(
+    ({ item, index }) =>
+      !deck ? null : (
+        <View style={styles.slide}>
+          <Text variant="caption" tone="faint" style={styles.number}>
+            {index + 1}
+          </Text>
+          <SlideView theme={deck.theme} slide={item} width={slideWidth} deck={deck} picture={picture} mode="thumb" />
+        </View>
+      ),
+    [deck, slideWidth, picture],
+  );
   if (preview.isError || (preview.data && !deck)) return <Failed onRetry={() => void preview.refetch()} />;
   if (!deck) return <DeckBones />;
-  const slideWidth = width - SCREEN_X * 2;
   return (
     <View style={[styles.fill, { backgroundColor: c.sunken }]}>
       <FlatList
@@ -74,14 +86,7 @@ export function DeckPage({ detail }: { detail: ArtifactDetail }) {
         contentContainerStyle={styles.deck}
         initialNumToRender={4}
         windowSize={5}
-        renderItem={({ item, index }) => (
-          <View style={styles.slide}>
-            <Text variant="caption" tone="faint" style={styles.number}>
-              {index + 1}
-            </Text>
-            <SlideView theme={deck.theme} slide={item} width={slideWidth} deck={deck} picture={picture} mode="thumb" />
-          </View>
-        )}
+        renderItem={renderSlide}
       />
       <EditAs detail={detail} view="deck" />
       <View style={{ height: insets.bottom, backgroundColor: c.bg }} />

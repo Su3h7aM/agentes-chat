@@ -1,7 +1,7 @@
 import type { ArtifactDetail } from "@agenteschat/client";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, type ListRenderItem, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { type PageDim, PdfView } from "react-native-pdf-light";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import { haptics, SCREEN_X, Text } from "@/ui";
@@ -73,6 +73,28 @@ export function PdfPages({ detail }: { detail: ArtifactDetail }) {
       list.current?.scrollToOffset({ offset: Math.max(0, (offsets[page - 1] ?? 0) - GAP), animated: true });
   });
 
+  const path = copy.data?.path;
+  const count = copy.data?.sizes.length ?? 0;
+  const failedWords = t("mobile.files.talk.pdfFailed");
+  const renderPage = useCallback<ListRenderItem<PageDim>>(
+    ({ index }) =>
+      path === undefined ? null : (
+        <PdfPage
+          path={path}
+          page={index + 1}
+          count={count}
+          width={pageWidth}
+          height={heights[index] ?? pageWidth}
+          pins={pins}
+          draft={draft?.selection.page === index + 1 ? draft : null}
+          zoom={zoom}
+          failedWords={failedWords}
+          onPin={onPin}
+          onMark={onMark}
+        />
+      ),
+    [path, count, pageWidth, heights, pins, draft, zoom, failedWords, onPin, onMark],
+  );
   if (copy.isError)
     return (
       <View style={[styles.middle, { backgroundColor: c.grouped }]}>
@@ -80,7 +102,7 @@ export function PdfPages({ detail }: { detail: ArtifactDetail }) {
       </View>
     );
   if (!copy.data) return <PageBones />;
-  const { path, sizes } = copy.data;
+  const { sizes } = copy.data;
   return (
     <View style={styles.fill}>
       <FlatList
@@ -94,21 +116,7 @@ export function PdfPages({ detail }: { detail: ArtifactDetail }) {
         initialNumToRender={2}
         windowSize={5}
         showsVerticalScrollIndicator
-        renderItem={({ index }) => (
-          <PdfPage
-            path={path}
-            page={index + 1}
-            count={sizes.length}
-            width={pageWidth}
-            height={heights[index] ?? pageWidth}
-            pins={pins}
-            draft={draft?.selection.page === index + 1 ? draft : null}
-            zoom={zoom}
-            failedWords={t("mobile.files.talk.pdfFailed")}
-            onPin={onPin}
-            onMark={onMark}
-          />
-        )}
+        renderItem={renderPage}
       />
     </View>
   );
