@@ -63,8 +63,15 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
   const [added, setAdded] = useState<InviteStart>({ channelIds: start.channelIds, agentIds: start.agentIds });
   const [taken, setTaken] = useState<InviteStart | null>(exact ? null : NONE);
   // While the roles load, the cargos stay as given; then only ones still there count.
-  const picked = roles.length ? roleIds.filter((id) => roles.some((r) => r.id === id && !isEveryone(r))) : roleIds;
+  const available = new Set(roles.filter((r) => !isEveryone(r)).map((r) => r.id));
+  const picked = roles.length ? roleIds.filter((id) => available.has(id)) : roleIds;
   const pickedSet = new Set(picked);
+  const roleByItem = new Map<string, OrgRole>();
+  for (const role of sortRoles(roles.filter((r) => pickedSet.has(r.id)))) {
+    for (const id of [...(role.channelIds ?? []), ...(role.agentIds ?? [])]) {
+      if (!roleByItem.has(id)) roleByItem.set(id, role);
+    }
+  }
   const own = inviteStart(roles, picked, NONE, NONE);
   const first = inviteStart(roles, start.roleIds, NONE, NONE);
   const startChannels = new Set(start.channelIds);
@@ -89,10 +96,7 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
     /** The picked cargos' own channels and agents. */
     own,
     /** The first picked cargo that brings a channel or an agent, for its token's tip and its row. */
-    roleOf: (id: string) =>
-      sortRoles(
-        roles.filter((r) => pickedSet.has(r.id) && [...(r.channelIds ?? []), ...(r.agentIds ?? [])].includes(id)),
-      )[0],
+    roleOf: (id: string) => roleByItem.get(id),
     set,
   };
 }

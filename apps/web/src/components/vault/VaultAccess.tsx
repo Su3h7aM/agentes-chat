@@ -22,6 +22,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentSwitches } from "@/components/AgentSwitches";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { formatVaultList } from "./lib";
 
 /*
  * Who has access to a Vault item, or to a connection's items by default (ADR 0144): the people who see it and on
@@ -32,13 +33,10 @@ import { useDirectory } from "@/hooks/useDirectory";
 type Directory = ReturnType<typeof useDirectory>;
 type Level = "use" | "none";
 
-const list = (locale: string, items: string[], type: "conjunction" | "disjunction") =>
-  new Intl.ListFormat(locale, { style: "long", type }).format(items);
-
 /** The first two names and "2 more", as one list. */
 function shortList(t: TFunction, locale: string, names: string[]): string {
-  if (names.length <= 3) return list(locale, names, "conjunction");
-  return list(locale, [...names.slice(0, 2), t("vault.access.more", { count: names.length - 2 })], "conjunction");
+  if (names.length <= 3) return formatVaultList(locale, names);
+  return formatVaultList(locale, [...names.slice(0, 2), t("vault.access.more", { count: names.length - 2 })]);
 }
 
 function agentNames(dir: Directory, access: VaultAccess): string[] {
@@ -75,7 +73,7 @@ export function accessSentence(
 ): string {
   const names = agentNames(dir, access);
   if (!access.allAgents && names.length === 0) return t("vault.summary.noAgents");
-  const agents = access.allAgents ? t("vault.summary.allAgents") : list(locale, names, "conjunction");
+  const agents = access.allAgents ? t("vault.summary.allAgents") : formatVaultList(locale, names);
   const count = access.allAgents ? 1 : names.length;
   if (scope === "personal") return t("vault.summary.personal", { agents, count });
   if (access.everyone) return t("vault.summary.everyone", { agents, count });
@@ -87,7 +85,7 @@ export function accessSentence(
     ...access.userIds.map((id) => dir.memberById.get(id)?.name).filter((n): n is string => Boolean(n)),
   ];
   if (people.length === 0) return t("vault.summary.nobody");
-  return t("vault.summary.people", { agents, count, people: list(locale, people, "disjunction") });
+  return t("vault.summary.people", { agents, count, people: formatVaultList(locale, people, "disjunction") });
 }
 
 /** "Who can see it" (team): everyone, or roles and people, in the shared access dialog. */

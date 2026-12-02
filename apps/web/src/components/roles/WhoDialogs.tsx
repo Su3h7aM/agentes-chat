@@ -118,9 +118,8 @@ function RoleTicks({
 function Lines({ quiet = [], live }: { quiet?: { icon: IconName; text: ReactNode }[]; live: ReactNode }) {
   return (
     <div className="roles-lines">
-      {quiet.map((q, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of lines
-        <p key={i} className="roles-line ac-iconline">
+      {quiet.map((q) => (
+        <p key={q.icon} className="roles-line ac-iconline">
           <Icon name={q.icon} size={16} />
           <span>{q.text}</span>
         </p>

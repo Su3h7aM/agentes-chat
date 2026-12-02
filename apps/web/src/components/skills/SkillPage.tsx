@@ -331,7 +331,11 @@ export function SkillPage({ id }: { id: string }) {
   };
 
   /** Where a skill was used: the words that asked and the place, opening the conversation at that message. */
-  const usedLine = (u: SkillUse, i: number) => {
+  const useOccurrences = new Map<string, number>();
+  const usedLine = (u: SkillUse) => {
+    const useKey = JSON.stringify([u.at, u.agentId, u.channelId, u.threadId, u.messageId]);
+    const occurrence = (useOccurrences.get(useKey) ?? 0) + 1;
+    useOccurrences.set(useKey, occurrence);
     const agent = nameOf(u.agentId);
     const place =
       u.channelKind === "channel" && u.channelName
@@ -346,7 +350,7 @@ export function SkillPage({ id }: { id: string }) {
         ? messagePath(org.id, { id: u.messageId, channelId: u.channelId, threadId: u.threadId })
         : null;
     return (
-      <li key={`${u.at}-${i}`} className="sk-line ac-iconline">
+      <li key={`${useKey}:${occurrence}`} className="sk-line ac-iconline">
         <AgentAvatar agentId={u.agentId} name={agent} size="sm" />
         <span className="sk-line__text">
           {to ? (

@@ -126,6 +126,7 @@ export function RolePeople({
   const [query, setQuery] = useState("");
   const [self, setSelf] = useState(false);
   const holders = peopleWith(role, people);
+  const holderIds = new Set(holders.map((p) => p.userId));
   const name = roleName(t, role);
   const lock = roleLock(org, role) !== null;
   const gives = !lock && role.givable && can(org, "manage_members");
@@ -228,7 +229,7 @@ export function RolePeople({
         onOpenChange={setAdding}
         title={t("rolesPage.addTitle", { name })}
         description={t("rolesPage.addSub")}
-        candidates={people.filter((p) => !(p.roleIds ?? []).includes(role.id) && below(p))}
+        candidates={people.filter((p) => !holderIds.has(p.userId) && below(p))}
         emptyText={t("rolesPage.noOneLeft", { name })}
         onAdd={async (ids, ask) => {
           const given = await give(role, people, ids, ask);

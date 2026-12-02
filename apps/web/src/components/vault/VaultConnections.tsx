@@ -39,21 +39,10 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useVaultConnectionActions } from "./data";
+import { formatVaultList } from "./lib";
 import { AccessBlock, AgentFaces, accessSentence, agentsSummary } from "./VaultAccess";
 import { ScopeLine, VaultTile } from "./VaultItemDialog";
 import "./vault.css";
-
-/** One list formatter per language and options: making one costs far more than using it. */
-const listFormats = new Map<string, Intl.ListFormat>();
-function listFormat(locale: string, options: Intl.ListFormatOptions) {
-  const key = `${locale}|${JSON.stringify(options)}`;
-  let format = listFormats.get(key);
-  if (!format) {
-    format = new Intl.ListFormat(locale, options);
-    listFormats.set(key, format);
-  }
-  return format;
-}
 
 /*
  * Settings › Vault › Connections (ADR 0144): one card per password manager the server can read. Not connected: its
@@ -169,8 +158,7 @@ function ConnectForm({
         {source.warning && <Alert tone="neutral">{words(t, `vault.source.${kind}.warning`, source.warning)}</Alert>}
         {source.steps.map((step, i) => (
           <Step
-            // biome-ignore lint/suspicious/noArrayIndexKey: the steps are fixed and numbered by their place
-            key={i}
+            key={step}
             n={i + 1}
             side={
               i === 0 && source.helpUrl ? (
@@ -430,7 +418,8 @@ function SourceCard({
   const dir = useDirectory(org.id);
   const [removing, setRemoving] = useState<VaultConnection | null>(null);
   const id = `vlt-src-${source.kind}`;
-  const kinds = listFormat(i18n.language, { style: "long", type: "conjunction" }).format(
+  const kinds = formatVaultList(
+    i18n.language,
     source.kinds.map((k) => t(`vault.kindPlural.${k}`)),
   );
   // Out of the list at once and the dialog closes; a refusal puts it back and says why.
