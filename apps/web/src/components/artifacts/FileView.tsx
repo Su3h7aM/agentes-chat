@@ -17,11 +17,24 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
+import type { StageMarks } from "@/components/live/media/marks";
+import { PdfStage } from "@/components/live/media/PdfStage";
 import { OfficePreview } from "@/components/live/office/OfficePreview";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
 import { FileAudio } from "./FileAudio";
 import { ImageZoom } from "./ImageZoom";
+import "@/components/live/media/media.css";
+
+const noop = () => {};
+const PDF_MARKS: StageMarks = {
+  pins: [],
+  focusId: null,
+  showResolved: false,
+  draft: null,
+  tool: "move",
+  onOpenPin: noop,
+};
 
 /** Object URLs for blobs (swappable: test DOMs may lack `URL.createObjectURL`). */
 export const objectUrls = {
@@ -79,17 +92,18 @@ export const MAX_THUMB_BYTES = 8 * 1024 * 1024;
 export function usePreviewUrl(artifactId: string, version: number, contentType: string, enabled: boolean) {
   const { org } = useOrg();
   const blob = useArtifactBlob(org.id, artifactId, version, enabled);
-  const [url, setUrl] = useState<string | null>(null);
+  const source = enabled ? blob.data : undefined;
+  const [preview, setPreview] = useState<{ source: Blob; contentType: string; url: string }>();
   useEffect(() => {
-    if (!blob.data) return;
+    if (!source) return;
     // Exactly the allowed type, whatever the server or the bytes say.
-    const typed = new Blob([blob.data], { type: previewType(contentType) });
-    const next = objectUrls.create(typed);
-    setUrl(next);
-    return () => {
-      if (next) objectUrls.revoke(next);
-    };
-  }, [blob.data, contentType]);
+    const typed = new Blob([source], { type: previewType(contentType) });
+    const url = objectUrls.create(typed);
+    if (!url) return;
+    setPreview({ source, contentType, url });
+    return () => objectUrls.revoke(url);
+  }, [source, contentType]);
+  const url = preview && preview.source === source && preview.contentType === contentType ? preview.url : null;
   return { url, failed: blob.isError };
 }
 
@@ -235,7 +249,12 @@ export function FileView({
               {t("files.previewLoading")}
             </span>
           ) : (
-            <iframe className="file-view__pdf" src={url} title={t("files.pdfFrame", { title })} />
+            <section
+              aria-label={t("files.pdfFrame", { title })}
+              style={{ position: "relative", width: "100%", height: "100%" }}
+            >
+              <PdfStage key={url} src={url} zoom={1} marks={PDF_MARKS} onMark={noop} onPages={noop} onPage={noop} />
+            </section>
           )}
         </div>
       )}

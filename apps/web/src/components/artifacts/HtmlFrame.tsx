@@ -48,33 +48,32 @@ type Load = "blob" | "data" | "failed";
 
 /** How a page gets into its frame: a blob URL, a data URL where that is refused, and `failed` if neither started. */
 export function usePageUrl(page: string, ready: boolean) {
-  const [load, setLoad] = useState<Load>("blob");
-  const [url, setUrl] = useState<string | null>(null);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts over from a blob URL
-  useEffect(() => {
-    setLoad("blob");
-  }, [page]);
+  const [attempt, setAttempt] = useState<{ page: string; load: Load }>(() => ({ page, load: "blob" }));
+  if (attempt.page !== page) setAttempt({ page, load: "blob" });
+  const load = attempt.load === "blob" && typeof URL.createObjectURL !== "function" ? "data" : attempt.load;
+  const [blobUrl, setBlobUrl] = useState<{ page: string; url: string }>();
 
   useEffect(() => {
-    if (load === "failed" || !page) return;
-    if (load === "data" || typeof URL.createObjectURL !== "function") {
-      setUrl(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`);
-      return;
-    }
+    if (load !== "blob" || !page) return;
     const next = URL.createObjectURL(new Blob([page], { type: "text/html" }));
-    setUrl(next);
+    setBlobUrl({ page, url: next });
     return () => URL.revokeObjectURL(next);
   }, [page, load]);
+
+  const url = useMemo(() => {
+    if (!page || load === "failed") return null;
+    if (load === "data") return `data:text/html;charset=utf-8,${encodeURIComponent(page)}`;
+    return blobUrl?.page === page ? blobUrl.url : null;
+  }, [page, load, blobUrl]);
 
   // Some browsers refuse a blob page in a sandboxed frame: try a data URL, then say so.
   useEffect(() => {
     if (ready || load === "failed" || !url) return;
-    const timer = setTimeout(() => setLoad(load === "blob" ? "data" : "failed"), READY_MS);
+    const timer = setTimeout(() => setAttempt({ page, load: load === "blob" ? "data" : "failed" }), READY_MS);
     return () => clearTimeout(timer);
-  }, [ready, load, url]);
+  }, [ready, load, url, page]);
 
-  return { url: load === "failed" ? null : url, failed: load === "failed" };
+  return { url, failed: load === "failed" };
 }
 
 export function HtmlFrame({
@@ -89,18 +88,26 @@ export function HtmlFrame({
   /** A small non-interactive picture of the page (message cards): no notes, no scrollbar, out of the tab order. */
   thumbnail?: boolean;
 }) {
+  const page = useMemo(() => withShim(html), [html]);
+  return <IsolatedFrame key={html} page={page} title={title} className={className} thumbnail={thumbnail} />;
+}
+
+function IsolatedFrame({
+  page,
+  title,
+  className,
+  thumbnail,
+}: {
+  page: string;
+  title: string;
+  className: string | undefined;
+  thumbnail: boolean;
+}) {
   const { t } = useTranslation();
   const frame = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const page = useMemo(() => withShim(html), [html]);
   const { url, failed } = usePageUrl(page, ready);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page starts over
-  useEffect(() => {
-    setReady(false);
-    setError(null);
-  }, [page]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -115,6 +122,7 @@ export function HtmlFrame({
 
   const iframe = url ? (
     <iframe
+      key={url}
       ref={frame}
       className={className ?? "artifact-html"}
       src={url}

@@ -40,15 +40,10 @@ export function useDeleteArtifact(onDeleted?: (ids: string[]) => void) {
   };
   const restore = async (ids: string | string[]) => {
     const list = typeof ids === "string" ? [ids] : ids;
-    let failed: unknown = null;
-    for (const id of list) {
-      try {
-        await api.artifacts.restore(org.id, id);
-      } catch (err) {
-        failed = err;
-      }
-    }
-    if (failed) {
+    const restores = await Promise.allSettled(list.map((id) => api.artifacts.restore(org.id, id)));
+    const failure = restores.findLast((result) => result.status === "rejected");
+    if (failure) {
+      const failed: unknown = failure.reason;
       toast.show(
         failed instanceof ApiError && failed.status === 409 ? t("artifacts.purged") : errorText(t, failed),
         "error",
@@ -61,17 +56,14 @@ export function useDeleteArtifact(onDeleted?: (ids: string[]) => void) {
   const confirm = async () => {
     if (targets.length === 0) return;
     setBusy(true);
-    const removed: string[] = [];
-    let failed: unknown = null;
-    for (const target of targets) {
-      try {
-        await api.artifacts.remove(org.id, target.id);
-        removed.push(target.id);
-      } catch (err) {
-        failed = err;
-      }
-    }
-    setBusy(false);
+    const removals = await Promise.allSettled(
+      targets.map(async ({ id }) => {
+        await api.artifacts.remove(org.id, id);
+        return id;
+      }),
+    ).finally(() => setBusy(false));
+    const removed = removals.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
+    const failure = removals.findLast((result) => result.status === "rejected");
     setTargets([]);
     if (removed.length > 0) {
       onDeleted?.(removed);
@@ -82,7 +74,8 @@ export function useDeleteArtifact(onDeleted?: (ids: string[]) => void) {
         { label: t("artifacts.undo"), run: () => void restore(removed) },
       );
     }
-    if (failed) {
+    if (failure) {
+      const failed: unknown = failure.reason;
       toast.show(
         failed instanceof ApiError && failed.status === 403 ? t("artifacts.deleteForbidden") : errorText(t, failed),
         "error",
