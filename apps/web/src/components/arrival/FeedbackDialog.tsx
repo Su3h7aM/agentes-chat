@@ -129,7 +129,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
   const [files, setFiles] = useState<Added[]>([]);
   const keys = useRef(0);
   // One id per message: sent again after a failure, the server sends it once.
-  const id = useRef(newClientId());
+  const [id, setId] = useState(newClientId);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -238,7 +238,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
     meta: { silent: true },
     mutationFn: () =>
       api.system.sendFeedback({
-        id: id.current,
+        id,
         text: text.trim(),
         orgId: org.id,
         where,
@@ -249,7 +249,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
       }),
     onError: (error) => toast.show(errorText(t, error), "error"),
     onSuccess: () => {
-      id.current = newClientId();
+      setId(newClientId());
       for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
       setSent(true);
     },

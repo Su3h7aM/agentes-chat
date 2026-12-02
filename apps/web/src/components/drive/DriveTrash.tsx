@@ -1,7 +1,7 @@
 import { type TrashedArtifact, useArtifactTrash } from "@agenteschat/client";
 import { daysLeft } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
+import { dateFormat, relativeTime } from "@agenteschat/client/lib/format";
 import { Button, Chip, Dialog, DialogFooter, EmptyState, Icon } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,9 +90,7 @@ export function DriveTrash() {
                 <Chip
                   icon="clock"
                   tone={soon ? "waiting" : "neutral"}
-                  title={new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(
-                    new Date(a.purgeAt),
-                  )}
+                  title={dateFormat(i18n.language, { day: "numeric", month: "short" }).format(new Date(a.purgeAt))}
                 >
                   {soon ? t("drive.goneIn", { count: left }) : t("drive.daysLeft", { count: left })}
                 </Chip>

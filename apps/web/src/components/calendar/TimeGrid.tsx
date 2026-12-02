@@ -17,7 +17,7 @@ import {
   uses12h,
   yToMinutes,
 } from "@agenteschat/client/lib/calendar";
-import { toYmd } from "@agenteschat/client/lib/format";
+import { dateFormat, toYmd } from "@agenteschat/client/lib/format";
 import { Icon, Skeleton } from "@agenteschat/ui";
 import {
   type CSSProperties,
@@ -261,7 +261,7 @@ export function TimeGrid({
                 onClick={() => onFocusDay(d)}
               >
                 <span className="cal-week__dow">
-                  {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
+                  {dateFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
                 </span>
                 <span className="cal-week__num tabular">{d.getDate()}</span>
               </button>

@@ -74,8 +74,8 @@ export function SpecBlock({
     () => (compiled ? viewBlock(compiled, values.state, words) : null),
     [compiled, values.state, words],
   );
-  const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
+  const [sent, setSent] = useState<Sent | null>(() => keptOf(blockKey).sent ?? null);
+  const [open, setOpen] = useState(() => keptOf(blockKey).open ?? false);
   const shown = useRef<HTMLDivElement>(null);
   const reveal = useReveal(shown, open);
   const body = useRef<HTMLDivElement>(null);

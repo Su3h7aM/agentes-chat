@@ -35,6 +35,20 @@ export interface KeptPicture {
   control: boolean;
 }
 
+/**
+ * Reading and writing the kept picture (a slot is a ref the dialog hands down): functions of their own, so a hook's
+ * value is never assigned in a component, which the compiler refuses.
+ */
+export function takePicture(slot: DialogHeadSlots["picture"]): KeptPicture | null {
+  const kept = slot.current;
+  slot.current = null;
+  return kept;
+}
+
+export function keepPicture(slot: DialogHeadSlots["picture"], kept: KeptPicture | null) {
+  slot.current = kept;
+}
+
 export const DialogHeadContext = createContext<DialogHeadSlots | null>(null);
 
 /** Inside the computer dialog: its head's slots. Null elsewhere (the chat's cards keep their own heads). */

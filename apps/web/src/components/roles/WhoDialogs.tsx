@@ -201,7 +201,7 @@ function WhoCan({
   const { t } = useTranslation();
   const { org } = useOrg();
   const save = useSetRowHolders(org.id, true);
-  const [c, setChoice] = useState({ everyone: s.everyone, ticked: new Set(s.ticked) });
+  const [c, setChoice] = useState(() => ({ everyone: s.everyone, ticked: new Set(s.ticked) }));
   const roles = sortRoles(data.roles.filter((r) => !isEveryone(r)));
   const computers = s.row === COMPUTERS_ROW;
   const holders = rowHolders(data.roles, s.row, c, { keep: s.keep, low: s.low, from: s.from });

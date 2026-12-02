@@ -78,6 +78,7 @@ export function PaidScene({
   const { t } = useTranslation();
   const [on, setOn] = useState(false);
   // The first frame is the night the team slept in: the dawn starts from it.
+  // react-doctor-disable-next-line react-doctor/no-initialize-state -- the first frame has to be the night: `on` flips after it paints
   useEffect(() => setOn(true), []);
   const day = useDawn(on);
   const lead = rightHandOf(agents);

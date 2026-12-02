@@ -889,6 +889,7 @@ function OwnerPage({ data, people }: { data: OrgRoles; people: Person[] }) {
         candidates={ownerCandidates(people)}
         emptyText={t("rolesPage.noOneLeft", { name: t("roles.owner") })}
         onAdd={async (ids) => {
+          // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
           for (const id of ids) await change.mutateAsync({ userId: id, role: "owner" });
           toast.show(t("rolesPage.added", { count: ids.length, name: t("roles.owner") }));
           return true;

@@ -193,6 +193,7 @@ export function SkillPage({ id }: { id: string }) {
     const changed = [...new Set([...before, ...after])].filter((a) => before.has(a) !== after.has(a));
     setSavingWho(true);
     try {
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
       for (const agentId of changed)
         await action.mutateAsync({ type: "assign", agentId, skills: [{ skillId: s.id, enabled: after.has(agentId) }] });
       setWho(null);

@@ -275,6 +275,7 @@ export function useFolderActions() {
     try {
       const folderMoves = drag.folders.filter((id) => !(target && folderAndInside(all, id).has(target)));
       if (drag.files.length > 0) await arrange.move.mutateAsync({ ids: drag.files, folderId: target });
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
       for (const id of folderMoves) await arrange.updateFolder.mutateAsync({ id, parentId: target });
       const count = drag.files.length + folderMoves.length;
       if (count > 0) toast.show(t("drive.moved", { count, name: nameOf(target) }));
@@ -303,6 +304,7 @@ export function useFolderActions() {
     let gone = 0;
     let stage: "folders" | "files" = "folders";
     try {
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
       for (const f of target.folders) {
         const r = await arrange.deleteFolder.mutateAsync(f.id);
         trashed += r.trashed;
@@ -310,6 +312,7 @@ export function useFolderActions() {
         gone += 1;
       }
       stage = "files";
+      // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
       for (const a of target.files) {
         await api.artifacts.remove(org.id, a.id);
         gone += 1;

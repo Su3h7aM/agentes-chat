@@ -1,5 +1,5 @@
 import { type CalItem, type DayEntry, dayEntries, sameDay } from "@agenteschat/client/lib/calendar";
-import { toYmd } from "@agenteschat/client/lib/format";
+import { dateFormat, toYmd } from "@agenteschat/client/lib/format";
 import { Popover } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,7 +54,7 @@ export function MonthView({
       <div className="cal-month__head">
         {weekdays.map((d) => (
           <span key={toYmd(d)} className="small muted">
-            {new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
+            {dateFormat(i18n.language, { weekday: "short" }).format(d).replace(/\.$/, "")}
           </span>
         ))}
       </div>

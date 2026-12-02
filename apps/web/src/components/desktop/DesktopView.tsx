@@ -33,7 +33,7 @@ import { Cover } from "../browser/Cover";
 import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
 import { CantShowCover, ScreenNotice } from "../computer/covers";
 import { Egress } from "../computer/Egress";
-import { DialogHead, FullButton, useDialogHead, useSayFailed } from "../computer/head";
+import { DialogHead, FullButton, keepPicture, takePicture, useDialogHead, useSayFailed } from "../computer/head";
 import { useOrg } from "../org-context";
 import { colorOf } from "../Sky";
 import { DesktopLink } from "./link";
@@ -228,7 +228,7 @@ export function DesktopView({
     return () => clearTimeout(late);
   }, [connect, mode, screenMode]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `round` opens the screen again
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `round` opens the screen again; react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `end`, in the cleanup, removes the listener and clears the timers
   useEffect(() => {
     const el = screenRef.current;
     if (!el) return;
@@ -393,20 +393,20 @@ export function DesktopView({
   // The page's last picture, when the dialog switches from it to the screen, waits here dimmed for the screen's
   // first one; going, the screen leaves its own for the page. Layout effects: the one leaving writes it before the one
   // coming reads it, and nothing paints in between.
-  const keptRef = head?.picture;
+  const kept = head?.picture;
   useLayoutEffect(() => {
     const el = screenRef.current;
-    if (!el || !keptRef) return;
-    if (keptRef.current && keptRef.current.control !== (modeNow.current === "control")) {
-      holdImage(el, keptRef.current.src);
+    if (!el || !kept) return;
+    const was = takePicture(kept);
+    if (was && was.control !== (modeNow.current === "control")) {
+      holdImage(el, was.src);
       setView("live");
     }
-    keptRef.current = null;
     return () => {
       const src = pictureOf(el);
-      keptRef.current = src ? { src, control: modeNow.current === "control" } : null;
+      keepPicture(kept, src ? { src, control: modeNow.current === "control" } : null);
     };
-  }, [keptRef]);
+  }, [kept]);
   useEffect(() => {
     const back = (e: PageTransitionEvent) => {
       if (e.persisted) setRound((r) => r + 1);

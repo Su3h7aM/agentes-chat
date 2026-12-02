@@ -64,6 +64,8 @@ import "@/pages/dashboards.css";
 
 /** The destination select's value for the person's own home board ("My Home"). */
 const HOME = "home";
+/** When a test starts, read in the click's handler and never while rendering. */
+const clockNow = () => Date.now();
 /** A widget's title, as long as the server takes it (ADR 0135). */
 const TITLE_MAX = 80;
 
@@ -288,7 +290,7 @@ function NewWidgetBody({
     run.current += 1;
     const mine = run.current;
     setSending(true);
-    setSince(Date.now());
+    setSince(clockNow());
     const made = (draftMade: Widget) => {
       // Closed or stopped while it was sent: nobody will create it.
       if (!alive.current || run.current !== mine) {
