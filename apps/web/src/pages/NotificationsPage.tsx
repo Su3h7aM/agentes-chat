@@ -118,6 +118,17 @@ import {
 import { useLiveStore } from "@/realtime/context";
 import "./notifications.css";
 
+const WEEKDAY_FORMATS = new Map<string, Intl.DateTimeFormat>();
+/** A short weekday name. A formatter per language, made once. */
+function weekdayShort(language: string, d: Date): string {
+  let format = WEEKDAY_FORMATS.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { weekday: "short" });
+    WEEKDAY_FORMATS.set(language, format);
+  }
+  return format.format(d);
+}
+
 /** Where the screen shows the list or the open item, one at a time (notifications.css). */
 const NARROW = "(max-width: 900px)";
 
@@ -824,7 +835,7 @@ function WaitApproval({
 function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: boolean }) {
   const { t, i18n } = useTranslation();
   const times = snoozeTimes();
-  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
+  const day = (d: Date) => weekdayShort(i18n.language, d);
   return (
     <Menu
       align="end"

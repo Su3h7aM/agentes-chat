@@ -95,7 +95,8 @@ function Section({
   danger?: boolean;
 }) {
   const { changes, can } = useAgentEdit();
-  const keys = changes.filter((c) => fields.includes(c.field)).map((c) => c.key);
+  const owned = new Set<string>(fields);
+  const keys = changes.filter((c) => owned.has(c.field)).map((c) => c.key);
   const editable = fields.some((f) => can(f));
   return (
     <Card
@@ -690,7 +691,9 @@ export function ChannelsEditor() {
   const visibleChannels = useVisibleChannels().list;
   // Where I may put it or take it out; the rest of its channels show as they are.
   const placeable = visibleChannels.filter((c) => addsAgentsTo(c, me.user.id, org));
-  const fixed = visibleChannels.filter((c) => draft.channels?.includes(c.id) && !placeable.includes(c));
+  const inDraft = new Set(draft.channels);
+  const placeableSet = new Set(placeable);
+  const fixed = visibleChannels.filter((c) => inDraft.has(c.id) && !placeableSet.has(c));
   const channelChips = (list: typeof visibleChannels) => (
     <span className="agp-chips">
       {list.map((c) => (
@@ -712,7 +715,7 @@ export function ChannelsEditor() {
                 <CheckboxPill
                   key={c.id}
                   id={`agp-ch-${c.id}`}
-                  checked={draft.channels?.includes(c.id) ?? false}
+                  checked={inDraft.has(c.id)}
                   onCheckedChange={(on) => {
                     const next = new Set(draft.channels ?? []);
                     if (on) next.add(c.id);
@@ -730,7 +733,7 @@ export function ChannelsEditor() {
           {fixed.length > 0 && channelChips(fixed)}
         </>
       ) : draft.channels.length ? (
-        channelChips(visibleChannels.filter((c) => draft.channels?.includes(c.id)))
+        channelChips(visibleChannels.filter((c) => inDraft.has(c.id)))
       ) : (
         <span className="small muted">{t("agentPage.overview.noChannels", { handle: agent.handle })}</span>
       )}

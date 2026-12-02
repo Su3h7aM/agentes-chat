@@ -89,7 +89,8 @@ export function Ficha() {
   // Who edits how it works (ADR 0085 addendum of 2026-11-17), the same way: alone, only once it names someone. Nobody
   // edits how the right hand works (ADR 0137).
   const editorsShown = !isRightHand(agent) && (!solo || editorsMode(editorsOf(agent)) === "people");
-  const channels = (detail.data?.channels ?? []).filter((c) => saved.channels?.includes(c.id) ?? true);
+  const savedChannels = saved.channels && new Set(saved.channels);
+  const channels = (detail.data?.channels ?? []).filter((c) => savedChannels?.has(c.id) ?? true);
   // A one-off that already fired and finished is past: Routines keeps it under its done ones.
   const mine = (routines.data ?? []).filter((r) => r.agentId === agent.id && !isDoneOnce(r));
   const next = mine
@@ -375,7 +376,8 @@ function EditDialog({
     for (const f of reverts) if (edits[f] !== undefined && !changes.some((c) => c.field === f)) revert(f);
   };
   const cancel = () => {
-    for (const c of changes) if (reverts.includes(c.field)) revert(c.key);
+    const kept = new Set<string>(reverts);
+    for (const c of changes) if (kept.has(c.field)) revert(c.key);
     dropIdle();
     onClose();
   };

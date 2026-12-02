@@ -471,7 +471,8 @@ export function ApproveAll({
   const decide = useDecideApprovals(org.id);
   const { ids } = approveAllScope(items);
   if (ids.length < 2) return null;
-  const high = items.some((a) => ids.includes(a.id) && approvalRisk(a) === "high");
+  const scoped = new Set(ids);
+  const high = items.some((a) => scoped.has(a.id) && approvalRisk(a) === "high");
   return (
     <>
       <HoldToApprove

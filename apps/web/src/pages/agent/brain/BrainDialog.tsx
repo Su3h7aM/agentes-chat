@@ -449,10 +449,13 @@ function BrainFlow({
             ? { brain: "model", ...share }
             : { brain: b.brain, account: b.account, model: b.model, ...share },
         );
-      for (const o of others)
-        await api.agents
-          .setBrain(org.id, o.id, { brain: o.brain, account: o.account, model: o.model })
-          .catch(() => undefined);
+      await Promise.all(
+        others.map((o) =>
+          api.agents
+            .setBrain(org.id, o.id, { brain: o.brain, account: o.account, model: o.model })
+            .catch(() => undefined),
+        ),
+      );
       refresh(others.map((o) => o.id));
       setSwitched(null);
       toast.show(t("agentPage.work.brain.v2.undone"));

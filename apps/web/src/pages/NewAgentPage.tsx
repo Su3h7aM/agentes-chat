@@ -329,10 +329,10 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   const [levels, setLevels] = useState<Record<string, Level>>(was?.levels ?? {});
   // Mailboxes of mine at their levels: only a mailbox's owner gives an agent access to it.
   const [mailLevels, setMailLevels] = useState<Record<string, Level>>(was?.mailLevels ?? {});
-  const [skillIds, setSkillIds] = useState<Set<string> | null>(was?.skillIds ? new Set(was.skillIds) : null);
+  const [skillIds, setSkillIds] = useState<Set<string> | null>(() => (was?.skillIds ? new Set(was.skillIds) : null));
   // The channel it was asked for stays picked whatever role is chosen (the roles' presets add theirs).
   const asked = channelId ? [channelId] : [];
-  const [channelIds, setChannelIds] = useState<Set<string>>(new Set(was?.channelIds ?? asked));
+  const [channelIds, setChannelIds] = useState<Set<string>>(() => new Set(was?.channelIds ?? asked));
   const [owner, setOwner] = useState(was?.owner ?? me.user.id);
   // A personal workspace's new agent answers only its owner until they say otherwise (ADR 0159), as the server makes
   // its agents; a team's answers everyone.
@@ -715,15 +715,17 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     );
     if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
     // Mailboxes: the chosen level with the default rules (every send asks); rules are set on the agent page.
-    for (const account of grantedMail) {
-      await savePart(failures, () =>
-        api.mail.setAgent(org.id, agent.id, account.id, {
-          level: toMailLevel(mailLevels[account.id] ?? "none"),
-          canDelete: false,
-          policy: defaultPolicy(),
-        }),
-      );
-    }
+    await Promise.all(
+      grantedMail.map((account) =>
+        savePart(failures, () =>
+          api.mail.setAgent(org.id, agent.id, account.id, {
+            level: toMailLevel(mailLevels[account.id] ?? "none"),
+            canDelete: false,
+            policy: defaultPolicy(),
+          }),
+        ),
+      ),
+    );
     const libraryList = library.data ?? [];
     if (libraryList.length > 0) {
       await savePart(failures, () =>
@@ -954,11 +956,13 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
       return t("audience.onlyOwnerRoleForNow", { role: ownerRole.name });
     if (audience.userIds.length === 0 && ownerFirst)
       return ownerId === me.user.id ? t("audience.onlyYouForNow") : t("audience.onlyOwnerForNow", { name: ownerFirst });
+    const people = new Set(audience.userIds);
+    const roleSet = new Set(audience.roleIds);
     const names = (members.data ?? [])
-      .filter((m) => m.userId === ownerId || audience.userIds.includes(m.userId))
+      .filter((m) => m.userId === ownerId || people.has(m.userId))
       .map((m) => m.name.split(/\s+/)[0] ?? m.name);
     const roles = (roleList.data?.roles ?? [])
-      .filter((r) => r.id === ownerRoleId || audience.roleIds?.includes(r.id))
+      .filter((r) => r.id === ownerRoleId || roleSet.has(r.id))
       .map((r) => r.name);
     return names.length + roles.length ? joinNames([...roles, ...names], t) : t("audience.summary.nobody");
   };
@@ -2016,7 +2020,8 @@ function NewAgentRail({
   const { t } = useTranslation();
   const { org } = useOrg();
   const exit = useFlowExit(org.id);
-  const rail = NEW_AGENT_STEPS.map((s, i) => ({ s, i })).filter(({ s }) => !skipped.includes(s));
+  const skippedSteps = new Set(skipped);
+  const rail = NEW_AGENT_STEPS.map((s, i) => ({ s, i })).filter(({ s }) => !skippedSteps.has(s));
   return (
     <aside className="onb__rail newag__rail">
       <div className="newag__rail-head">

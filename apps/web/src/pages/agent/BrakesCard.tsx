@@ -33,6 +33,7 @@ export function BrakesCard() {
     update.mutate({ brakes: patch }, { onError: () => toast.show(t("brakes.failed"), "error") });
   };
   const others = (agents.data ?? []).filter((a) => !a.former && a.id !== agent.id);
+  const callable = new Set(b.callAgentIds);
   const remembered = [
     ...b.go.map((k) => t("brakes.rememberedGo", { what: t(`brakes.cost.${k}`) })),
     ...b.never.map((k) => t("brakes.rememberedNever", { what: t(`brakes.cost.${k}`) })),
@@ -117,7 +118,7 @@ export function BrakesCard() {
             <CheckboxPill
               key={a.id}
               id={`agp-brakes-call-${a.id}`}
-              checked={b.callAgentIds.includes(a.id)}
+              checked={callable.has(a.id)}
               disabled={!editable}
               onCheckedChange={(on) =>
                 save({

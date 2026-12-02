@@ -115,6 +115,17 @@ import { type WorkDialog, WorkDialogs } from "./agent/Work";
 
 const sortIds = (ids: string[]) => [...ids].sort();
 
+const BUDGET_FORMATS = new Map<string, Intl.NumberFormat>();
+/** A budget as a field holds it: no grouping, at most two decimals. A formatter per language, made once. */
+function budgetField(language: string, amount: number): string {
+  let format = BUDGET_FORMATS.get(language);
+  if (!format) {
+    format = new Intl.NumberFormat(language, { useGrouping: false, maximumFractionDigits: 2 });
+    BUDGET_FORMATS.set(language, format);
+  }
+  return format.format(amount);
+}
+
 /**
  * The tabs always in the bar; the rest live in its "More" menu, and the one open from there shows in the bar. A
  * personal workspace's bar (ADR 0159 §3) is `PERSONAL_AGENT_TABS`, with Advanced instead of "More".
@@ -295,9 +306,7 @@ function AgentProfile({
     key: edits.key ?? saved.key,
     budget:
       edits.budget ??
-      (saved.budget === undefined || saved.budget === null
-        ? ""
-        : new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }).format(saved.budget)),
+      (saved.budget === undefined || saved.budget === null ? "" : budgetField(i18n.language, saved.budget)),
     owner: edits.owner ?? saved.owner,
     audience: edits.audience ?? saved.audience,
     editors: edits.editors ?? saved.editors ?? editorsValueOf(agent),

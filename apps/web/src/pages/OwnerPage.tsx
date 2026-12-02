@@ -43,8 +43,9 @@ export function OwnerPage({ claim }: { claim: string | null }) {
     }
     setPending(true);
     setError(null);
-    const result = await auth.ownerClaim({ token: claim, name: name.trim(), email: email.trim(), password });
-    setPending(false);
+    const result = await auth
+      .ownerClaim({ token: claim, name: name.trim(), email: email.trim(), password })
+      .finally(() => setPending(false));
     if (result.ok) {
       prepareBurst(header.current ?? document.body)();
       qc.clear();

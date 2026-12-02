@@ -101,10 +101,12 @@ export function InvitesPage() {
   const [kinds, setKinds] = useState<Kind[]>([]);
   const filterCopy = useFilterCopy();
   const look = { roles, channels, agentName: (id: string) => dir.agentById.get(id)?.name, general: true };
-  const roleNames = (ids: readonly string[] | undefined) =>
-    sortRoles(roles.filter((r) => (ids ?? []).includes(r.id)))
+  const roleNames = (ids: readonly string[] | undefined) => {
+    const held = new Set(ids);
+    return sortRoles(roles.filter((r) => held.has(r.id)))
       .map((r) => r.name)
       .join(" ");
+  };
   const q = fold(query.trim());
   const hit = (...words: (string | null | undefined)[]) => !q || fold(words.filter(Boolean).join(" ")).includes(q);
   const wants = (k: Kind) => kinds.length === 0 || kinds.includes(k);
@@ -552,7 +554,8 @@ function InviteLinks({ links, look }: { links: readonly InviteLink[]; look: Look
       <GroupHeading title={t("invites.links")} count={links.length} />
       <List>
         {shown.rows.map((l) => {
-          const cargos = sortRoles(look.roles.filter((r) => (l.roleIds ?? []).includes(r.id))).map((r) => r.name);
+          const held = new Set(l.roleIds);
+          const cargos = sortRoles(look.roles.filter((r) => held.has(r.id))).map((r) => r.name);
           const title = cargos.length ? joinNames(cargos, t) : t("roles.member");
           const left = l.neverExpires ? null : timeLeft(t, l.expiresAt);
           const soon = linkNeedsAttention(l);
