@@ -67,6 +67,12 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
   // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
   useLayoutEffect(() => {
     if (!pointer) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    let frame = 0;
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      for (const id of timers) clearTimeout(id);
+    };
     const to = { x: pointer.x / pointer.width, y: pointer.y / pointer.height };
     const box = cursor.current?.parentElement;
     const [wide, tall] = [box?.clientWidth ?? 0, box?.clientHeight ?? 0];
@@ -74,8 +80,8 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     if (pointerAtRest(pointer, Date.now())) {
       place(to);
       // Measuring its frame computed its style at full strength: `placed` keeps it from fading down from there.
-      setLook({ press: false, active: false, idle: true, placed: true, ...edges });
-      return;
+      setLook({ press: false, quiet: pointer.act === "type", idle: true, placed: true, ...edges });
+      return cleanup;
     }
     const { presses } = cursorLook(pointer.act);
     const from = glideStart(at.current, to);
@@ -107,10 +113,7 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
       place(from);
       frame = requestAnimationFrame(step);
     }
-    return () => {
-      cancelAnimationFrame(frame);
-      for (const id of timers) clearTimeout(id);
-    };
+    return cleanup;
   }, [pointer?.n, reduced]);
 
   // Rings that never ended (a hidden tab runs no animation) don't pile up.
