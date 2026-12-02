@@ -42,6 +42,8 @@ import {
   type PointerEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -312,7 +314,9 @@ function CanvasEditor({
   const fileInput = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Size>(FALLBACK_STAGE);
   const stageRef = useRef(stage);
-  stageRef.current = stage;
+  useLayoutEffect(() => {
+    stageRef.current = stage;
+  }, [stage]);
   const [cam, setCamState] = useState<Camera>(HOME);
   const camRef = useRef(cam);
   const [tool, setTool] = useState<Tool>("select");
@@ -350,8 +354,6 @@ function CanvasEditor({
   const pasteCount = useRef(0);
   const uploadKey = useRef(0);
   const glide = useRef(0);
-  /** Shapes that were placeholders: when they turn into pictures, those fade in. */
-  const wasPending = useRef(new Set<string>());
   /** The double click that opened a text box: its caret goes there. */
   const editAt = useRef<{ id: string; x: number; y: number } | null>(null);
 
@@ -361,9 +363,11 @@ function CanvasEditor({
   // ── Camera ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const followingRef = useRef(following);
-  followingRef.current = following;
   const stopFollowing = useRef(onStopFollowing);
-  stopFollowing.current = onStopFollowing;
+  useLayoutEffect(() => {
+    followingRef.current = following;
+    stopFollowing.current = onStopFollowing;
+  }, [following, onStopFollowing]);
 
   /** Moves the view; `user`: this person moved it (following someone ends). */
   const setCam = useCallback((next: Camera, opts: { user?: boolean } = {}) => {
@@ -517,10 +521,14 @@ function CanvasEditor({
       last = g.scale;
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    for (const type of ["gesturestart", "gesturechange", "gestureend"]) el.addEventListener(type, onGesture);
+    el.addEventListener("gesturestart", onGesture);
+    el.addEventListener("gesturechange", onGesture);
+    el.addEventListener("gestureend", onGesture);
     return () => {
       el.removeEventListener("wheel", onWheel);
-      for (const type of ["gesturestart", "gesturechange", "gestureend"]) el.removeEventListener(type, onGesture);
+      el.removeEventListener("gesturestart", onGesture);
+      el.removeEventListener("gesturechange", onGesture);
+      el.removeEventListener("gestureend", onGesture);
     };
   }, [setCam]);
 
@@ -603,21 +611,13 @@ function CanvasEditor({
 
   // ── Selection out ───────────────────────────────────────────────────────────────────────────────────────────────
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the words follow the chosen ids and their kinds.
+  const selectionKinds = selShapes.map((s) => s.type).join(",");
+  const sayChosen = useEffectEvent(() => onSelection(selectionOf(t, selShapes)));
+  // The words follow the chosen ids and their kinds, not every change to the canvas.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids and kinds stand for the chosen shapes.
   useEffect(() => {
-    onSelection(selectionOf(t, selShapes));
-  }, [chosenKey, selShapes.map((s) => s.type).join(","), t]);
-
-  // Placeholders turned pictures fade in (once).
-  useEffect(() => {
-    for (const s of list) {
-      if (s.type === "pending") wasPending.current.add(s.id);
-      else if (s.type === "image" && wasPending.current.has(s.id)) {
-        const id = s.id;
-        setTimeout(() => wasPending.current.delete(id), 1500);
-      }
-    }
-  }, [list]);
+    sayChosen();
+  }, [chosenKey, selectionKinds, t]);
 
   /** Brings shapes into view when any of them is off it (above the dock, at this zoom). */
   const showShapes = useCallback(
@@ -814,6 +814,7 @@ function CanvasEditor({
           const ghost = keys[i];
           const size = sizes[i];
           if (!ghost || !size) return;
+          const dropGhost = () => setUploads((u) => u.filter((g) => g.key !== ghost.key));
           try {
             const asset = await api.live.uploadAsset(orgId, fileId, file);
             const c = { x: ghost.box.x + ghost.box.w / 2, y: ghost.box.y + ghost.box.h / 2 };
@@ -835,10 +836,10 @@ function CanvasEditor({
               ),
             );
             if (id) made.push(id);
+            dropGhost();
           } catch (error) {
             toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-          } finally {
-            setUploads((u) => u.filter((g) => g.key !== ghost.key));
+            dropGhost();
           }
         }),
       );
@@ -998,7 +999,10 @@ function CanvasEditor({
       if (!shape.asset) return;
       const url = assetUrl(shape.asset);
       copyPicture(
-        fetch(url, { credentials: "same-origin" }).then((res) => res.blob()),
+        fetch(url, { credentials: "same-origin" }).then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.blob();
+        }),
         () => toast.show(t("live.canvas.imageCopied")),
         () => toast.show(t("live.canvas.errors.copyImage"), "error"),
       );
@@ -1277,7 +1281,10 @@ function CanvasEditor({
       const members = groupMembersOf(store.now().list, groups, outermostGroup(groups, group));
       return members.includes(hit.id) ? [hit.id, ...members.filter((m) => m !== hit.id)] : [hit.id];
     })();
-    if (!wasSelected && !frameRoom) setSelected(e.shiftKey ? [...sel, ...pick.filter((p) => !sel.includes(p))] : pick);
+    if (!wasSelected && !frameRoom) {
+      const already = new Set(sel);
+      setSelected(e.shiftKey ? [...sel, ...pick.filter((p) => !already.has(p))] : pick);
+    }
     gesture.current = {
       kind: "press",
       startScreen: screen,
@@ -1924,9 +1931,10 @@ function CanvasEditor({
     patch: (s: ShapeView) => ShapePatch,
   ) =>
     doc.transact(() => {
+      const kinds = new Set<ShapeView["type"]>(types);
       for (const id of ids) {
         const s = byId.get(id);
-        if (s && types.includes(s.type)) safely(() => updateShape(doc, id, patch(s), LOCAL));
+        if (s && kinds.has(s.type)) safely(() => updateShape(doc, id, patch(s), LOCAL));
       }
     }, LOCAL);
 
@@ -2318,13 +2326,7 @@ function CanvasEditor({
                       editingLabel={naming?.kind === "label" && naming.id === s.id}
                     />
                   ) : (
-                    <ShapeBody
-                      key={s.id}
-                      shape={s}
-                      editing={editing === s.id}
-                      interacting={interacting === s.id}
-                      fresh={s.type === "image" && wasPending.current.has(s.id)}
-                    />
+                    <ShapeBody key={s.id} shape={s} editing={editing === s.id} interacting={interacting === s.id} />
                   ),
                 )}
                 {uploads.map((u) => (
