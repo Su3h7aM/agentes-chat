@@ -97,7 +97,9 @@ export function TimeGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const gestureRef = useRef<Gesture | null>(null);
-  gestureRef.current = gesture;
+  useLayoutEffect(() => {
+    gestureRef.current = gesture;
+  }, [gesture]);
   const suppressClick = useRef(false);
   const bars = layoutBars(items, days);
   const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));

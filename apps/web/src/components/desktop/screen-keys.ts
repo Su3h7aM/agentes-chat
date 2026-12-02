@@ -1,7 +1,7 @@
 import { type CopySlot, nextCopy } from "@agenteschat/client/lib/next-copy";
 import { isApple } from "@agenteschat/ui";
 import type RFB from "@novnc/novnc";
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { liveCanvas } from "@/lib/canvas";
 import { copyBack } from "@/lib/copy-back";
 import { composes, copies, isModifier, keyInit, locksOf, macCopy, pastes } from "@/lib/keys";
@@ -34,7 +34,9 @@ export function useScreenKeys({
   onCopied: (text: string, written: boolean) => void;
 }) {
   const on = useRef({ onRefused, onCopied });
-  on.current = { onRefused, onCopied };
+  useLayoutEffect(() => {
+    on.current = { onRefused, onCopied };
+  }, [onRefused, onCopied]);
   const waiting: CopySlot = useRef<CopySlot["current"]>(null);
 
   useEffect(() => {

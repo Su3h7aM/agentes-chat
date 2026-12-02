@@ -537,9 +537,8 @@ function TalksDialog({
     } catch (e) {
       // The failure's toast is the app's own (a failed write); the button reads "Tentar de novo".
       setFailed(e);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <>

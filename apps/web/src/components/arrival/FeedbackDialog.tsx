@@ -20,7 +20,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -146,7 +146,9 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
   }, [sent]);
   // Closed without sending: what was uploaded goes now, not in an hour.
   const held = useRef<Added[]>([]);
-  held.current = sent ? [] : files;
+  useLayoutEffect(() => {
+    held.current = sent ? [] : files;
+  }, [sent, files]);
   useEffect(
     () => () => {
       for (const f of held.current) {

@@ -75,7 +75,7 @@ export function RolesSection({ roleId, tab, create }: { roleId?: string; tab?: R
   const roles = useRoles(org.id);
   const people = usePeople(org.id);
   // The cargos this page has shown: one gone from the list since was deleted meanwhile, a link to any other is old.
-  const seen = useRef(new Set<string>());
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   if (roles.isError && !roles.data)
     return (
       <div className="roles">
@@ -91,12 +91,12 @@ export function RolesSection({ roleId, tab, create }: { roleId?: string; tab?: R
     );
   if (!roles.data || people.isLoading) return <RolesLoading page={roleId !== undefined} />;
   const list = sortRoles(roles.data.roles);
-  for (const r of list) seen.current.add(r.id);
+  if (list.some((r) => !seen.has(r.id))) setSeen(new Set([...seen, ...list.map((r) => r.id)]));
   const everyone = list.find(isEveryone);
   if (!roleId) return <RoleList data={roles.data} people={people.data ?? []} create={create} />;
   if (roleId === "owner") return <OwnerPage data={roles.data} people={people.data ?? []} />;
   const role = roleId === "everyone" ? everyone : list.find((r) => r.id === roleId);
-  if (!role) return <RoleGone deleted={seen.current.has(roleId)} />;
+  if (!role) return <RoleGone deleted={seen.has(roleId)} />;
   return <RolePage key={role.id} role={role} data={roles.data} people={people.data ?? []} tab={tab} />;
 }
 

@@ -50,7 +50,7 @@ import {
   type WidgetSpec,
 } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPickerDialog } from "@/components/agents/AgentPickerDialog";
@@ -203,7 +203,9 @@ function NewWidgetBody({
   const confirming = useRef(false);
   const alive = useRef(true);
   const drop = useRef(remove.mutate);
-  drop.current = remove.mutate;
+  useLayoutEffect(() => {
+    drop.current = remove.mutate;
+  }, [remove.mutate]);
   useEffect(() => {
     alive.current = true;
     return () => {

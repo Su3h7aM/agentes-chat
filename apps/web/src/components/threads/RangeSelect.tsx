@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -144,7 +145,9 @@ export function RangeRows({
   const dir = useDirectory(org.id);
   const { list, sel, info, open } = adjust;
   const selRef = useRef(sel);
-  selRef.current = sel;
+  useLayoutEffect(() => {
+    selRef.current = sel;
+  }, [sel]);
   const runs = useMemo(() => (sel ? excludedRuns(list, sel, open) : null), [list, sel, open]);
   const [dragging, setDragging] = useState<"a" | "b" | null>(null);
   // Brings the start cap into view once the selection is there.

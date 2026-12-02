@@ -50,6 +50,8 @@ const SETTLED: DesktopViewState[] = ["live", "forbidden", "unavailable", "outdat
  * draws. How often it's looked at, and how long at most before it's shown as it is (a screen black for good). The
  * cover over the screen takes the person's clicks until then: looked at often, it lifts as the picture comes.
  */
+/** noVNC, loaded with the first screen. Outside the component: the compiler can't take an `import()` in one. */
+const loadNovnc = () => import("@novnc/novnc");
 const PICTURE_POLL_MS = 50;
 const PICTURE_WAIT_MS = 10_000;
 /**
@@ -128,7 +130,7 @@ export function DesktopView({
   // Why it hasn't opened yet (the last failed try), whether it took long, since when it opens, and Tentar de novo's count.
   const [why, setWhy] = useState<DesktopOpenWhy | null>(null);
   const [slow, setSlow] = useState(false);
-  const since = useRef(Date.now());
+  const since = useRef(0);
   const [fresh, setFresh] = useState(0);
   // Control opening over the last picture it watched, or watching again over the last one in control.
   const [taking, setTaking] = useState(false);
@@ -158,7 +160,9 @@ export function DesktopView({
   const mode = s && !preview ? desktopMode(s, me.user.id) : "watch";
   // The mode as a connection ends: a hand back keeps its picture (`holdPicture`).
   const modeNow = useRef(mode);
-  modeNow.current = mode;
+  useLayoutEffect(() => {
+    modeNow.current = mode;
+  }, [mode]);
   const inControl = mode === "control";
   // The screen's socket, and the mode it opened in.
   const linkRef = useRef<DesktopLink | null>(null);
@@ -255,7 +259,7 @@ export function DesktopView({
       rfb.compressionLevel = encoding.compression;
     };
     network?.addEventListener("change", adjustEncoding);
-    void import("@novnc/novnc").then(
+    void loadNovnc().then(
       ({ default: Rfb }) => {
         if (cancelled) return;
         // The mode of the moment, which may have changed while noVNC loaded.
@@ -389,20 +393,20 @@ export function DesktopView({
   // The page's last picture, when the dialog switches from it to the screen, waits here dimmed for the screen's
   // first one; going, the screen leaves its own for the page. Layout effects: the one leaving writes it before the one
   // coming reads it, and nothing paints in between.
-  const kept = head?.picture;
+  const keptRef = head?.picture;
   useLayoutEffect(() => {
     const el = screenRef.current;
-    if (!el || !kept) return;
-    if (kept.current && kept.current.control !== (modeNow.current === "control")) {
-      holdImage(el, kept.current.src);
+    if (!el || !keptRef) return;
+    if (keptRef.current && keptRef.current.control !== (modeNow.current === "control")) {
+      holdImage(el, keptRef.current.src);
       setView("live");
     }
-    kept.current = null;
+    keptRef.current = null;
     return () => {
       const src = pictureOf(el);
-      kept.current = src ? { src, control: modeNow.current === "control" } : null;
+      keptRef.current = src ? { src, control: modeNow.current === "control" } : null;
     };
-  }, [kept]);
+  }, [keptRef]);
   useEffect(() => {
     const back = (e: PageTransitionEvent) => {
       if (e.persisted) setRound((r) => r + 1);
