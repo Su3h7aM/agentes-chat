@@ -68,7 +68,7 @@ export function DocTitle({
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
             e.currentTarget.blur();
             onEnter();

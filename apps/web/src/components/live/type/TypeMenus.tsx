@@ -1,6 +1,6 @@
 import type { Dash, Gradient, Shadow } from "@agenteschat/live";
 import { Menu, MenuCheckboxItem, MenuRadioGroup, MenuSeparator, MenuSub } from "@agenteschat/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import "./type.css";
 
@@ -80,7 +80,7 @@ export function TextStyleMenu({
   onClosed?: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const number = useMemo(() => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }), [i18n.language]);
   const tracking = TRACKINGS.find((p) => p.value === look.tracking);
   return (
     <Menu label={t("live.type.text")} trigger={trigger} onClosed={onClosed}>
