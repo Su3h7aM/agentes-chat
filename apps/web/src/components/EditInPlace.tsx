@@ -49,9 +49,7 @@ export function useSavedFlash() {
  */
 export function useSent<T>(fromServer: string) {
   const [sent, setSent] = useState<{ value: T; was: string } | null>(null);
-  useEffect(() => {
-    if (sent && sent.was !== fromServer) setSent(null);
-  }, [sent, fromServer]);
+  if (sent && sent.was !== fromServer) setSent(null);
   return {
     pending: sent && sent.was === fromServer ? sent.value : null,
     send: (value: T) => setSent({ value, was: fromServer }),

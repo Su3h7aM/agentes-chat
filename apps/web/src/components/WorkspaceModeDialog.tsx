@@ -3,7 +3,7 @@ import { useUpdateSettings } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import { modeSwitchLines } from "@agenteschat/client/lib/personal-view";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked, OptionList } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeletionLine } from "@/components/DeleteWorkspace";
 import { useOrg } from "@/components/org-context";
@@ -48,9 +48,12 @@ export function WorkspaceModeDialog({
   // The scene wakes with the dialog, as the onboarding's does when its card is chosen.
   const life = usePurposeLife(to, open);
   // Each opening starts from the workspace's name as it is now.
-  useEffect(() => {
-    if (open) setName(org.name);
-  }, [open, org.name]);
+  const nameSource = open ? org.name : null;
+  const [previousNameSource, setPreviousNameSource] = useState(nameSource);
+  if (nameSource !== previousNameSource) {
+    setPreviousNameSource(nameSource);
+    if (nameSource !== null) setName(nameSource);
+  }
   const named = name.trim();
   const ready = !team || named.length > 0;
   const submit = () => {
@@ -153,9 +156,11 @@ export function InviteModeQuestion({ open, onClose, onGo }: { open: boolean; onC
   const switches = can(org, "configure");
   const [choice, setChoice] = useState<"family" | "work">("family");
   const [switching, setSwitching] = useState(false);
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setChoice("family");
-  }, [open]);
+  }
   return (
     <>
       <Dialog

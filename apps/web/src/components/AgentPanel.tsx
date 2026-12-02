@@ -1,7 +1,7 @@
 import type { AgentSection, AgentTab, BrainScreen } from "@agenteschat/client/lib/agent-edit";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
@@ -46,9 +46,11 @@ export function AgentPanel({
   const [closeRequest, setCloseRequest] = useState(0);
   const request = () => setCloseRequest((n) => n + 1);
   useEscClose(request);
-  useEffect(() => {
+  const [previousRequest, setPreviousRequest] = useState<number>();
+  if (asked !== previousRequest) {
+    setPreviousRequest(asked);
     if (asked) setCloseRequest((n) => n + 1);
-  }, [asked]);
+  }
   return (
     <SidePanel
       inAddress

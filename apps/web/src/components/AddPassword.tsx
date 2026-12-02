@@ -3,7 +3,7 @@ import { errorCode, errorText, REAUTH_SIGN_IN } from "@agenteschat/client/lib/er
 import { passwordState } from "@agenteschat/client/lib/text";
 import { Alert, Button, Dialog, DialogBody, DialogFooter, Field, Input, Locked } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
@@ -18,6 +18,10 @@ import { PasswordHelp } from "@/pages/AuthPage";
  * server's owner after Forgot password › Continue on this Mac): every other session ends.
  */
 export function AddPasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return open ? <OpenAddPasswordDialog onClose={onClose} /> : null;
+}
+
+function OpenAddPasswordDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const api = useApi();
   const qc = useQueryClient();
@@ -28,12 +32,6 @@ export function AddPasswordDialog({ open, onClose }: { open: boolean; onClose: (
   const me = qc.getQueryData<Me | null>(keys.me);
   // An account with a password: a new one in its place (ADR 0158). Only `false` means none, as on its Sua conta row.
   const replaces = me?.user.hasPassword !== false;
-  useEffect(() => {
-    if (!open) return;
-    setPassword("");
-    setError(null);
-    setReauth(false);
-  }, [open]);
   const save = useMutation({
     mutationFn: () => api.account.addPassword(password),
     meta: { silent: true },
@@ -52,7 +50,7 @@ export function AddPasswordDialog({ open, onClose }: { open: boolean; onClose: (
   const ok = passwordState(password) === "ok";
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t(replaces ? "shell.newPassword" : "shell.addPassword")}
       description={replaces ? t("shell.newPasswordHint") : undefined}

@@ -24,7 +24,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -267,6 +267,16 @@ export function NewChannelDialog({
   /** Opened from a cargo's Canais: it starts limited to these cargos. */
   roleIds?: string[];
 }) {
+  return open ? <OpenNewChannelDialog onOpenChange={onOpenChange} roleIds={roleIds} /> : null;
+}
+
+function OpenNewChannelDialog({
+  onOpenChange,
+  roleIds,
+}: {
+  onOpenChange: (open: boolean) => void;
+  roleIds?: string[];
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
@@ -281,7 +291,7 @@ export function NewChannelDialog({
   );
   const sectors = useAgentGroups(org.id).data ?? [];
   const [groupId, setGroupId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<PickKey>>(new Set());
+  const [selected, setSelected] = useState(() => new Set<PickKey>());
   const [touched, setTouched] = useState(false);
   const create = useMutation({
     mutationFn: async () => {
@@ -304,17 +314,6 @@ export function NewChannelDialog({
       await navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: channel.id } });
     },
   });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the cargos it opens with are read once per opening
-  useEffect(() => {
-    if (!open) return;
-    setName("");
-    setTopic("");
-    setAccess(roleIds?.length ? { mode: "roles", roleIds } : { mode: "public", roleIds: [] });
-    setGroupId(null);
-    setSelected(new Set());
-    setTouched(false);
-    create.reset();
-  }, [open, create.reset]);
   const taken = useHeldWhile(new Set((channels.data ?? []).map((c) => c.name)), create.isPending || create.isSuccess);
   // A personal workspace's group conversation takes its name as written and shows its agents as its face (ADR 0159).
   const personal = isPersonal(org);
@@ -347,12 +346,7 @@ export function NewChannelDialog({
   );
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t(modeKey(org, "newChannel.title"))}
-      closeLabel={t("common.close")}
-    >
+    <Dialog open onOpenChange={onOpenChange} title={t(modeKey(org, "newChannel.title"))} closeLabel={t("common.close")}>
       <form
         style={{ display: "contents" }}
         onSubmit={(e) => {
