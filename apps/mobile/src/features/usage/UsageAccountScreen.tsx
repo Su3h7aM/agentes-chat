@@ -115,6 +115,9 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
   const where = accountWhere(t, account, computer);
   const tokens = t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, account.monthTokens) });
   const priced = money && typeof account.equivalentUsd === "number";
+  const tokenCost = priced
+    ? [tokens, t("usageViews.equivalent", { amount: formatUsd(i18n.language, account.equivalentUsd ?? 0) })].join(" · ")
+    : tokens;
   const near = account.usage ? planState(account.usage).state !== "ok" : false;
   // Every agent, biggest share first: open, nothing left folded.
   const agents = [...shares.shown, ...shares.rest];
@@ -208,7 +211,7 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
                   text: t("usageViews.apiPriceHint"),
                 }}
               >
-                {`${tokens} · ${t("usageViews.equivalent", { amount: formatUsd(i18n.language, account.equivalentUsd ?? 0) })}`}
+                {tokenCost}
               </GroupedFooter>
             ) : (
               <GroupedFooter>{tokens}</GroupedFooter>
@@ -289,8 +292,8 @@ function WhoUses({ accountId, account }: { accountId: string; account: PlanAccou
         title: t(next === "owner" ? "usageViews.serves.savedOwner" : "usageViews.serves.savedEveryone"),
         icon: "check",
       });
-      for (const key of [keys.planUsage(orgId), keys.aiAccounts(orgId), keys.agents(orgId), keys.aiStatus(orgId)])
-        await qc.invalidateQueries({ queryKey: key });
+      const queries = [keys.planUsage(orgId), keys.aiAccounts(orgId), keys.agents(orgId), keys.aiStatus(orgId)];
+      await Promise.all(queries.map((queryKey) => qc.invalidateQueries({ queryKey })));
     } catch (error) {
       failed(error);
     } finally {

@@ -184,7 +184,7 @@ function LiveDocument({
     latest.current = editing;
   }, [editing]);
   // The marks the format bar turned on with nothing chosen: what the next words typed there take.
-  const [pending, setPending] = useState<Marks | null>(null);
+  const pending = useRef<Marks | null>(null);
   const pendingAt = useRef(-1);
   // The marks where the caret is (the format bar lights bold and italic).
   const [here, setHere] = useState<Marks>({});
@@ -226,7 +226,7 @@ function LiveDocument({
     const length = plainOf(element).length;
     const pos = at === "end" ? length : Math.min(at, length);
     caret.current = { start: pos, end: pos };
-    setPending(null);
+    pending.current = null;
     setEditing({ id: block.id, place: caret.current });
   };
   // The field let go (the keyboard down, a tap on the page); another block taken meanwhile, or a link's address being
@@ -234,7 +234,7 @@ function LiveDocument({
   const leave = (id: string) => {
     if (linking.current || latest.current?.id !== id) return;
     setEditing(null);
-    setPending(null);
+    pending.current = null;
   };
   // Gone under the person (someone deleted it): nothing to edit.
   const editedGone = editing !== null && !blocks.some((b) => b.id === editing.id);
@@ -256,14 +256,15 @@ function LiveDocument({
   );
 
   /** What the next words typed take: the format bar's marks, else the character before the caret's. */
-  const marksFor = (element: Y.XmlElement, at: number) => pending ?? marksAt(element, at);
+  const marksFor = (element: Y.XmlElement, at: number) => pending.current ?? marksAt(element, at);
   /** The caret moved: the format bar's marks for the next words go once it is somewhere else. */
   const moved = (sel: Caret) => {
     caret.current = sel;
     const element = elementNow();
-    if (pending && (sel.start < pendingAt.current || sel.start > pendingAt.current + 1)) setPending(null);
+    if (pending.current && (sel.start < pendingAt.current || sel.start > pendingAt.current + 1)) pending.current = null;
     if (!element) return;
-    const marks = sel.end > sel.start ? marksAt(element, sel.start + 1) : (pending ?? marksAt(element, sel.start));
+    const marks =
+      sel.end > sel.start ? marksAt(element, sel.start + 1) : (pending.current ?? marksAt(element, sel.start));
     setHere((now) => (JSON.stringify(now) === JSON.stringify(marks) ? now : marks));
   };
   const typed = (diff: TextDiff) => {
@@ -271,7 +272,7 @@ function LiveDocument({
     if (!element) return;
     const marks = marksFor(element, diff.at);
     attempt(() => doc.transact(() => applyDiff(element, diff, marks), LOCAL));
-    if (pending) setPending(null);
+    pending.current = null;
   };
 
   /** Return: the words after the caret go to a new block under this one (a list goes on; an empty item ends it). */
@@ -360,10 +361,10 @@ function LiveDocument({
       setHere((now) => withMark(now, mark, on));
       return;
     }
-    const base = pending ?? marksAt(element, start);
+    const base = pending.current ?? marksAt(element, start);
     const next = withMark(base, mark, !hasMark(base, mark));
     pendingAt.current = start;
-    setPending(next);
+    pending.current = next;
     setHere(next);
   };
   /** Link: on the words chosen, its address typed over the keyboard; on a link already, it comes off. */

@@ -25,5 +25,5 @@ export async function liveActivitySignOut(server: string): Promise<void> {
     ).catch(() => null);
     clearTimeout(timer);
   }
-  for (const activity of AgentsActivity.getInstances()) await activity.end("immediate").catch(() => undefined);
+  await Promise.all(AgentsActivity.getInstances().map((activity) => activity.end("immediate").catch(() => undefined)));
 }
