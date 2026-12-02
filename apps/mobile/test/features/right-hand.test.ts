@@ -226,7 +226,8 @@ test("on a hold for its first plan the phone's card leads with the plan row: whe
   expect(card).toContain('...(words.action && s !== "plan" && !(s === "about" && next === "about")');
   expect(card).toContain('b: t(mayPay ? "connectAi.billingWeb" : "standing.billing.askAdmin"),');
   // Any other hold has no plan row: the AI row says it, as before.
-  expect(card).toContain('const holdLine = s === "ai" && state === "afterPlan" && !steps.includes("plan");');
+  expect(card).toContain('const hasPlanStep = steps.includes("plan");');
+  expect(card).toContain('const holdLine = s === "ai" && state === "afterPlan" && !hasPlanStep;');
   for (const banned of ["billingLink", "BillingLink", "planOffer", "plans.json"]) expect(card).not.toContain(banned);
 });
 

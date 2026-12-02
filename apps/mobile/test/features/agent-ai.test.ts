@@ -908,7 +908,7 @@ describe("the agent's AI", () => {
     ];
     const view = (effort: AgentBrain["effort"]) => ({ brain: "claude_code" as const, options, effort });
     expect(modelInput("auto", view(null))).toEqual({ model: "auto", effort: "auto" });
-    expect(modelInput("k3-256k", view("auto"))).toEqual({ model: "k3-256k" });
+    expect(modelInput("k3-256k", view("auto"))).toEqual({ model: "k3-256k", effort: "medium" });
     expect(modelInput("k3-256k", view("high"))).toEqual({ model: "k3-256k" });
     // The brain's default is stored as none.
     expect(modelInput("sonnet", view("low"))).toEqual({ model: null });
@@ -1833,8 +1833,8 @@ describe("Add account for an agent (the web's add screen on the phone)", () => {
   test("back on its AI, the account a sign-in brought is said with Undo, the others offered with Switch them too", async () => {
     const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
     expect(screen).toContain('line: t("agentPage.work.brain.v2.added", { ...g, account: said }),');
-    // Undo, where it can put back what it had (not a key saved over another key: only said).
-    expect(screen).toContain(': { action: t("agentPage.work.brain.v2.undo"), onPress: () => void undo() })}');
+    // Undo, where it can put back what it had and the switch is not still running (not a key saved over another key: only said).
+    expect(screen).toMatch(/!switched\.switching && switched\.undoable !== false\s+\? \{ action: t\("agentPage\.work\.brain\.v2\.undo"\), onPress: \(\) => void undo\(\) \}/);
     expect(screen).toContain('action={t("agentPage.work.brain.v2.alsoSwitch")}');
     // Each change is a row with its button, never a link inside the sentence.
     expect(screen).toContain('<Button size="sm" variant="secondary" label={action} onPress={onPress} />');
@@ -1855,11 +1855,11 @@ test("the effort is one row everywhere, at one height: Automático first on a pl
     expect(source).toContain("<EffortRow");
   }
   const choice = await read("AiChoice.tsx");
-  expect(choice).toContain("state.efforts(active, autoModel ? null : model.value)");
+  expect(choice).toContain("state.efforts(active, isAuto(model?.value) ? null : (model?.value ?? null))");
   expect(choice).toContain('label: t("agentPage.work.brain.v2.undo"),');
   // Esforço is never unmounted by the model: no row of agents under it jumps.
   expect(choice).toMatch(
-    /target\.kind !== "mission" &&\s+\(models\.length > 0 \|\| efforts\.length > 0 \|\| state\.loading\) \?/,
+    /\(efforts\.length > 0 \|\| \(active\?\.brain === "model" && active\.type !== "workspace" && models\.length > 0\)\) &&\s+!autoModel \?/,
   );
   expect(choice).not.toContain('"medium"');
   expect(choice).toContain("if (!controlled && aiChoiceAsks(row, agentId)) return setAsking(row);");
