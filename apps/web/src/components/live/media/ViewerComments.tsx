@@ -10,6 +10,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -48,12 +49,12 @@ import "./media.css";
 
 type FileContent = Extract<ArtifactDetail["content"], { kind: "file" }>;
 
-/** A comment being written: what it points at, the app's pictures of the place (sent with it), and its own key. */
+/** A comment being written and the pending capture of its pictures. */
 interface Draft {
   selection: LiveSelection;
   thumb: string | null;
   pictures: MarkPictures | null;
-  key: number;
+  capture: Promise<MarkPictures | null> | null;
 }
 
 /** A message waits at most this long for its pictures to go up; past it, it goes without them. */
@@ -127,7 +128,6 @@ export function ViewerComments({
   const [jump, setJump] = useState<string | undefined>(at);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dragging, setDragging] = useState<Mark | null>(null);
-  const [draftPage, setDraftPage] = useState<number | undefined>(undefined);
   const [zoom, setZoom] = useState(1);
   const [pageNow, setPageNow] = useState(1);
   const [pageCount, setPageCount] = useState(0);
@@ -167,19 +167,24 @@ export function ViewerComments({
     setStarted(true);
   }, []);
 
-  // The draft's picture goes with it.
+  // Closed, nothing is being written: a comment left half made goes with it.
+  if (!open && draft) setDraft(null);
+  const capture = draft?.capture;
   useEffect(() => {
-    const thumb = draft?.thumb;
+    if (!capture) return;
+    let cancelled = false;
+    let thumb: string | null = null;
+    void capture.then((pictures) => {
+      if (cancelled || !pictures) return;
+      const url = URL.createObjectURL(pictures.crop);
+      thumb = url;
+      setDraft((d) => (d?.capture === capture ? { ...d, thumb: url, pictures } : d));
+    });
     return () => {
+      cancelled = true;
       if (thumb) URL.revokeObjectURL(thumb);
     };
-  }, [draft?.thumb]);
-  // Closed, nothing is being written: a comment left half made goes with it.
-  useEffect(() => {
-    if (open) return;
-    setDraft(null);
-    setDraftPage(undefined);
-  }, [open]);
+  }, [capture]);
 
   /** A pin was pressed: the conversation opens at its message, a video goes to its moment, a page to its element. */
   const openPin = useCallback(
@@ -222,15 +227,18 @@ export function ViewerComments({
     },
     [pins, revealElement],
   );
-  // A message's line elsewhere opened this file at part of it: the comments open there.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the comments are read
-  useEffect(() => {
-    if (!messages.data) return;
+  const openPendingReveal = useEffectEvent(() => {
     const waiting = takeRevealOnOpen(fileId);
     if (!waiting) return;
     onOpen(true);
     reveal(waiting);
-  }, [fileId, Boolean(messages.data)]);
+  });
+  // A message's line elsewhere opened this file at part of it: the comments open there.
+  const messagesReady = messages.data !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a newly opened file has its own pending reveal.
+  useEffect(() => {
+    if (messagesReady) openPendingReveal();
+  }, [fileId, messagesReady]);
 
   /** "Ask Iris": the conversation opens with the agent's @. */
   const ask = useCallback(
@@ -249,28 +257,25 @@ export function ViewerComments({
    * place, which go up only with the message (`prepareAbout`): a comment dropped stores nothing.
    */
   const comment = useCallback(
-    async (
+    (
       mark: Mark | null,
       picture: { source: CanvasImageSource; width: number; height: number } | null,
       extra: { time?: number; page?: number },
     ) => {
-      const key = Date.now();
       const selection: LiveSelection = {
         label: String(pins.length + 1),
         ...(mark ? { mark } : {}),
         ...extra,
         version,
       };
-      setDraft({ selection, thumb: null, pictures: null, key });
-      setDraftPage(extra.page);
+      const capture =
+        mark && picture
+          ? takeMarkPictures(picture.source, picture.width, picture.height, mark).catch(() => null)
+          : null;
+      setDraft({ selection, thumb: null, pictures: null, capture });
       setFocusId(null);
       setStarted(true);
       onOpen(true);
-      if (!mark || !picture) return;
-      const pictures = await takeMarkPictures(picture.source, picture.width, picture.height, mark);
-      if (!pictures) return;
-      const thumb = URL.createObjectURL(pictures.crop);
-      setDraft((d) => (d?.key === key ? { ...d, thumb, pictures } : d));
     },
     [pins.length, version, onOpen],
   );
@@ -319,7 +324,6 @@ export function ViewerComments({
 
   const dropAbout = useCallback(() => {
     setDraft(null);
-    setDraftPage(undefined);
   }, []);
   const tookPrefill = useCallback(() => setPrefill(null), []);
   const talk = useMemo<FileTalk>(
@@ -356,7 +360,7 @@ export function ViewerComments({
     draft: draft?.selection.mark
       ? { mark: draft.selection.mark, n: Number(draft.selection.label) || pins.length + 1 }
       : null,
-    draftPage,
+    draftPage: draft?.selection.page,
     tool: marking ? "comment" : "move",
     onOpenPin: openPin,
   };

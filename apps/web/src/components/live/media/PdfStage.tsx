@@ -1,6 +1,15 @@
 import { EmptyState, scrollMotion } from "@agenteschat/ui";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { pdfJs } from "@/lib/pdf";
 import { DraftMark } from "./DraftMark";
@@ -19,14 +28,7 @@ const SIDE = 40;
 /** A comment on a page with no mark stands at its top right corner. */
 const PAGE_CORNER: Mark = { x: 1, y: 0 };
 
-export function PdfStage({
-  src,
-  zoom,
-  marks,
-  onMark,
-  onPages,
-  onPage,
-}: {
+interface PdfStageProps {
   src: string;
   zoom: number;
   marks: StageMarks;
@@ -35,7 +37,13 @@ export function PdfStage({
   onPages: (count: number) => void;
   /** The page in view as it scrolls. */
   onPage: (page: number) => void;
-}) {
+}
+
+export function PdfStage(props: PdfStageProps) {
+  return <PdfDocument key={props.src} {...props} />;
+}
+
+function PdfDocument({ src, zoom, marks, onMark, onPages, onPage }: PdfStageProps) {
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
@@ -56,36 +64,52 @@ export function PdfStage({
     return () => ro.disconnect();
   }, []);
 
+  const reportPages = useEffectEvent(onPages);
   useEffect(() => {
     let gone = false;
     let task: { destroy(): Promise<void> } | null = null;
-    setFailed(false);
     pdfJs
       .load()
       .then((lib) => {
+        if (gone) return;
         const loading = lib.getDocument({ url: src });
         task = loading;
         return loading.promise;
       })
-      .then(async (d) => {
-        if (gone) return;
-        const first = await d.getPage(1).catch(() => null);
-        const v = first?.getViewport({ scale: 1 });
-        if (gone) return;
-        if (v && v.width > 0) setAspect(v.height / v.width);
-        setDoc(d);
-        onPages(d.numPages);
+      .then((d) => {
+        if (!d || gone) return;
+        return d
+          .getPage(1)
+          .catch(() => null)
+          .then((first) => {
+            if (gone) return;
+            const v = first?.getViewport({ scale: 1 });
+            if (v && v.width > 0) setAspect(v.height / v.width);
+            setDoc(d);
+            reportPages(d.numPages);
+          });
       })
       .catch(() => !gone && setFailed(true));
     return () => {
       gone = true;
-      void task?.destroy();
+      void task?.destroy().catch(() => undefined);
     };
-  }, [src, onPages]);
+  }, [src]);
+
+  const pinsByPage = useMemo(() => {
+    const grouped = new Map<number, MediaPin[]>();
+    for (const pin of marks.pins) {
+      const { page, mark } = pin.selection;
+      if (page === undefined) continue;
+      const pins = grouped.get(page) ?? [];
+      pins.push(mark ? pin : { ...pin, selection: { ...pin.selection, mark: PAGE_CORNER } });
+      grouped.set(page, pins);
+    }
+    return grouped;
+  }, [marks.pins]);
 
   // A comment opened on another page: that page comes into view.
   const focus = marks.pins.find((p) => p.message.id === marks.focusId);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per comment opened
   useEffect(() => {
     const n = focus?.selection.page;
     if (n) pages.current.get(n)?.scrollIntoView({ block: "start", behavior: scrollMotion() });
@@ -120,9 +144,7 @@ export function PdfStage({
               width={pageW}
               aspect={aspect}
               marks={marks}
-              pins={marks.pins
-                .filter((p) => p.selection.page === n)
-                .map((p) => (p.selection.mark ? p : { ...p, selection: { ...p.selection, mark: PAGE_CORNER } }))}
+              pins={pinsByPage.get(n) ?? []}
               onMark={onMark}
               pages={pages}
             />
