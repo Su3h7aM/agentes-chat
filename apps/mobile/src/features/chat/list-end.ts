@@ -118,6 +118,7 @@ export function useListEnd({
   );
   // The system says the keyboard is gone: nothing rides it, whatever reading came last (iOS; on Android the library
   // ends every move itself). Unless it comes back at once, which the system says first.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the settle timer is cleared in the cleanup below
   useEffect(() => {
     if (!IOS) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
