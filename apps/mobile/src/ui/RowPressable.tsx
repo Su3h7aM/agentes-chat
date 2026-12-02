@@ -89,6 +89,7 @@ export function RowPressable({
     setLit(false);
   }, [stopWaiting]);
 
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe, which the effect returns
   useEffect(() => {
     if (!hold || !lights || !navigation) return;
     return navigation.addListener("blur", () => {

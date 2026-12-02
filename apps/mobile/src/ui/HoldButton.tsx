@@ -1,6 +1,6 @@
 import { mixHex } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
@@ -79,7 +79,9 @@ export function HoldButton({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ticks = useRef<ReturnType<typeof setTimeout>[]>([]);
   const confirmRef = useRef(onConfirm);
-  confirmRef.current = onConfirm;
+  useLayoutEffect(() => {
+    confirmRef.current = onConfirm;
+  }, [onConfirm]);
 
   const stopTicks = () => {
     for (const tick of ticks.current) clearTimeout(tick);

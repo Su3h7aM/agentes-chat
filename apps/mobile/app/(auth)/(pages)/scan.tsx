@@ -74,18 +74,25 @@ export default function Scan() {
   useEffect(() => {
     if (!read) return;
     let alive = true;
-    const started = Date.now();
+    let checked = false;
+    let waited = false;
+    // The card stays its moment even when the answer is quicker, and goes on only once both are done.
+    const go = () => {
+      if (alive && checked && waited) router.replace({ pathname: "/connect", params: read });
+    };
+    const timer = setTimeout(() => {
+      waited = true;
+      go();
+    }, READ_MS);
     void checkServer(read.server)
       .catch(() => null)
       .then(() => {
-        if (!alive) return;
-        const wait = Math.max(0, READ_MS - (Date.now() - started));
-        setTimeout(() => {
-          if (alive) router.replace({ pathname: "/connect", params: read });
-        }, wait);
+        checked = true;
+        go();
       });
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
   }, [read]);
 

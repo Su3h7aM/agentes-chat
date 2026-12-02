@@ -421,7 +421,9 @@ export function ComposerFloat({ slot }: { slot: ComposerFloatSlot }) {
 /** `fn` as of the last render, behind a function that never changes: what it is handed to isn't redrawn for it. */
 function useLatest<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
   const ref = useRef(fn);
-  ref.current = fn;
+  useLayoutEffect(() => {
+    ref.current = fn;
+  }, [fn]);
   return useCallback((...args: A) => ref.current(...args), []);
 }
 
@@ -517,9 +519,10 @@ export function Composer({
   // The words as the keys left them, and where the caret and the selection are: read by what the next key, a pick or
   // a format does, never drawn themselves. The field's own events keep them current, in whichever order they come.
   const textRef = useRef(text);
-  textRef.current = text;
-  // A draft put back: the caret at its end, until the field says where it is.
-  const caret = useRef(text.length);
+  useLayoutEffect(() => {
+    textRef.current = text;
+  }, [text]);
+  const caret = useRef(0);
   const range = useRef({ start: 0, end: 0 });
   // What is drawn from them, set only when it changes: the "@"/"#" being typed, and whether words are selected.
   const [token, setToken] = useState<ComposerToken | null>(null);
@@ -579,7 +582,9 @@ export function Composer({
   // The mic that comes back for the send button (the words sent or erased) comes in as the button does; the one the
   // field opens with is just there.
   const micReturns = useRef(false);
-  if (typed) micReturns.current = true;
+  useLayoutEffect(() => {
+    if (typed) micReturns.current = true;
+  }, [typed]);
   // A take too short to send: the field shakes once, as a refused entry does (with the haptic and the line saying so).
   const shakeStyle = useShake(voice?.nope ?? 0, reducedMotion);
 
