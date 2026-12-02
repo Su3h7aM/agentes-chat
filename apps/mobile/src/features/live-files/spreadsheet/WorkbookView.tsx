@@ -31,9 +31,9 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
     return { row, col, box: { r1: row, c1: col, r2: row, c2: col } };
   };
   const [selection, setSelection] = useState<GridSelection>(() => start(source));
-  const [selectedSheet, setSelectedSheet] = useState(sheet);
-  if (selectedSheet !== sheet) {
-    setSelectedSheet(sheet);
+  const [selectedSheet, setSelectedSheet] = useState(index);
+  if (selectedSheet !== index) {
+    setSelectedSheet(index);
     setSelection(start(source));
   }
   const input = useRef<TextInputInstance>(null);

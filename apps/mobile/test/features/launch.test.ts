@@ -65,10 +65,10 @@ describe("launch splash: hide and seek", () => {
     // It may find you only once the app is ready and it has counted a moment.
     expect(LAUNCH.counting).toBeGreaterThanOrEqual(0.8);
     const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain("if (ready && counted && !found) setFound(true);");
+    expect(splash).toContain('if (ready && phase === "counted") setPhase("found");');
     // Counted from the moment it is in view, never under the native image.
     expect(splash).toMatch(
-      /onShown\(\);\s*count\.current = setTimeout\(\(\) => setCounted\(true\), LAUNCH\.counting \* 1000\);/,
+      /onShown\(\);\s*if \(!reduced\) \{\s*count\.current = setTimeout\(\(\) => \{[\s\S]*?setPhase\(readyNow\.current \? "found" : "counted"\);\s*\}, LAUNCH\.counting \* 1000\);/,
     );
   });
 

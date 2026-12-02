@@ -1,6 +1,6 @@
 import { catalogFont, type FontRef, nearestWeight } from "@agenteschat/live";
 import * as Font from "expo-font";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { TextStyle } from "react-native";
 import { useServer } from "@/lib/server";
 
@@ -21,6 +21,10 @@ const statics = new Map<string, Promise<Record<string, string> | null>>();
 const loaded = new Set<string>();
 const loading = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
 
 const weightStyle = (w: number): TextStyle["fontWeight"] =>
   String(Math.min(900, Math.max(100, Math.round(w / 100) * 100))) as TextStyle["fontWeight"];
@@ -75,26 +79,17 @@ export function faceStyle(face: NativeFace): TextStyle {
 /** Loads the faces a piece of text draws with, and draws it again as each one arrives. */
 export function useNativeFaces(faces: readonly NativeFace[]): void {
   const server = useServer();
-  const [, bump] = useState(0);
-  const key = faces.map((f) => `${f.ref}:${f.weight}:${f.italic}`).join("|");
+  const names = faces.map((face) => faceName(face)?.name);
+  const key = names.filter(Boolean).join("|");
+  useSyncExternalStore(
+    subscribe,
+    () => names.filter((name) => name && loaded.has(name)).length,
+    () => 0,
+  );
   const loadFaces = useEffectEvent((server: string) => {
-    const missing = faces.filter((f) => {
-      const named = faceName(f);
-      return named && !loaded.has(named.name);
-    });
-    if (!missing.length) return;
-    let alive = true;
-    const fn = () => {
-      if (alive) bump((n) => n + 1);
-    };
-    listeners.add(fn);
-    for (const f of missing) void load(server, f);
-    return () => {
-      alive = false;
-      listeners.delete(fn);
-    };
+    for (const face of faces) void load(server, face);
   });
   useEffect(() => {
-    if (server && key) return loadFaces(server);
+    if (server && key) loadFaces(server);
   }, [key, server]);
 }

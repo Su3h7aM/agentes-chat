@@ -4,7 +4,7 @@ import { makesAgents } from "@agenteschat/client/lib/permissions";
 import { useTrueSheetNavigation } from "@lodev09/react-native-true-sheet/navigation/expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, {
@@ -127,16 +127,20 @@ export function ShareScreen() {
   const left = useRef(false);
   const sendInFlight = useRef(false);
   const opening = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelOpening = useCallback(() => {
+    if (opening.current !== null) clearTimeout(opening.current);
+    opening.current = null;
+  }, []);
   useLayoutEffect(() => {
     left.current = false;
     return () => {
       left.current = true;
-      if (opening.current !== null) clearTimeout(opening.current);
+      cancelOpening();
     };
-  }, []);
+  }, [cancelOpening]);
   const cancel = () => {
     left.current = true;
-    if (opening.current !== null) clearTimeout(opening.current);
+    cancelOpening();
     Keyboard.dismiss();
     clearShare();
     goBack();
