@@ -133,7 +133,8 @@ export const nearEnd = (top: number, viewport: number, content: number) => top +
  * person's DM, a channel of only people) the whole team, since any agent's sticker may go anywhere in the workspace.
  */
 export function stickerAgentsFor<T extends { id: string }>(team: readonly T[], here: readonly string[]): T[] {
-  const inConversation = team.filter((a) => here.includes(a.id));
+  const conversationIds = new Set(here);
+  const inConversation = team.filter((a) => conversationIds.has(a.id));
   return inConversation.length > 0 ? inConversation : [...team];
 }
 

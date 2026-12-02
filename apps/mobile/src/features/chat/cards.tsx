@@ -233,6 +233,95 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
         onError: failed,
       },
     );
+  const approveOne = (a: Approval) =>
+    one.mutate({ id: a.id, decision: "approve" }, { onSuccess: () => asks?.settle(a.id), onError: failed });
+  // "Aprovar sempre" approves the like ones waiting beside it too (`approveAlwaysAlso`).
+  const approveAlways = (a: Approval) =>
+    one.mutate(
+      { id: a.id, decision: "approve", always: true },
+      {
+        onSuccess: () => {
+          asks?.settle(a.id);
+          const also = approveAlwaysAlso(items, a);
+          if (also.length) all.mutate({ ids: also, decision: "approve" }, { onSuccess: () => settle(also) });
+          toast({ ...approveAlwaysToast(t, name, alwaysRoutineName(t, a)), agentId: a.agentId });
+        },
+        onError: failed,
+      },
+    );
+  const toggle = (id = "") => {
+    setOpened((o) => {
+      const next = new Set(o);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+  const head = (run: Approval[]) =>
+    t("approval.run.head", { count: run.length, name, what: run[0] ? approvalTitleText(t, run[0]) : "" });
+  const item = (a: Approval, inRun: boolean, divider: boolean) => (
+    <ApprovalGroupItem
+      key={a.id}
+      divider={divider}
+      approval={a}
+      lead={leadItem}
+      name={name}
+      always={!inRun && always.has(a.id)}
+      place={line.get(a.id)}
+      busy={busy}
+      onApprove={() => approveOne(a)}
+      onAlways={() => approveAlways(a)}
+    />
+  );
+  const decide = (list: Approval[], label: string, run: boolean) => (
+    <GroupDecision
+      list={list}
+      label={label}
+      menu={run}
+      always={always}
+      name={name}
+      busy={busy}
+      onDecide={decideMany}
+      onAlways={approveAlways}
+    />
+  );
+  // A lone request, or a run of one kind among others: its head and "See each one" over its own buttons (never beside
+  // them), then each of its requests while unfolded.
+  const runBlock = (run: Approval[], i: number) => {
+    const [lead] = run;
+    if (!lead) return null;
+    if (run.length < 2) return item(lead, false, true);
+    const key = keys[i] ?? lead.id;
+    const open = opened.has(key);
+    return (
+      <View key={key} style={[styles.item, styles.divided, { borderTopColor: c.line2 }]}>
+        <View>
+          <Text variant="subhead" tone="ink" style={styles.bold}>
+            {head(run)}
+          </Text>
+          <Pressable
+            onPress={() => {
+              tapHaptic();
+              toggle(key);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            // An 18-point line: the slop gives "Show" the 44 a finger needs.
+            hitSlop={{ top: 13, bottom: 13, left: 6, right: 6 }}
+            style={({ pressed }) => [styles.runMore, pressed && styles.pressed]}
+          >
+            <Text variant="footnote" tone="ink2" style={styles.bold}>
+              {t("approval.run.show")}
+            </Text>
+            <View style={open ? styles.flip : undefined}>
+              <Icon name="chev" size={13} color={c.muted} />
+            </View>
+          </Pressable>
+        </View>
+        {decide(run, t("approval.run.approve"), true)}
+        {open ? <View style={styles.nested}>{run.map((a) => item(a, true, true))}</View> : null}
+      </View>
+    );
+  };
   const partial =
     blocked > 0 && ids.length > 0 ? (
       <Text variant="footnote" tone="muted">

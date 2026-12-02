@@ -107,13 +107,11 @@ function Consultation({
   const insets = useSafeAreaInsets();
   const several = Boolean(group && group.length > 1);
   const listed = useConsultations(orgId, channelId, several && Boolean(channelId));
-  const items = useMemo(
-    // In the line's order (the list's is newest first): the choices read as asked. One the list lacks (past its end,
-    // or while it loads) as the line had it, as on the web.
-    () => (several ? lineItems(group ?? [], listed.data, lineOwnItem) : []),
-    [several, group, listed.data],
-  );
-  // Several agents asking one ("Theo and Iris ⇄ Atlas"): one choice per asker, the agent they asked naming the screen.
+  const items = useMemo(() => {
+    if (!several) return [];
+    const memberIds = new Set(group);
+    return (listed.data ?? []).filter((x) => memberIds.has(x.id));
+  }, [several, group, listed.data]);
   const pivot = consultPivot(items);
   const choices = consultChoices(items, Date.now(), pivot).filter((ch) => openableConsultation(ch.opens));
   const [pick, setPick] = useState(opened);
@@ -242,19 +240,22 @@ function Consultation({
         {choices.length > 1 && picked ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pad}>
             <Segmented
-              value={picked.opens}
-              onChange={setPick}
-              items={choices.map((ch) => ({
-                key: ch.opens,
-                label: (
-                  <>
-                    {consultChoiceLabel(t, i18n.language, ch, choices, nameOf)}{" "}
-                    <Text variant="footnote" tone="faint">
-                      {t(consultChoiceKey(ch.state, ch.item))}
-                    </Text>
-                  </>
-                ),
-              }))}
+              value={picked.agentId}
+              onChange={(agentId) => setPick(choices.find((ch) => ch.agentId === agentId)?.opens ?? pick)}
+              items={choices.map((ch) => {
+                const name = `${nameOf(ch.agentId)} `;
+                return {
+                  key: ch.agentId,
+                  label: (
+                    <>
+                      {name}
+                      <Text variant="footnote" tone="faint">
+                        {t(consultChoiceKey(ch.state, ch.item))}
+                      </Text>
+                    </>
+                  ),
+                };
+              })}
             />
           </ScrollView>
         ) : null}
