@@ -2722,12 +2722,8 @@ function RoutineDialog({
     setPhrase(text);
     setPhraseTyped(true);
   };
-  useEffect(() => {
-    if (!agentId && agents[0]) setAgentId(agents[0].id);
-  }, [agentId, agents]);
-  useEffect(() => {
-    if (!target && channels.data?.[0]) setTarget(channels.data[0].id);
-  }, [target, channels.data]);
+  if (!agentId && agents[0]) setAgentId(agents[0].id);
+  if (!target && channels.data?.[0]) setTarget(channels.data[0].id);
   const typed = useDeferredValue(phrase.trim());
   const once = rule.freq === "once";
   const parsed = useRuleParse(org.id, typed, open && kind === "schedule" && phraseTyped && typed.length > 0, zone);
