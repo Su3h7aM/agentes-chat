@@ -19,7 +19,7 @@ import {
   useNow,
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
 import { DownloadWithGuide } from "@/components/install/guide";
@@ -251,11 +251,10 @@ function ComputerFlow({
   const { org } = useOrg();
   const myId = useMe().data?.user.id;
   const devices = useDevices(org.id);
-  const known = useRef<Set<string> | null>(null);
+  const [known, setKnown] = useState<Set<string> | null>(null);
   // From a list read now, not the cache: a computer that joined while nothing watched isn't the new one.
-  if (!known.current && devices.data && !devices.isFetching)
-    known.current = new Set(devices.data.devices.map((d) => d.id));
-  const found = known.current ? newComputerOf(devices.data?.devices, known.current, myId) : undefined;
+  if (!known && devices.data && !devices.isFetching) setKnown(new Set(devices.data.devices.map((d) => d.id)));
+  const found = known ? newComputerOf(devices.data?.devices, known, myId) : undefined;
   useEffect(() => setTitle(t("devices.computer.title")), [setTitle, t]);
   return (
     <>
