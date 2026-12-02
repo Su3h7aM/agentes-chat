@@ -127,7 +127,15 @@ export function WidgetBoard({
   };
   const nameOf = (item: BoardItem) =>
     item.type === "widget" ? widgetTitle(t, item.widget) : (tileNames?.[item.id] ?? "");
-  const grid = useGridDrag<BoardItem>({
+  const {
+    root: gridRoot,
+    entries,
+    active: gridActive,
+    live,
+    animateNext,
+    cell: gridCell,
+    grip: gridGrip,
+  } = useGridDrag<BoardItem>({
     items,
     enabled: organizing,
     onDrop: ({ order }: GridMove) => {
@@ -144,11 +152,11 @@ export function WidgetBoard({
       canceled: (x) => t("widgets.organize.canceled", { title: nameOf(x) }),
     },
   });
-  useMosaic(grid.root, grid.entries.length);
+  useMosaic(gridRoot, entries.length);
   /** The cards in the order on screen (a move waiting for the data counts). */
-  const shown = grid.entries.flatMap((e) => (e.kind === "item" ? [e.item] : []));
+  const shown = entries.flatMap((e) => (e.kind === "item" ? [e.item] : []));
   const gripOf = (item: BoardItem): GripProps => ({
-    ...grid.grip(item),
+    ...gridGrip(item),
     "aria-describedby": helpId,
     "aria-roledescription": t("widgets.organize.role"),
   });
@@ -163,7 +171,7 @@ export function WidgetBoard({
       data-slot={item.id}
       hidden={state === "hidden" || undefined}
       data-landing={state === "landing" || undefined}
-      {...grid.cell(item)}
+      {...gridCell(item)}
     >
       {child}
     </div>
@@ -177,17 +185,17 @@ export function WidgetBoard({
             {t("widgets.organize.help")}
           </p>
           <p className="ac-visually-hidden" aria-live="assertive">
-            {grid.live}
+            {live}
           </p>
         </>
       )}
       <div
-        ref={grid.root}
+        ref={gridRoot}
         className="wgrid"
         data-arrange={organizing || undefined}
-        data-moving={grid.active || undefined}
+        data-moving={gridActive || undefined}
       >
-        {grid.entries.map((entry) => {
+        {entries.map((entry) => {
           if (entry.kind === "spot")
             return (
               <div
@@ -221,7 +229,7 @@ export function WidgetBoard({
               onOpen={() => onOpen(item.id)}
               onChangeSchedule={() => (onChangeSchedule ?? onOpen)(item.id)}
               onSize={() => {
-                grid.animateNext();
+                animateNext();
                 commit(resizeItem(shown, item.id, sizeToLayout(nextSize(layoutToSize({ w: item.w, h: item.h })))));
               }}
               onRemove={() => setRemoving(item.widget)}
@@ -234,7 +242,7 @@ export function WidgetBoard({
         widget={removing}
         boardKind={board.kind}
         onClose={() => setRemoving(null)}
-        onRemoving={() => grid.animateNext()}
+        onRemoving={() => animateNext()}
       />
     </>
   );
@@ -558,8 +566,9 @@ function useArrivals(widgets: readonly Widget[]): Set<string> {
     const added = [...now].filter((id) => !seen.current?.has(id));
     seen.current = now;
     if (!added.length) return;
+    const addedIds = new Set(added);
     setFresh((s) => new Set([...s, ...added]));
-    const timer = setTimeout(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 600);
+    const timer = setTimeout(() => setFresh((s) => new Set([...s].filter((id) => !addedIds.has(id)))), 600);
     return () => clearTimeout(timer);
   }, [ids]);
   return fresh;
