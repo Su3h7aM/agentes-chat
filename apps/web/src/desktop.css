@@ -57,6 +57,33 @@ html[data-desktop-renderer="cpu"] .channel__messages {
   mask-image: none !important;
   isolation: isolate;
 }
+/* Full-surface masks also repaint on the other scrolling lists and toolbars. Keep their edges crisp and their
+   stacking contexts intact on WebKitGTK; masks on static artwork and folded previews still provide their fades. */
+html:is([data-desktop="linux"], [data-desktop-renderer="cpu"])
+  :is(
+    [data-scrollfade]:is([data-fade-top="true"], [data-fade-bottom="true"]),
+    .sidebar__scroll,
+    .ac-tz__list,
+    .ac-formatbar__row[data-more],
+    .ac-carousel[data-more] .ac-carousel__track,
+    .md__table[data-more] > .md__table-scroll,
+    .store-cats,
+    .nac__list,
+    .nac__body,
+    .code-dscroll,
+    .onb-ask__ais,
+    .onb-ask__text,
+    .nt-segwrap,
+    .sl-tools[data-more],
+    .sheet-tools[data-sides],
+    .cnv-dock[data-sides]
+  ) {
+  /* biome-ignore lint/complexity/noImportantStyles: component styles can load after the desktop stylesheet */
+  -webkit-mask-image: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: component styles can load after the desktop stylesheet */
+  mask-image: none !important;
+  isolation: isolate;
+}
 .channel__messages[data-webkit-gtk] + .channel__fade,
 html[data-desktop="linux"] .channel__fade,
 html[data-desktop-renderer="cpu"] .channel__fade {

@@ -42,13 +42,22 @@ test("gutterIgnored: only a gutter that keeps nothing beside a scrollbar that ta
   expect(gutterIgnored({ stable: 0, forced: 0 })).toBe(false);
 });
 
+interface FakeElement {
+  style: Record<string, string>;
+  attrs: Record<string, string>;
+  setAttribute(k: string, v: string): void;
+  append(): void;
+  remove(): void;
+  readonly offsetWidth: number;
+  readonly clientWidth: number;
+}
+
 /** A document whose boxes measure as given, by their `overflow-y`. */
 function fakeDoc(sizes: { auto: [number, number]; scroll: [number, number] }) {
-  const made: any[] = [];
   const element = () => {
-    const el: any = {
-      style: {} as Record<string, string>,
-      attrs: {} as Record<string, string>,
+    const el: FakeElement = {
+      style: {},
+      attrs: {},
       setAttribute(k: string, v: string) {
         this.attrs[k] = v;
       },
@@ -61,14 +70,43 @@ function fakeDoc(sizes: { auto: [number, number]; scroll: [number, number] }) {
         return (/overflow-y:(\w+)/.exec(this.style.cssText ?? "")?.[1] === "auto" ? sizes.auto : sizes.scroll)[1];
       },
     };
-    made.push(el);
     return el;
   };
-  const html: any = { dataset: {} };
+  const html: { dataset: Record<string, string> } = { dataset: {} };
   return { createElement: element, body: { append() {} }, documentElement: html } as unknown as Document & {
     documentElement: { dataset: Record<string, string> };
   };
 }
+
+test("Linux desktop scrolling surfaces avoid full-surface masks", async () => {
+  const desktop = await Bun.file(new URL("../src/desktop.css", import.meta.url)).text();
+  const rule = desktop.match(
+    /html:is\(\[data-desktop="linux"\], \[data-desktop-renderer="cpu"\]\)\s+:is\(([\s\S]*?)\)\s*\{([^{}]*)\}/,
+  );
+  expect(rule).not.toBeNull();
+  for (const selector of [
+    "[data-scrollfade]",
+    ".sidebar__scroll",
+    ".ac-tz__list",
+    ".ac-formatbar__row",
+    ".ac-carousel__track",
+    ".md__table-scroll",
+    ".store-cats",
+    ".nac__list",
+    ".nac__body",
+    ".code-dscroll",
+    ".onb-ask__ais",
+    ".onb-ask__text",
+    ".nt-segwrap",
+    ".sl-tools",
+    ".sheet-tools",
+    ".cnv-dock",
+  ])
+    expect(rule?.[1]).toContain(selector);
+  expect(rule?.[2]).toMatch(/-webkit-mask-image:\s*none\s*!important/);
+  expect(rule?.[2]).toMatch(/(?<!-)mask-image:\s*none\s*!important/);
+  expect(rule?.[2]).toMatch(/isolation:\s*isolate/);
+});
 
 test("the probe marks data-gutter only when the stable gutter reserves nothing", () => {
   const ignored = fakeDoc({ auto: [100, 100], scroll: [100, 92] });
