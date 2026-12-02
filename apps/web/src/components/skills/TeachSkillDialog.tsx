@@ -91,6 +91,7 @@ export function TeachSkillDialog({
 
   const nameOf = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const whoNames = joinNames(who.map(nameOf), t);
+  const whoSet = new Set(who);
   const busy = write.isPending || save.isPending;
   const fail = (e: unknown) => {
     setError(errorText(t, e as Error));
@@ -168,7 +169,7 @@ export function TeachSkillDialog({
         <MenuCheckboxItem
           key={a.id}
           leading={<AgentAvatar agentId={a.id} name={a.name} size="xs" />}
-          checked={who.includes(a.id)}
+          checked={whoSet.has(a.id)}
           onCheckedChange={(on) => setWho((w) => (on ? [...w, a.id] : w.filter((x) => x !== a.id)))}
         >
           {a.name}

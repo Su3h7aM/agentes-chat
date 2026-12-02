@@ -76,7 +76,8 @@ export function givesText(
     member?: boolean;
   },
 ) {
-  const cargos = sortRoles(look.roles.filter((r) => (gives.roleIds ?? []).includes(r.id))).map((r) => r.name);
+  const given = new Set(gives.roleIds ?? []);
+  const cargos = sortRoles(look.roles.filter((r) => given.has(r.id))).map((r) => r.name);
   const general = look.general ? look.channels.find((c) => c.name === "general") : undefined;
   const channels = [
     ...(general ? [`#${general.name}`] : []),

@@ -66,8 +66,9 @@ export function adminOf(member: Pick<Member, "role" | "roleIds">, roles: readonl
 
 /** The roles' names, in the workspace's order, joined for a sentence ("Sales, Support"). */
 export function roleNames(roles: readonly OrgRole[], ids: readonly string[]): string {
+  const wanted = new Set(ids);
   return roles
-    .filter((r) => ids.includes(r.id))
+    .filter((r) => wanted.has(r.id))
     .map((r) => r.name)
     .join(", ");
 }
@@ -85,8 +86,15 @@ export function BoardInfo({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const now = useNow(60_000);
-  const roles = useCustomRoles(org.id).filter((r) => board.roleIds.includes(r.id));
+  const shown = new Set(board.roleIds);
+  const roles = useCustomRoles(org.id).filter((r) => shown.has(r.id));
+  if (board.audience === "workspace")
+    return (
+      <span className="db-vis">
+        <Icon name="globe" size={14} />
+        {t("dashboards.audience.workspace")}
+      </span>
+    );
   // A `roles` board whose roles are all gone is its owner's alone until shared again (ADR 0135 §8).
   const audience: DashboardAudience =
     board.audience === "workspace" ? "workspace" : board.audience === "roles" && roles.length > 0 ? "roles" : "private";
@@ -181,6 +189,7 @@ export function AudienceFields({
   const members = useMembers(org.id);
   const id = useId();
   const mayPublish = can(org, "post");
+  const rolePicked = new Set(value.roleIds);
   const memberCount = members.data?.length ?? 0;
   const hint: Record<DashboardAudience, string> = {
     workspace: t("dashboards.audience.workspaceHint", { count: memberCount }),
@@ -245,7 +254,7 @@ export function AudienceFields({
                   key={r.id}
                   type="button"
                   className="db-role"
-                  aria-pressed={value.roleIds.includes(r.id)}
+                  aria-pressed={rolePicked.has(r.id)}
                   onClick={() => toggleRole(r.id)}
                 >
                   <RoleMark color={r.color} icon={r.icon} size={16} />
@@ -287,7 +296,7 @@ function EditorsField({
   const { t } = useTranslation();
   const id = useId();
   const label = t("dashboards.edit.label");
-  const picked = value.editPolicy === "roles" ? value.editRoleIds : [];
+  const picked = new Set(value.editPolicy === "roles" ? value.editRoleIds : []);
   return (
     <div className="db-f">
       <span className="db-lbl" id={`${id}-edits`}>
@@ -333,7 +342,7 @@ function EditorsField({
                   <MenuCheckboxItem
                     key={r.id}
                     leading={<RoleMark color={r.color} icon={r.icon} size={16} />}
-                    checked={picked.includes(r.id)}
+                    checked={picked.has(r.id)}
                     disabled={!sees}
                     description={sees ? undefined : t("dashboards.edit.cantSee")}
                     onCheckedChange={() => onChange(toggleEditRole(value, r.id))}
