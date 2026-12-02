@@ -214,14 +214,12 @@ const ACTION_LEVELS: Record<MailActionName, { level: "read" | "write" | "approva
 
 /** A mailbox's actions as the standard tool review shows them, with the mailbox's current choices. */
 export function mailReviewTools(t: TFunction, account: Pick<MailAccount, "offActions" | "askActions">): ReviewTool[] {
+  const off = new Set(account.offActions);
+  const ask = new Set(account.askActions);
   return (Object.keys(ACTION_LEVELS) as MailActionName[]).map((name) => {
     const { level, levels } = ACTION_LEVELS[name];
     const label = t(`mail.action.${name}.name`);
-    const current: ToolDecision = account.offActions.includes(name)
-      ? "off"
-      : account.askActions.includes(name)
-        ? "approval"
-        : level;
+    const current: ToolDecision = off.has(name) ? "off" : ask.has(name) ? "approval" : level;
     return {
       name,
       label,
@@ -254,6 +252,10 @@ export function mailActionsChanged(
   account: Pick<MailAccount, "offActions" | "askActions">,
   chosen: ReturnType<typeof mailActionsFrom>,
 ) {
-  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const same = (a: readonly string[], b: readonly string[]) => {
+    if (a.length !== b.length) return false;
+    const values = new Set(b);
+    return a.every((x) => values.has(x));
+  };
   return !same(chosen.offActions, account.offActions) || !same(chosen.askActions, account.askActions);
 }

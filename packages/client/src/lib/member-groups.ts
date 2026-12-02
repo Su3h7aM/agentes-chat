@@ -33,7 +33,12 @@ export const topRole = (person: Pick<GroupPerson, "roleIds">, roles: readonly Or
 /** The color of a person's name in a conversation: the mark of their highest role; an owner's is the owners' mark. */
 export function memberRoleColor(person: Pick<GroupPerson, "role" | "roleIds">, roles: OrgRole[]) {
   if (person.role === "owner") return "violet";
-  return topRole(person, roles)?.color;
+  const ids = new Set(person.roleIds);
+  let top: OrgRole | undefined;
+  for (const role of roles) {
+    if (role.kind !== "everyone" && ids.has(role.id) && (!top || role.position < top.position)) top = role;
+  }
+  return top?.color;
 }
 
 /** A person here now: online, away or busy. Offline, hidden and out of office read as offline. */

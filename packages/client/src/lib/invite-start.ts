@@ -159,11 +159,11 @@ export const linkFull = (link: Pick<InviteLink, "maxUses" | "uses">) =>
  * left out, and the request names them (`leftOut`, top first).
  */
 export function approvalCargos(roles: readonly OrgRole[], linkRoleIds: readonly string[]) {
+  const asked = new Set(linkRoleIds);
+  const givable = new Set(roles.filter((r) => r.givable).map((r) => r.id));
   return {
-    given: linkRoleIds.filter((id) => roles.some((r) => r.id === id && r.givable)),
-    leftOut: sortRoles(roles.filter((r) => linkRoleIds.includes(r.id) && !isEveryone(r) && !r.givable)).map(
-      (r) => r.name,
-    ),
+    given: linkRoleIds.filter((id) => givable.has(id)),
+    leftOut: sortRoles(roles.filter((r) => asked.has(r.id) && !isEveryone(r) && !r.givable)).map((r) => r.name),
   };
 }
 
