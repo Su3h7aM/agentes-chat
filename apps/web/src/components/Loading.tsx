@@ -92,22 +92,16 @@ export const stepAt = (sinceMs: number, nowMs: number, steps: number, everyMs = 
 
 /** The step text of a long action while `active` ("Baixando a skill" → "Lendo os arquivos"…). */
 export function useStepText(active: boolean, steps: string[]) {
-  const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [elapsed, setElapsed] = useState(0);
+  if (!active && elapsed !== 0) setElapsed(0);
   useEffect(() => {
-    if (!active) {
-      setSince(null);
-      return;
-    }
+    if (!active) return;
     const start = Date.now();
-    setSince(start);
-    setNow(start);
-    const timer = setInterval(() => setNow(Date.now()), 500);
+    const timer = setInterval(() => setElapsed(Date.now() - start), 500);
     return () => clearInterval(timer);
   }, [active]);
   if (!active || steps.length === 0) return undefined;
-  // The first step from the render that starts it (the timer starts after): a footer note never blinks out between.
-  return since === null ? steps[0] : steps[stepAt(since, now, steps.length)];
+  return steps[stepAt(0, elapsed, steps.length)];
 }
 
 /**

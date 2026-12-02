@@ -37,10 +37,9 @@ export function WikiEditor({
   const [active, setActive] = useState(0);
   const selectAfter = useRef<[number, number] | null>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the editor opens
   useLayoutEffect(() => {
     if (autoFocus) ref.current?.focus();
-  }, []);
+  }, [autoFocus]);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -112,6 +111,7 @@ export function WikiEditor({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     const mod = e.metaKey || e.ctrlKey;
     if (open) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

@@ -32,16 +32,20 @@ export function useFollowPickedAgent(orgId: string) {
 
 /** An agent drawn as the app icon (lib/agent-app-icon.ts), the size of the others; blank while it is drawn. */
 function AgentIconPicture({ look, className }: { look: AgentAppearance; className?: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  const key = `${look.color ?? ""}|${look.eyes ?? ""}|${look.accessory ?? ""}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: redrawn when the look's parts change (`key`)
+  const { color, eyes, accessory } = look;
+  const key = `${color ?? ""}|${eyes ?? ""}|${accessory ?? ""}`;
+  const [picture, setPicture] = useState<{ key: string; src: string } | null>(null);
   useEffect(() => {
     let live = true;
-    void agentIconPicture(look).then((url) => live && setSrc(url));
+    void agentIconPicture({ color, eyes, accessory }).then(
+      (src) => live && setPicture({ key, src }),
+      () => {},
+    );
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, color, eyes, accessory]);
+  const src = picture?.key === key ? picture.src : null;
   const cls = ["app-icon-pic", className].filter(Boolean).join(" ");
   return src ? <img src={src} alt="" className={cls} /> : <span className={cls} aria-hidden="true" />;
 }

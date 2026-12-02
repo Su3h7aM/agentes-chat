@@ -28,11 +28,10 @@ export function ZoneSelect({
   const settings = useSettings(org.id);
   const dir = useDirectory(org.id);
   const orgZone = settings.data?.timezone;
-  const people = dir.members.map((m) => m.timezone).join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `people` stands for the members' zones
+  const { members } = dir;
   const suggested = useMemo(
-    () => [browserTimezone() ?? "", orgZone ?? "", ...dir.members.map((m) => m.timezone), "UTC"].filter(Boolean),
-    [orgZone, people],
+    () => [browserTimezone() ?? "", orgZone ?? "", ...members.map((m) => m.timezone), "UTC"].filter(Boolean),
+    [orgZone, members],
   );
   return (
     <ZonePicker

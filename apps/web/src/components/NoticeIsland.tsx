@@ -83,23 +83,22 @@ export function NoticeIsland() {
 
   // The same island folds away when the last notice leaves.
   const [leaving, setLeaving] = useState<IslandItem[] | null>(null);
-  const last = useRef<IslandItem[]>([]);
-  useEffect(() => {
-    if (snap.items.length) {
-      last.current = snap.items;
-      setLeaving(null);
-      return;
+  const [previousItems, setPreviousItems] = useState(snap.items);
+  if (snap.items !== previousItems) {
+    setPreviousItems(snap.items);
+    if (snap.items.length) setLeaving(null);
+    else {
+      setOpen(false);
+      if (previousItems.length) setLeaving(previousItems);
     }
-    setOpen(false);
-    // It may leave under the pointer without a leave event.
-    clearTimeout(hover.current);
+  }
+  useEffect(() => {
+    if (!leaving) return;
+    // It may leave under the pointer: no leave event comes then.
     island.pause("hover", false);
-    if (!last.current.length) return;
-    setLeaving(last.current);
-    last.current = [];
     const timer = setTimeout(() => setLeaving(null), LEAVE_MS);
     return () => clearTimeout(timer);
-  }, [snap.items]);
+  }, [leaving]);
 
   const items = snap.items.length ? snap.items : (leaving ?? []);
   const { lead, small, others } = islandLead(items);

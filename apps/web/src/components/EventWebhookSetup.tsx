@@ -35,14 +35,14 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   const def = useCatalog().data?.connectors.find((d) => d.id === provider) ?? null;
   // The form makes the webhook as soon as the event is picked: the address is ready to paste.
   const make = setup?.canManage && setup.id === null && !action.isPending && !action.isError;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per provider without a webhook
+  const { mutate } = action;
   useEffect(() => {
-    if (make) action.mutate({ type: "ensure" });
-  }, [make, provider]);
+    if (make) mutate({ type: "ensure" });
+  }, [make, mutate]);
   const state = webhookTestState(setup, since, now);
   const testing = since !== null && (state === "waiting" || state === "refused");
+  if (polling !== testing) setPolling(testing);
   useEffect(() => {
-    setPolling(testing);
     if (!testing) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);

@@ -148,13 +148,15 @@ export function ConnectAiProvider({
   }, []);
   // A link that asks for it (the computer ready email's "Connect your AI"): open once, then drop it from the address.
   const [asked, clearAsked] = useOpenParam("connect");
-  const openFromLink = useEffectEvent(() => {
-    open({ ready: true });
-    clearAsked(null);
-  });
+  const [previousAsk, setPreviousAsk] = useState<string | null>(null);
+  if (asked !== previousAsk) {
+    setPreviousAsk(asked);
+    if (asked === "ai") setRequest({ ready: true, n: (request?.n ?? 0) + 1 });
+  }
+  const clearRequestLink = useEffectEvent(() => clearAsked(null));
   // Once per link.
   useEffect(() => {
-    if (asked === "ai") openFromLink();
+    if (asked === "ai") clearRequestLink();
   }, [asked]);
   const answer = useCallback(
     async (from: string) => {
