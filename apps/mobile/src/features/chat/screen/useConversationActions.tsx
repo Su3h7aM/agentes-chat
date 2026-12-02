@@ -196,29 +196,30 @@ export function useConversationActions({
     const gone = error === undefined || (error instanceof ApiError && error.status === 404);
     toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });
   });
-  const loadAround = useEffectEvent(async (seek: string) => {
+  const loadAround = useEffectEvent((seek: string) => {
     const attempt = { id: seek };
     request.current = attempt;
-    const { chat } = api;
-    try {
-      // A thread holds all of its thread. Look in the conversation for a message outside it.
-      if (isThread) {
-        const page = await chat.messages(orgId, channelId, { around: seek, limit: 1 });
+    // A thread holds all of its thread. Look in the conversation for a message outside it.
+    const query = isThread
+      ? { around: seek, limit: 1 }
+      : { around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) };
+    void api.chat
+      .messages(orgId, channelId, query)
+      .then((page) => {
         if (request.current !== attempt) return;
-        if (!page.some((m) => m.id === seek)) return missing();
-        request.current = null;
-        setSeek(null);
-        router.push(chatHref(channelId, null, seek));
-        return;
-      }
-      const load = chat.messages(orgId, channelId, { around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) });
-      const page = await load;
-      if (request.current !== attempt) return;
-      showAround(page);
-      setAround({ id: seek, done: true });
-    } catch (error) {
-      if (request.current === attempt) missing(error);
-    }
+        if (isThread) {
+          if (!page.some((message) => message.id === seek)) return missing();
+          request.current = null;
+          setSeek(null);
+          router.push(chatHref(channelId, null, seek));
+          return;
+        }
+        showAround(page);
+        setAround({ id: seek, done: true });
+      })
+      .catch((error: unknown) => {
+        if (request.current === attempt) missing(error);
+      });
   });
   const scrollToSeek = useEffectEvent((seek: string, index: number) => {
     request.current = null;
@@ -237,14 +238,16 @@ export function useConversationActions({
     const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === seek);
     if (index >= 0) {
       if (!listUp) return;
-      scrollToSeek(seek, index);
-      return;
+      // Wait for the list to lay out the rows from this commit before scrolling to their index.
+      const frame = requestAnimationFrame(() => scrollToSeek(seek, index));
+      return () => cancelAnimationFrame(frame);
     }
     // A page read around it that still doesn't show it: deleted or not visible.
     if (around?.id === seek && around.done) {
       // A cached page refreshing may still bring it.
-      if (!seekRefreshing) missing();
-      return;
+      if (seekRefreshing) return;
+      const frame = requestAnimationFrame(() => missing());
+      return () => cancelAnimationFrame(frame);
     }
     if (request.current?.id === seek) return;
     if (isThread) {
