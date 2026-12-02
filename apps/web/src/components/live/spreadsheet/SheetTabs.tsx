@@ -154,11 +154,13 @@ export function SheetTabs(props: SheetTabsProps) {
   };
 
   // The open tab stays in view.
+  const current = props.current;
   useEffect(() => {
+    if (!current) return;
     strip.current
-      ?.querySelector<HTMLElement>(`[data-sheet="${props.current}"]`)
+      ?.querySelector<HTMLElement>(`[data-sheet="${CSS.escape(current)}"]`)
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [props.current]);
+  }, [current]);
 
   return (
     <div className="sheet-tabs">
