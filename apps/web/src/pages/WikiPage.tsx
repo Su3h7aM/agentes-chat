@@ -107,9 +107,9 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
 
   // Writing the wiki is a key (`edit_wiki`, ADR 0085): without it, new pages and imports don't start.
   const writes = can(org, "edit_wiki");
-  const startNew = (title = "", folder = current?.folder ?? "") => {
+  const startNew = (title = "", folder?: string) => {
     if (!writes) return;
-    setWriting({ title, folder });
+    setWriting({ title, folder: folder ?? current?.folder ?? "" });
     setNavOpen(false);
   };
   // N: a new page (when not typing).
@@ -793,6 +793,24 @@ function WikiEmpty({ onNew, onImport, onNav }: { onNew: () => void; onImport: ()
   const [busy, setBusy] = useState(false);
   const look = useRightHandLook();
   const edits = can(org, "edit_wiki");
+  // Straight to the API, one page after the other: the empty state goes away as soon as the first page exists.
+  const createStarter = () => {
+    setBusy(true);
+    return starterPages(t)
+      .reduce(
+        (done, p) => done.then(() => api.wiki.create(org.id, { title: p.title, folder: p.folder, body: p.body })),
+        Promise.resolve<unknown>(undefined),
+      )
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
+        toast.show(t("wiki.starterCreated"));
+        void navigate({
+          to: "/org/$orgId/wiki/$slug",
+          params: { orgId: org.id, slug: wikiSlug(t("wiki.starterPages.overview")) },
+        });
+      })
+      .finally(() => setBusy(false));
+  };
   return (
     <div className="wiki-home">
       <HomeHead onNew={onNew} onImport={onImport} onNav={onNav} empty />
@@ -803,28 +821,7 @@ function WikiEmpty({ onNew, onImport, onNav }: { onNew: () => void; onImport: ()
         actions={
           edits && (
             <div className="wiki-empty__acts">
-              <Button
-                variant="primary"
-                loading={busy}
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    // Straight to the API: the empty state goes away as soon as the first page exists.
-                    for (const p of starterPages(t)) {
-                      await api.wiki.create(org.id, { title: p.title, folder: p.folder, body: p.body });
-                    }
-                    void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
-                    toast.show(t("wiki.starterCreated"));
-                    void navigate({
-                      to: "/org/$orgId/wiki/$slug",
-                      params: { orgId: org.id, slug: wikiSlug(t("wiki.starterPages.overview")) },
-                    });
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
+              <Button variant="primary" loading={busy} disabled={busy} onClick={createStarter}>
                 {t("wiki.useStarter")}
               </Button>
               <Button icon="upload" onClick={onImport}>

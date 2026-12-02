@@ -632,6 +632,7 @@ function IssuesBody({
       canceled: (i) => t("issues.drag.canceled", { number: i.number }),
     },
   });
+  const { root, live } = dnd;
   const onFold = (group: string, folded: boolean) =>
     onChange({ collapsed: folded ? [...view.collapsed, group] : view.collapsed.filter((g) => g !== group) });
   const renderCard = (i: Issue, group: string, state: CardState) => (
@@ -646,12 +647,12 @@ function IssuesBody({
     />
   );
   return (
-    <div ref={dnd.root} className="issues-body">
+    <div ref={root} className="issues-body">
       <p id={helpId} className="ac-visually-hidden">
         {t("issues.drag.help")}
       </p>
       <p className="ac-visually-hidden" aria-live="assertive">
-        {dnd.live}
+        {live}
       </p>
       {view.layout === "board" ? (
         <Board

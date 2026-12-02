@@ -519,15 +519,19 @@ function EmailInvitation({
     running.current = true;
     setPending(true);
     setError(null);
-    let entered = false;
-    try {
-      entered = await work();
-    } finally {
-      if (!entered) {
-        running.current = false;
-        setPending(false);
-      }
-    }
+    const release = () => {
+      running.current = false;
+      setPending(false);
+    };
+    await work().then(
+      (entered) => {
+        if (!entered) release();
+      },
+      (e: unknown) => {
+        release();
+        throw e;
+      },
+    );
   };
 
   /**
@@ -965,18 +969,17 @@ function GoneInvitation({ token }: { token: string }) {
   }
 
   const by = dead.invitedBy ? firstName(dead.invitedBy) : null;
-  const askNew = async () => {
+  const askNew = () => {
     setPending(true);
     setError(null);
-    try {
-      await api.invites.requestNew(token);
-      setAsked(true);
-    } catch (e) {
-      // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
-      setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
-    } finally {
-      setPending(false);
-    }
+    return api.invites
+      .requestNew(token)
+      .then(() => setAsked(true))
+      .catch((e: unknown) => {
+        // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
+        setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
+      })
+      .finally(() => setPending(false));
   };
   // Asking is an email to whoever invited: a server that sends none would never deliver it.
   const lead = !emails
@@ -1081,25 +1084,25 @@ function useCodeSender(token: string, check: HumanCheck | null) {
     /** Codes sent before mean nothing now (a proof that ran out): the next Continue sends one. */
     forget: () => setSent(null),
     /** Sends one to `to` (`body` names it, or not, for the account's own): the refusal in words, or null once out. */
-    send: async (to: string, body: { email?: string }): Promise<string | null> => {
+    send: (to: string, body: { email?: string }): Promise<string | null> => {
       setPending(true);
-      try {
-        const result = await withHumanCheck(check, (humanCheck) => api.invites.sendCode(token, body, humanCheck));
-        setSent({ to, resendAt: Date.now() + result.resendIn * 1000 });
-        return null;
-      } catch (e) {
-        // A code went out a moment ago (a reload, another tab): that one is still good.
-        const retryIn = e instanceof ApiError && e.code === "join.code_wait" ? Number(e.params?.retryIn) : 0;
-        if (retryIn > 0) {
-          setSent({ to, resendAt: Date.now() + retryIn * 1000 });
+      return withHumanCheck(check, (humanCheck) => api.invites.sendCode(token, body, humanCheck))
+        .then((result): string | null => {
+          setSent({ to, resendAt: Date.now() + result.resendIn * 1000 });
           return null;
-        }
-        // Past the address's hourly or daily cap, each press is a sure 429 that still spends the link's shared budget.
-        if (errorCode(e) === "join.code_limit") setCapped(to);
-        return errorText(t, e);
-      } finally {
-        setPending(false);
-      }
+        })
+        .catch((e: unknown): string | null => {
+          // A code went out a moment ago (a reload, another tab): that one is still good.
+          const retryIn = e instanceof ApiError && e.code === "join.code_wait" ? Number(e.params?.retryIn) : 0;
+          if (retryIn > 0) {
+            setSent({ to, resendAt: Date.now() + retryIn * 1000 });
+            return null;
+          }
+          // Past the address's hourly or daily cap, each press is a sure 429 that still spends the link's shared budget.
+          if (errorCode(e) === "join.code_limit") setCapped(to);
+          return errorText(t, e);
+        })
+        .finally(() => setPending(false));
     },
   };
 }
@@ -1142,19 +1145,18 @@ function CodeField({
   const left = Math.max(0, resendAt - now);
   const mail = webmailOf(address);
 
-  const check = async (typed: string) => {
+  const check = (typed: string) => {
     setChecking(true);
-    try {
-      await api.invites.checkCode(token, { ...body, code: typed });
-      onProven(typed);
-    } catch (e) {
-      setCode("");
-      setError(errorText(t, e));
-      onWrong(true);
-      input.current?.focus();
-    } finally {
-      setChecking(false);
-    }
+    return api.invites
+      .checkCode(token, { ...body, code: typed })
+      .then(() => onProven(typed))
+      .catch((e: unknown) => {
+        setCode("");
+        setError(errorText(t, e));
+        onWrong(true);
+        input.current?.focus();
+      })
+      .finally(() => setChecking(false));
   };
   const typedIn = (value: string) => {
     const digits = typedCode(value);
@@ -1720,27 +1722,28 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
   const address = sent?.email ?? preview.you?.email ?? email;
   const capped = proofNeeded && codes.capped === key;
 
-  const ask = async (code: string | null) => {
+  const ask = (code: string | null) => {
     setPending(true);
     setError(null);
-    try {
-      const result = await api.invites.ask(token, {
+    return api.invites
+      .ask(token, {
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(code ? { code } : {}),
-      });
-      setSent(result);
-      await qc.invalidateQueries({ queryKey: keys.invitation(token) });
-    } catch (e) {
-      // The proof ran out (30 minutes) or was used: Continue sends a new code.
-      if (errorCode(e)?.startsWith("join.code_")) {
-        setProof(null);
-        codes.forget();
-      }
-      setStep("form");
-      setError(errorText(t, e));
-    } finally {
-      setPending(false);
-    }
+      })
+      .then(async (result) => {
+        setSent(result);
+        await qc.invalidateQueries({ queryKey: keys.invitation(token) });
+      })
+      .catch((e: unknown) => {
+        // The proof ran out (30 minutes) or was used: Continue sends a new code.
+        if (errorCode(e)?.startsWith("join.code_")) {
+          setProof(null);
+          codes.forget();
+        }
+        setStep("form");
+        setError(errorText(t, e));
+      })
+      .finally(() => setPending(false));
   };
 
   /** Continue where the address needs its code first: one to the account's own, unless one went out a moment ago. */
@@ -1937,22 +1940,18 @@ function AskForm({ token, preview }: { token: string; preview: InvitationPreview
   const fix = emailTypoFix(email);
   const ready = name.trim() !== "" && isEmail(email) && !overLimit(note, noteLimit);
 
-  const ask = async () => {
+  const ask = () => {
     setPending(true);
     setError(null);
-    try {
-      setSent(
-        await api.invites.ask(token, {
-          name: name.trim(),
-          email: email.trim(),
-          ...(note.trim() ? { note: note.trim() } : {}),
-        }),
-      );
-    } catch (e) {
-      setError(errorText(t, e));
-    } finally {
-      setPending(false);
-    }
+    return api.invites
+      .ask(token, {
+        name: name.trim(),
+        email: email.trim(),
+        ...(note.trim() ? { note: note.trim() } : {}),
+      })
+      .then(setSent)
+      .catch((e: unknown) => setError(errorText(t, e)))
+      .finally(() => setPending(false));
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();

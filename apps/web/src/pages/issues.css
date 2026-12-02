@@ -631,14 +631,14 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
   }
   /* A row is a task's (`data-slot`): where a card would land and what an empty group says are plain lines. */
   .issue-table
-  :is(
-    .issue-table__head,
-    .issues-group,
-    .issues-group__col,
-    .issue-list,
-    .issue-list > li[data-slot],
-    .issue-list__row
-  ) {
+    :is(
+      .issue-table__head,
+      .issues-group,
+      .issues-group__col,
+      .issue-list,
+      .issue-list > li[data-slot],
+      .issue-list__row
+    ) {
     display: grid;
     grid-template-columns: subgrid;
   }

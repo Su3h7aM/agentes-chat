@@ -629,31 +629,32 @@ function ComputerForm({ onClose }: { onClose: () => void }) {
         ? maintenanceShort(t, maintenanceOf(m) ?? LEGACY_MOVE)
         : t("agentPage.work.computer.offline");
   const chosen = pickable.find((m) => m.id === choice);
-  const use = async () => {
+  const save = async () => {
+    await setTarget.mutateAsync({ agentId: agent.id, machineId: choice === NO_COMPUTER ? null : choice });
+    // What the new computer can't do goes back to the organization's model (said before, in the dialog).
+    if (brain !== "model" && (choice === NO_COMPUTER ? !workspace : !has(choice, brain)))
+      await api.agents.setBrain(org.id, agent.id, { brain: "model" });
+    refresh();
+    toast.show(
+      chosen || workspace
+        ? t("agentPage.work.saved.computer", {
+            ...g,
+            computer: chosen
+              ? computerNameOf(t, org.name, chosen.name, isPersonal(org))
+              : noComputer.label("workspace"),
+          })
+        : t("agentPage.work.saved.none", g),
+    );
+    onClose();
+  };
+  const use = () => {
     setBusy(true);
-    try {
-      await setTarget.mutateAsync({ agentId: agent.id, machineId: choice === NO_COMPUTER ? null : choice });
-      // What the new computer can't do goes back to the organization's model (said before, in the dialog).
-      if (brain !== "model" && (choice === NO_COMPUTER ? !workspace : !has(choice, brain)))
-        await api.agents.setBrain(org.id, agent.id, { brain: "model" });
-      refresh();
-      toast.show(
-        chosen || workspace
-          ? t("agentPage.work.saved.computer", {
-              ...g,
-              computer: chosen
-                ? computerNameOf(t, org.name, chosen.name, isPersonal(org))
-                : noComputer.label("workspace"),
-            })
-          : t("agentPage.work.saved.none", g),
-      );
-      onClose();
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-      refresh();
-    } finally {
-      setBusy(false);
-    }
+    return save()
+      .catch(() => {
+        toast.show(t("agentPage.work.failed"), "error");
+        refresh();
+      })
+      .finally(() => setBusy(false));
   };
   const note = (id: string) =>
     also(id).length > 0 ? (
@@ -816,37 +817,37 @@ function BrowserForm({ onClose }: { onClose: () => void }) {
   const withProfiles = mine.length > 0 || profilesApply(work.machines.data?.find((m) => m.id === browserMachineId));
   // On the Cloud the agent's browser comes with the workspace's computer: it can be turned on while that one is prepared.
   const blocked = noComputer && edition !== "cloud";
-  const use = async () => {
-    setBusy(true);
-    try {
-      if (moveTo) await setTarget.mutateAsync({ agentId: agent.id, machineId: moveTo.id });
-      if (admin && on !== work.granted) {
-        await saveLevels(api, org.id, agent.id, { "area:browser": on ? "write" : "none" });
-      }
-      if (on && JSON.stringify(sitesNow) !== JSON.stringify(domains))
-        await saveSites.mutateAsync(sitesNow.length ? sitesNow : null);
-      if (on && profileId !== savedProfile)
-        await profileActions.setDefault.mutateAsync({ agentId: agent.id, profileId });
-      refresh();
-      const where = moveTo ?? pickable.find((m) => m.id === work.machineId);
-      toast.show(
-        !on
-          ? t("agentPage.work.saved.browserOff", g)
-          : on === work.granted
-            ? t("agentPage.work.saved.sites")
-            : where && !ready(where)
-              ? t("agentPage.work.saved.browserWaiting", {
-                  computer: computerNameOf(t, org.name, where.name, isPersonal(org)),
-                })
-              : t("agentPage.work.saved.browserOn", g),
-      );
-      onClose();
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-      refresh();
-    } finally {
-      setBusy(false);
+  const save = async () => {
+    if (moveTo) await setTarget.mutateAsync({ agentId: agent.id, machineId: moveTo.id });
+    if (admin && on !== work.granted) {
+      await saveLevels(api, org.id, agent.id, { "area:browser": on ? "write" : "none" });
     }
+    if (on && JSON.stringify(sitesNow) !== JSON.stringify(domains))
+      await saveSites.mutateAsync(sitesNow.length ? sitesNow : null);
+    if (on && profileId !== savedProfile) await profileActions.setDefault.mutateAsync({ agentId: agent.id, profileId });
+    refresh();
+    const where = moveTo ?? pickable.find((m) => m.id === work.machineId);
+    toast.show(
+      !on
+        ? t("agentPage.work.saved.browserOff", g)
+        : on === work.granted
+          ? t("agentPage.work.saved.sites")
+          : where && !ready(where)
+            ? t("agentPage.work.saved.browserWaiting", {
+                computer: computerNameOf(t, org.name, where.name, isPersonal(org)),
+              })
+            : t("agentPage.work.saved.browserOn", g),
+    );
+    onClose();
+  };
+  const use = () => {
+    setBusy(true);
+    return save()
+      .catch(() => {
+        toast.show(t("agentPage.work.failed"), "error");
+        refresh();
+      })
+      .finally(() => setBusy(false));
   };
   const lead = (icon: IconName) => (
     <span className="agp-wdlg__key">
