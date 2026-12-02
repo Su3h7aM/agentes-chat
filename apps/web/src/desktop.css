@@ -45,14 +45,13 @@ html[data-sight="away"] {
 }
 /* Software painting pays for the list's mask on every frame, and a row's shadow repaints the whole list; the
     conversation's own fade is not worth either while the person is reading through it. */
-/* Scroller fade overlay (ChannelPage `.channel__fade`): hidden outside the Linux desktop webview, where browsers keep
-   the scroller's own mask-image fade (layout.css). */
+/* Browsers using the scroller's own mask-image fade (layout.css) hide the overlay. */
 .channel__fade {
   display: none;
 }
-/* Linux desktop WebKitGTK (shared-memory GPU, DMA-BUF, and software) pays for a full-scroller mask-image on every
-   scroll frame. Drop the mask, keep the stacking context with `isolation: isolate`, and draw the same bottom fade with
-   a small static overlay element sparing the 8px scrollbar. */
+/* WebKitGTK pays for a full-scroller mask-image on every scroll frame. Keep the stacking context and draw the same
+   bottom fade with a small static overlay that spares the scrollbar. */
+.channel__messages[data-webkit-gtk],
 html[data-desktop="linux"] .channel__messages,
 html[data-desktop-renderer="cpu"] .channel__messages {
   /* biome-ignore lint/complexity/noImportantStyles: must beat layout.css and responsive.css scroller masks */
@@ -61,6 +60,7 @@ html[data-desktop-renderer="cpu"] .channel__messages {
   mask-image: none !important;
   isolation: isolate;
 }
+.channel__messages[data-webkit-gtk] + .channel__fade,
 html[data-desktop="linux"] .channel__fade,
 html[data-desktop-renderer="cpu"] .channel__fade {
   display: block;
@@ -86,10 +86,12 @@ html[data-desktop="linux"] :is(.ac-menu, .ac-glass) {
   backdrop-filter: none;
 }
 /* Over a conversation wallpaper, a solid `--bg` fade band would cut across the artwork. */
+.channel__messages[data-webkit-gtk][data-wallpaper] + .channel__fade,
 html[data-desktop="linux"] .channel__col[data-wallpaper] > .channel__fade,
 html[data-desktop-renderer="cpu"] .channel__col[data-wallpaper] > .channel__fade {
   display: none;
 }
+.channel__messages[data-webkit-gtk] + .channel__fade::before,
 html[data-desktop="linux"] .channel__fade::before,
 html[data-desktop-renderer="cpu"] .channel__fade::before {
   content: "";
@@ -103,6 +105,7 @@ html[data-desktop-renderer="cpu"] .channel__fade::before {
 }
 /* Spare the 8px scrollbar on fine pointers, matching `--scroll-strip` (components.css). */
 @media (hover: hover) and (pointer: fine) {
+  .channel__messages[data-webkit-gtk] + .channel__fade::before,
   html[data-desktop="linux"] .channel__fade::before,
   html[data-desktop-renderer="cpu"] .channel__fade::before {
     right: 8px;
@@ -110,6 +113,7 @@ html[data-desktop-renderer="cpu"] .channel__fade::before {
 }
 /* Narrow layout uses a 10px bottom fade, matching responsive.css `.channel__messages`. */
 @media (max-width: 760px) {
+  .channel__messages[data-webkit-gtk] + .channel__fade::before,
   html[data-desktop="linux"] .channel__fade::before,
   html[data-desktop-renderer="cpu"] .channel__fade::before {
     height: 10px;

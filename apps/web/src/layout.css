@@ -1017,8 +1017,10 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
   .channel__messages {
     scrollbar-gutter: stable;
   }
-  /* Where the gutter keeps nothing (WebKitGTK 2.54, lib/scrollbar-gutter.ts) the scrollbar is always there: its thumb
-     shows only on hover (`--scroll-thumb`), so only its room is kept. */
+}
+/* Where the gutter keeps nothing (WebKitGTK 2.54, lib/scrollbar-gutter.ts) the scrollbar is always there: its thumb
+   shows only on hover (`--scroll-thumb`), so only its room is kept. */
+@media (hover: hover) and (pointer: fine) {
   html[data-gutter="none"] .channel__messages {
     overflow-y: scroll;
   }
@@ -6083,6 +6085,11 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 .channel__messages .ac-msg {
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
+}
+/* WebKitGTK can resize skipped rows during a scroll and its composited scrolling thread can race anchor writes.
+   Keep message heights available throughout the scroll so revealing a row needs no layout correction. */
+.channel__messages[data-webkit-gtk] .ac-msg {
+  content-visibility: visible;
 }
 /*
  * With no scroll anchoring (`data-manual-anchor`: Safari, the desktop app on macOS, iPhones), a row is drawn whole until
