@@ -33,7 +33,16 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type MouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useDeferredValue,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
@@ -171,9 +180,10 @@ export function DrivePage({
 
   // A folder that's gone (deleted, or a stale link): back to the top level.
   const trail = folderTrail(arrange.folders, folder);
+  const leaveFolder = useEffectEvent(() => onFolder(null));
   useEffect(() => {
-    if (folder && arrange.loaded && trail.length === 0) onFolder(null);
-  }, [folder, arrange.loaded, trail.length, onFolder]);
+    if (folder && arrange.loaded && trail.length === 0) leaveFolder();
+  }, [folder, arrange.loaded, trail.length]);
   const here = trail.at(-1) ?? null;
   const needle = search.toLocaleLowerCase();
   const subfolders = filtered

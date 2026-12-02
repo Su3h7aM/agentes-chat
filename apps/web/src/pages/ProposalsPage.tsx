@@ -6,7 +6,7 @@ import { proposalTarget, proposalTitle, proposalWhy, proposerOf, reviewWords } f
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Card, CardHeader, cx, diffLines, EmptyState, Icon, type IconName, PageHeader } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
@@ -46,9 +46,7 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
   const preferred = list.find((p) => p.agentId === agentId) ?? list[0];
   const current = list.find((p) => p.id === selected) ?? preferred;
   // Pin the initial choice so a row that changes doesn't jump to another.
-  useEffect(() => {
-    if (!selected && preferred) setSelected(preferred.id);
-  }, [selected, preferred]);
+  if (!selected && preferred) setSelected(preferred.id);
 
   const backAgent = agentId ? dir.agentById.get(agentId) : undefined;
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");

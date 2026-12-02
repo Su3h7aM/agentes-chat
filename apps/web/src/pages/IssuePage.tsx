@@ -52,7 +52,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
@@ -1040,9 +1040,7 @@ function useIssueFields(i: Issue) {
   const update = (patch: IssuePatch) => action.mutate({ type: "update", id: i.id, patch });
   const [picked, setPicked] = useState<Actor[] | null>(null);
   const saved = i.assignees.map(actorKey).join(" ");
-  useEffect(() => {
-    if (picked && picked.map(actorKey).join(" ") === saved) setPicked(null);
-  }, [picked, saved]);
+  if (picked && picked.map(actorKey).join(" ") === saved) setPicked(null);
   return {
     column: {
       value: columnIdOf(i, columns) ?? undefined,

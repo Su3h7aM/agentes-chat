@@ -32,7 +32,16 @@ import { Button, Icon, Input, Locked } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -361,9 +370,11 @@ export function AuthPage({
 
   // Came with the e-mail (an invitation's "Entrar"): straight to the next step. Back from a refused provider, the
   // refusal stays in view.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the e-mail in the link
-  useEffect(() => {
+  const lookUpLinked = useEffectEvent(() => {
     if (initialEmail && isEmail(initialEmail) && !refused) void lookUp(initialEmail);
+  });
+  useEffect(() => {
+    lookUpLinked();
   }, []);
 
   // `to` is a path with its query (an email's `?open=`, `?connect=ai`): an href, not a route. One under /api/ (an
@@ -527,8 +538,7 @@ export function AuthPage({
   // provider this server doesn't offer leaves the e-mail step. The router keeps search keys the route didn't validate
   // next to the ones it did, so `?with=github` arrives as it is: only Google and Apple start by themselves.
   const startedWith = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as the place is known
-  useEffect(() => {
+  const startWithProvider = useEffectEvent(() => {
     if (!startWith || !desktop || !placeKnown || startedWith.current) return;
     startedWith.current = true;
     const offered = isBrowserStartProvider(startWith) && offeredProviders.includes(startWith);
@@ -539,6 +549,10 @@ export function AuthPage({
     }).then(() => {
       if (offered) void signInInBrowser(startWith);
     });
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as the place is known
+  useEffect(() => {
+    startWithProvider();
   }, [startWith, desktop, placeKnown]);
 
   const capsKey = (e: KeyboardEvent<HTMLInputElement>) => setCaps(e.getModifierState?.("CapsLock") ?? false);
