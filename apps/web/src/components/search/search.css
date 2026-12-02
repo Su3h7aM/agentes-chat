@@ -358,3 +358,20 @@ html:not([data-pointer]) .search-box__x:focus-visible {
     padding: 12px 12px 24px;
   }
 }
+
+dialog.search-sheet {
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+dialog.search-sheet:not([open]) {
+  display: none;
+}
+dialog.search-sheet::backdrop {
+  background: transparent;
+}

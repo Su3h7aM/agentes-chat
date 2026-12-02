@@ -559,10 +559,10 @@ describe("the header search (Discord's)", () => {
       icon.focus();
       await act(async () => fireEvent.click(icon));
       await settle(2);
-      const field = within(screen().getByRole("dialog", { name: "Buscar" })).getByRole("combobox", { name: "Buscar" });
-      expect(
-        (screen().getByRole("main") as HTMLElement).querySelector(".chat-messages, .ac-msg")?.closest("[inert]"),
-      ).toBeTruthy();
+      const sheet = screen().getByRole("dialog", { name: "Buscar" });
+      expect(sheet).toBeInstanceOf(HTMLDialogElement);
+      expect(sheet.hasAttribute("open")).toBe(true);
+      const field = within(sheet).getByRole("combobox", { name: "Buscar" });
       // The first Esc closes the open menu, the next one the sheet.
       await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
       await act(async () => fireEvent.keyDown(field, { key: "Escape" }));
