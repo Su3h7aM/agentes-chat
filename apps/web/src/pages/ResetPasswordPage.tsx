@@ -11,6 +11,10 @@ import { PasswordHelp } from "@/pages/AuthPage";
 
 /** "Esqueci a senha"'s link: a new password, in the sign-in screen's calm style. No token = the link expired. */
 export function ResetPasswordPage({ token }: { token?: string }) {
+  return <ResetPasswordForm key={token} token={token} />;
+}
+
+function ResetPasswordForm({ token }: { token?: string }) {
   const { t } = useTranslation();
   const auth = useAuth();
   const [password, setPassword] = useState("");
@@ -19,7 +23,8 @@ export function ResetPasswordPage({ token }: { token?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
-  const [expired, setExpired] = useState(!token);
+  const [rejected, setExpired] = useState(false);
+  const expired = !token || rejected;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

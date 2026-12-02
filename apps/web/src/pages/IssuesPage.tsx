@@ -68,6 +68,7 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -179,11 +180,11 @@ export function IssuesPage() {
   const projectGone = Boolean(
     projectParam && projectParam !== NO_PROJECT && projectsQuery.isSuccess && !projectsQuery.isFetching && !project,
   );
+  if (projectGone && projectDialog !== null) setProjectDialog(null);
+  const clearProject = useEffectEvent(() => setProjectParam(undefined));
   useEffect(() => {
-    if (!projectGone) return;
-    setProjectDialog(null);
-    setProjectParam(undefined);
-  });
+    if (projectGone && projectParam) clearProject();
+  }, [projectGone, projectParam]);
   const issues = useIssues(org.id, search, projectParam);
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;

@@ -46,6 +46,10 @@ type Outcome =
  * organization, name and permissions, and its agents use it again.
  */
 export function ConnectPage({ code }: { code: string }) {
+  return <ConnectRequest key={code} code={code} />;
+}
+
+function ConnectRequest({ code }: { code: string }) {
   const { t, i18n } = useTranslation();
   const me = useMe();
   const auth = useAuthConfig();
@@ -53,9 +57,14 @@ export function ConnectPage({ code }: { code: string }) {
   const confirm = useConfirmDevice();
   const deny = useDenyDevice();
   const orgs = (me.data?.organizations ?? []).filter((o) => can(o, "pair_computers"));
-  const [orgId, setOrgId] = useState<string | undefined>(undefined);
+  const request = device.data;
+  const reconnect =
+    request?.reconnect && orgs.some((o) => o.id === request.reconnect?.orgId) ? request.reconnect : null;
+  const [pickedOrg, setOrgId] = useState<string>();
+  const orgId = reconnect?.orgId ?? (orgs.some((o) => o.id === pickedOrg) ? pickedOrg : orgs[0]?.id);
   const spill = useUpdateComputer(orgId ?? "");
-  const [name, setName] = useState("");
+  const [editedName, setName] = useState<string>();
+  const name = editedName ?? request?.name ?? "";
   /** "Help when the team's computer is full or away" (`spill.own`): on, as a new computer's is, unless turned off here. */
   const [help, setHelp] = useState(true);
   /**
@@ -69,34 +78,17 @@ export function ConnectPage({ code }: { code: string }) {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const request = device.data;
   const lendDefault = joinLends(list, request?.os ?? "");
   const lend = lendSet ?? lendDefault;
-  const reconnect =
-    request?.reconnect && orgs.some((o) => o.id === request.reconnect?.orgId) ? request.reconnect : null;
-
-  useEffect(() => {
-    if (request) setName((n) => n || request.name);
-  }, [request]);
-  const reconnectOrg = reconnect?.orgId;
-  useEffect(() => {
-    if (reconnectOrg) setOrgId(reconnectOrg);
-  }, [reconnectOrg]);
-  useEffect(() => {
-    if (!orgId && orgs[0]) setOrgId(orgs[0].id);
-  }, [orgId, orgs]);
   // The code lives 10 minutes: the page says so when it runs out.
+  const expiresAt = request?.expiresAt;
   useEffect(() => {
-    if (!request || outcome) return;
-    const left = Date.parse(request.expiresAt) - Date.now();
+    if (!expiresAt || outcome) return;
+    const left = Date.parse(expiresAt) - Date.now();
     if (Number.isNaN(left)) return;
-    if (left <= 0) {
-      setExpired(true);
-      return;
-    }
-    const timer = setTimeout(() => setExpired(true), Math.min(left, 2_147_000_000));
+    const timer = setTimeout(() => setExpired(true), Math.max(0, Math.min(left, 2_147_000_000)));
     return () => clearTimeout(timer);
-  }, [request, outcome]);
+  }, [expiresAt, outcome]);
 
   const fail = (err: unknown) => {
     if (isGoneCode(err)) setExpired(true);
