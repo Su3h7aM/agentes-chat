@@ -126,6 +126,7 @@ import { CliCheckAgain, CliMissing } from "./CliMissing";
 import { EndpointForm } from "./EndpointForm";
 import { PlanReplies, usePlanRepliesShown } from "./PlanReplies";
 import { PlanHold, usePlanHold } from "./plan-hold";
+import { finallyDo } from "./settle";
 
 export { PlanHold, usePlanHold };
 
@@ -237,8 +238,8 @@ export function AiPicker({
 }) {
   const { t } = useTranslation();
   // Back from the key, the plan it left.
-  const lastPlan = useRef<PlanChoice>("claude");
-  if (choice && choice !== "key") lastPlan.current = choice;
+  const [lastPlan, setLastPlan] = useState<PlanChoice>("claude");
+  if (choice && choice !== "key" && choice !== lastPlan) setLastPlan(choice);
   return (
     // biome-ignore lint/a11y/useSemanticElements: rows and selects, not a native fieldset
     <div className="ai-picker" role="group" aria-label={t("onboarding.keyStep.title")}>
@@ -248,7 +249,7 @@ export function AiPicker({
         label={t("connectAi.pay.label")}
         disabled={busy}
         value={choice === "key" ? "key" : "plan"}
-        onValueChange={(next) => onPick(next === "key" ? "key" : lastPlan.current)}
+        onValueChange={(next) => onPick(next === "key" ? "key" : lastPlan)}
         options={[
           { value: "plan", label: t("connectAi.pay.plan") },
           { value: "key", label: t("connectAi.pay.key") },
@@ -338,23 +339,28 @@ export function useExistingAi({
   const save = async (run: () => Promise<ExistingUsed>) => {
     setBusy(true);
     setRefused(null);
-    try {
-      const used = await run();
-      for (const key of [
-        keys.agentBrain(org.id, agent.id),
-        keys.agents(org.id),
-        keys.aiAccounts(org.id),
-        keys.aiStatus(org.id),
-      ])
-        void qc.invalidateQueries({ queryKey: key });
-      onUsed(agent.id, used);
-    } catch (error) {
-      const refusal = keyRefusal(t, error);
-      setRefused(refusal);
-      if (!refusal) toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          const used = await run();
+          for (const key of [
+            keys.agentBrain(org.id, agent.id),
+            keys.agents(org.id),
+            keys.aiAccounts(org.id),
+            keys.aiStatus(org.id),
+          ])
+            void qc.invalidateQueries({ queryKey: key });
+          onUsed(agent.id, used);
+        } catch (error) {
+          const refusal = keyRefusal(t, error);
+          setRefused(refusal);
+          if (!refusal) toast.show(errorText(t, error), "error");
+        }
+      },
+      () => {
+        setBusy(false);
+      },
+    );
   };
   const pickAccount = (a: MachineAccount, move: boolean) =>
     save(async () => {
@@ -588,19 +594,24 @@ export function ExistingThinks({ agent, used }: { agent: PlanAgent; used: Existi
   const reply = async (next: boolean) => {
     setOn(next);
     setBusy(true);
-    try {
-      const saved = await api.agents.setBrain(org.id, agent.id, { onlyOwner: !next });
-      // The server keeps "Só algumas pessoas" with nobody picked as it is: the switch shows what it saved.
-      setOn(!saved.onlyOwner);
-      if (next && saved.onlyOwner) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(agent.name)), "info");
-      void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) });
-      void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
-    } catch {
-      setOn(!next);
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setBusy(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          const saved = await api.agents.setBrain(org.id, agent.id, { onlyOwner: !next });
+          // The server keeps "Só algumas pessoas" with nobody picked as it is: the switch shows what it saved.
+          setOn(!saved.onlyOwner);
+          if (next && saved.onlyOwner) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(agent.name)), "info");
+          void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) });
+          void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+        } catch {
+          setOn(!next);
+          toast.show(t("agentPage.work.failed"), "error");
+        }
+      },
+      () => {
+        setBusy(false);
+      },
+    );
   };
   return (
     <Card as="section" className="ai-panel ai-panel--plan" aria-label={used.label}>
@@ -1075,22 +1086,27 @@ export function PlanAudience({
   const toggle = async (next: boolean) => {
     setOn(next);
     setBusy(true);
-    try {
-      const saved = [];
-      for (const a of agents) saved.push(await api.agents.setBrain(org.id, a.id, { onlyOwner: !next }));
-      for (const a of agents) void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, a.id) });
-      void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
-      // The server keeps "Only some people" with nobody picked as it is: the line says what it saved.
-      if (next && saved.every((s) => s.onlyOwner)) {
-        setOn(false);
-        if (agents.length === 1) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(one.name)), "info");
-      }
-    } catch {
-      setOn(!next);
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setBusy(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          const saved = [];
+          for (const a of agents) saved.push(await api.agents.setBrain(org.id, a.id, { onlyOwner: !next }));
+          for (const a of agents) void qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, a.id) });
+          void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
+          // The server keeps "Only some people" with nobody picked as it is: the line says what it saved.
+          if (next && saved.every((s) => s.onlyOwner)) {
+            setOn(false);
+            if (agents.length === 1) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(one.name)), "info");
+          }
+        } catch {
+          setOn(!next);
+          toast.show(t("agentPage.work.failed"), "error");
+        }
+      },
+      () => {
+        setBusy(false);
+      },
+    );
   };
   const line =
     agents.length === 1
@@ -1214,16 +1230,21 @@ function PlanSteps({
     onStart?.();
     setFailed(null);
     setSaving((n) => n + 1);
-    try {
-      await api.agents.setBrain(org.id, agentId, { brain: a.kind, account: a.id, ...toEveryone });
-      setAssigned((x) => ({ ...x, [agentId]: a }));
-      onAssigned?.(agentId, a);
-      refresh([agentId]);
-    } catch {
-      setFailed({ agentId, account: a });
-    } finally {
-      setSaving((n) => n - 1);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          await api.agents.setBrain(org.id, agentId, { brain: a.kind, account: a.id, ...toEveryone });
+          setAssigned((x) => ({ ...x, [agentId]: a }));
+          onAssigned?.(agentId, a);
+          refresh([agentId]);
+        } catch {
+          setFailed({ agentId, account: a });
+        }
+      },
+      () => {
+        setSaving((n) => n - 1);
+      },
+    );
   };
   // One account for every agent of "All agents" (one sign-in for all, or one already there), each in turn.
   const assignAll = async (a: MachineAccount) => {
@@ -1264,22 +1285,27 @@ function PlanSteps({
     const now = forWhom.filter((a) => onBrain(a.id)).map((a) => a.id);
     if (now.length === 0) return;
     setReplying(true);
-    try {
-      const saved = [];
-      for (const id of now) saved.push(await api.agents.setBrain(org.id, id, { onlyOwner: !on }));
-      refresh(now);
-      // The server keeps "Só algumas pessoas" with nobody picked as it is: the switch shows what it saved.
-      if (on && saved.every((s) => s.onlyOwner)) {
-        setReplies(false);
-        const one = now.length === 1 ? forWhom.find((a) => a.id === now[0]) : undefined;
-        if (one) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(one.name)), "info");
-      }
-    } catch {
-      setReplies(!on);
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setReplying(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          const saved = [];
+          for (const id of now) saved.push(await api.agents.setBrain(org.id, id, { onlyOwner: !on }));
+          refresh(now);
+          // The server keeps "Só algumas pessoas" with nobody picked as it is: the switch shows what it saved.
+          if (on && saved.every((s) => s.onlyOwner)) {
+            setReplies(false);
+            const one = now.length === 1 ? forWhom.find((a) => a.id === now[0]) : undefined;
+            if (one) toast.show(t("aiAccounts.share.pickPeople", agentGrammar(one.name)), "info");
+          }
+        } catch {
+          setReplies(!on);
+          toast.show(t("agentPage.work.failed"), "error");
+        }
+      },
+      () => {
+        setReplying(false);
+      },
+    );
   };
 
   const ready = gate.state === "ready";
