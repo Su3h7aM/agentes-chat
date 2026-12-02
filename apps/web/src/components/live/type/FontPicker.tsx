@@ -97,10 +97,9 @@ export function useFontOptions(choices: FontChoices): FontOption[] {
       }
     }
     const own = ownFamilies(choices.own);
-    const ownIds = new Set(choices.own.map((f) => fontAssetRef(f.id)));
     for (const ref of choices.used ?? []) {
-      if (isFontRole(ref) || ownIds.has(ref)) continue;
-      const name = fontName(ref, choices.own);
+      if (isFontRole(ref) || fontAssetOf(ref)) continue;
+      const name = catalogFont(ref)?.family;
       if (name) out.push({ value: ref, ref, label: name, family: familyCss(ref), group: fileGroup });
     }
     for (const f of own) {
