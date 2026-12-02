@@ -310,20 +310,16 @@ function RowBody({
   // taking its place never mounts the row again.
   const failedNow = m.local === "failed" && !offline;
   const sendId = m.clientId ?? m.id;
-  const failSeen = useRef({ id: sendId, failed: failedNow });
-  const [shook, setShook] = useState(false);
+  const [send, setSend] = useState({ id: sendId, failed: failedNow, shake: false });
+  if (send.id !== sendId || send.failed !== failedNow) {
+    setSend({ id: sendId, failed: failedNow, shake: send.id === sendId && failedNow && !send.failed });
+  }
   const [shakes, setShakes] = useState(Boolean(m.local));
   if (m.local && !shakes) setShakes(true);
   useEffect(() => {
-    const seen = failSeen.current;
-    failSeen.current = { id: sendId, failed: failedNow };
-    if (!failedNow) setShook(false);
-    else if (seen.id === sendId && !seen.failed) {
-      haptics.error();
-      setShook(true);
-    }
-  }, [sendId, failedNow]);
-  const shaking = (row: ReactNode) => (shakes ? <Shake when={shook}>{row}</Shake> : row);
+    if (send.shake) haptics.error();
+  }, [send.shake]);
+  const shaking = (row: ReactNode) => (shakes ? <Shake when={send.shake}>{row}</Shake> : row);
   const dir = useRowDirectory();
   const c = useColors();
   const isAgent = m.author.type === "agent";

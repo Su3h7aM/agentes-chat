@@ -482,11 +482,12 @@ function Line({
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(() => line.defaultOpen === true || keptOpen(keep));
   // Open while it runs (its code), it folds when the call ends; a tap opens it again.
-  const running = useRef(line.state === "run");
-  useEffect(() => {
-    if (running.current && line.state !== "run") setOpen(false);
-    running.current = line.state === "run";
-  }, [line.state]);
+  const running = line.state === "run";
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (!running) setOpen(false);
+  }
   const opens = Boolean(line.detail);
   const said = [line.label, line.hint, line.count, line.time].filter(Boolean).join(", ");
   const row = (
