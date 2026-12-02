@@ -2,6 +2,7 @@ import type { OrgStanding } from "@agenteschat/client";
 import { isPaidReturn, type PaidReturn, paidReturnOf, standingActive } from "@agenteschat/client/lib/billing";
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
+import { useNow } from "@/hooks/useNow";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 
 /**
@@ -61,7 +62,8 @@ export function usePaidMoment(orgId: string, standing: OrgStanding | undefined, 
   const search = useRouterState({ select: (s) => s.location.search }) as Record<string, unknown>;
   const navigate = useNavigate();
   const [shown, setShown] = useState<{ orgId: string; moment: PaidReturn; form: PaidForm } | null>(null);
-  const seen = Number(storage.get(shownKey) ?? 0) > Date.now() - PAID_MOMENT_ONCE_MS;
+  const now = useNow(false);
+  const seen = Number(storage.get(shownKey) ?? 0) > now - PAID_MOMENT_ONCE_MS;
   const inAddress = paidReturnOf(search) !== null;
   const pending = paidReturnOf(search) ?? readPending(pendingKey);
   const active = standingActive(standing);

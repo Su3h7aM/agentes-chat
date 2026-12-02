@@ -135,13 +135,16 @@ function OrgLayout() {
   useEffect(() => preloadDialogs(), []);
   useEffect(() => followKeyboard(), []);
   // A workspace shown as being deleted that leaves `GET /me` was deleted for good: on to the person's start.
-  const closing = useRef<string | null>(null);
-  if (membership) closing.current = membership.deletion ? orgId : null;
-  const gone = !membership && closing.current === orgId;
+  // Both kept as state, updated during render when the membership changes (React re-renders before committing).
+  const [closing, setClosing] = useState<string | null>(null);
+  const closingNow = membership ? (membership.deletion ? orgId : null) : closing;
+  if (closingNow !== closing) setClosing(closingNow);
+  const gone = !membership && closingNow === orgId;
   // A workspace on screen that leaves `GET /me` otherwise: they were taken out of it (`membership_revoked`).
-  const shown = useRef<{ id: string; name: string } | null>(null);
-  if (membership) shown.current = { id: orgId, name: membership.name };
-  const removedFrom = !membership && shown.current?.id === orgId ? shown.current.name : null;
+  const [shown, setShown] = useState<{ id: string; name: string } | null>(null);
+  const shownNow = membership ? { id: orgId, name: membership.name } : shown;
+  if (shownNow?.id !== shown?.id || shownNow?.name !== shown?.name) setShown(shownNow);
+  const removedFrom = !membership && shownNow?.id === orgId ? shownNow.name : null;
   const navigate = useNavigate();
   useEffect(() => {
     if (gone) void navigate({ to: "/", replace: true });

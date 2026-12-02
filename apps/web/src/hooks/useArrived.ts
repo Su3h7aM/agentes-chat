@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState } from "react";
 
 /**
  * The ids a list gained after it first loaded, each with its place among them (a team's channels and agents landing
@@ -7,10 +7,13 @@ import { useRef } from "react";
  * mounted when the person switches to another, and that one's list is its first, not a list of arrivals.
  */
 export function useArrived(ids: readonly string[], ready: boolean, scope: string): ReadonlyMap<string, number> {
-  const first = useRef<{ scope: string; ids: ReadonlySet<string> } | null>(null);
-  if (first.current && first.current.scope !== scope) first.current = null;
-  if (!first.current && ready) first.current = { scope, ids: new Set(ids) };
-  const seen = first.current?.ids;
+  // Kept as state, set during render the first time the list is ready (React re-renders before committing): a ref
+  // written while rendering would be a side effect of it.
+  const [kept, setKept] = useState<{ scope: string; ids: ReadonlySet<string> } | null>(null);
+  // Another list (a workspace, a channel): its first load, not a list of arrivals.
+  const current = kept?.scope === scope ? kept : null;
+  if (!current && ready) setKept({ scope, ids: new Set(ids) });
+  const seen = current?.ids;
   const arrived = new Map<string, number>();
   if (seen) for (const id of ids) if (!seen.has(id)) arrived.set(id, arrived.size);
   return arrived;

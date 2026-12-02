@@ -2,6 +2,7 @@ import type { Agent, Message } from "@agenteschat/client";
 import { useDms, useFirstDeliveryRow, useMessages } from "@agenteschat/client";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useStreams } from "@/realtime/context";
 
 /** How long after it fired a delivery with no run seen yet still reads as being made (its run is about to start). */
@@ -44,12 +45,14 @@ export function useFirstDelivery(): FirstDelivery | null {
       channelId !== "" &&
       Object.values(s.runs).some((r) => r.agentId === agent.id && r.channelId === channelId && !r.provisional),
   );
+  // Ticks each minute so a delivery that never started stops showing as starting once its 10 minutes pass.
+  const now = useNow(60_000);
   if (!row || !agent || !row.firedAt) return null;
   const landed = deliveryMessage(messages.data, agent.id);
   if (landed && !live) {
     const said = landed.meta?.firstDelivery as { summary?: unknown } | undefined;
     return { agent, channelId, state: "done", summary: typeof said?.summary === "string" ? said.summary : null };
   }
-  const recent = Date.now() - Date.parse(row.firedAt) < STARTING_MS;
+  const recent = now - Date.parse(row.firedAt) < STARTING_MS;
   return live || recent ? { agent, channelId, state: "working", summary: null } : null;
 }
