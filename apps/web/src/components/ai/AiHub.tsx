@@ -987,7 +987,7 @@ function PickDialog({
   const dir = useDirectory(org.id);
   const roles = useRoles(org.id);
   const [picked, setPicked] = useState<ReadonlySet<string>>(
-    new Set(mode === "roles" ? (start?.roleIds ?? []) : (start?.userIds ?? [])),
+    () => new Set(mode === "roles" ? (start?.roleIds ?? []) : (start?.userIds ?? [])),
   );
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();

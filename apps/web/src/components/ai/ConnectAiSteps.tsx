@@ -1180,6 +1180,7 @@ function PlanSteps({
   // One login per agent in turn: those the person skipped after their login didn't end, and why the one signing in now
   // ended without signing in (`AddAccount`'s `onEnd`), while it shows.
   const [skipped, setSkipped] = useState<string[]>([]);
+  const skippedIds = new Set(skipped);
   const [endWhy, setEndWhy] = useState<string | null>(null);
   const [other, setOther] = useState(false);
   // The account picked in the list of the person's accounts of this plan (`plain`), before "Usar".
@@ -1268,7 +1269,7 @@ function PlanSteps({
   // each skip (`onSkip`) is told too when every agent was skipped, with nobody.
   const allDone =
     todo.length > 0 &&
-    todo.every((a) => assigned[a.id] || skipped.includes(a.id)) &&
+    todo.every((a) => assigned[a.id] || skippedIds.has(a.id)) &&
     (onSkip !== undefined || todo.some((a) => assigned[a.id]));
   const told = useRef(false);
   useEffect(() => {
@@ -1487,7 +1488,7 @@ function PlanSteps({
   const otherChosen = ownable && own ? !own.chosen : other;
   const signedOut = !everyone && current?.status === "signed_out" ? current : undefined;
   // One sign-in per agent, in turn: the agent signing in now, and the account the first one signed in as.
-  const turn = everyone && !coding && !once ? todo.find((a) => !assigned[a.id] && !skipped.includes(a.id)) : undefined;
+  const turn = everyone && !coding && !once ? todo.find((a) => !assigned[a.id] && !skippedIds.has(a.id)) : undefined;
   const sameAs = Object.values(assigned).find((a) => a.email)?.email ?? undefined;
   const stateOf = (a: PlanSetAgent) =>
     a.done || assigned[a.id]
@@ -1504,11 +1505,11 @@ function PlanSteps({
   const maySkip =
     onSkip !== undefined ||
     todo.some((a) => assigned[a.id]) ||
-    todo.filter((a) => !assigned[a.id] && !skipped.includes(a.id)).length > 1;
+    todo.filter((a) => !assigned[a.id] && !skippedIds.has(a.id)).length > 1;
   const faceOf = (a: PlanAgent): FaceState =>
     assigned[a.id] || forWhom.find((x) => x.id === a.id)?.done
       ? "done"
-      : skipped.includes(a.id) || (a.id === turn?.id && endWhy)
+      : skippedIds.has(a.id) || (a.id === turn?.id && endWhy)
         ? "failed"
         : a.id === turn?.id
           ? "now"

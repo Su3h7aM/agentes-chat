@@ -40,6 +40,7 @@ export function MachineBrowserCard({ machine: m, onTurnOff }: { machine: Machine
   const [confirming, setConfirming] = useState<string | null>(null);
   const [seeing, setSeeing] = useState<string | null>(null);
   const agentIds = m.agents.map((a) => a.id);
+  const agentIdSet = new Set(agentIds);
   const handoffs = useQueries({
     queries: agentIds.map((id) => ({
       queryKey: keys.agentBrowserHandoff(org.id, id),
@@ -67,7 +68,7 @@ export function MachineBrowserCard({ machine: m, onTurnOff }: { machine: Machine
   const busy = useStreams(
     (s) =>
       Object.values(s.runs)
-        .filter((r) => agentIds.includes(r.agentId) && agentStateOfRun(r) !== "idle" && usesBrowser(r))
+        .filter((r) => agentIdSet.has(r.agentId) && agentStateOfRun(r) !== "idle" && usesBrowser(r))
         .map((r) => r.agentId)
         .sort()
         .join(","),
@@ -81,10 +82,11 @@ export function MachineBrowserCard({ machine: m, onTurnOff }: { machine: Machine
   // Ready to start, but every start fails: the computer has no Google Chrome, nor a Chrome for Testing of the runner's.
   const noChrome = switchedOn && m.browser?.chromeMissing === true;
   const command = commandInReason(m.browser?.reason);
+  const busyIds = new Set(busy.split(","));
   const uses = m.agents.flatMap((a, i) => {
     const h = handoffs[i]?.data as BrowserHandoff | null | undefined;
     const open = h && isOpenHandoff(h) ? h : null;
-    const running = busy.split(",").includes(a.id);
+    const running = busyIds.has(a.id);
     return open || running ? [{ agent: a, open, running }] : [];
   });
   const allowed = m.agents.flatMap((a, i) => {
