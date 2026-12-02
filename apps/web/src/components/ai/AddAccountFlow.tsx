@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { inDesktopApp } from "@/lib/desktop";
 import { openSignInTab, openWaitingTab, sendSignInTab } from "@/lib/sign-in-tab";
+import { finallyDo } from "./settle";
 
 /*
  * "Add account" (ADR 0041 §2, ADR 0059): the computer starts the
@@ -360,32 +361,37 @@ function AddAccountFlow({
   const result = status.data;
   const read = loginRead(status);
 
-  const begin = async (tab?: Window | null): Promise<AccountLoginStart | null> => {
+  const begin = (tab?: Window | null): Promise<AccountLoginStart | null> => {
     setStarting(true);
     setStartFailed(null);
-    try {
-      const l = await beginLogin((input) => api.machines.beginAccountLogin(org.id, machineId, kind, input), kind, {
-        again,
-        provider: signInProvider,
-        hint,
-      });
-      if (gone.current) {
-        tab?.close();
-        void api.machines.cancelAccountLogin(org.id, machineId, l.loginId).catch(() => undefined);
-        return null;
-      }
-      running.current = [...running.current, { machineId, loginId: l.loginId }];
-      setLogin(l);
-      if (tab) sendSignInTab(tab, l.url);
-      return l;
-    } catch (error) {
-      tab?.close();
-      if (!gone.current)
-        setStartFailed(knownErrorText(t, error) ?? t("agentPage.work.brain.add.startFailed", { computer }));
-      return null;
-    } finally {
-      if (!gone.current) setStarting(false);
-    }
+    return finallyDo(
+      async () => {
+        try {
+          const l = await beginLogin((input) => api.machines.beginAccountLogin(org.id, machineId, kind, input), kind, {
+            again,
+            provider: signInProvider,
+            hint,
+          });
+          if (gone.current) {
+            tab?.close();
+            void api.machines.cancelAccountLogin(org.id, machineId, l.loginId).catch(() => undefined);
+            return null;
+          }
+          running.current = [...running.current, { machineId, loginId: l.loginId }];
+          setLogin(l);
+          if (tab) sendSignInTab(tab, l.url);
+          return l;
+        } catch (error) {
+          tab?.close();
+          if (!gone.current)
+            setStartFailed(knownErrorText(t, error) ?? t("agentPage.work.brain.add.startFailed", { computer }));
+          return null;
+        }
+      },
+      () => {
+        if (!gone.current) setStarting(false);
+      },
+    );
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per mount ("Tentar de novo" remounts)
@@ -481,38 +487,41 @@ function AddAccountFlow({
     if (!text || sending) return;
     setSending(true);
     setSendFailed(null);
-    try {
-      if (plan && fanOut) {
-        for (const target of fanOut.filter((x) => !fanned.current.some((f) => f.id === x.id))) {
-          const l = await api.machines.beginAccountLogin(org.id, machineId, kind, {
-            provider: keyProvider,
-            ...(target.again ? { accountId: target.again } : {}),
-          });
-          if (gone.current) {
-            void api.machines.cancelAccountLogin(org.id, machineId, l.loginId).catch(() => undefined);
-            return;
-          }
-          running.current = [...running.current, { machineId, loginId: l.loginId }];
-          await seal(l, text);
-          fanned.current = [...fanned.current, { id: target.id, loginId: l.loginId }];
-          setFan(fanned.current);
+    await finallyDo(
+      async () => {
+        try {
+          if (plan && fanOut) {
+            for (const target of fanOut.filter((x) => !fanned.current.some((f) => f.id === x.id))) {
+              const l = await api.machines.beginAccountLogin(org.id, machineId, kind, {
+                provider: keyProvider,
+                ...(target.again ? { accountId: target.again } : {}),
+              });
+              if (gone.current) {
+                void api.machines.cancelAccountLogin(org.id, machineId, l.loginId).catch(() => undefined);
+                return;
+              }
+              running.current = [...running.current, { machineId, loginId: l.loginId }];
+              await seal(l, text);
+              fanned.current = [...fanned.current, { id: target.id, loginId: l.loginId }];
+              setFan(fanned.current);
+            }
+          } else await seal(login ?? (plan ? await begin() : null), text);
+          setSent(true);
+          setCode("");
+          onSent?.();
+        } catch (error) {
+          // Never sent again by itself: a call that got no answer may have reached the computer.
+          setSendFailed(
+            (error as { code?: string }).code === INSECURE_CONTEXT
+              ? "insecure"
+              : loginReadPasses(error)
+                ? "away"
+                : "refused",
+          );
         }
-      } else await seal(login ?? (plan ? await begin() : null), text);
-      setSent(true);
-      setCode("");
-      onSent?.();
-    } catch (error) {
-      // Never sent again by itself: a call that got no answer may have reached the computer.
-      setSendFailed(
-        (error as { code?: string }).code === INSECURE_CONTEXT
-          ? "insecure"
-          : loginReadPasses(error)
-            ? "away"
-            : "refused",
-      );
-    } finally {
-      setSending(false);
-    }
+      },
+      () => setSending(false),
+    );
   };
 
   /**

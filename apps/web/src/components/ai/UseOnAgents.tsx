@@ -24,6 +24,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 import { useUndoToast } from "../team/bulk-toast";
 import { AiChoiceFields, rowName, rowOfChoice } from "./AiChoice";
+import { finallyDo } from "./settle";
 
 /**
  * "Usar em outros agentes" (ADR 0094), the one way to give several agents one AI: from an agent's "Mais opções" (its
@@ -113,34 +114,39 @@ export function UseOnAgentsDialog({
   };
   const use = async () => {
     setBusy(true);
-    try {
-      const done = await api.agents.applySetup(org.id, { setup, agentIds: chosen });
-      const outcome = setupOutcome(done, chosen.length);
-      const back = setupsBefore(done);
-      const undo = back.length > 0 ? () => bulk.mutateAsync({ type: "setups", changes: back }) : null;
-      // One Desfazer, on the first toast: it puts back the AI and the Autonomia alike.
-      if (outcome.done > 0)
-        undoToast(t("agentPage.work.brain.copy.done", { count: outcome.done, setup: aiName }), undo);
-      if (outcome.autonomyOnly > 0)
-        undoToast(
-          t("agentPage.work.brain.copy.autonomyOnly", { count: outcome.autonomyOnly }),
-          outcome.done > 0 ? null : undo,
-        );
-      if (outcome.missed > 0) toast.show(t("agentPage.work.brain.copy.missed", { count: outcome.missed }), "error");
-      for (const key of [
-        keys.agents(org.id),
-        keys.agentPages(org.id),
-        keys.aiStatus(org.id),
-        keys.aiAccounts(org.id),
-        [...keys.missions(org.id), "eligible"],
-      ])
-        void qc.invalidateQueries({ queryKey: key });
-      onClose();
-    } catch {
-      toast.show(t("agentPage.work.failed"), "error");
-    } finally {
-      setBusy(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          const done = await api.agents.applySetup(org.id, { setup, agentIds: chosen });
+          const outcome = setupOutcome(done, chosen.length);
+          const back = setupsBefore(done);
+          const undo = back.length > 0 ? () => bulk.mutateAsync({ type: "setups", changes: back }) : null;
+          // One Desfazer, on the first toast: it puts back the AI and the Autonomia alike.
+          if (outcome.done > 0)
+            undoToast(t("agentPage.work.brain.copy.done", { count: outcome.done, setup: aiName }), undo);
+          if (outcome.autonomyOnly > 0)
+            undoToast(
+              t("agentPage.work.brain.copy.autonomyOnly", { count: outcome.autonomyOnly }),
+              outcome.done > 0 ? null : undo,
+            );
+          if (outcome.missed > 0) toast.show(t("agentPage.work.brain.copy.missed", { count: outcome.missed }), "error");
+          for (const key of [
+            keys.agents(org.id),
+            keys.agentPages(org.id),
+            keys.aiStatus(org.id),
+            keys.aiAccounts(org.id),
+            [...keys.missions(org.id), "eligible"],
+          ])
+            void qc.invalidateQueries({ queryKey: key });
+          onClose();
+        } catch {
+          toast.show(t("agentPage.work.failed"), "error");
+        }
+      },
+      () => {
+        setBusy(false);
+      },
+    );
   };
   return (
     <Dialog

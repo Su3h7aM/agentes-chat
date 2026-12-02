@@ -38,6 +38,7 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { AddAccount } from "./AddAccountFlow";
 import { CliFetchLine } from "./CliFetchLine";
+import { finallyDo } from "./settle";
 import { UseOnAgentsDialog } from "./UseOnAgents";
 
 /*
@@ -81,16 +82,21 @@ export function AccountMenu({
   // Every login of the account goes; `copies`: only those that think for no agent, each a sign-in made again.
   const remove = async (gone: readonly Row[], done: string) => {
     setBusy(true);
-    try {
-      for (const l of gone) await api.machines.removeAccount(org.id, l.machineId, l.id);
-      toast.show(done);
-      setOpen(null);
-    } catch (e) {
-      toast.show(errorText(t, e), "error");
-    } finally {
-      refetch();
-      setBusy(false);
-    }
+    await finallyDo(
+      async () => {
+        try {
+          for (const l of gone) await api.machines.removeAccount(org.id, l.machineId, l.id);
+          toast.show(done);
+          setOpen(null);
+        } catch (e) {
+          toast.show(errorText(t, e), "error");
+        }
+      },
+      () => {
+        refetch();
+        setBusy(false);
+      },
+    );
   };
   const copies = a.mine ? unusedCopies(account) : [];
   // Where its agents go once it's disconnected: another account of its owner's of its kind there, else none.
