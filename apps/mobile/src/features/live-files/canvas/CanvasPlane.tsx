@@ -198,6 +198,8 @@ function dots() {
 const GLIDE = { duration: motion.panel, easing: motion.easeInOut };
 /** After the view settles, this long before the person's presence says where they look. */
 const VIEW_AFTER_MS = 150;
+const NO_PINS: readonly TalkPin[] = [];
+const NO_LIFTED: ReadonlySet<string> = new Set();
 const NO_BOX: WBox = { x: 0, y: 0, w: 0, h: 0 };
 
 export function CanvasPlane({
@@ -218,7 +220,7 @@ export function CanvasPlane({
   pen = PEN_PREVIEW,
   onArrow,
   onComment,
-  pins = [],
+  pins = NO_PINS,
   onPin,
   ref,
 }: CanvasPlaneProps) {
@@ -339,12 +341,19 @@ export function CanvasPlane({
   );
 
   // Following someone: the view goes where theirs is, whenever it changes.
-  const followKey = follow ? `${follow.x}:${follow.y}:${follow.w}:${follow.h}:${follow.zoom}` : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per change of their view (`followKey`).
+  const { x: followX, y: followY, w: followW, h: followH, zoom: followZoom } = follow ?? {};
   useEffect(() => {
-    if (!follow || !size) return;
-    goTo(followCam(follow, size));
-  }, [followKey, size]);
+    if (
+      !size ||
+      followX === undefined ||
+      followY === undefined ||
+      followW === undefined ||
+      followH === undefined ||
+      followZoom === undefined
+    )
+      return;
+    goTo(followCam({ x: followX, y: followY, w: followW, h: followH, zoom: followZoom }, size));
+  }, [followX, followY, followW, followH, followZoom, size, goTo]);
 
   // Laid out again whenever the view leaves the box laid out for it (a long pan).
   useAnimatedReaction(
@@ -386,51 +395,68 @@ export function CanvasPlane({
   const stretch = useSharedValue<WBox>(NO_BOX);
   const motionRefs = useMemo<Motion>(() => ({ moving, drag, stretchId, stretch }), [moving, drag, stretchId, stretch]);
   // What is lifted (moved or stretched), for the plane's own drawing of frames.
-  const [lifted, setLifted] = useState<ReadonlySet<string>>(new Set());
+  const [lifted, setLifted] = useState(NO_LIFTED);
   const [stretching, setStretching] = useState<string | null>(null);
-  const reset = useRef(false);
-  const settleMotion = useCallback(() => {
-    moving.value = {};
-    drag.value = { x: 0, y: 0 };
-    stretchId.value = "";
-    setLifted(new Set());
+  const [settling, setSettling] = useState<readonly ShapeView[] | null>(null);
+  if (settling && settling !== shapes) {
+    setSettling(null);
+    setLifted(NO_LIFTED);
     setStretching(null);
+  }
+  const resetSharedMotion = useCallback(() => {
+    moving.set({});
+    drag.set({ x: 0, y: 0 });
+    stretchId.set("");
   }, [moving, drag, stretchId]);
-  // The file changed with the move: the shapes are drawn where they went, and the finger's offset goes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: after each new drawing of the shapes.
-  useLayoutEffect(() => {
-    if (!reset.current) return;
-    reset.current = false;
-    settleMotion();
-  }, [shapes]);
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settlingFrom = useRef<readonly ShapeView[] | null>(null);
+  const cancelSettle = useCallback(() => {
+    if (later.current !== null) clearTimeout(later.current);
+    later.current = null;
+    settlingFrom.current = null;
+  }, []);
+  const settleMotion = useCallback(() => {
+    cancelSettle();
+    resetSharedMotion();
+    setSettling(null);
+    setLifted(NO_LIFTED);
+    setStretching(null);
+  }, [cancelSettle, resetSharedMotion]);
+  // After the file draws the changed shapes, clear their finger offset before paint.
+  useLayoutEffect(() => {
+    if (!settlingFrom.current || settlingFrom.current === shapes) return;
+    cancelSettle();
+    resetSharedMotion();
+  }, [shapes, cancelSettle, resetSharedMotion]);
+  useLayoutEffect(() => cancelSettle, [cancelSettle]);
   const settleSoon = useCallback(() => {
-    reset.current = true;
-    if (later.current) clearTimeout(later.current);
-    // Nothing changed in the file (or the change was refused): nothing will draw again, so it settles anyway.
-    later.current = setTimeout(() => {
-      if (!reset.current) return;
-      reset.current = false;
-      settleMotion();
-    }, 120);
-  }, [settleMotion]);
+    cancelSettle();
+    settlingFrom.current = shapes;
+    setSettling(shapes);
+    // If nothing changed in the file, the finger's offset still has to go away.
+    later.current = setTimeout(settleMotion, 120);
+  }, [shapes, cancelSettle, settleMotion]);
 
   const startMove = useCallback(() => {
+    cancelSettle();
+    setSettling(null);
     const all = movingIds(selected, shapes);
     const rec: Record<string, true> = {};
     for (const id of all) rec[id] = true;
     moving.value = rec;
     setLifted(all);
-  }, [selected, shapes, moving]);
+  }, [selected, shapes, moving, cancelSettle]);
   const startStretch = useCallback(() => {
     const id = selected[0];
     const s = id ? byId.get(id) : undefined;
     if (!s) return;
+    cancelSettle();
+    setSettling(null);
     // Its box to stretch from was set as the finger landed (`oneBox`), and follows the finger since.
     stretchId.value = s.id;
     setLifted(new Set([s.id]));
     setStretching(s.id);
-  }, [selected, byId, stretchId]);
+  }, [selected, byId, stretchId, cancelSettle]);
   const endMove = useCallback(
     (dx: number, dy: number) => {
       const s = cs.value;
@@ -508,26 +534,30 @@ export function CanvasPlane({
   const inking = useSharedValue(false);
   const arrowFrom = useSharedValue<Pt>({ x: 0, y: 0 });
   const arrowTo = useSharedValue<Pt>({ x: 0, y: 0 });
-  const drawn = useRef(false);
+  const drawn = useRef<{ shapes: readonly ShapeView[]; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const cancelInkFallback = useCallback(() => {
+    if (drawn.current) clearTimeout(drawn.current.timer);
+    drawn.current = null;
+  }, []);
   const clearInk = useCallback(() => {
     inking.value = false;
     ink.value = [];
   }, [inking, ink]);
   // The stroke written: drawn as a shape now, the finger's copy goes (a moment later when nothing came back).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: after each new drawing of the shapes.
   useLayoutEffect(() => {
-    if (!drawn.current) return;
-    drawn.current = false;
+    if (!drawn.current || drawn.current.shapes === shapes) return;
+    cancelInkFallback();
     clearInk();
-  }, [shapes]);
+  }, [shapes, clearInk, cancelInkFallback]);
+  useLayoutEffect(() => cancelInkFallback, [cancelInkFallback]);
   const endDraw = useCallback(
     (points: number[], arrow: boolean) => {
-      drawn.current = true;
-      setTimeout(() => {
-        if (!drawn.current) return;
-        drawn.current = false;
+      cancelInkFallback();
+      const timer = setTimeout(() => {
+        drawn.current = null;
         clearInk();
       }, 300);
+      drawn.current = { shapes, timer };
       if (arrow) {
         const [x1 = 0, y1 = 0, x2 = 0, y2 = 0] = points;
         // A drag too short to mean an arrow (on screen) draws none.
@@ -535,7 +565,7 @@ export function CanvasPlane({
         onArrow?.({ x: x1, y: y1 }, { x: x2, y: y2 });
       } else if (points.length >= 2) onDraw?.(points);
     },
-    [onArrow, onDraw, cs, clearInk],
+    [onArrow, onDraw, cs, shapes, clearInk, cancelInkFallback],
   );
 
   // ── Gestures ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -619,8 +649,10 @@ export function CanvasPlane({
     onActivate: () => {
       "worklet";
       try {
-        if (mode.value === "draw" || mode.value === "arrow") inking.value = true;
-        else if (mode.value === "move") scheduleOnRN(startMove);
+        if (mode.value === "draw" || mode.value === "arrow") {
+          scheduleOnRN(cancelInkFallback);
+          inking.value = true;
+        } else if (mode.value === "move") scheduleOnRN(startMove);
         else if (mode.value === "stretch") scheduleOnRN(startStretch);
         else scheduleOnRN(moved);
       } catch (error) {

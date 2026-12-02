@@ -56,7 +56,7 @@ import { Canvas, Fill, Shader, Skia } from "@shopify/react-native-skia";
 import * as Clipboard from "expo-clipboard";
 import { Stack, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BackHandler,
@@ -657,9 +657,9 @@ export function AgentScreen({
       withDelay(DOCK_AWAKE_MS, withTiming(DOCK_REST, { duration: 250 })),
     );
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the dock wakes as the view lies down
+  const wakeDock = useEffectEvent(() => wake());
   useEffect(() => {
-    if (wide) wake();
+    if (wide) wakeDock();
   }, [wide]);
   const pointAt = (px: number, py: number) => {
     "worklet";
@@ -1029,17 +1029,17 @@ function Trackpad({
     setDue(false);
     void writeValue(STORED.trackpadTaught, "1");
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the lesson is read once, with the pad
   useEffect(() => {
+    if (reduced) return;
     let alive = true;
     void readValue(STORED.trackpadTaught).then((v) => {
-      if (alive && !over.current && v !== "1" && !reduced) setDue(true);
+      if (alive && !over.current && v !== "1") setDue(true);
     });
     return () => {
       alive = false;
-      ghost.value = GHOST_REST;
+      ghost.set(GHOST_REST);
     };
-  }, []);
+  }, [ghost, reduced]);
   useEffect(() => {
     lesson.setActive(due && focused);
   }, [lesson, due, focused]);

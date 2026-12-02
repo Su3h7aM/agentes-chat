@@ -18,9 +18,9 @@ const lock = (to: ScreenOrientation.OrientationLock) => {
  * phone does it; `lieDown` does it with the phone's own rotation lock on, and `standUp` undoes that, since then turning
  * the phone back can't. While it shows, the app's own way leaves this screen's alone (`holdOrientation`).
  */
-export function useSideways(allowed: boolean) {
+export function useSideways(allowed: boolean, initialTurn: "free" | "wide" = "free") {
   const { width, height } = useWindowDimensions();
-  const [turn, setTurn] = useState<"free" | "wide" | "tall">("free");
+  const [turn, setTurn] = useState<"free" | "wide" | "tall">(initialTurn);
 
   useEffect(() => {
     if (!allowed) return;

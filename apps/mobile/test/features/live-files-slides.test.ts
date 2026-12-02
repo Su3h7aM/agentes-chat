@@ -284,6 +284,6 @@ describe("layouts, routes and screens", () => {
     const office = src("features/live-files/office/OfficePages.tsx");
     expect(office).toMatch(/<SlideView[^>]*deck=\{deck\}[^>]*mode="thumb"/);
     // Presenting lies the phone down, through the app's one way to landscape.
-    expect(src("features/live-files/slides/ShowScreen.tsx")).toContain("useSideways(true)");
+    expect(src("features/live-files/slides/ShowScreen.tsx")).toContain('useSideways(true, "wide")');
   });
 });

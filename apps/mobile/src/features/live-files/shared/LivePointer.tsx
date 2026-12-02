@@ -10,7 +10,7 @@ import {
 } from "@agenteschat/client";
 import { readableOn } from "@agenteschat/live";
 import type { PeerUser } from "@agenteschat/live/awareness";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useEffectEvent, useRef } from "react";
 import { Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -75,13 +75,13 @@ export const LivePointer = memo(function LivePointer({ user, name, tint, at, vie
   });
   const tag = useAnimatedStyle(() => ({ opacity: named.value }));
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per point, reading the camera as it is then.
-  useEffect(() => {
-    if (!at) {
+  const movePointer = useEffectEvent((x: number | undefined, y: number | undefined, reduced: boolean) => {
+    if (x === undefined || y === undefined) {
       placed.current = false;
       seen.value = 0;
       return;
     }
+    const at = { x, y };
     const timers: ReturnType<typeof setTimeout>[] = [];
     const settle = () => {
       timers.push(
@@ -118,7 +118,10 @@ export const LivePointer = memo(function LivePointer({ user, name, tint, at, vie
     return () => {
       for (const id of timers) clearTimeout(id);
     };
-  }, [at?.x, at?.y, reduced]);
+  });
+  const x = at?.x;
+  const y = at?.y;
+  useEffect(() => movePointer(x, y, reduced), [x, y, reduced]);
 
   if (!at) return null;
   const agent = user.kind === "agent";

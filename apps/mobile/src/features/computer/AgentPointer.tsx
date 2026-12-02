@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/client";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { gradientOf } from "@agenteschat/ui/agent/engine";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
@@ -161,9 +161,8 @@ export const AgentPointer = memo(function AgentPointer({
   const ring0 = useAnimatedStyle(() => ringLook(ringA.value, pointerInView(to.value, view.value)));
   const ring1 = useAnimatedStyle(() => ringLook(ringB.value, pointerInView(to.value, view.value)));
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
-  useEffect(() => {
-    if (!pointer) {
+  const movePointer = useEffectEvent((gesture: number | undefined, reduced: boolean) => {
+    if (gesture === undefined || !pointer) {
       // Shown again later, it comes in from a little off its next point, as on its first gesture.
       placed.current = false;
       seen.value = 0;
@@ -226,7 +225,9 @@ export const AgentPointer = memo(function AgentPointer({
     return () => {
       for (const id of timers) clearTimeout(id);
     };
-  }, [pointer?.n, reduced]);
+  });
+  const gesture = pointer?.n;
+  useEffect(() => movePointer(gesture, reduced), [gesture, reduced]);
 
   if (!pointer) return null;
   const [, deep] = gradientOf(color);
