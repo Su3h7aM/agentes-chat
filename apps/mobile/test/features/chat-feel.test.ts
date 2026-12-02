@@ -157,7 +157,7 @@ describe("the conversation's rows", () => {
   test("run events rebuild only the live rows; the messages' rows and what reads them keep", () => {
     const chat = chatScreenSource();
     expect(chat).toContain(
-      "const browsing = useMemo(() => sameItems(browsingRef.current, browsingRuns(runs)), [runs]);",
+      "browsingRef.current = sameItems(browsingRef.current, browsingRuns(runs));",
     );
     expect(chat).toContain(`const makingKey = makingNow.map((r) => \`\${r.runId}:\${r.agentId}\`).join(" ");`);
     expect(chat).toContain("const making = useChatSnapshot(makingKey, makingNow);");
@@ -201,15 +201,15 @@ describe("older pages", () => {
   });
 
   test("going to a message reads the page around it at any distance; a failed read says so, a 404 says it's gone", () => {
-    expect(chat).toContain(
-      ".messages(orgId, channelId, { around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) })",
-    );
+    expect(chat).toContain("{ around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) }");
+    expect(chat).toContain(".messages(orgId, channelId, query)");
     expect(chat).toContain("const gone = error === undefined || (error instanceof ApiError && error.status === 404);");
     expect(chat).toContain('toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });');
     // In a thread, one of the conversation outside it (a long work's report) opens in the conversation, at it.
     expect(chat).not.toContain("if (isThread || (around?.id === seek && around.done))");
-    expect(chat).toContain(".messages(orgId, channelId, { around: seek, limit: 1 })");
+    expect(chat).toContain("? { around: seek, limit: 1 }");
     expect(chat).toContain("router.push(chatHref(channelId, null, seek));");
+    expect(chat).toContain("if (request.current !== attempt) return;");
     // Away from the latest page: newer pages as the person scrolls down, never pinned to that end.
     expect(chat).toContain("onEndReached={gap ? loadNewer : undefined}");
   });
