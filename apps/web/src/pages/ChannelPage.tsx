@@ -251,11 +251,13 @@ import {
   Component,
   cloneElement,
   createContext,
+  type Dispatch,
   Fragment,
   memo,
   type ReactElement,
   type ReactNode,
   type RefObject,
+  type SetStateAction,
   Suspense,
   startTransition,
   useCallback,
@@ -1023,6 +1025,19 @@ function ChannelView({
   // Thread view: the thread's root and replies (the channel's page still holds my unsent replies).
   const threadMessages = useThreadMessages(org.id, thread && readable ? channel.id : undefined, thread?.id ?? "");
   const messages = thread ? threadMessages : channelMessages;
+  // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
+  // reading moves it. Threads open at their end.
+  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
+  const [readFrom] = useState(() => {
+    const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
+    return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
+      ? { at: channel.lastReadAt ?? dmRead?.lastReadAt }
+      : null;
+  });
+  // Otherwise every conversation opens at its last message (coming back to one included).
+  // Opened at a message: not pinned to the bottom until the person scrolls down.
+  const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
+  const stick = useRef(opensAtEnd);
   // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
   const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
   const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
@@ -1174,13 +1189,13 @@ function ChannelView({
   useEffect(() => {
     if (!profileShown) setProfileAsk(null);
   }, [profileShown]);
+  const shownAgentId = profile?.agentId;
   const askProfileClose = useCallback(() => {
-    const agentId = profileNow.current?.agentId;
-    if (!agentId) return;
+    if (!shownAgentId) return;
     setProfileAsk((ask) =>
-      ask?.agentId === agentId ? { ...ask, close: (ask.close ?? 0) + 1 } : { agentId, close: 1 },
+      ask?.agentId === shownAgentId ? { ...ask, close: (ask.close ?? 0) + 1 } : { agentId: shownAgentId, close: 1 },
     );
-  }, []);
+  }, [shownAgentId]);
   // What had the focus when the profile opened: it gets it back when the panel closes.
   const profileOpener = useRef<HTMLElement | null>(null);
   const closeProfile = useCallback(() => {
@@ -1837,9 +1852,8 @@ function ChannelView({
       new Set(timeline.flatMap((i) => (i.kind === "message" && i.message.agentRunId ? [i.message.agentRunId] : []))),
     [timeline],
   );
-  const slotsRef = useRef<RunSlot[]>([]);
-  // Every block's key by run (the final message is drawn under it), kept for this view.
-  const runKeys = useRef(new Map<string, string>());
+  // The blocks on screen, and every block's key by run (the final message is drawn under it), kept for this view.
+  const [ledger] = useState(() => new SlotLedger());
   const [holdTick, setHoldTick] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `holdTick` re-checks blocks waiting for their message
   const slots = useMemo(() => {
@@ -1856,16 +1870,8 @@ function ChannelView({
       qc
         .getQueriesData<MessageType[]>({ queryKey: ["org", org.id, "channel", channel.id] })
         .some(([, list]) => Array.isArray(list) && list.some((m) => m?.agentRunId === runId));
-    const next = nextSlots(slotsRef.current, onScreen, {
-      landed: (runId) => landedRuns.has(runId),
-      expected,
-      now: Date.now(),
-    });
-    for (const slot of next) runKeys.current.set(slot.runId, slot.key);
-    const kept = sameSlots(slotsRef.current, next) ? slotsRef.current : next;
-    slotsRef.current = kept;
-    return kept;
-  }, [liveRunsKey, landedRuns, holdTick, qc, org.id, channel.id, live]);
+    return ledger.advance(onScreen, { landed: (runId) => landedRuns.has(runId), expected });
+  }, [ledger, liveRunsKey, landedRuns, holdTick, qc, org.id, channel.id, live]);
   // A block waiting for its message: look again once the wait is over (it goes if nothing came).
   useEffect(() => {
     if (!slots.some((x) => x.goneAt !== null)) return;
@@ -1929,19 +1935,19 @@ function ChannelView({
       return () => {};
     }
     let done = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopTimer: (() => void) | undefined;
     const run = () => {
       if (done) return;
       done = true;
-      if (timer !== undefined) clearTimeout(timer);
+      stopTimer?.();
       g.waiters.delete(run);
       fn();
     };
     g.waiters.add(run);
-    if (maxWaitMs !== undefined) timer = setTimeout(run, maxWaitMs);
+    if (maxWaitMs !== undefined) stopTimer = later(run, maxWaitMs);
     return () => {
       done = true;
-      if (timer !== undefined) clearTimeout(timer);
+      stopTimer?.();
       g.waiters.delete(run);
     };
   };
@@ -1987,19 +1993,6 @@ function ChannelView({
   };
   useEffect(() => () => cancelAnimationFrame(farFrame.current), []);
   const datePill = useRef<DatePillHandle>(null);
-  // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
-  // reading moves it. Threads open at their end.
-  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
-  const [readFrom] = useState(() => {
-    const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
-    return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
-      ? { at: channel.lastReadAt ?? dmRead?.lastReadAt }
-      : null;
-  });
-  // Otherwise every conversation opens at its last message (coming back to one included).
-  // Opened at a message: not pinned to the bottom until the person scrolls down.
-  const [opensAtEnd] = useState(() => !focusMessageId && !readFrom);
-  const stick = useRef(opensAtEnd);
   const lastScrollTop = useRef<number | null>(null);
   // A smooth scroll in progress: its intermediate positions don't mean "the person scrolled up".
   const autoScrollUntil = useRef(0);
@@ -2637,6 +2630,30 @@ function ChannelView({
     setHold(false);
     clearUnseen();
   };
+  /** A catch-up while away: to the "Novas" divider when it is far up, else to the end. On opening: no glide. */
+  const openUnseen = (glide = true) => {
+    const el = scroller.current;
+    const line = el?.querySelector<HTMLElement>(".channel__unread");
+    // Without layout (no size) there is nothing to measure: the end.
+    if (el && line && line.offsetHeight > 0) {
+      const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      if (dividerIsFar(top, el.scrollHeight, el.clientHeight)) {
+        if (!glide) {
+          // Rows off screen have an estimated height until drawn (`content-visibility`): as `highlightMessage`.
+          const land = () => line.scrollIntoView?.({ block: "start" });
+          land();
+          requestAnimationFrame(() => setTimeout(land, 0));
+          return;
+        }
+        autoScrollUntil.current = Date.now() + 600;
+        if (!reducedMotion && typeof el.scrollTo === "function") el.scrollTo({ top: top - 12, behavior: "smooth" });
+        else scrollNow(el, top - 12);
+        clearUnseen();
+        return;
+      }
+    }
+    toBottom(glide);
+  };
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
@@ -2654,7 +2671,7 @@ function ChannelView({
     const newBlock = shown.some((k) => k && !blocks.includes(k));
     // Runs whose block just went: each one's message can sit above rows that came after it (`PLACE_KEPT_MS`).
     const gone = new Set(
-      [...runKeys.current].flatMap(([runId, key]) => (blocks.includes(key) && !shown.includes(key) ? [runId] : [])),
+      [...ledger.keys].flatMap(([runId, key]) => (blocks.includes(key) && !shown.includes(key) ? [runId] : [])),
     );
     previousSlots.current = slotsKey;
     if (scroller.current) measureFar(scroller.current);
@@ -3330,30 +3347,6 @@ function ChannelView({
     pillWriting.map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
     unseenSummary.mentionsMe,
   );
-  /** A catch-up while away: to the "Novas" divider when it is far up, else to the end. On opening: no glide. */
-  const openUnseen = (glide = true) => {
-    const el = scroller.current;
-    const line = el?.querySelector<HTMLElement>(".channel__unread");
-    // Without layout (no size) there is nothing to measure: the end.
-    if (el && line && line.offsetHeight > 0) {
-      const top = line.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-      if (dividerIsFar(top, el.scrollHeight, el.clientHeight)) {
-        if (!glide) {
-          // Rows off screen have an estimated height until drawn (`content-visibility`): as `highlightMessage`.
-          const land = () => line.scrollIntoView?.({ block: "start" });
-          land();
-          requestAnimationFrame(() => setTimeout(land, 0));
-          return;
-        }
-        autoScrollUntil.current = Date.now() + 600;
-        if (!reducedMotion && typeof el.scrollTo === "function") el.scrollTo({ top: top - 12, behavior: "smooth" });
-        else scrollNow(el, top - 12);
-        clearUnseen();
-        return;
-      }
-    }
-    toBottom(glide);
-  };
   const landingAtRead = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the divider a catch-up asked for is drawn
   useLayoutEffect(() => {
@@ -3387,14 +3380,15 @@ function ChannelView({
     catchUp.current = true;
     markUnseen(key);
   }, [serverRead, messages.isFetching]);
+  const chromeSuggestions = chrome?.suggestions;
   const emptySuggestions = useMemo(() => {
-    if (chrome?.suggestions) return chrome.suggestions.map((text) => ({ label: text, text }));
+    if (chromeSuggestions) return chromeSuggestions.map((text) => ({ label: text, text }));
     const a = suggestedAgent;
     // The chip names the agent as a sent message shows its mention; the text keeps the handle.
     return a
       ? greetingSuggestions(t, a.role).map((s) => ({ label: `@${a.name} ${s}`, text: `@${a.handle} ${s}` }))
       : [];
-  }, [chrome?.suggestions, suggestedAgent, t]);
+  }, [chromeSuggestions, suggestedAgent, t]);
 
   // "Ajustar trecho": the channel's messages that can be in the range (and the moved ones, back in
   // their place), with the selection band in place of the timeline and its bar in place of the composer.
@@ -3905,7 +3899,7 @@ function ChannelView({
                                   ready={serverRead && !repliesPending && !introPending}
                                   directory={dir}
                                   slots={gap ? NO_SLOTS : slots}
-                                  runKeys={runKeys.current}
+                                  runKeys={ledger.keys}
                                   divider={divider}
                                   channelId={channel.id}
                                   runVisible={runVisible}
@@ -5366,6 +5360,31 @@ function useBlocksInView(scroller: { current: HTMLElement | null }, key: string,
 
 const sameAsks = (a: PendingAsk[], b: PendingAsk[]) => a.length === b.length && a.every((x, i) => sameAsk(x, b[i]));
 
+/**
+ * The blocks a view draws for the runs at work, kept between renders: a block holds its place while its message is on
+ * its way (`nextSlots`), and each block's key by run stays for the final message to be drawn under it.
+ */
+class SlotLedger {
+  slots: RunSlot[] = [];
+  readonly keys = new Map<string, string>();
+
+  advance(
+    onScreen: Parameters<typeof nextSlots>[1],
+    hooks: { landed: (runId: string) => boolean; expected: (runId: string) => boolean },
+  ): RunSlot[] {
+    const next = nextSlots(this.slots, onScreen, { ...hooks, now: Date.now() });
+    for (const slot of next) this.keys.set(slot.runId, slot.key);
+    if (!sameSlots(this.slots, next)) this.slots = next;
+    return this.slots;
+  }
+}
+
+/** Runs `fn` after `ms`; the returned function cancels it. */
+function later(fn: () => void, ms: number): () => void {
+  const id = setTimeout(fn, ms);
+  return () => clearTimeout(id);
+}
+
 /** Earlier in the conversation first. */
 const byPlace = (a: HTMLElement, b: HTMLElement) =>
   a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
@@ -5383,48 +5402,53 @@ function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: A
     const root = scroller.current;
     setOut((prev) => (prev.length === 0 ? prev : []));
     if (!root || typeof IntersectionObserver === "undefined") return;
-    // Each card: on screen (true), off (false), or not measured yet (null: not said, so no flash in the bar).
-    const seen = new Map<HTMLElement, boolean | null>();
-    const publish = () => {
-      const next = [...registry.cards]
-        .filter(([el]) => seen.get(el) === false)
-        .sort(([a], [b]) => byPlace(a, b))
-        .map(([, ask]) => ask);
-      setOut((prev) => (sameAsks(prev, next) ? prev : next));
-    };
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const el = e.target as HTMLElement;
-          if (seen.has(el)) seen.set(el, e.isIntersecting);
-        }
-        publish();
-      },
-      { root, rootMargin: "-40px 0px -60px 0px", threshold: 0 },
-    );
-    // A card came, changed or left: watch the new ones, let go of the gone, say what changed.
-    const sync = () => {
-      for (const el of [...seen.keys()]) {
-        if (registry.cards.has(el)) continue;
-        io.unobserve(el);
-        seen.delete(el);
-      }
-      for (const el of registry.cards.keys()) {
-        // Only cards inside this scroller: anywhere else they would never read as in view.
-        if (seen.has(el) || !root.contains(el)) continue;
-        seen.set(el, null);
-        io.observe(el);
-      }
-      publish();
-    };
-    const unsubscribe = registry.subscribe(sync);
-    sync();
-    return () => {
-      unsubscribe();
-      io.disconnect();
-    };
+    return watchAsks(root, registry, setOut);
   }, [registry, on]);
   return out;
+}
+
+/** Watches the registered cards inside `root` and publishes those out of view; the returned function stops it. */
+function watchAsks(root: HTMLElement, registry: AskRegistry, setOut: Dispatch<SetStateAction<PendingAsk[]>>) {
+  // Each card: on screen (true), off (false), or not measured yet (null: not said, so no flash in the bar).
+  const seen = new Map<HTMLElement, boolean | null>();
+  const publish = () => {
+    const next = [...registry.cards]
+      .filter(([el]) => seen.get(el) === false)
+      .sort(([a], [b]) => byPlace(a, b))
+      .map(([, ask]) => ask);
+    setOut((prev) => (sameAsks(prev, next) ? prev : next));
+  };
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        const el = e.target as HTMLElement;
+        if (seen.has(el)) seen.set(el, e.isIntersecting);
+      }
+      publish();
+    },
+    { root, rootMargin: "-40px 0px -60px 0px", threshold: 0 },
+  );
+  // A card came, changed or left: watch the new ones, let go of the gone, say what changed.
+  const sync = () => {
+    for (const el of [...seen.keys()]) {
+      if (registry.cards.has(el)) continue;
+      io.unobserve(el);
+      seen.delete(el);
+    }
+    for (const el of registry.cards.keys()) {
+      // Only cards inside this scroller: anywhere else they would never read as in view.
+      if (seen.has(el) || !root.contains(el)) continue;
+      seen.set(el, null);
+      io.observe(el);
+    }
+    publish();
+  };
+  const unsubscribe = registry.subscribe(sync);
+  sync();
+  return () => {
+    unsubscribe();
+    io.disconnect();
+  };
 }
 
 /** Which runs a view shows (a thread view only its own). */
@@ -5879,7 +5903,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   const [heldRecent] = useState(() => Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS);
   // The other message it shows a piece of: its routine's report.
   const routineNotice = routine?.noticeId;
-  const shownIds = useMemo(() => (routineNotice ? [routineNotice] : []), [routineNotice]);
+  const shownIds = routineNotice ? [routineNotice] : [];
   const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
   const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
