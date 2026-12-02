@@ -100,6 +100,7 @@ import { useOrg } from "@/components/org-context";
 import { colorOf, prepareBurst } from "@/components/Sky";
 import { TaskStepsBlock, useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
@@ -120,7 +121,10 @@ const titleOnCard = (t: TFunction, b: Approval, place: Pick<LinePlace, "position
   place && place.count > 1
     ? `${approvalTitle(t, b)} (${t("approvals.position", { n: place.position, total: place.count })})`
     : approvalTitle(t, b);
-const usePhase = (a: Approval) => approvalPhase(a, Date.now(), useLinePlace(a));
+const usePhase = (a: Approval) => {
+  const now = useNow(60_000);
+  return approvalPhase(a, now, useLinePlace(a));
+};
 
 /** In the order the agents asked (each card's requests together at its first, `approvalCards`). */
 export function sortOpen(list: Approval[]) {

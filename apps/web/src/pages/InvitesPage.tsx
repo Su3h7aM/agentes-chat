@@ -60,6 +60,7 @@ import { MembersFull } from "@/components/Limits";
 import { useOrg } from "@/components/org-context";
 import { RolesPicker } from "@/components/roles/RolesPicker";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { copyText } from "@/lib/context-menu";
 import { TOAST_MS, useToast } from "@/lib/toast";
@@ -724,6 +725,7 @@ function EmailInvitations({
   loading: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow(60_000);
   const { org, me } = useOrg();
   const toast = useToast();
   const resend = useResendInvitation(org.id);
@@ -786,7 +788,7 @@ function EmailInvitations({
           // Past its date it no longer opens, whatever the list said when it loaded.
           const off = inv.status === "expired" || !left;
           const again = resent[inv.id];
-          const soon = !off && new Date(inv.expiresAt).getTime() - Date.now() < 2 * 86_400_000;
+          const soon = !off && new Date(inv.expiresAt).getTime() - now < 2 * 86_400_000;
           const by = inv.invitedBy && inv.invitedBy !== me.user.name ? t("invites.by", { name: inv.invitedBy }) : null;
           const sub = [
             inv.role === "owner"
