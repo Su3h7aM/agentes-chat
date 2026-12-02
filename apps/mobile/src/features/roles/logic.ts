@@ -350,9 +350,19 @@ export function channelTicked(role: OrgRole, channel: Pick<Channel, "visibility"
   return a.mode === "public" || (!isEveryone(role) && a.mode === "roles" && a.roleIds.includes(role.id));
 }
 
+/** The number of people with each role. */
+export function roleCounts(people: readonly { roleIds?: readonly string[] | null }[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const person of people) {
+    for (const id of new Set(person.roleIds ?? [])) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /** The names of some cargos, top first ("Suporte e Financeiro", "Suporte, Admin e mais 2"). */
 export function roleNames(t: TFunction, ids: readonly string[], roles: readonly OrgRole[]) {
-  const named = sortRoles(roles.filter((r) => ids.includes(r.id))).map((r) => r.name);
+  const picked = new Set(ids);
+  const named = sortRoles(roles.filter((r) => picked.has(r.id))).map((r) => r.name);
   return namesText(t, named, 2);
 }
 
@@ -506,8 +516,9 @@ export function agentAudienceLine(
   const owner = agent.ownerUserId ? nameOf(agent.ownerUserId) : undefined;
   if (mode === "owner") return owner ? t("mobile.roles.only", { names: owner }) : onlyOwner;
   const a = audienceOf(agent);
+  const selectedRoles = new Set(a.roleIds);
   const named = [
-    ...sortRoles(roles.filter((r) => a.roleIds.includes(r.id))).map((r) => r.name),
+    ...sortRoles(roles.filter((r) => selectedRoles.has(r.id))).map((r) => r.name),
     ...a.userIds.flatMap((id) => nameOf(id) ?? []),
   ];
   return named.length ? t("mobile.roles.only", { names: namesText(t, named, 2) }) : onlyOwner;

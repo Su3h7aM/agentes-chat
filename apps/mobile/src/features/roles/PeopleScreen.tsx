@@ -264,6 +264,7 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
   if (!person) return <Gone title={title} />;
   const roles = givableRoles(data.roles);
+  const selectedRoles = new Set(person.roleIds ?? []);
   const flip = async (role: OrgRole, on: boolean) => {
     if (!on && person.userId === viewer.userId) {
       const name = roleName(t, role);
@@ -286,7 +287,7 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
       <Gap />
       <GroupedList>
         {roles.map((r) => {
-          const on = (person.roleIds ?? []).includes(r.id);
+          const on = selectedRoles.has(r.id);
           return (
             <GroupedRow
               key={r.id}

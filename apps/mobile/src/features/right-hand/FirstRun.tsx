@@ -214,6 +214,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     people: () => router.push("/invite-people"),
   };
   const mayPay = paysHere(can(org, "manage_billing"));
+  const doneSteps = new Set(agent.setup?.done);
   const rows = steps.map((s) => {
     const state = stateOf(s);
     const words = firstRunRow(
@@ -229,7 +230,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
         invited: run.invited.length ? joinNames(run.invited, t) : null,
         personal,
       },
-      s !== "plan" && (agent.setup?.done.includes(s) ?? false),
+      s !== "plan" && doneSteps.has(s),
     );
     // The plan row says where the plan is chosen, in words only, and has no button (App Store 3.1.1). Without one (a
     // hold that isn't a first plan's), the AI row says it, as before.

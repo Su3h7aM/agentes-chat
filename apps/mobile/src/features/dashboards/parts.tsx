@@ -213,7 +213,8 @@ export function AudienceLine({ board, after }: { board: Pick<Dashboard, "audienc
   const { t } = useTranslation();
   const { colors: c } = useTheme();
   const roles = useCustomRoles();
-  const picked = roles.filter((r) => board.roleIds.includes(r.id));
+  const roleIds = new Set(board.roleIds);
+  const picked = roles.filter((r) => roleIds.has(r.id));
   return (
     <View style={styles.audience}>
       <Icon name={board.audience === "workspace" ? "globe" : "lock"} size={13} color={c.muted} />

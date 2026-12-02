@@ -138,6 +138,11 @@ function Invites() {
     );
   };
 
+  const waitingTitle = waiting?.length
+    ? `${t("members.waitingTitle")} · ${formatInt(i18n.language, waiting.length)}`
+    : "";
+  const linksTitle = linkList?.length ? `${t("invites.links")} · ${formatInt(i18n.language, linkList.length)}` : "";
+  const emailsTitle = sent?.length ? `${t("invites.emails")} · ${formatInt(i18n.language, sent.length)}` : "";
   return (
     <SettingsPage
       title={title}
@@ -178,13 +183,13 @@ function Invites() {
           <Locked when={frozen} readable>
             {waiting.length > 0 ? (
               <>
-                <GroupedHeader>{`${t("members.waitingTitle")} · ${formatInt(i18n.language, waiting.length)}`}</GroupedHeader>
+                <GroupedHeader>{waitingTitle}</GroupedHeader>
                 <GroupedList>{waiting.map(request)}</GroupedList>
               </>
             ) : null}
             {linkList.length > 0 ? (
               <>
-                <GroupedHeader>{`${t("invites.links")} · ${formatInt(i18n.language, linkList.length)}`}</GroupedHeader>
+                <GroupedHeader>{linksTitle}</GroupedHeader>
                 <GroupedList>
                   {linkList.map((l) => (
                     <LinkRow key={l.id} link={l} onPress={() => sheet.open(<LinkSheet link={l} />)} />
@@ -194,7 +199,7 @@ function Invites() {
             ) : null}
             {sent.length > 0 ? (
               <>
-                <GroupedHeader>{`${t("invites.emails")} · ${formatInt(i18n.language, sent.length)}`}</GroupedHeader>
+                <GroupedHeader>{emailsTitle}</GroupedHeader>
                 <GroupedList>
                   {sent.map((inv) => (
                     <GroupedRow
@@ -228,7 +233,8 @@ function LinkRow({ link, onPress }: { link: InviteLink; onPress: () => void }) {
   const { orgId } = useOrg();
   const meId = useMeId();
   const roles = useRoles(orgId).data?.roles ?? [];
-  const first = sortRoles(roles.filter((r) => (link.roleIds ?? []).includes(r.id)))[0] ?? everyoneOf(roles);
+  const roleIds = new Set(link.roleIds);
+  const first = sortRoles(roles.filter((r) => roleIds.has(r.id)))[0] ?? everyoneOf(roles);
   const line = linkLine(t, i18n.language, link, meId);
   return (
     <GroupedRow

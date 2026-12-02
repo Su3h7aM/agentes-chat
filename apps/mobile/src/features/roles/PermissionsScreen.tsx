@@ -13,6 +13,7 @@ import {
   heldStep,
   type PermissionRow,
   permissionGroups,
+  roleCounts,
   roleNames,
   rowIntent,
   stepIntent,
@@ -201,6 +202,7 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
   const computers = row === COMPUTERS_ROW;
   const heading = computers ? t(stepKey(start.keep)) : t(`permissions.${row}.title` as "permissions.post.title");
   const roles = data.roles.filter((r) => !isEveryone(r)).sort((a, b) => a.position - b.position);
+  const counts = who.mode === "some" ? roleCounts(people) : null;
   const changed = whoCanChanged(data.roles, who);
   const save = () =>
     setRow.mutate(
@@ -253,7 +255,7 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
             <GroupedList>
               {roles.map((r) => {
                 const isAdmin = r.permissions.includes("administrator");
-                const count = people.filter((p) => (p.roleIds ?? []).includes(r.id)).length;
+                const count = counts?.get(r.id) ?? 0;
                 const fixed = isAdmin || !r.editable;
                 return (
                   <GroupedRow

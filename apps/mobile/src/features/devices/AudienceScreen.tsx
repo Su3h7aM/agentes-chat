@@ -95,8 +95,10 @@ function AudienceForm({
   const ownerName = firstName(ownerId ? (dir.memberById.get(ownerId)?.name ?? "") : "");
   // Someone else's device: only what narrows its rule as it stands.
   const allowed = (a: DeviceAudience) => mine || narrowsAudience(saved, a);
+  const selected = { userIds: new Set(audience.userIds), roleIds: new Set(audience.roleIds) };
+  const allowedIds = { userIds: new Set(saved.userIds), roleIds: new Set(saved.roleIds) };
   const canAdd = (kind: "userIds" | "roleIds", id: string) =>
-    mine || saved.mode === "everyone" || saved[kind].includes(id) || audience[kind].includes(id);
+    mine || saved.mode === "everyone" || allowedIds[kind].has(id) || selected[kind].has(id);
   const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
   const people = [...dir.memberById.values()].filter((m) => m.userId !== ownerId);
   const valid = audience.mode !== "people" || audience.userIds.length + audience.roleIds.length > 0;
@@ -167,7 +169,7 @@ function AudienceForm({
                 key={r.id}
                 leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                 label={r.name}
-                checked={audience.roleIds.includes(r.id)}
+                checked={selected.roleIds.has(r.id)}
                 {...(canAdd("roleIds", r.id)
                   ? { onPress: () => flip("roleIds", r.id) }
                   : { faint: true, disabled: true })}
@@ -178,7 +180,7 @@ function AudienceForm({
                 key={m.userId}
                 leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
                 label={m.name}
-                checked={audience.userIds.includes(m.userId)}
+                checked={selected.userIds.has(m.userId)}
                 {...(canAdd("userIds", m.userId)
                   ? { onPress: () => flip("userIds", m.userId) }
                   : { faint: true, disabled: true })}
