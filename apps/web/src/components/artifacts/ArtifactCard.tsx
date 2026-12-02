@@ -642,11 +642,11 @@ function WholePicture({
   const { t } = useTranslation();
   const { url, failed } = usePreviewUrl(artifactId, version, content.contentType, true);
   // Fetched after it showed (a picture just made or sent, not one read again from the cache): it comes in softly.
-  const fresh = useRef(url === null);
+  const [fresh] = useState(url === null);
   if (failed) return <TypeCover content={content} />;
   return (
     <span className="artifact-tile__picture">
-      {url && <img src={url} alt={t("files.imageAlt", { title })} data-fresh={fresh.current || undefined} />}
+      {url && <img src={url} alt={t("files.imageAlt", { title })} data-fresh={fresh || undefined} />}
     </span>
   );
 }

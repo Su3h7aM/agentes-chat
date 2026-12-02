@@ -23,6 +23,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -107,7 +108,9 @@ export function ImageZoom({
   } | null>(null);
   const zoomedInAt = useRef(0);
   const viewRef = useRef(view);
-  viewRef.current = view;
+  useLayoutEffect(() => {
+    viewRef.current = view;
+  }, [view]);
   const imgRef = useRef<HTMLImageElement>(null);
   /** A mark being drawn (`marking`): where the press began, on the screen, and by which pointer. */
   const markFrom = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -191,12 +194,10 @@ export function ImageZoom({
       go(zoomAt(v, (v.scale * g.scale) / last, at, img, stage), false);
       last = g.scale;
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    for (const type of GESTURES) el.addEventListener(type, onGesture);
-    return () => {
-      el.removeEventListener("wheel", onWheel);
-      for (const type of GESTURES) el.removeEventListener(type, onGesture);
-    };
+    const listeners = new AbortController();
+    el.addEventListener("wheel", onWheel, { passive: false, signal: listeners.signal });
+    for (const type of GESTURES) el.addEventListener(type, onGesture, { signal: listeners.signal });
+    return () => listeners.abort();
   }, [img, stage, go]);
 
   // On the window, in the capture phase: ahead of the dialog's own Esc, which then sees it handled and stays open.

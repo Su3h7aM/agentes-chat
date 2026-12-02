@@ -26,7 +26,7 @@ import {
   MenuItem,
 } from "@agenteschat/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { ViewerCommentsButton } from "@/components/live/media/ViewerBits";
@@ -54,6 +54,17 @@ export {
   type ViewerItem,
 } from "./viewer-context";
 export { fileSaver };
+
+/** Focuses the button that moves on in a direction, else the other (a hook: refs are read only when it runs). */
+function useButtonFocus(prevRef: RefObject<HTMLButtonElement | null>, nextRef: RefObject<HTMLButtonElement | null>) {
+  return useCallback(
+    (dir: 1 | -1) => {
+      const [ahead, back] = dir === 1 ? [nextRef, prevRef] : [prevRef, nextRef];
+      (ahead.current ?? back.current)?.focus();
+    },
+    [prevRef, nextRef],
+  );
+}
 
 /** Where the viewer is a phone's full-screen sheet (DetailsDialog's CSS): no room for "2 de 4" beside the title. */
 const SHEET_QUERY = "(max-width: 640px)";
@@ -128,13 +139,11 @@ export function ArtifactViewer({
   // One that already has comments opens with them beside it, as it stood when it opened (a comment arriving later
   // never moves the file under whoever is looking at it); from then on it is the person's choice.
   const [talkChoice, setTalkOpen] = useState<boolean | null>(comments ? true : null);
-  const openedWith = useRef<{ id: string; comments: boolean } | null>(null);
+  const [openedWith, setOpenedWith] = useState<{ id: string; comments: boolean } | null>(null);
   const commented = Boolean(media) && (a?.conversation?.count ?? 0) > 0;
   // Settled once the file is read (a card's older copy of it may not count the last comments yet).
-  if (a && !query.isFetching && openedWith.current?.id !== a.id) {
-    openedWith.current = { id: a.id, comments: commented };
-  }
-  const talkOpen = talkChoice ?? (a && openedWith.current?.id === a.id ? openedWith.current.comments : commented);
+  if (a && !query.isFetching && openedWith?.id !== a.id) setOpenedWith({ id: a.id, comments: commented });
+  const talkOpen = talkChoice ?? (a && openedWith?.id === a.id ? openedWith.comments : commented);
   const filled = image || media === "pdf";
   const focusVersions = () =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".artifact-viewer__versions button")?.focus());
@@ -148,6 +157,7 @@ export function ArtifactViewer({
   const viewerRef = useRef<HTMLDivElement>(null);
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const focusButton = useButtonFocus(prevRef, nextRef);
   const move = (dir: 1 | -1) => {
     const item = dir === 1 ? next : prev;
     if (!item) return;
@@ -159,11 +169,9 @@ export function ArtifactViewer({
     // the first or the last one), so it goes to a button that moves on.
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    const [ahead, back] = dir === 1 ? [nextRef, prevRef] : [prevRef, nextRef];
-    (ahead.current ?? back.current)?.focus();
+    focusButton(dir);
   };
-  const moveRef = useRef(move);
-  moveRef.current = move;
+  const onArrow = useEffectEvent((dir: 1 | -1) => move(dir));
   const many = at >= 0;
   // "2 de 4": beside Baixar, or leading the line under the title on a phone's sheet.
   const place = many && set ? t("files.nav.place", { index: at + 1, count: set.length }) : null;
@@ -176,7 +184,7 @@ export function ArtifactViewer({
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (!viewerRef.current?.closest('[role="dialog"]')?.contains(e.target as Node)) return;
       e.preventDefault();
-      moveRef.current(e.key === "ArrowRight" ? 1 : -1);
+      onArrow(e.key === "ArrowRight" ? 1 : -1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

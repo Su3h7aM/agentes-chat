@@ -14,6 +14,7 @@ const DRAWINGS_KEPT = 50;
 let renderer: MermaidRenderer = drawWithMermaid;
 let runsApart = mermaidRunsApart;
 let counter = 0;
+const nextDiagramId = () => `mmd-${++counter}`;
 /** One drawing at a time: mermaid keeps its settings (the theme) in one global, read while it draws. */
 let queue: Promise<void> = Promise.resolve();
 
@@ -71,7 +72,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
         }
         let drawing: Drawing | null;
         try {
-          drawing = svgDrawing(await renderer(`mmd-${++counter}`, source, dark));
+          drawing = svgDrawing(await renderer(nextDiagramId(), source, dark));
         } catch {
           drawing = null;
         }
