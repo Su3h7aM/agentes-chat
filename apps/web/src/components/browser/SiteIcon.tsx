@@ -1,16 +1,20 @@
 import { siteName } from "@agenteschat/client/lib/sites";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+
+const FAVICON_HOST = /^[a-z0-9.-]+(:\d+)?$/i;
 
 /**
  * A site's own icon (its `/favicon.ico`, asked without a referrer), or its first letter when it has
  * none or `letterOnly` (an app on the desktop). Same 16px tile either way, so the line never shifts.
  */
 export function SiteIcon({ host, letterOnly = false }: { host: string; letterOnly?: boolean }) {
+  return <SiteIconImage key={host} host={host} letterOnly={letterOnly} />;
+}
+
+function SiteIconImage({ host, letterOnly }: { host: string; letterOnly: boolean }) {
   const [failed, setFailed] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new site gets a new try
-  useEffect(() => setFailed(false), [host]);
   const letter = siteName(host).charAt(0);
-  if (letterOnly || failed || !host || !/^[a-z0-9.-]+(:\d+)?$/i.test(host)) {
+  if (letterOnly || failed || !host || !FAVICON_HOST.test(host)) {
     return (
       <span className="brw-site-icon brw-site-icon--letter" aria-hidden="true">
         {letter}

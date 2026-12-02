@@ -83,6 +83,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -428,7 +429,9 @@ export function BrowserCard({
   });
   const shows = screen.desktop;
   // What the card's screen shows: Take over and Stop go over it once it is live.
-  const [screenState, setScreenState] = useState<DesktopViewState>("connecting");
+  const [viewState, setScreenState] = useState<DesktopViewState>("connecting");
+  if (!screen.connect && viewState !== "connecting") setScreenState("connecting");
+  const screenState = screen.connect ? viewState : "connecting";
   const { report } = screen;
   const onScreenView = useCallback(
     (state: DesktopViewState) => {
@@ -437,9 +440,6 @@ export function BrowserCard({
     },
     [report],
   );
-  useEffect(() => {
-    if (!screen.connect) setScreenState("connecting");
-  }, [screen.connect]);
   // Parar here: the card says so until a new page comes, which only its frames tell (the browser is closed, so none
   // stream meanwhile), then it shows the screen again.
   const [stoppedAt, setStoppedAt] = useState<string | null>(null);
@@ -454,11 +454,10 @@ export function BrowserCard({
   // The last page that came, kept while a view that starts again has none yet. Read while rendering (not set in an
   // effect), so each frame renders the card once, not twice.
   const [still, setStill] = useState<BrowserFrame | null>(null);
-  if (live.frame && live.frame !== still) setStill(live.frame);
-  useEffect(() => {
-    // A new page after Parar: the browser is open again (the agent, or a person opening a site).
-    if (live.frame) setStoppedAt(null);
-  }, [live.frame]);
+  if (live.frame && live.frame !== still) {
+    setStill(live.frame);
+    setStoppedAt(null);
+  }
   // Watching is for everyone behind its work; driving it only for admins, its owner and who it asked (ADR 0040).
   const control = useAgentScreenControl(org.id, agentId, !given && !profile);
   const mayDrive = canTakeOver && (profile ? profile.canDrive : given !== null || control.data !== false);
@@ -473,11 +472,13 @@ export function BrowserCard({
   const controller = handoff?.status === "active" ? handoff.controllerUserId : null;
   const inControl = controller === me.user.id;
   const otherInControl = Boolean(controller) && !inControl;
-  useEffect(() => setHolding(inControl), [inControl]);
-  const problem = inControl ? inputProblem(live.error) : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: said each time, also when a try that failed fails again
-  useEffect(() => {
+  if (holding !== inControl) setHolding(inControl);
+  const reportProblem = useEffectEvent(() => {
+    const problem = inControl ? inputProblem(live.error) : null;
     if (problem) sayFailed(t(problem));
+  });
+  useEffect(() => {
+    if (live.errors) reportProblem();
   }, [live.errors]);
   const controllerName = controller ? (dir.memberById.get(controller)?.name ?? t("channel.unknownPerson")) : "";
   // The computer the browser runs on: the request's, else the one this agent works on.
@@ -521,9 +522,11 @@ export function BrowserCard({
   // In the computer dialog a browser someone stopped is just closed: Assumir opens it again.
   const closedNow =
     live.unavailable?.reason === "closed" || (live.ended && (surface || live.endedBy?.reason !== "stopped"));
-  useEffect(() => {
+  const [lastClosed, setLastClosed] = useState<{ closed: boolean; frame: BrowserFrame | null }>();
+  if (lastClosed?.closed !== closedNow || (closedNow && lastClosed.frame !== live.frame)) {
+    setLastClosed({ closed: closedNow, frame: live.frame });
     if (closedNow) setWait({ frame: live.frame, why: "closed" });
-  }, [closedNow, live.frame]);
+  }
   const waitingFor = wait && live.frame === wait.frame ? wait : null;
   // The frames' own states say nothing while the card shows the screen.
   const closed = !shows && waitingFor?.why === "closed";
@@ -691,21 +694,19 @@ export function BrowserCard({
     stopScrolling();
     setCapturing(false);
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the page element mounts with the first frame
+  const hasFrame = frame !== null;
   useEffect(() => {
     const el = pageRef.current;
-    if (!el) return;
+    if (!hasFrame || !el) return;
     const on = (e: globalThis.WheelEvent) => wheelTo.current(e);
     el.addEventListener("wheel", on, { passive: false });
     return () => el.removeEventListener("wheel", on);
-  }, [Boolean(frame)]);
+  }, [hasFrame]);
+  if (!inControl && capturing) setCapturing(false);
+  if (!inControl && failing) setFailing(false);
+  if (!capturing && scrolling) setScrolling(false);
   useEffect(() => {
-    if (!capturing) {
-      if (scrollIdle.current) clearTimeout(scrollIdle.current);
-      scrollIdle.current = null;
-      setScrolling(false);
-      return;
-    }
+    if (!capturing) return;
     const out = (e: globalThis.PointerEvent) => {
       if (!pageRef.current?.contains(e.target as Node)) setCapturing(false);
     };
@@ -722,23 +723,20 @@ export function BrowserCard({
     document.addEventListener("pointerdown", out, true);
     document.addEventListener("keydown", esc, true);
     return () => {
+      if (scrollIdle.current) clearTimeout(scrollIdle.current);
+      scrollIdle.current = null;
       document.removeEventListener("pointerdown", out, true);
       document.removeEventListener("keydown", esc, true);
     };
   }, [capturing, full]);
-  useEffect(() => {
-    if (inControl) return;
-    setCapturing(false);
-    setFailing(false);
-  }, [inControl]);
   // Control ending, or the page going (closed, opening, someone else's) before its pointers lifted, lets go of them:
   // the next press starts fresh.
-  const pointing = inControl && Boolean(frame);
+  const pointing = inControl && hasFrame;
+  if (!pointing && sliding) setSliding(false);
   useEffect(() => {
     if (pointing) return;
     press.current = null;
     fingers.cancel();
-    setSliding(false);
   }, [pointing, fingers]);
   // The button that opened the page leaves with the focus: keys typed at once, at a field the page shows, go there.
   useEffect(() => {
@@ -764,9 +762,7 @@ export function BrowserCard({
       setKept(kept, src ? { src, control } : null);
     };
   }, [kept]);
-  useEffect(() => {
-    if (live.frame) setKeptSrc(null);
-  }, [live.frame]);
+  if (live.frame && keptSrc !== null) setKeptSrc(null);
 
   const onPageKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!inControl) return;
@@ -1437,7 +1433,6 @@ export function BrowserCard({
               </div>
             )
           ) : frame ? (
-            // biome-ignore lint/a11y/noStaticElementInteractions: the page takes the person's keys while in control
             <div
               ref={pageRef}
               className={[
@@ -1448,6 +1443,8 @@ export function BrowserCard({
               ]
                 .filter(Boolean)
                 .join(" ")}
+              role="application"
+              aria-label={t("browser.live.page", g)}
               tabIndex={inControl ? 0 : -1}
               onKeyDown={onPageKey}
               onPointerDown={onPagePointerDown}
@@ -1610,7 +1607,7 @@ export function BrowserCard({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     sendText();
                   }

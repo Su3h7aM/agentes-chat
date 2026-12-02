@@ -11,7 +11,7 @@ import {
   pointerAtRest,
 } from "@agenteschat/client";
 import { type AgentColor, gradientOf } from "@agenteschat/ui";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useWorkspaceColor } from "@/components/org-context";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -52,7 +52,6 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     flip: false,
     lift: false,
   });
-  const ratio = pointer ? pointer.height / pointer.width : 1;
 
   const place = (p: CursorSpot) => {
     at.current = p;
@@ -62,9 +61,9 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     el.style.top = `${p.y * 100}%`;
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
-  useLayoutEffect(() => {
-    if (!pointer) return;
+  const animate = useEffectEvent((gesture: number | undefined, reducedMotion: boolean) => {
+    if (!pointer || pointer.n !== gesture) return;
+    const ratio = pointer.height / pointer.width;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let frame = 0;
     const later = (run: () => void, ms: number) => schedule(timers, run, ms);
@@ -86,7 +85,11 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     const arrived = () => {
       place(to);
       const ring = (delay: number) =>
-        later(() => setRings((r) => [...r, { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]), delay);
+        later(
+          () =>
+            setRings((r) => [...(r.length >= 4 ? r.slice(-1) : r), { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]),
+          delay,
+        );
       if (pointer.act === "click" || pointer.act === "double") {
         ring(0);
         setLook((l) => ({ ...l, press: true }));
@@ -98,7 +101,7 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
       later(() => setLook((l) => ({ ...l, idle: true })), CURSOR_IDLE_MS);
     };
     const ms = glideMs(Math.hypot(to.x - from.x, (to.y - from.y) * ratio));
-    if (reduced) arrived();
+    if (reducedMotion) arrived();
     else {
       const t0 = performance.now();
       const step = (now: number) => {
@@ -111,12 +114,9 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
       frame = requestAnimationFrame(step);
     }
     return cleanup;
-  }, [pointer?.n, reduced]);
-
-  // Rings that never ended (a hidden tab runs no animation) don't pile up.
-  useEffect(() => {
-    if (rings.length > 4) setRings((r) => r.slice(-2));
-  }, [rings.length]);
+  });
+  const gesture = pointer?.n;
+  useLayoutEffect(() => animate(gesture, reduced), [gesture, reduced]);
 
   if (!pointer) return null;
   const [, deep] = gradientOf(drawnColor);
