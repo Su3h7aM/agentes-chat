@@ -70,7 +70,7 @@ export function FormulaBar({
           setWrong(false);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
             e.preventDefault();
             if (onJump(typing ?? "")) {
               setTyping(null);

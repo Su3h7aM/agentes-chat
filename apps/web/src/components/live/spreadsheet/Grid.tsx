@@ -157,6 +157,25 @@ type Gesture =
   | { kind: "fill"; from: GridRange; to: GridRange | null }
   | { kind: "tap"; x: number; y: number; at: CellPos; area: GridArea; shift: boolean; meta: boolean };
 
+/** Calls `onChange` when the window's pixel density changes (a move to another screen); returns how to stop. */
+function watchDensity(onChange: () => void): () => void {
+  let media: MediaQueryList | null = null;
+  const onDensity = () => {
+    onChange();
+    listen();
+  };
+  const listen = () => {
+    media?.removeEventListener("change", onDensity);
+    media =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+        : null;
+    media?.addEventListener("change", onDensity);
+  };
+  listen();
+  return () => media?.removeEventListener("change", onDensity);
+}
+
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) {
   const latest = useRef(props);
   useLayoutEffect(() => {
@@ -358,20 +377,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(el);
     // A window moved to a screen of another density.
-    let media: MediaQueryList | null = null;
-    const watchDpr = () => {
-      if (media) media.removeEventListener("change", onDpr);
-      media =
-        typeof window.matchMedia === "function"
-          ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-          : null;
-      if (media) media.addEventListener("change", onDpr);
-    };
-    const onDpr = () => {
-      resize();
-      watchDpr();
-    };
-    watchDpr();
+    const stopDensity = watchDensity(resize);
     const offTheme = onThemeChange(() => {
       theme.current = null;
       schedule();
@@ -385,7 +391,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     void fonts?.ready?.then(onFonts);
     return () => {
       observer?.disconnect();
-      if (media) media.removeEventListener("change", onDpr);
+      stopDensity();
       offTheme();
       if (fonts) fonts.removeEventListener("loadingdone", onFonts);
       if (frame.current) cancelAnimationFrame(frame.current);

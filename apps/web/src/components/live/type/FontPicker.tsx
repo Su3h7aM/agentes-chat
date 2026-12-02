@@ -73,7 +73,8 @@ function familyCss(ref: FontRef): string {
 export function fontWeights(ref: FontRef | undefined, offered: readonly number[]): readonly number[] {
   const font = ref ? catalogFont(ref) : undefined;
   if (!font) return offered;
-  const has = offered.filter((w) => (font.weights as readonly number[]).includes(w));
+  const drawn = new Set<number>(font.weights);
+  const has = offered.filter((w) => drawn.has(w));
   return has.length ? has : offered;
 }
 
