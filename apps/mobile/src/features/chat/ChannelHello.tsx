@@ -1,6 +1,6 @@
 import type { Agent, RosterMember } from "@agenteschat/client";
 import { greetingSuggestions } from "@agenteschat/client/lib/chat";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
@@ -142,8 +142,7 @@ export function ChannelHello({
   const s1 = useSharedValue(start);
   const s2 = useSharedValue(start);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the greeting plays once, on mount
-  useEffect(() => {
+  const playGreeting = useEffectEvent(() => {
     if (!greets) return;
     GREETED.add(channelId);
     const faces = [f0, f1, f2, f3, f4, f5];
@@ -160,6 +159,9 @@ export function ChannelHello({
     buttons.forEach((v, i) => {
       play(v, START_AT[i] ?? 0, START_MS);
     });
+  });
+  useEffect(() => {
+    playGreeting();
   }, []);
 
   const skyIn = useAnimatedStyle(() => ({ opacity: sky.get() }));

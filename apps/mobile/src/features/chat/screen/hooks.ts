@@ -1,5 +1,5 @@
 import type { LiveRun, Message } from "@agenteschat/client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { tapHaptic } from "../../shared/parts";
 import { stoppedOf } from "../turn";
@@ -11,6 +11,14 @@ export function useLatest<A extends unknown[], R>(fn: (...args: A) => R) {
     ref.current = fn;
   }, [fn]);
   return useCallback((...args: A) => ref.current(...args), []);
+}
+
+/** Keep row inputs stable until the fields drawn by the list change. */
+export function useChatSnapshot<T>(key: string, value: T): T {
+  const [snapshot, setSnapshot] = useState(() => ({ key, value }));
+  if (snapshot.key === key) return snapshot.value;
+  setSnapshot({ key, value });
+  return value;
 }
 
 /**

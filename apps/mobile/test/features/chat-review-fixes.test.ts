@@ -47,7 +47,7 @@ describe("answering an agent that waits: 'pensando…' comes once, not twice", (
     const chat = chatScreenSource();
     const sent = chat.slice(chat.indexOf("onSent: (message, local) => {"), chat.indexOf("onFailed: (error,"));
     expect(sent).toContain(
-      "if (live.runs.some((r) => !r.provisional && steered.includes(r.runId))) live.forget(message.id, false);",
+      "if (live.runs.some((r) => !r.provisional && steered.has(r.runId))) live.forget(message.id, false);",
     );
     expect(sent).not.toContain("steeredRunIds.length > 0");
   });

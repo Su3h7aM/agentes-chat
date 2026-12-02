@@ -44,7 +44,6 @@ import {
   rowBodyInset,
 } from "./logic";
 import { useRowEnv } from "./row-env";
-import { wallpaperKey } from "./wallpaper-logic";
 
 /** How this conversation's rows are drawn (`chatLookOf`, as on the web's `MessageLook`). */
 export interface RowLook {
@@ -121,9 +120,7 @@ export function useConversationWallpaper(
   const chosen = wallpaperFor(org?.chatPrefs, channelId);
   const own = dm ? wallpaperHueOf(agentColor) : null;
   const strength = wallpaperStrength(style === "bubbles");
-  const key = wallpaperKey(chosen);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new copy of the same choice paints the same thing
-  return useMemo(() => ({ wallpaper: resolveWallpaper(chosen, own), strength }), [key, own, strength]);
+  return useMemo(() => ({ wallpaper: resolveWallpaper(chosen, own), strength }), [chosen, own, strength]);
 }
 
 /** This conversation's rhythm: every row and line of its list takes its room from here. */

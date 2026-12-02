@@ -1,6 +1,7 @@
 import {
   barPointText,
   barSegments,
+  type ChartSeries,
   type ChartSpec,
   chartShares,
   chartTable,
@@ -60,6 +61,8 @@ import { useWordsSurface } from "./look";
 import { Table } from "./MessageSpans";
 
 /** Charts already drawn once (by their data): a row the list mounts again doesn't grow its chart in twice. */
+const EMPTY_CHART_VALUES: ChartSeries["values"] = [];
+
 const drawn = new Set<string>();
 const keyOf = (spec: ChartSpec) => JSON.stringify([spec.type, spec.title, spec.labels, spec.series, spec.value]);
 
@@ -293,7 +296,7 @@ function Bars({
   onPick?: (i: number | null) => void;
 }) {
   const { i18n } = useTranslation();
-  const values = spec.series[0]?.values ?? [];
+  const values = spec.series[0]?.values ?? EMPTY_CHART_VALUES;
   const max = Math.max(0, ...values) || 1;
   const [rail, onRail] = useWidth();
   const [picked, toggle] = usePicked(onPick);
@@ -635,8 +638,8 @@ export function Line({
   const reduced = useReducedMotion() || still;
   const [width, onLayout] = useWidth();
   const h = height ?? (big ? 240 : 150);
-  const values = spec.series[0]?.values ?? [];
-  const [picked, toggle] = usePicked(onPick);
+  const values = spec.series[0]?.values ?? EMPTY_CHART_VALUES;
+  const [picked, setPicked] = useState<number | null>(null);
   // Every series on one scale; the first draws with its area and points, the others as dashed lines over it.
   const lines = useMemo(
     () =>
@@ -776,10 +779,9 @@ function Pie({
   const size = big ? 200 : 120;
   const shares = useMemo(() => chartShares(spec), [spec]);
   const slices = useMemo(() => chartSlices(accent, scheme === "dark"), [accent, scheme]);
-  const values = spec.series[0]?.values ?? [];
-  // Its total in the hole, short, its unit under it.
-  const center = ringCenter(spec, i18n.language);
-  const [picked, toggle] = usePicked(onPick);
+  const values = spec.series[0]?.values ?? EMPTY_CHART_VALUES;
+  const total = values.reduce((a, b) => a + b, 0);
+  const [picked, setPicked] = useState<number | null>(null);
   const side = Math.round(size / CHART_CELL);
   const cells = useMemo(() => ringCells(side, shares), [side, shares]);
   // A slice's tone by its place, round the palette again past its end.

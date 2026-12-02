@@ -13,6 +13,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -367,17 +368,19 @@ export function useListPlacement({
     return () => clearTimeout(timer);
   }, [showList, revealLate]);
 
+  const onFollowingEnd = useEffectEvent((following: boolean) => setAtEnd(following));
   // Whether the list follows the end (its own intent: kept through a drag's momentum and while a scroll to the end
   // lands, released by reading up, rearmed back near the end): the "new messages" button shows otherwise.
   useEffect(() => {
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    // A list opening at "Novas" updates this once it lands. Before that the button never flashes on open.
-    setAtEnd(true);
-    const off = state.listen("isFollowingEnd", setAtEnd);
+    // A new list opens at the end (initialScrollAtEnd); only changes count from here, so the button never
+    // flashes on open.
+    onFollowingEnd(true);
+    const off = state.listen("isFollowingEnd", (following) => onFollowingEnd(following));
     return () => off();
-  }, [showList, listRef, setAtEnd]);
+  }, [showList, listRef]);
 
   // On a cached page, have the list measure the screen at "Novas" directly. Mounting the end first and
   // then scrolling back measured two sets of rows before revealing either. Leave late pages to openAtLine.
@@ -593,7 +596,11 @@ export function useListPlacement({
     if (appended.length > 0) settling.current = false;
     if (appended.length === 0 || dragging.current) return;
     // Your own message goes to the end as always; what was waiting to be read before it no longer jumps.
-    const next = readFromTop(scrollRows.slice(-appended.length), landedRef.current, openedAt.current);
+    const next = readFromTop(
+      appended.flatMap((key) => byKey.get(key) ?? []),
+      landedRef.current,
+      openedAt,
+    );
     if (next !== undefined) toReadRef.current = next;
   }, [rowKeys, scrollRows, toReadRef, openedAt, dragging]);
   // Taller than the room it shows in (under the bar, over the dock and the keyboard). The list says the new size before
@@ -635,14 +642,15 @@ export function useListPlacement({
     });
     return () => shown.remove();
   }, [toReadRef]);
+  const onRowsResized = useEffectEvent(() => watchList());
   // Rows growing or shrinking (a reply streaming, a card opening) move the waiting requests' cards and the live rows.
   useEffect(() => {
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    const off = state.listen("totalSize", watchList);
+    const off = state.listen("totalSize", () => onRowsResized());
     return () => off();
-  }, [showList, watchList, listRef]);
+  }, [showList, listRef]);
 
   return {
     listFade,

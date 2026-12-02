@@ -222,6 +222,18 @@ export function useConversationActions({
       if (request.current === attempt) missing(error);
     }
   });
+  const scrollToSeek = useEffectEvent((seek: string, index: number) => {
+    request.current = null;
+    setSeek(null);
+    letGo();
+    if (quietSeek.current === seek) {
+      quietSeek.current = null;
+      void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
+      return;
+    }
+    void listRef.current?.scrollToIndex({ index, animated: true, ...aimAt(index, 0.4, "start") });
+    setFlashId(seek);
+  });
   useEffect(() => {
     if (!seek || !seekReady) return;
     const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === seek);
