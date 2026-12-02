@@ -146,58 +146,59 @@ export function ThemePicker({ current, onPick }: { current: ThemeId; onPick: (th
 
 const TABLE_COLS = 8;
 const TABLE_ROWS = 8;
+const TABLE_MOVES: Record<string, [number, number]> = {
+  ArrowRight: [0, 1],
+  ArrowLeft: [0, -1],
+  ArrowDown: [1, 0],
+  ArrowUp: [-1, 0],
+};
 
 /** A table's size: hover or arrow keys over the grid, a press inserts it. */
 export function TableSizePicker({ onPick }: { onPick: (rows: number, cols: number) => void }) {
   const { t } = useTranslation();
-  const [size, setSize] = useState({ rows: 3, cols: 3 });
-  const grid = useRef<HTMLDivElement>(null);
-  const onKey = (e: KeyboardEvent) => {
-    const step: Record<string, [number, number]> = {
-      ArrowRight: [0, 1],
-      ArrowLeft: [0, -1],
-      ArrowDown: [1, 0],
-      ArrowUp: [-1, 0],
-    };
-    const move = step[e.key];
-    if (move) {
-      e.preventDefault();
-      setSize((s) => ({
-        rows: Math.min(TABLE_ROWS, Math.max(1, s.rows + move[0])),
-        cols: Math.min(TABLE_COLS, Math.max(1, s.cols + move[1])),
-      }));
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      onPick(size.rows, size.cols);
-    }
+  const [focused, setFocused] = useState({ rows: 3, cols: 3 });
+  const [hovered, setHovered] = useState<typeof focused | null>(null);
+  const size = hovered ?? focused;
+  const grid = useRef<HTMLFieldSetElement>(null);
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>, rows: number, cols: number) => {
+    const move = TABLE_MOVES[e.key];
+    if (!move) return;
+    e.preventDefault();
+    setHovered(null);
+    const nextRow = Math.min(TABLE_ROWS, Math.max(1, rows + move[0]));
+    const nextCol = Math.min(TABLE_COLS, Math.max(1, cols + move[1]));
+    grid.current?.querySelector<HTMLButtonElement>(`[data-size="${nextRow}:${nextCol}"]`)?.focus();
   };
   return (
     <div className="sl-tablepick">
-      <div
+      <fieldset
         ref={grid}
         className="sl-tablepick__grid"
-        role="slider"
-        tabIndex={0}
         aria-label={t("live.slides.table.size")}
-        aria-valuetext={t("live.slides.table.dims", { rows: size.rows, cols: size.cols })}
-        aria-valuenow={size.rows * TABLE_COLS + size.cols}
-        onKeyDown={onKey}
+        onPointerLeave={() => setHovered(null)}
       >
         {Array.from({ length: TABLE_ROWS }, (_, r) =>
-          Array.from({ length: TABLE_COLS }, (_, c) => (
-            <button
-              // biome-ignore lint/suspicious/noArrayIndexKey: a fixed grid
-              key={`${r}:${c}`}
-              type="button"
-              tabIndex={-1}
-              aria-hidden="true"
-              className={cx("sl-tablepick__cell", r < size.rows && c < size.cols && "is-on")}
-              onPointerEnter={() => setSize({ rows: r + 1, cols: c + 1 })}
-              onClick={() => onPick(r + 1, c + 1)}
-            />
-          )),
+          Array.from({ length: TABLE_COLS }, (_, c) => {
+            const rows = r + 1;
+            const cols = c + 1;
+            const cell = `${rows}:${cols}`;
+            return (
+              <button
+                key={cell}
+                type="button"
+                data-size={cell}
+                tabIndex={rows === focused.rows && cols === focused.cols ? 0 : -1}
+                aria-label={t("live.slides.table.dims", { rows, cols })}
+                className={cx("sl-tablepick__cell", rows <= size.rows && cols <= size.cols && "is-on")}
+                onFocus={() => setFocused({ rows, cols })}
+                onPointerEnter={() => setHovered({ rows, cols })}
+                onKeyDown={(e) => onKey(e, rows, cols)}
+                onClick={() => onPick(rows, cols)}
+              />
+            );
+          }),
         )}
-      </div>
+      </fieldset>
       <div className="sl-tablepick__dims tabular" aria-hidden="true">
         {t("live.slides.table.dims", { rows: size.rows, cols: size.cols })}
       </div>

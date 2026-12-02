@@ -1,7 +1,7 @@
 import type { DeckView, SlideView } from "@agenteschat/live/slides";
 import { themeOf } from "@agenteschat/live/slides";
 import { Button } from "@agenteschat/ui";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fitScale } from "./geometry";
 import { Scaled, SlideBody } from "./render";
@@ -66,8 +66,16 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
   const slide = slides[index];
   const next = slides[index + 1] ?? null;
   const theme = themeOf(deck.theme);
-  const root = useRef<HTMLDivElement | null>(null);
-  const [room, size] = useBoxSize<HTMLDivElement>();
+  const root = useRef<HTMLDialogElement | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [room, size] = useBoxSize<HTMLDialogElement>();
+  const placeDialog = useCallback(
+    (dialog: HTMLDialogElement | null) => {
+      root.current = dialog;
+      room(dialog);
+    },
+    [room],
+  );
   const [presenter, setPresenter] = useState(false);
   const [bar, setBar] = useState(true);
   const [started] = useState(() => Date.now());
@@ -82,10 +90,27 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
     if (target && target.id !== slide?.id) onSlide(target.id);
   };
 
-  // The keys reach the presentation at once (a clicker's arrows, Space).
+  const hasSlide = Boolean(slide);
   useLayoutEffect(() => {
-    root.current?.focus({ preventScroll: true });
-  }, []);
+    const dialog = root.current;
+    if (!hasSlide || !dialog) return;
+    const open = () => {
+      dialog.showModal();
+      stage.current?.focus({ preventScroll: true });
+    };
+    const raise = () => {
+      if (!document.fullscreenElement?.contains(dialog)) return;
+      // A fullscreen request can finish after the dialog opens and put its ancestor above it in the top layer.
+      dialog.close();
+      open();
+    };
+    open();
+    document.addEventListener("fullscreenchange", raise);
+    return () => {
+      document.removeEventListener("fullscreenchange", raise);
+      dialog.close();
+    };
+  }, [hasSlide]);
 
   useEffect(() => {
     if (!showPresenter) return;
@@ -99,12 +124,16 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
     idle.current = setTimeout(() => setBar(false), BAR_IDLE_MS);
   };
   useEffect(() => {
+    clearTimeout(idle.current);
     idle.current = setTimeout(() => setBar(false), BAR_IDLE_MS);
     return () => clearTimeout(idle.current);
   }, []);
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Tab") wake();
+    if ((e.key === "Enter" || e.key === " ") && e.target instanceof Element && e.target.closest("button, a[href]"))
+      return;
     const forward = ["ArrowRight", "ArrowDown", "PageDown", " ", "Enter", "n", "N"];
     const back = ["ArrowLeft", "ArrowUp", "PageUp", "Backspace", "p", "P"];
     if (e.key === "Escape") onExit();
@@ -130,51 +159,51 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
   );
 
   return (
-    <div
-      ref={(el) => {
-        root.current = el;
-        room(el);
-      }}
+    <dialog
+      ref={placeDialog}
       className="sl-present"
       data-presenter={showPresenter ? "true" : undefined}
       data-bar={bar ? "true" : "false"}
-      role="dialog"
-      aria-modal="true"
       aria-label={t("live.slides.present.label")}
-      tabIndex={-1}
+      onCancel={(e) => {
+        e.preventDefault();
+        onExit();
+      }}
+      onClick={(e) => {
+        if (!showPresenter && e.target instanceof Node && stage.current?.contains(e.target)) go(index + 1);
+      }}
       onKeyDown={onKeyDown}
       onPointerMove={wake}
     >
-      {showPresenter ? (
-        <div className="sl-present__presenter">
-          <div className="sl-present__now">{current}</div>
-          <aside className="sl-present__side">
-            <div className="sl-present__time">
-              <span className="sl-present__caption">{t("live.slides.present.elapsed")}</span>
-              <span className="sl-present__clock tabular">{clock(now - started)}</span>
-            </div>
-            <div className="sl-present__next">
-              <span className="sl-present__caption">{t("live.slides.present.next")}</span>
-              {next ? (
-                <Scaled scale={280 / deck.w} w={deck.w} h={deck.h} className="sl-present__nextslide">
-                  <SlideBody slide={next} theme={theme} mode="show" w={deck.w} h={deck.h} />
-                </Scaled>
-              ) : (
-                <span className="sl-present__end">{t("live.slides.present.lastSlide")}</span>
-              )}
-            </div>
-            <div className="sl-present__notes">
-              <span className="sl-present__caption">{t("live.slides.notes.title")}</span>
-              <p className="sl-present__notes-text">{slide.notes || t("live.slides.present.noNotes")}</p>
-            </div>
-          </aside>
-        </div>
-      ) : (
-        // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: a click moves on, as a clicker does; the keys are the whole presentation's (above)
-        <div className="sl-present__stage" onClick={() => go(index + 1)}>
-          {current}
-        </div>
-      )}
+      <div ref={stage} tabIndex={-1} className={showPresenter ? "sl-present__presenter" : "sl-present__stage"}>
+        {showPresenter ? (
+          <>
+            <div className="sl-present__now">{current}</div>
+            <aside className="sl-present__side">
+              <div className="sl-present__time">
+                <span className="sl-present__caption">{t("live.slides.present.elapsed")}</span>
+                <span className="sl-present__clock tabular">{clock(now - started)}</span>
+              </div>
+              <div className="sl-present__next">
+                <span className="sl-present__caption">{t("live.slides.present.next")}</span>
+                {next ? (
+                  <Scaled scale={280 / deck.w} w={deck.w} h={deck.h} className="sl-present__nextslide">
+                    <SlideBody slide={next} theme={theme} mode="show" w={deck.w} h={deck.h} />
+                  </Scaled>
+                ) : (
+                  <span className="sl-present__end">{t("live.slides.present.lastSlide")}</span>
+                )}
+              </div>
+              <div className="sl-present__notes">
+                <span className="sl-present__caption">{t("live.slides.notes.title")}</span>
+                <p className="sl-present__notes-text">{slide.notes || t("live.slides.present.noNotes")}</p>
+              </div>
+            </aside>
+          </>
+        ) : (
+          current
+        )}
+      </div>
       <div className="sl-present__bar ac-glass" role="toolbar" aria-label={t("live.slides.present.controls")}>
         {following ? (
           <span className="sl-present__following">{t("live.slides.present.following", { name: following.name })}</span>
@@ -210,6 +239,6 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
           {t("live.slides.present.exit")}
         </Button>
       </div>
-    </div>
+    </dialog>
   );
 }

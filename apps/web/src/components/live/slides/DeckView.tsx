@@ -7,7 +7,7 @@ import type {
   ThemeId,
 } from "@agenteschat/live/slides";
 import { isSlideLayout, isThemeId } from "@agenteschat/live/slides";
-import { type CSSProperties, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { objectUrls } from "@/components/artifacts/FileView";
 import { Scaled, SlideBody, SlideImages, type SlideImageUrl, themeFrom } from "./render";
@@ -20,12 +20,41 @@ import { useBoxSize } from "./useBoxSize";
  */
 export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
   const { t } = useTranslation();
-  const { view, url } = useDeckOf(deck);
   const [box, size] = useBoxSize<HTMLElement>();
+  const data = "media" in deck ? deck : null;
+  const view = useMemo(() => (data ? deckViewOf(data) : (deck as DeckViewData)), [data, deck]);
+  const [images, setImages] = useState<{ data: DeckData; urls: Map<string, string> } | null>(null);
+  const placeDeck = useCallback(
+    (el: HTMLElement | null) => {
+      box(el);
+      if (!el || !data) return;
+      const urls = new Map<string, string>();
+      for (const [name, media] of Object.entries(data.media)) {
+        if (!media.url && media.bytes) {
+          const url = objectUrls.create(new Blob([media.bytes as BlobPart], { type: media.type || "image/png" }));
+          if (url) urls.set(name, url);
+        }
+      }
+      if (urls.size) setImages({ data, urls });
+      return () => {
+        box(null);
+        for (const url of urls.values()) objectUrls.revoke(url);
+      };
+    },
+    [box, data],
+  );
+  const url = useMemo<SlideImageUrl>(
+    () => (id) => data?.media[id]?.url ?? (images?.data === data ? images?.urls.get(id) : null) ?? null,
+    [data, images],
+  );
   const width = Math.max(200, Math.min(1200, (size.w || 960) - 48));
   return (
     <SlideImages.Provider value={url}>
-      <section ref={box} className="sl-deck" aria-label={t("live.slides.deck.label", { count: view.slides.length })}>
+      <section
+        ref={placeDeck}
+        className="sl-deck"
+        aria-label={t("live.slides.deck.label", { count: view.slides.length })}
+      >
         {view.slides.map((slide) => (
           <figure key={slide.id} className="sl-deck__slide" data-hidden={slide.hidden ? "true" : undefined}>
             <figcaption className="sl-deck__number tabular">
@@ -77,33 +106,6 @@ function LazySlide({
       )}
     </div>
   );
-}
-
-/** A deck as the slides' drawing reads it, and where its pictures are. */
-function useDeckOf(deck: DeckViewData | DeckData): { view: DeckViewData; url: SlideImageUrl } {
-  const data = "media" in deck ? deck : null;
-  const view = useMemo(() => (data ? deckViewOf(data) : (deck as DeckViewData)), [data, deck]);
-  // Pictures that came as bytes get addresses of their own while shown.
-  const [made, setMade] = useState<Map<string, string>>(() => new Map());
-  useEffect(() => {
-    if (!data) return;
-    const urls = new Map<string, string>();
-    for (const [name, media] of Object.entries(data.media)) {
-      if (!media.url && media.bytes) {
-        const url = objectUrls.create(new Blob([media.bytes as BlobPart], { type: media.type || "image/png" }));
-        if (url) urls.set(name, url);
-      }
-    }
-    setMade(urls);
-    return () => {
-      for (const url of urls.values()) objectUrls.revoke(url);
-    };
-  }, [data]);
-  const url = useMemo<SlideImageUrl>(
-    () => (id) => (data ? (data.media[id]?.url ?? made.get(id) ?? null) : null),
-    [data, made],
-  );
-  return { view, url };
 }
 
 /** An uploaded deck as slides: elements get ids by their place, pictures go by their name in `media`. */
