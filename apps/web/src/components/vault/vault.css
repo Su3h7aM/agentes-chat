@@ -279,16 +279,19 @@ html:not([data-pointer]) .vlt-list .vlt-row:focus-visible {
 }
 .vlt-secret__value--none {
   color: var(--faint);
+  -webkit-user-select: none;
   user-select: none;
 }
 .vlt-secret__dots {
   letter-spacing: 0.12em;
   color: var(--ink2);
+  -webkit-user-select: none;
   user-select: none;
 }
 .vlt-secret__hint {
   font-size: 12.5px;
   color: var(--muted);
+  -webkit-user-select: none;
   user-select: none;
 }
 .vlt-secret__acts {

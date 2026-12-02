@@ -138,6 +138,7 @@
   overflow: hidden;
   background: transparent;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .mf-stage[data-tool="comment"] {
@@ -222,6 +223,7 @@
 .mf-stage--pdf {
   overflow: auto;
   touch-action: pan-x pan-y;
+  -webkit-user-select: auto;
   user-select: auto;
 }
 .mf-pages {

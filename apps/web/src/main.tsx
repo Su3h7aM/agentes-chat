@@ -56,6 +56,7 @@ import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from 
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { showReturnNotices } from "./lib/return-notices";
+import { markScrollbarGutter } from "./lib/scrollbar-gutter";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
@@ -134,6 +135,8 @@ if (platform) {
 // Out of sight, skies, agents and the stylesheets' loops stand still; behind another window or with no input for a
 // while, only decoration does (`data-sight`, ADR 0228).
 followWindowSeen();
+// A WebKit that says it supports `scrollbar-gutter` and keeps no room (WebKitGTK 2.54): layout.css keeps it by hand.
+markScrollbarGutter();
 watchSight();
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 trackInput();

@@ -68,6 +68,17 @@ html[data-desktop-renderer="cpu"] .channel__fade {
   height: 0;
   pointer-events: none;
 }
+/* A toast floats over the streaming, scrolling message list: on Linux's WebKitGTK its backdrop blur is re-blurred on
+   every frame of that list, GPU or not. It takes the kit's solid glass instead (`--glass-solid`, the fallback where
+   there is no backdrop-filter), with a hairline so its edge stays crisp. Its tone gradient (`background-image`) stays. */
+html[data-desktop="linux"] .ac-toast {
+  background-color: var(--glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow:
+    var(--e3),
+    inset 0 0 0 1px var(--line);
+}
 /* Over a conversation wallpaper, a solid `--bg` fade band would cut across the artwork. */
 html[data-desktop="linux"] .channel__col[data-wallpaper] > .channel__fade,
 html[data-desktop-renderer="cpu"] .channel__col[data-wallpaper] > .channel__fade {
@@ -206,10 +217,10 @@ html[data-desktop] {
   width: 67px;
 }
 /* A team's sidebar is its tool column and its list (ADR 0260): 320px, the column's 64 alone when collapsed. */
-:root:has(.sidebar[data-layout="column"]) .workspace-sky--bar {
+html[data-sidebar-layout="column"] .workspace-sky--bar {
   width: 320px;
 }
-:root:has(.sidebar[data-layout="column"]) .workspace-sky--bar.workspace-sky--rail {
+html[data-sidebar-layout="column"] .workspace-sky--bar.workspace-sky--rail {
   width: 63px;
 }
 .titlebar__nav {

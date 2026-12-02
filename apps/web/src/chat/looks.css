@@ -197,6 +197,7 @@
   gap: 2px var(--space-2);
   font-size: calc(var(--msg-text) - 1px);
   line-height: calc(var(--msg-line-tight) - 2px);
+  -webkit-user-select: none;
   user-select: none;
 }
 /* A step toward the ink: amber, teal and lighter colors of an agent's own are under AA on the bubble. */
@@ -238,6 +239,7 @@
   color: var(--stamp-ink, var(--muted));
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  -webkit-user-select: none;
   user-select: none;
 }
 .ac-msg__stamp .ac-msg__time {
@@ -464,6 +466,7 @@
   text-align: right;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
   user-select: none;
 }
 /* A reply: the row's own line goes under the quote's, and the curve joins it from the small face. */

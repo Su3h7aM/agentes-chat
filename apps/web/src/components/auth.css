@@ -571,5 +571,6 @@ html:not([data-pointer]) .auth__quiet:focus-visible {
   color: var(--muted);
   text-align: left;
   overflow-wrap: anywhere;
+  -webkit-user-select: text;
   user-select: text;
 }

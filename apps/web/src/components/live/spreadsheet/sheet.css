@@ -467,6 +467,7 @@
   white-space: nowrap;
   cursor: pointer;
   touch-action: pan-x;
+  -webkit-user-select: none;
   user-select: none;
 }
 .sheet-tabs__tab:hover {

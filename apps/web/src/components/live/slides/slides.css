@@ -307,6 +307,13 @@
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
+/* Where `scrollbar-gutter` keeps nothing (WebKitGTK 2.54, lib/scrollbar-gutter.ts): the scrollbar's room by always
+   showing it. The narrow strip below sets its own overflow. */
+@media (min-width: 761px) {
+  html[data-gutter="none"] .sl-rail__list {
+    overflow-y: scroll;
+  }
+}
 .sl-rail__item {
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr);

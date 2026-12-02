@@ -525,6 +525,11 @@ p {
     .sidebar:not([data-rail="true"]) .sidebar__scroll::-webkit-scrollbar {
       display: none;
     }
+    /* WebKitGTK 2.54 says it supports the gutter and keeps none (main.tsx `data-gutter`, lib/scrollbar-gutter.ts): the
+       scrollbar is always there instead, so the rows keep the same 4px beside it that they keep where it is reserved. */
+    html[data-gutter="none"] .sidebar:not([data-rail="true"]) .sidebar__scroll {
+      overflow-y: scroll;
+    }
   }
 }
 .sidebar__org {
@@ -1011,6 +1016,11 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
 @media (hover: hover) and (pointer: fine) {
   .channel__messages {
     scrollbar-gutter: stable;
+  }
+  /* Where the gutter keeps nothing (WebKitGTK 2.54, lib/scrollbar-gutter.ts) the scrollbar is always there: its thumb
+     shows only on hover (`--scroll-thumb`), so only its room is kept. */
+  html[data-gutter="none"] .channel__messages {
+    overflow-y: scroll;
   }
 }
 /* WebKitGTK's anchoring drifts when skipped message rows change height. */
@@ -2168,6 +2178,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   flex: 0 0 32px;
   text-align: right;
   color: var(--ink-muted);
+  -webkit-user-select: none;
   user-select: none;
 }
 /* The switch keeps its own width in the column. */
@@ -2710,6 +2721,7 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   text-indent: 0;
   color: var(--faint);
   opacity: 0.6;
+  -webkit-user-select: none;
   user-select: none;
 }
 .code-tok--keyword {
@@ -3443,6 +3455,53 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   }
 }
 
+/* Selection: a glass bar fixed at the bottom of the work area, centered on it (SelectionBar hangs it from
+ * `.shell__work`, beside the sidebar, so it stays put however short or long the list is). */
+.drive-selbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  z-index: var(--z-floating);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin-inline: auto;
+  padding: 6px 6px 6px 14px;
+  border-radius: 16px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: var(--e3);
+}
+.drive-selbar__count {
+  margin-right: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.drive-selbar__danger {
+  color: var(--danger);
+}
+.drive-selbar__sep {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: var(--line2);
+}
+/* Toasts (a change's Desfazer) rise over the bar instead of covering its buttons: its 20px foot, its height (a small
+   control and 6px around it) and a gap. */
+body[data-selection-bar] .ac-toasts {
+  bottom: calc(20px + var(--control-h-sm) + 12px + var(--space-4));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drive-selbar {
+    animation: drive-in 0.3s var(--spring) both;
+  }
+}
 @keyframes drive-in {
   from {
     opacity: 0;
@@ -3466,6 +3525,36 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   .drive-card__kind > span {
     display: none;
   }
+  .drive-selbar {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-width: none;
+  }
+  .drive-selbar__count {
+    margin-right: auto;
+  }
+  body[data-selection-bar] .ac-toasts {
+    bottom: calc(12px + var(--control-h-sm) + 12px + var(--space-2) + env(safe-area-inset-bottom, 0px));
+  }
+  .drive-selbar__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Its words gone to screen readers, a button is its icon in a 32 square. */
+  .drive-selbar .ac-btn:has(> .drive-selbar__label) {
+    padding-inline: calc((var(--control-h-sm) - var(--control-icon-sm)) / 2);
+  }
+}
+
+/* ── Issues, routines, calendar ── */
+.grid-fields--3 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
 }
 .actor-label {
   display: inline-flex;
@@ -3687,7 +3776,7 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
    "só responde a" note sat 25px from the bar and the button around it, its gap 12. The kit does the same in its cards
    and forms; a class with margins of its own keeps them. */
 :where(.profile-card__body, .stack-4, .wiki-editor, .cal-side__section, .cflow__key, .cflow__headers, .imp-block)
-> :where(p, ul, ol) {
+  > :where(p, ul, ol) {
   margin-block: 0;
 }
 .profile-card__head {
@@ -6670,6 +6759,7 @@ html:not([data-pointer]) .avatar-builder__swatch:focus-visible {
   top: 0;
   left: 0;
   max-width: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 /* The tile's mask over the square (radius 30%, like the avatar): how it shows on the avatar. */
@@ -8023,6 +8113,7 @@ html:not([data-pointer]) .sky-welcome__close:focus-visible {
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
   cursor: zoom-in;
 }
@@ -8957,6 +9048,9 @@ a.machine-row__name:hover {
 @media (min-width: 761px) {
   .onb {
     scrollbar-gutter: stable;
+  }
+  html[data-gutter="none"] .onb {
+    overflow-y: scroll;
   }
 }
 .onb__rail {
@@ -10587,6 +10681,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   font-weight: 650;
   letter-spacing: 0.08em;
   white-space: nowrap;
+  -webkit-user-select: all;
   user-select: all;
 }
 /* A sign-in's button and "Copy link" beside it, wrapping under it when the column is narrow. */
@@ -13720,6 +13815,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   min-width: 0;
   max-height: none;
   overflow: visible;
+  -webkit-user-select: text;
   user-select: text;
 }
 /* Its two actions (an account already there): one under the other when they don't fit, and a long email ends in "…"

@@ -61,6 +61,7 @@
   text-align: start;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -90,6 +91,7 @@
   color: var(--rt-placeholder, currentColor);
   opacity: var(--rt-placeholder-opacity, 0.42);
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -117,6 +119,7 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
