@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
 import type { DesktopStore, Snapshot } from "./control/store";
 import type { Host } from "./host/types";
 
@@ -10,7 +10,8 @@ interface AppServices {
 const Services = createContext<AppServices | null>(null);
 
 export function AppProvider({ host, store, children }: AppServices & { children: ReactNode }) {
-  return <Services.Provider value={{ host, store }}>{children}</Services.Provider>;
+  const value = useMemo(() => ({ host, store }), [host, store]);
+  return <Services.Provider value={value}>{children}</Services.Provider>;
 }
 
 function useServices(): AppServices {

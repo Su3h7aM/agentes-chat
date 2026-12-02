@@ -37,7 +37,7 @@ import {
   type Tailnet,
 } from "../../control/local-server";
 import type { FirstStart } from "../../dev/first-run-start";
-import { useTailnet } from "../../hooks";
+import { useLatest, useTailnet } from "../../hooks";
 import { CommandCopy } from "../../ui/bits";
 import { ReachWayPicker } from "../../ui/reach-way";
 import { shortPath } from "../../ui/time";
@@ -263,8 +263,7 @@ export function RunHere({
     else onBack();
   };
   // The newest `goBack` for Esc, which listens once per screen.
-  const back = useRef(goBack);
-  back.current = goBack;
+  const back = useLatest(goBack);
 
   // Esc goes back a step (the setup and the phone's code have their own).
   const ownKeys = setup !== null || phone;
@@ -277,7 +276,7 @@ export function RunHere({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ownKeys]);
+  }, [ownKeys, back]);
 
   if (phone) return <Phone onDone={() => void host.hideLayer().catch(() => {})} />;
 

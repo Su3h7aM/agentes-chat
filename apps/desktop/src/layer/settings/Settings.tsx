@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot } from "../../app";
 import { homeServer, serverName } from "../../control/server";
 import { type Home, orgName, pairedHomes } from "../../control/store";
-import { type UpdateCheck, useLocalServer, useUpdateCheck } from "../../hooks";
+import { type UpdateCheck, useLatest, useLocalServer, useUpdateCheck } from "../../hooks";
 import type { LayerSection, LayerState } from "../../host/types";
 import { type Essentials, useEssentials } from "../../ui/essentials";
 import { LeadSlot, PrefRow, TitleInHead } from "../../ui/settings";
@@ -115,23 +115,34 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
 
   // Shown again, maybe on another section or row (the site's rows, the popover's menu).
   const firstShown = useRef(shownAt);
-  const again = useRef(() => {});
-  again.current = () => {
+  const again = useLatest(() => {
     setAsked({ section, focus });
     setPicked(null);
     void update.check();
     readCurrent();
     essentials.reread();
-  };
+  });
   useEffect(() => {
     if (shownAt === undefined || shownAt === firstShown.current) return;
     firstShown.current = shownAt;
     again.current();
-  }, [shownAt]);
+  }, [shownAt, again]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: again when the server here's address moves, or it leaves
   useEffect(readCurrent, [local.run, local.publicUrl]);
 
   // The asked row, brought into view once its section drew it. No ring: a ring is for keyboard focus alone.
+  // The row found is marked a moment.
+  const [marked, setMarked] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!marked) return;
+    marked.setAttribute("data-focused", "");
+    const unmark = setTimeout(() => marked.removeAttribute("data-focused"), 2000);
+    return () => {
+      clearTimeout(unmark);
+      marked.removeAttribute("data-focused");
+    };
+  }, [marked]);
+
   const askedFocus = picked ? undefined : asked.focus;
   // biome-ignore lint/correctness/useExhaustiveDependencies: again once another section drew its rows
   useEffect(() => {
@@ -142,7 +153,9 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
       const el = document.querySelector<HTMLElement>(`[data-focus="${askedFocus}"]`);
       if (!el && ++tries < 20) return;
       clearInterval(timer);
-      el?.scrollIntoView?.({ block: "center" });
+      if (!el) return;
+      el.scrollIntoView?.({ block: "center" });
+      setMarked(el);
     }, 100);
     return () => clearInterval(timer);
   }, [askedFocus, open]);

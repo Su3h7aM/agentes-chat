@@ -14,6 +14,7 @@ import type { LocalServerStatus } from "../../control/local-server";
 import { parsePairLink } from "../../control/pair";
 import { serverName } from "../../control/server";
 import { devFirstStart } from "../../dev/first-run-start";
+import { useLatest } from "../../hooks";
 import { SheetFrame } from "../sheets/SheetFrame";
 import { Connect, Install, LinkSheet } from "./Company";
 import { type ServerWays, useDiscovery } from "./discovery";
@@ -58,10 +59,9 @@ export function FirstRun({
           : "welcome",
   );
   const [trail, setTrail] = useState<FirstScreen[]>(() => (screen === "welcome" || linkOnly ? [] : ["welcome"]));
-  const trailRef = useRef(trail);
-  trailRef.current = trail;
+  const trailRef = useLatest(trail);
   // Opened by the site's "Add a workspace" (ADR 0154): its first screen says so.
-  const [adding, setAdding] = useState(mode === "add");
+  const adding = mode === "add";
   // Adding a workspace with agentes.chat already signed in here: making one is the button, not signing in.
   const [cloudSignedIn, setCloudSignedIn] = useState(false);
   // A server is open under the layer: the first screen offers Back to it, as Esc does.
@@ -80,18 +80,20 @@ export function FirstRun({
     busy.current = on;
   }, []);
   const linkSeq = useRef(0);
-  const screenRef = useRef(screen);
-  screenRef.current = screen;
+  const screenRef = useLatest(screen);
   const discovery = useDiscovery();
 
-  const go = useCallback((next: FirstScreen) => {
-    setTrail((t) => [...t, screenRef.current]);
-    setScreen(next);
-  }, []);
+  const go = useCallback(
+    (next: FirstScreen) => {
+      setTrail((t) => [...t, screenRef.current]);
+      setScreen(next);
+    },
+    [screenRef],
+  );
   const back = useCallback(() => {
     setScreen(trailRef.current[trailRef.current.length - 1] ?? "welcome");
     setTrail((t) => t.slice(0, -1));
-  }, []);
+  }, [trailRef]);
 
   // The site comes in under the layer, which steps aside once it painted (never its cover in between).
   const finish = useCallback(
@@ -145,12 +147,11 @@ export function FirstRun({
       }
       setLink({ raw, parsed, view });
     },
-    [host, finish],
+    [host, finish, screenRef],
   );
 
   // How it opened (the layer's route): when it's made, and each time it shows again.
   const takeMode = useCallback(() => {
-    setAdding(mode === "add");
     // No account left on the server the app runs, or it was just erased: straight to Run here's first step, which
     // makes the new owner.
     if (mode === "owner" && screenRef.current !== "link" && !busy.current) {
@@ -165,7 +166,7 @@ export function FirstRun({
       .servers()
       .then(({ current }) => setServerOpen(!!current))
       .catch(() => setServerOpen(false));
-  }, [host, mode]);
+  }, [host, mode, screenRef]);
   useEffect(takeMode, [takeMode]);
 
   useEffect(() => {
@@ -217,19 +218,18 @@ export function FirstRun({
 
   // Shown again ("Add a workspace"): from the start, unless a link or the setup is on screen.
   const shownFirst = useRef(shownAt);
-  const again = useRef(() => {});
-  again.current = () => {
+  const again = useLatest(() => {
     takeMode();
     if ((screen === "link" && link) || busy.current || mode === "owner") return;
     setTrail([]);
     setScreen("welcome");
     setAddress("");
-  };
+  });
   useEffect(() => {
     if (shownAt === undefined || shownAt === shownFirst.current) return;
     shownFirst.current = shownAt;
     again.current();
-  }, [shownAt]);
+  }, [shownAt, again]);
 
   /** Steps aside to the server open under the layer, if there is one. */
   const leave = useCallback(
