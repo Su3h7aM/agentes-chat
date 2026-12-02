@@ -17,13 +17,20 @@ const failed = new Set<string>();
  * loads, the empty tile; with none, the site's first letter, or `fallback` (a globe where one stood). One 18px tile
  * whatever it shows, so the line never shifts.
  */
-export function SiteIcon({ host, fallback }: { host: string; fallback?: ReactNode }) {
+export function SiteIcon({ host, fallback, letterOnly = false }: { host: string; fallback?: ReactNode; letterOnly?: boolean }) {
   const [psl, setPsl] = useState(rule);
   const [, retry] = useState(0);
   useEffect(() => {
     if (!psl) void loading.then(setPsl);
   }, [psl]);
   const domain = psl?.siteDomain(host.replace(/:\d+$/, "")) ?? null;
+  if (letterOnly) {
+    return (
+      <span className="brw-site-icon brw-site-icon--letter" aria-hidden="true">
+        {siteName(host).charAt(0)}
+      </span>
+    );
+  }
   if (psl && (!domain || failed.has(domain))) {
     return fallback ? (
       fallback
