@@ -9,6 +9,17 @@ import type {
 import { VAULT_KEY_NAME } from "@agenteschat/client/lib/vault";
 import type { IconName } from "@agenteschat/ui";
 
+const listFormats = new Map<string, Intl.ListFormat>();
+export function formatVaultList(locale: string, items: string[], type: "conjunction" | "disjunction" = "conjunction") {
+  const key = `${locale}:${type}`;
+  let format = listFormats.get(key);
+  if (!format) {
+    format = new Intl.ListFormat(locale, { style: "long", type });
+    listFormats.set(key, format);
+  }
+  return format.format(items);
+}
+
 /*
  * The Vault's words and rules as the web reads them (ADR 0144): what a row says, what a search finds, the access a new
  * item starts with, and the checks a form makes before the server makes them again.
