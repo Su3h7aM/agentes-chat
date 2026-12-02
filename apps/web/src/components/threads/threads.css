@@ -614,6 +614,17 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
 .thsel-row:hover {
   background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
+.thsel-row__hit {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  cursor: pointer;
+}
+.thsel-row__check,
+.thsel-left button {
+  position: relative;
+  z-index: 2;
+}
 .thsel-row__msg {
   flex: 1;
   min-width: 0;

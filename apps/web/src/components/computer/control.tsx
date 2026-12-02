@@ -4,7 +4,7 @@ import { Button, isApple, Locked, onScreenKeyboard, overLimit, Textarea } from "
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTextLimit } from "@/hooks/useTextLimit";
-import { aimsAtScreen } from "@/lib/keys";
+import { aimsAtScreen, composes } from "@/lib/keys";
 import { useDialogHead } from "./head";
 
 /** What the stage takes while watching (`useAskControl`): none of it otherwise, but its ref. */
@@ -195,9 +195,10 @@ export function HandBackFoot({
     keysWere.current?.focus({ preventScroll: true });
   };
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: a press on the bar keeps the keys where they are
-    <div
+    <fieldset
       className="brw-ac__foot brw-ac__fail brw-ac__back"
+      aria-label={title}
+      style={{ margin: 0, minInlineSize: 0, borderInline: 0, borderBlockEnd: 0 }}
       onMouseDown={(e) => {
         if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
       }}
@@ -222,11 +223,12 @@ export function HandBackFoot({
               aria-label={t("browser.inCard.backLabel", grammar)}
               limit={limit}
               onKeyDown={(e) => {
+                if (composes(e.nativeEvent)) return;
                 if (e.key === "Escape" && !note.trim()) {
                   setWriting(false);
                   keysWere.current?.focus({ preventScroll: true });
                 }
-                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || onScreenKeyboard()) return;
+                if (e.key !== "Enter" || e.shiftKey || onScreenKeyboard()) return;
                 e.preventDefault();
                 back();
               }}
@@ -277,6 +279,6 @@ export function HandBackFoot({
           )}
         </div>
       </Locked>
-    </div>
+    </fieldset>
   );
 }

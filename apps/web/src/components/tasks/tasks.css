@@ -218,6 +218,13 @@
 
 /* "Parar todas" confirmed in one line (an agent's panel's foot): the question, the reason, Cancelar and Parar. */
 .tm-cfm {
+  position: static;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   display: flex;
   align-items: center;
   gap: 12px;
