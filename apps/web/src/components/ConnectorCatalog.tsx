@@ -379,10 +379,13 @@ export function StoreFeatured({
     .filter((e): e is CatalogEntry => !!e && !e.connected && e.available)
     .slice(0, FEATURED);
   const featured = new Set(suggested);
-  const byCategory = Map.groupBy(
-    entries.filter((entry) => !featured.has(entry)),
-    (entry) => entry.category,
-  );
+  const byCategory = new Map<CatalogEntry["category"], CatalogEntry[]>();
+  for (const entry of entries) {
+    if (featured.has(entry)) continue;
+    const category = byCategory.get(entry.category);
+    if (category) category.push(entry);
+    else byCategory.set(entry.category, [entry]);
+  }
   const [hero, ...rest] = suggested;
   const side = rest.slice(0, 2);
   const under = rest.slice(2);
