@@ -255,7 +255,12 @@ function AgentProfile({
   const [archiving, setArchiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /** The dialog of the sentence under the name that is open (who thinks, where it works, the browser). */
-  const [work, setWork] = useState<WorkDialog | null>(null);
+  const [work, setWork] = useState<WorkDialog | null>(section === "brain" ? "brain" : null);
+  const [previousSection, setPreviousSection] = useState(section);
+  if (previousSection !== section) {
+    setPreviousSection(section);
+    if (section === "brain") setWork("brain");
+  }
   // The screen "Quem pensa" opens on again from the Connect it closed for ("Adicionar conta").
   /** The repositories picker: open, with a repository to add ("Liberar"). */
   const [picking, setPicking] = useState<{ add?: string } | null>(null);
@@ -539,10 +544,6 @@ function AgentProfile({
     // The tabs stay where they are; the content starts from the top of the tabs.
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: "start" });
   };
-  // "Quem pensa" is a dialog, not a section: a link to it opens the dialog.
-  useEffect(() => {
-    if (section === "brain") setWork("brain");
-  }, [section]);
   // A section in the URL: scroll to it once Configurações shows.
   useEffect(() => {
     if ((view !== "settings" && view !== "advanced") || !section) return;

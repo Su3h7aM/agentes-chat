@@ -67,6 +67,11 @@ const isFresh = (p: WikiPageSummary) =>
 
 type View = "home" | "graph" | "trash";
 
+function wikiDraft(path: string) {
+  const parts = path.split("/");
+  return { title: parts.pop()?.trim() ?? "", folder: parts.join("/") };
+}
+
 /**
  * The org wiki: pages on the left
  * (pinned, folders, tags, Obsidian import); the home, a page or the graph in
@@ -79,7 +84,9 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
   const tree = useWikiTree(org.id);
   const pages = tree.data ?? [];
   const [view, setView] = useState<View>("home");
-  const [writing, setWriting] = useState<{ title: string; folder: string } | null>(null);
+  const [writing, setWriting] = useState<{ title: string; folder: string } | null>(() =>
+    !slug && newTitle !== undefined ? wikiDraft(newTitle) : null,
+  );
   const [importing, setImporting] = useState<{ files?: Promise<VaultFile[]> } | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
@@ -92,18 +99,18 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     return outlineOf(openPage.body).filter((h) => !(h.level === 1 && h.text.trim() === title));
   }, [openPage]);
 
-  useEffect(() => {
-    if (newTitle === undefined) return;
-    const parts = newTitle.split("/");
-    setWriting({ title: parts.pop()?.trim() ?? "", folder: parts.join("/") });
-  }, [newTitle]);
-  useEffect(() => {
-    setNavOpen(false);
-    if (slug) {
+  const [previousLink, setPreviousLink] = useState({ slug, newTitle });
+  const pageChanged = previousLink.slug !== slug;
+  if (pageChanged || previousLink.newTitle !== newTitle) {
+    setPreviousLink({ slug, newTitle });
+    if (pageChanged) setNavOpen(false);
+    if (pageChanged && slug) {
       setView("home");
       setWriting(null);
+    } else if (previousLink.newTitle !== newTitle && newTitle !== undefined) {
+      setWriting(wikiDraft(newTitle));
     }
-  }, [slug]);
+  }
 
   // Writing the wiki is a key (`edit_wiki`, ADR 0085): without it, new pages and imports don't start.
   const writes = can(org, "edit_wiki");

@@ -29,6 +29,8 @@ export function DesktopHandoverPage({ to }: { to?: string }) {
   const signedIn = useRef(false);
   // Cancel or Back: a sign-in that finishes after that no longer moves the page.
   const left = useRef(false);
+  // The one-time sign-in's trade, once per attempt: an effect run twice reads the same one instead of spending it again.
+  const exchange = useRef<{ attempt: number; promise: Promise<{ ok: boolean }> } | null>(null);
   const goBack = () => {
     left.current = true;
     if (window.history.length > 1) window.history.back();
@@ -44,9 +46,13 @@ export function DesktopHandoverPage({ to }: { to?: string }) {
       if (!left.current) window.location.assign(to ?? takeReturnOnThisMac() ?? "/");
     };
     if (signedIn.current) return next();
-    if (!token.current) return setPhase("refused");
-    auth.signInOneTime(token.current).then(
+    const oneTime = token.current;
+    if (!oneTime) return setPhase("refused");
+    if (exchange.current?.attempt !== attempt) exchange.current = { attempt, promise: auth.signInOneTime(oneTime) };
+    let active = true;
+    exchange.current.promise.then(
       (r) => {
+        if (!active) return;
         // A retry's refusal (the one-time sign-in already used) once an earlier try went through says nothing.
         if (!r.ok) {
           if (!signedIn.current) setPhase("refused");
@@ -59,9 +65,12 @@ export function DesktopHandoverPage({ to }: { to?: string }) {
         next();
       },
       () => {
-        if (!signedIn.current) setPhase("noAnswer");
+        if (active && !signedIn.current) setPhase("noAnswer");
       },
     );
+    return () => {
+      active = false;
+    };
   }, [auth, to, attempt]);
 
   useEffect(() => {

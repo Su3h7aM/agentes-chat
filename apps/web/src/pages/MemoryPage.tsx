@@ -28,7 +28,7 @@ import {
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
@@ -294,6 +294,7 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
       </p>
 
       <EditMemoryDialog
+        key={editing?.id}
         memory={editing}
         onClose={() => setEditing(null)}
         onSave={(text) => {
@@ -314,9 +315,9 @@ function EditMemoryDialog({
   onSave: (text: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const [text, setText] = useState("");
+  const [draft, setText] = useState<string>();
+  const text = draft ?? memory?.text ?? "";
   const limit = useTextLimit(FIELD_LIMITS.memory);
-  useEffect(() => setText(memory?.text ?? ""), [memory]);
   return (
     <Dialog
       open={memory !== null}
