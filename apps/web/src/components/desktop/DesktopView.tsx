@@ -228,8 +228,10 @@ export function DesktopView({
     return () => clearTimeout(late);
   }, [connect, mode, screenMode]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `round` opens the screen again
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `end` and `listening`, in the cleanup, close the screen's sockets and take their listeners
   useEffect(() => {
+    // A new `round` opens the screen again: the effect runs for it.
+    void round;
     const el = screenRef.current;
     if (!el) return;
     if (!connect) {
@@ -246,6 +248,8 @@ export function DesktopView({
     setView((v) => (holding || v === "offline" || v === "busy" || v === "paused" || v === "held" ? v : "connecting"));
     let cancelled = false;
     let closed = false;
+    // The listeners on the screen's socket and noVNC end with the effect.
+    const listening = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let looking: ReturnType<typeof setInterval> | undefined;
     let link: DesktopLink | null = null;
@@ -277,33 +281,37 @@ export function DesktopView({
         linkRef.current = opened;
         openedIn.current = opening;
         // noVNC takes its channel's `on*` handlers: the close code comes through a listener of our own.
-        socket.addEventListener("close", (e: CloseEvent) => {
-          closed = true;
-          clearInterval(looking);
-          // A close that arrives after the next connection took over (watching turned control) leaves that one be.
-          if (rfbRef.current === rfb) rfbRef.current = null;
-          if (cancelled) return;
-          setTaking(false);
-          const next = desktopCloseState(e.code, e.reason, { preview });
-          // A card's screen that keeps dropping says so, and the card shows the frames.
-          const spent = preview && next.retry !== "never" && attempts.current >= PREVIEW_RETRIES;
-          // The full screen says why under its cover, and stops trying by itself once it has opened for long.
-          const failed = preview ? null : desktopOpenFailed(e.code, e.reason, since.current);
-          if (failed) setWhy(failed.why);
-          // Control ended (handed back): it opens again as a watcher over the picture it had; any other close says why.
-          if (e.code !== DESKTOP_CLOSE.controlEnded || !holdPicture(el)) {
-            heldPicture(el)?.remove();
-            setReturning(false);
-            setView(spent ? "offline" : next.state);
-          }
-          // What changed shows at once (someone took control); a state that blocks it stops the retry.
-          void refetch();
-          if (next.retry === "never" || spent || failed?.gaveUp) return setGaveUp(true);
-          // "now" still waits a moment: the new state (control handed back) usually changes the mode first.
-          const delay = next.retry === "now" ? 250 : desktopRetryMs(attempts.current);
-          attempts.current++;
-          timer = setTimeout(() => setRound((r) => r + 1), delay);
-        });
+        socket.addEventListener(
+          "close",
+          (e: CloseEvent) => {
+            closed = true;
+            clearInterval(looking);
+            // A close that arrives after the next connection took over (watching turned control) leaves that one be.
+            if (rfbRef.current === rfb) rfbRef.current = null;
+            if (cancelled) return;
+            setTaking(false);
+            const next = desktopCloseState(e.code, e.reason, { preview });
+            // A card's screen that keeps dropping says so, and the card shows the frames.
+            const spent = preview && next.retry !== "never" && attempts.current >= PREVIEW_RETRIES;
+            // The full screen says why under its cover, and stops trying by itself once it has opened for long.
+            const failed = preview ? null : desktopOpenFailed(e.code, e.reason, since.current);
+            if (failed) setWhy(failed.why);
+            // Control ended (handed back): it opens again as a watcher over the picture it had; any other close says why.
+            if (e.code !== DESKTOP_CLOSE.controlEnded || !holdPicture(el)) {
+              heldPicture(el)?.remove();
+              setReturning(false);
+              setView(spent ? "offline" : next.state);
+            }
+            // What changed shows at once (someone took control); a state that blocks it stops the retry.
+            void refetch();
+            if (next.retry === "never" || spent || failed?.gaveUp) return setGaveUp(true);
+            // "now" still waits a moment: the new state (control handed back) usually changes the mode first.
+            const delay = next.retry === "now" ? 250 : desktopRetryMs(attempts.current);
+            attempts.current++;
+            timer = setTimeout(() => setRound((r) => r + 1), delay);
+          },
+          { signal: listening.signal },
+        );
         /** noVNC on the socket's next session, in `m`. */
         const start = (m: DesktopMode) => {
           const control = m === "control";
@@ -319,27 +327,33 @@ export function DesktopView({
           // The person's keys go to the field over the screen (`useScreenKeys`), never to noVNC's canvas.
           next.focusOnClick = false;
           next.background = "transparent";
-          next.addEventListener("connect", () => {
-            attempts.current = 0;
-            // Taking control puts the person's keys on the screen at once (a phone's keyboard waits for its button).
-            if (control && !matchesNow(TOUCH)) keysRef.current?.focus({ preventScroll: true });
-            // noVNC takes input now: a picture held over it loses its cover and lets clicks through.
-            if (!cancelled) setTaking(false);
-            const since = Date.now();
-            const look = () => {
-              const canvas = liveCanvas(el);
-              if (canvas && !showsPicture(canvas) && Date.now() - since < PICTURE_WAIT_MS) return;
+          next.addEventListener(
+            "connect",
+            () => {
+              attempts.current = 0;
+              // Taking control puts the person's keys on the screen at once (a phone's keyboard waits for its button).
+              if (control && !matchesNow(TOUCH)) keysRef.current?.focus({ preventScroll: true });
+              // noVNC takes input now: a picture held over it loses its cover and lets clicks through.
+              if (!cancelled) setTaking(false);
+              const since = Date.now();
+              const look = () => {
+                const canvas = liveCanvas(el);
+                if (canvas && !showsPicture(canvas) && Date.now() - since < PICTURE_WAIT_MS) return;
+                clearInterval(looking);
+                heldPicture(el)?.remove();
+                if (cancelled) return;
+                setReturning(false);
+                setView("live");
+              };
               clearInterval(looking);
-              heldPicture(el)?.remove();
-              if (cancelled) return;
-              setReturning(false);
-              setView("live");
-            };
-            clearInterval(looking);
-            looking = setInterval(look, PICTURE_POLL_MS);
-            look();
+              looking = setInterval(look, PICTURE_POLL_MS);
+              look();
+            },
+            { signal: listening.signal },
+          );
+          next.addEventListener("clipboard", (e) => copiedThere((e as CustomEvent<{ text: string }>).detail.text), {
+            signal: listening.signal,
           });
-          next.addEventListener("clipboard", (e) => copiedThere((e as CustomEvent<{ text: string }>).detail.text));
           rfb = next;
           rfbRef.current = next;
         };
@@ -389,6 +403,7 @@ export function DesktopView({
       window.removeEventListener("pagehide", leave);
       network?.removeEventListener("change", adjustEncoding);
       end();
+      listening.abort();
     };
   }, [connect, round, org.id, agentId, seat, createSocket, refetch, copiedThere, preview]);
   // The page's last picture, when the dialog switches from it to the screen, waits here dimmed for the screen's
