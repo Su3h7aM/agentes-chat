@@ -5,7 +5,7 @@ import { emailTypoFix, isEmail, looksLikePassword } from "@agenteschat/client/li
 import { useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { openBrowserAsync } from "expo-web-browser";
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Platform, Pressable, type TextInput, View } from "react-native";
 import { PixelOrbit } from "@/agent/PixelOrbit";
@@ -64,7 +64,7 @@ export function AuthFlow({
   useEffect(() => () => endSignInFlow(flow), [flow]);
   // How this phone signed in last, read once: the e-mail's Continuar carries "Último usado" as a provider's button does.
   const [lastWay] = useState(lastSignIn);
-  const [email, setEmail] = useState(initialEmail ?? readValueSync(LAST_EMAIL) ?? "");
+  const [email, setEmail] = useState(() => initialEmail ?? readValueSync(LAST_EMAIL) ?? "");
   // The e-mail takes the keyboard once the launch splash has left, not under it.
   const launched = useLaunched();
   // Under a step, or under an invitation's screen, it stays out of the way.
@@ -94,6 +94,13 @@ export function AuthFlow({
   // One at a time: the offline retry asks again every few seconds, and a late answer to an earlier ask would push its
   // step a second time.
   const looking = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const lookUp = async (value = email) => {
     if (!isEmail(value) || looking.current) return;
     looking.current = true;
@@ -103,6 +110,7 @@ export function AuthFlow({
       const found = await withHumanCheck(human.check, (token) =>
         api.account.signInOptions(requests.lookUp(value.trim()), token),
       );
+      if (!mounted.current) return;
       setOffline(false);
       setOptions(found);
       // No password and no provider this server signs in with (the owner's account made by the desktop
@@ -111,6 +119,7 @@ export function AuthFlow({
       const usable = socialProvidersOn(on, Platform.OS, found.providers).length > 0;
       open(lookUpStep(found, usable, signUpHere(config.data?.cloud)), value.trim(), found);
     } catch (e) {
+      if (!mounted.current) return;
       // No connection: the e-mail stays, a quiet line says so, and the lookup tries again by itself (below).
       if (networkThrow(e)) setOffline(true);
       else if (!(e instanceof CheckCancelled)) {
@@ -119,33 +128,31 @@ export function AuthFlow({
       }
     } finally {
       looking.current = false;
-      setPending(false);
+      if (mounted.current) setPending(false);
     }
   };
 
+  const lookUpFromEffect = useEffectEvent((value?: string) => void lookUp(value));
   // Offline on the e-mail: one try every few seconds until the server answers, then on to the next step.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `lookUp` reads the e-mail as typed at each try
   useEffect(() => {
     if (!offline || !focused) return;
-    const id = setInterval(() => void lookUp(), OFFLINE_RETRY_MS);
+    const id = setInterval(() => lookUpFromEffect(), OFFLINE_RETRY_MS);
     return () => clearInterval(id);
-  }, [offline, focused, email]);
+  }, [offline, focused]);
 
   // Came with the e-mail ("Criar conta" from somewhere that knew it): straight to the next step, once the server
   // has said whether a bot check guards it.
   const lookedUp = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the e-mail it came with
   useEffect(() => {
     if (lookedUp.current || config.isPending) return;
     lookedUp.current = true;
-    if (initialEmail && isEmail(initialEmail)) void lookUp(initialEmail);
-  }, [config.isPending]);
+    if (initialEmail && isEmail(initialEmail)) lookUpFromEffect(initialEmail);
+  }, [config.isPending, initialEmail]);
 
   // Mounted under the launch splash: the keyboard comes up once the splash leaves, and again back from a step.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the splash leaves or the screen comes back
   useEffect(() => {
     if (launched && focused && !initialEmail) emailField.current?.focus();
-  }, [launched, focused]);
+  }, [launched, focused, initialEmail]);
 
   /** A provider refused: its words, and the address an unconfirmed account's refusal was for, in the field. */
   const socialRefused = (text: string, address?: string) => {
