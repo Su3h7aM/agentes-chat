@@ -97,7 +97,8 @@ export function NewIssueDialog({
   // The quick box's text; the full form keeps the description and the criteria apart.
   const [text, setText] = useState("");
   const [description, setDescription] = useState("");
-  const [criteria, setCriteria] = useState<string[]>([]);
+  const [criteria, setCriteria] = useState<{ id: number; text: string }[]>([]);
+  const nextCriterionId = useRef(0);
   const [draftCriterion, setDraftCriterion] = useState("");
   const [assignees, setAssignees] = useState<Actor[]>([]);
   const [priority, setPriority] = useState<IssuePriority>("normal");
@@ -128,11 +129,16 @@ export function NewIssueDialog({
   const expand = () => {
     const split = splitCriteria(text);
     setDescription(split.description);
-    setCriteria(split.criteria);
+    setCriteria(split.criteria.map((text) => ({ id: nextCriterionId.current++, text })));
     setWide(true);
   };
   const collapse = () => {
-    setText(joinCriteria(description, [...criteria, draftCriterion.trim()].filter(Boolean)));
+    setText(
+      joinCriteria(
+        description,
+        [...criteria.map((criterion) => criterion.text), draftCriterion.trim()].filter(Boolean),
+      ),
+    );
     setDraftCriterion("");
     setWide(false);
   };
@@ -178,7 +184,10 @@ export function NewIssueDialog({
   const submit = () => {
     if (!ready) return;
     const body = wide
-      ? { description: description.trim(), criteria: [...criteria, draftCriterion.trim()].filter(Boolean) }
+      ? {
+          description: description.trim(),
+          criteria: [...criteria.map((criterion) => criterion.text), draftCriterion.trim()].filter(Boolean),
+        }
       : splitCriteria(text);
     action.mutate(
       {
@@ -426,13 +435,15 @@ export function NewIssueDialog({
                 </DetailsSection>
                 <DetailsSection title={t("issues.criteria")} count={criteria.length || undefined}>
                   <ul className="issue-new__criteria">
-                    {criteria.map((c, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: the list is edited in place, by position
-                      <li key={i} className="issue-new__criterion">
+                    {criteria.map(({ id, text }) => (
+                      <li key={id} className="issue-new__criterion">
                         <span className="issue-new__box" aria-hidden="true" />
                         <input
-                          value={c}
-                          onChange={(e) => setCriteria((all) => all.map((x, j) => (j === i ? e.target.value : x)))}
+                          value={text}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setCriteria((all) => all.map((entry) => (entry.id === id ? { id, text: value } : entry)));
+                          }}
                           // Enter goes to the new-criterion line; only ⌘↵ or the button creates the task.
                           onKeyDown={(e) => {
                             if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
@@ -447,7 +458,7 @@ export function NewIssueDialog({
                           iconOnly
                           icon="close"
                           aria-label={t("issues.form.removeCriterion")}
-                          onClick={() => setCriteria((all) => all.filter((_, j) => j !== i))}
+                          onClick={() => setCriteria((all) => all.filter((entry) => entry.id !== id))}
                         />
                       </li>
                     ))}
@@ -461,7 +472,8 @@ export function NewIssueDialog({
                           if (e.key !== "Enter" || e.metaKey || e.ctrlKey) return;
                           e.preventDefault();
                           if (!draftCriterion.trim()) return;
-                          setCriteria((all) => [...all, draftCriterion.trim()]);
+                          const criterion = { id: nextCriterionId.current++, text: draftCriterion.trim() };
+                          setCriteria((all) => [...all, criterion]);
                           setDraftCriterion("");
                         }}
                         placeholder={t("issues.form.addCriterion")}

@@ -973,7 +973,6 @@ function RoutineRow({
       : []),
   ];
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: a mouse shortcut; the title is the keyboard way to the details
     <article
       className={cx("routine-row", selected && "routine-row--on")}
       aria-label={title}
@@ -983,11 +982,6 @@ function RoutineRow({
       data-running={running || undefined}
       data-state={r.state}
       {...entityMenu(() => [{ kind: "header", label: title }, ...entries()])}
-      onClick={(e) => {
-        // The row opens the details; its own controls don't.
-        if ((e.target as HTMLElement).closest("button, a, [role=switch], [role=menu]")) return;
-        onOpen();
-      }}
     >
       <span className="routine-row__who">
         <AgentAvatar agentId={r.agentId} name={actors.name(agent)} size="sm" running={running} />
@@ -1789,7 +1783,7 @@ function RoutineWeek({ routine: r, runs, now }: { routine: Routine; runs: Routin
     const cells = runs.flatMap((x) => {
       const at = new Date(x.at);
       const status = at >= start && at < end ? runPixelStatus(x.status) : null;
-      return status ? [status] : [];
+      return status ? [{ id: x.id, status }] : [];
     });
     return {
       key: toYmd(start),
@@ -1809,10 +1803,7 @@ function RoutineWeek({ routine: r, runs, now }: { routine: Routine; runs: Routin
           <span key={d.key} className="routine-week__day">
             <span className="routine-week__cells">
               {d.cells.length > 0 ? (
-                d.cells.map((status, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a day's runs in order, never reordered
-                  <RunMark key={i} color={color} status={status} />
-                ))
+                d.cells.map(({ id, status }) => <RunMark key={id} color={color} status={status} />)
               ) : (
                 <i className="routine-week__none" />
               )}
@@ -2710,9 +2701,7 @@ function RoutineDialog({
     setRule((r) => ({ ...r, timezone: z }));
   };
   const followsMyZone = !routine || wasUtc;
-  useEffect(() => {
-    if (followsMyZone && !zoneTouched) setRule((r) => (r.timezone === myZone ? r : { ...r, timezone: myZone }));
-  }, [myZone, followsMyZone, zoneTouched]);
+  if (followsMyZone && !zoneTouched && zone !== myZone) setRule({ ...rule, timezone: myZone });
   // The phrase was typed (its parse fills the picker); picking in the picker clears it.
   const [phraseTyped, setPhraseTyped] = useState(false);
   const pickRule = (next: RecurrenceRule) => {
@@ -2731,10 +2720,12 @@ function RoutineDialog({
   const parsed = useRuleParse(org.id, typed, open && kind === "schedule" && phraseTyped && typed.length > 0, zone);
   // A phrase the server understood fills the picker (one source of truth: the rule).
   const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
-  useEffect(() => {
-    if (parsedRule && phraseTyped) setRule((r) => ({ ...fromApiRule(parsedRule, r.start), timezone: r.timezone }));
-  }, [parsedRule]);
+  const [appliedRule, setAppliedRule] = useState<typeof parsedRule>(null);
+  const phraseRule = phraseTyped && typed === phrase.trim() ? parsedRule : null;
+  if (appliedRule !== phraseRule) {
+    setAppliedRule(phraseRule);
+    if (phraseRule) setRule({ ...fromApiRule(phraseRule, rule.start), timezone: zone });
+  }
   const apiRule = kind === "schedule" && !once ? toApiRule(rule) : null;
   const described = useRuleDescribe(org.id, open ? apiRule : null);
   const info = described.data?.ok ? described.data : null;

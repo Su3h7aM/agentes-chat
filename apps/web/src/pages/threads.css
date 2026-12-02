@@ -96,6 +96,19 @@
   display: grid;
   place-items: center;
 }
+.thread-row__name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.thread-row__lead,
+.thread-row__actions {
+  z-index: 1;
+}
+.thread-row__resolved {
+  position: relative;
+  z-index: 1;
+}
 .thread-row__face {
   display: grid;
   place-items: center;

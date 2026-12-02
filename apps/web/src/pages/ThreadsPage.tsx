@@ -123,8 +123,12 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     setQ("");
   };
   // A new tab or filter starts a new selection.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the list's filters change
-  useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, mine, query]);
+  const selectionScope = JSON.stringify(filters);
+  const [previousScope, setPreviousScope] = useState(selectionScope);
+  if (previousScope !== selectionScope) {
+    setPreviousScope(selectionScope);
+    if (picked.size) setPicked(new Set());
+  }
   // Esc clears the selection (the details dialog closes itself first).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -474,16 +478,11 @@ function ThreadRow({
       </button>
     ) : null;
   return (
-    // biome-ignore lint/a11y: a mouse shortcut to the thread; the title button is the keyboard way
     <article
       className={cx("thread-row", open && "is-open", picked && "is-picked")}
       aria-label={title}
       data-dim={thread.state !== "open" || undefined}
       data-unread={unread > 0 || undefined}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, a, [role=checkbox], [role=menu]")) return;
-        onOpen();
-      }}
     >
       {/* Who carries the thread; the checkbox takes its place on hover or while selecting. */}
       <span className="thread-row__lead">
