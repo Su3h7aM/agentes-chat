@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
+import { useLatest } from "../latest";
 import { PeerFace, type PeerLook, peerWorking } from "../peers";
 import { SlideThumb } from "./SlideThumb";
 import { useBoxSize } from "./useBoxSize";
@@ -84,8 +85,7 @@ export function Rail(props: RailProps) {
       : THUMB_W;
   const press = useRef<{ id: string; x: number; y: number; pointer: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const dragRef = useRef<Drag | null>(null);
-  dragRef.current = drag;
+  const dragRef = useLatest(drag);
   /** The click that ends a drag doesn't also pick the slide. */
   const swallow = useRef(false);
   const count = deck.slides.length;

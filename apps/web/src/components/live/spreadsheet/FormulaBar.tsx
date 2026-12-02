@@ -29,7 +29,21 @@ export interface FormulaBarProps {
   onBlurInput?(): void;
 }
 
-export function FormulaBar(props: FormulaBarProps) {
+export function FormulaBar({
+  address,
+  onJump,
+  onLeave,
+  value,
+  spans,
+  editable,
+  inputRef,
+  boxRef,
+  onFocusInput,
+  onText,
+  onCaret,
+  onKeyDown,
+  onBlurInput,
+}: FormulaBarProps) {
   const { t } = useTranslation();
   const [typing, setTyping] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
@@ -40,11 +54,11 @@ export function FormulaBar(props: FormulaBarProps) {
         aria-label={t("live.sheet.nameBox")}
         title={t("live.sheet.nameBox")}
         aria-invalid={wrong || undefined}
-        value={typing ?? props.address}
+        value={typing ?? address}
         spellCheck={false}
         autoComplete="off"
         onFocus={(e) => {
-          setTyping(props.address);
+          setTyping(address);
           e.currentTarget.select();
         }}
         onChange={(e) => {
@@ -58,16 +72,16 @@ export function FormulaBar(props: FormulaBarProps) {
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            if (props.onJump(typing ?? "")) {
+            if (onJump(typing ?? "")) {
               setTyping(null);
-              props.onLeave();
+              onLeave();
             } else {
               setWrong(true);
             }
           } else if (e.key === "Escape") {
             e.preventDefault();
             setTyping(null);
-            props.onLeave();
+            onLeave();
           }
         }}
       />
@@ -75,21 +89,21 @@ export function FormulaBar(props: FormulaBarProps) {
       <span className="sheet-bar__fx" title={t("live.sheet.fx")}>
         <Icon name="formula" size={18} label={t("live.sheet.fx")} />
       </span>
-      <div ref={props.boxRef} className="sheet-bar__field">
+      <div ref={boxRef} className="sheet-bar__field">
         <FormulaInput
-          ref={props.inputRef}
+          ref={inputRef}
           boxClassName="sheet-bar__fx-box"
           className="sheet-bar__input"
           aria-label={t("live.sheet.formula")}
-          value={props.value}
-          spans={props.spans}
-          readOnly={!props.editable}
+          value={value}
+          spans={spans}
+          readOnly={!editable}
           wrap="off"
-          onFocus={props.onFocusInput}
-          onBlur={props.onBlurInput}
-          onText={props.onText}
-          onCaret={props.onCaret}
-          onKeyDown={props.onKeyDown}
+          onFocus={onFocusInput}
+          onBlur={onBlurInput}
+          onText={onText}
+          onCaret={onCaret}
+          onKeyDown={onKeyDown}
         />
       </div>
     </div>
