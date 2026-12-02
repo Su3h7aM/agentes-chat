@@ -87,6 +87,11 @@
   gap: var(--space-2);
   padding: 6px var(--menu-item-px);
 }
+/* The date field is the engine's own: in our type, not the platform's (GTK's UI font in WebKitGTK). */
+.search-box__date input {
+  font: inherit;
+  color: var(--ink);
+}
 .search-box__none {
   margin: 0;
   padding: 6px var(--menu-item-px);
