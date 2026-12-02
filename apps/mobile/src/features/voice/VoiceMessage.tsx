@@ -180,12 +180,13 @@ export function VoiceClip({
   const [broken, setBroken] = useState(false);
 
   // A recycled row takes on another message.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the row shows another recording
-  useEffect(() => {
+  const [recording, setRecording] = useState({ clipId, rowKey });
+  if (clipId !== recording.clipId || rowKey !== recording.rowKey) {
+    setRecording({ clipId, rowKey });
     setGone(expired.has(clipId) || expiredAtStart);
     setOpen(opened.has(rowKey));
     setBroken(false);
-  }, [clipId, rowKey]);
+  }
   // The wave follows its clip's place on every tick without a render (the UI thread draws it), from wherever it stands
   // as the row is drawn (a clip that kept playing while its row was away included); never under a scrubbing finger.
   useEffect(() => {

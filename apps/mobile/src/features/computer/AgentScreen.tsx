@@ -260,9 +260,11 @@ export function AgentScreen({
     if (ready) web.current?.call("set", { connect, mode });
   }, [ready, connect, mode]);
   // Opened again (back in front, a state that let it): the page tries afresh, and so does what its cover says.
-  useEffect(() => {
+  const [wasConnected, setWasConnected] = useState(connect);
+  if (connect !== wasConnected) {
+    setWasConnected(connect);
     if (connect) setFailed(null);
-  }, [connect]);
+  }
 
   const s = useSharedValue(0.25);
   const x = useSharedValue(0);
@@ -364,9 +366,7 @@ export function AgentScreen({
   const words = askControlWords(status, Boolean(f?.browser), Boolean(run));
   // Watching, a tap on the screen asks before control and reaches nothing there; the question stays until Cancelar.
   const offer = live && !inControl && !switching && !status?.controllerUserId && !waiting && canTakeOver;
-  useEffect(() => {
-    if (!offer) setAsking(false);
-  }, [offer]);
+  if (!offer && asking) setAsking(false);
 
   // Pressed through a `Button` or the dock's `PressScale`, which give the press's haptic.
   const take = async () => {

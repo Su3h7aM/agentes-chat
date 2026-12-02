@@ -98,11 +98,11 @@ export function ComputerScreen({ agentId }: { agentId: string }) {
  */
 function useReadyFlash(stage: PhoneStage | null) {
   const [flashing, setFlashing] = useState(false);
-  const was = useRef(stage);
-  useEffect(() => {
-    if (was.current === "preparing" && stage && stage !== "preparing" && stage !== "held") setFlashing(true);
-    was.current = stage;
-  }, [stage]);
+  const [lastStage, setLastStage] = useState(stage);
+  if (stage !== lastStage) {
+    setLastStage(stage);
+    if (lastStage === "preparing" && stage && stage !== "held") setFlashing(true);
+  }
   useEffect(() => {
     if (!flashing) return;
     const id = setTimeout(() => setFlashing(false), READY_FLASH_MS);

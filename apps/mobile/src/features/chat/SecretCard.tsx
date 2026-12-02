@@ -81,9 +81,9 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const person = dir.memberById.get(r.requestedForUserId)?.name ?? t("channel.unknownPerson");
   const pending = r.status === "pending" && !expired;
   // It ended (an event, its deadline, a refusal): what was typed goes with the field.
-  useEffect(() => {
+  if (value !== "") {
     if (!pending) setValue("");
-  }, [pending]);
+  }
 
   const done = (res: SecretRequest) => {
     asks?.settle(r.id);

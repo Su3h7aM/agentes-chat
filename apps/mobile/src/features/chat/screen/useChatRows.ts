@@ -20,7 +20,7 @@ import { handedReportsShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { talkFolds } from "@agenteschat/client/lib/talk-line";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { markRowId, receiptMessageId } from "../agent-receipts";
 import { buildRows, inTimeOrder, keepSameRows, sameItems } from "../logic";
@@ -339,12 +339,11 @@ export function useShownRows({ rows, unseen, focused }: { rows: Row[]; unseen: U
   // person scrolls moved every message under it.
   const [placedDivider, setPlacedDivider] = useState<string | null>(null);
   const dividerKey = placedDivider ?? unseen.firstKey;
-  useEffect(() => {
-    if (unseen.firstKey && !placedDivider) setPlacedDivider(unseen.firstKey);
-  }, [unseen.firstKey, placedDivider]);
-  useEffect(() => {
+  if (placedDivider !== null) {
     if (!focused) setPlacedDivider(null);
-  }, [focused]);
+  } else if (focused && unseen.firstKey) {
+    setPlacedDivider(unseen.firstKey);
+  }
   // Each row object as it was when nothing in it changed (`keepSameRows`): the list redraws the rows that did.
   const shownRef = useRef<readonly Row[]>([]);
   const shownRows = useMemo(() => {

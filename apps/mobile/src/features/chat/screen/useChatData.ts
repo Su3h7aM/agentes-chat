@@ -152,9 +152,11 @@ export function useChatData({
   // before the server's page lands, that short page read as the conversation's start, for good. A full page since says
   // there is more above it.
   const topFull = (top.data?.length ?? 0) >= MESSAGES_PAGE;
-  useEffect(() => {
+  const [previousPage, setPreviousPage] = useState({ topFull, olderCount: older.length });
+  if (topFull !== previousPage.topFull || older.length !== previousPage.olderCount) {
+    setPreviousPage({ topFull, olderCount: older.length });
     if (topFull && older.length === 0) setOlderDone(false);
-  }, [topFull, older.length]);
+  }
   // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
   // pages come as the person scrolls down, until they reach it.
   const [gap, setGap] = useState(false);

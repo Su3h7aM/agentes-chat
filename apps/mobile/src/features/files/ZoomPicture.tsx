@@ -110,9 +110,9 @@ export function ZoomPicture({
   const [tries, setTries] = useState(0);
   // Zoomed in while in sight: the full picture, not one downscaled to the screen; the copy again once out of sight.
   const [sharp, setSharp] = useState(false);
-  useEffect(() => {
+  if (sharp) {
     if (!active) setSharp(false);
-  }, [active]);
+  }
   const zoomChanged = useCallback(
     (now: boolean) => {
       if (now) setSharp(true);
