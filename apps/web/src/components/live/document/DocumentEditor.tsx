@@ -20,7 +20,6 @@ import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
 import { LiveMeta } from "../LiveHeader";
-import { useLatest } from "../latest";
 import { PeerFace, usePeerLooks } from "../peers";
 import { redoWith, richUndo, undoWith } from "../rich/undo";
 import { DrivePicker } from "../slides/DrivePicker";
@@ -326,20 +325,30 @@ export function DocumentEditor(props: LiveEditorProps) {
       const fitting = pictures.filter((f) => f.size <= MAX_IMAGE_BYTES);
       if (fitting.length < pictures.length) toast.show(t("live.doc.image.tooBig"), "error");
       setUploading((n) => n + fitting.length);
-      for (const file of fitting) {
-        try {
-          const asset = await api.live.uploadAsset(orgId, fileId, file);
-          run(insertDocImage(asset.id, altOf(file.name)));
-        } catch (error) {
-          toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-        } finally {
-          setUploading((n) => n - 1);
-        }
+      const view = viewRef.current;
+      const images = await Promise.all(
+        fitting.map(async (file) => {
+          try {
+            const asset = await api.live.uploadAsset(orgId, fileId, file);
+            return insertDocImage(asset.id, altOf(file.name));
+          } catch (error) {
+            toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
+            return null;
+          } finally {
+            setUploading((n) => n - 1);
+          }
+        }),
+      );
+      if (viewRef.current === view) {
+        for (const insert of images) if (insert) run(insert);
       }
     },
     [readOnly, api, orgId, fileId, run, toast, t, i18n.language],
   );
-  const uploadRef = useLatest(upload);
+  const uploadRef = useRef(upload);
+  useLayoutEffect(() => {
+    uploadRef.current = upload;
+  }, [upload]);
 
   const fromDrive = async (picked: Artifact) => {
     setDriveOpen(false);
@@ -356,7 +365,6 @@ export function DocumentEditor(props: LiveEditorProps) {
 
   // ── The editor ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: made once per document and mode; the rest is read live
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -366,7 +374,6 @@ export function DocumentEditor(props: LiveEditorProps) {
     if (!undoManager.trackedOrigins.has(ySyncPluginKey)) undoManager.trackedOrigins.add(ySyncPluginKey);
     const undo = undoWith(undoManager);
     const redo = redoWith(undoManager);
-    const missing = t("live.doc.image.missing");
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -381,7 +388,14 @@ export function DocumentEditor(props: LiveEditorProps) {
         hint: () => latest.current.t("live.doc.placeholder"),
       }),
       editable: () => !latest.current.readOnly,
-      nodeViews: { image: (node) => new ImageView(node, assetUrl, missing) },
+      nodeViews: {
+        image: (node) =>
+          new ImageView(
+            node,
+            (asset) => latest.current.assetUrl?.(asset) ?? "",
+            latest.current.t("live.doc.image.missing"),
+          ),
+      },
       clipboardTextParser: (text, $context, plain) => pastedText(text, $context, plain),
       handlePaste: (_view, event) => {
         const files = imageFiles(event.clipboardData);
@@ -430,7 +444,9 @@ export function DocumentEditor(props: LiveEditorProps) {
         blur(v) {
           room.setLocal({ mode: "viewing" });
           // After the blur settles (a press on "Ask Atlas" keeps the focus here).
-          requestAnimationFrame(() => tell(v));
+          requestAnimationFrame(() => {
+            if (viewRef.current === v) tell(v);
+          });
           return false;
         },
       },
@@ -444,7 +460,7 @@ export function DocumentEditor(props: LiveEditorProps) {
       if (viewRef.current === view) viewRef.current = null;
       if (!room.destroyed) room.setLocal({ mode: "viewing" });
     };
-  }, [fragment, room, readOnly]);
+  }, [fragment, room, readOnly, agentCaret, tell]);
 
   // Undo and redo follow the file's history (this person's own steps).
   useEffect(() => {
@@ -475,8 +491,9 @@ export function DocumentEditor(props: LiveEditorProps) {
         // Its caret's element exists before the editor draws it, so its face is in it from the first frame.
         agentCaret(clientId);
       });
-      for (const id of [...agentHosts.current.keys()]) {
-        if (!next.some((a) => a.clientId === id)) agentHosts.current.delete(id);
+      const clients = new Set(next.map((agent) => agent.clientId));
+      for (const id of agentHosts.current.keys()) {
+        if (!clients.has(id)) agentHosts.current.delete(id);
       }
       setAgents((was) =>
         was.length === next.length &&
@@ -514,7 +531,6 @@ export function DocumentEditor(props: LiveEditorProps) {
   }, [followed, onStopFollowing]);
 
   // A message's line about this document: its words (else its block) selected, brought into view, lit a moment.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per click (its key)
   useEffect(() => {
     const view = viewRef.current;
     if (!view || !reveal) return;
@@ -551,7 +567,7 @@ export function DocumentEditor(props: LiveEditorProps) {
       if (viewRef.current === view) view.dispatch(view.state.tr.setMeta(revealKey, null));
     }, REVEAL_MS);
     return () => clearTimeout(id);
-  }, [reveal?.key]);
+  }, [reveal]);
 
   // ── Fonts (ADR 0220 §3, §8) ───────────────────────────────────────────────────────────────────────────────────
 
