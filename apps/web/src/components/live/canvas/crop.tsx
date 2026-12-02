@@ -26,7 +26,7 @@ export function CropOverlay({
   const full = fullImageBox(shape);
   const whole = boxToScreen(cam, full);
   const win = boxToScreen(cam, rect);
-  const start = (handle: Handle | "move") => (e: PointerEvent<HTMLElement>) => {
+  const start = (handle: Handle | "move", e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     e.stopPropagation();
     e.preventDefault();
@@ -53,7 +53,7 @@ export function CropOverlay({
         className="cnv-crop__window"
         data-crop-part="move"
         style={box(win)}
-        onPointerDown={start("move")}
+        onPointerDown={(e) => start("move", e)}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
@@ -73,7 +73,7 @@ export function CropOverlay({
             className="cnv-over__handle cnv-crop__handle"
             data-crop-part={h}
             data-pos={h}
-            onPointerDown={start(h)}
+            onPointerDown={(e) => start(h, e)}
             onPointerMove={move}
             onPointerUp={end}
             onPointerCancel={end}

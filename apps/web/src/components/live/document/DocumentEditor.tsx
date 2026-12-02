@@ -20,6 +20,7 @@ import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
 import { LiveMeta } from "../LiveHeader";
+import { useLatest } from "../latest";
 import { PeerFace, usePeerLooks } from "../peers";
 import { redoWith, richUndo, undoWith } from "../rich/undo";
 import { DrivePicker } from "../slides/DrivePicker";
@@ -338,8 +339,7 @@ export function DocumentEditor(props: LiveEditorProps) {
     },
     [readOnly, api, orgId, fileId, run, toast, t, i18n.language],
   );
-  const uploadRef = useRef(upload);
-  uploadRef.current = upload;
+  const uploadRef = useLatest(upload);
 
   const fromDrive = async (picked: Artifact) => {
     setDriveOpen(false);

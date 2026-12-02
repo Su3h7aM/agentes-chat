@@ -43,13 +43,16 @@ export function useSheetPeers(
   reduced: boolean,
 ): { marks: RangeMark[]; tags: GridTag[] } {
   const looks = usePeerLooks();
+  /** Each peer's range and since when, as the effect below keeps it. */
   const moved = useRef(new Map<number, { key: string; at: number }>());
+  /** What `moved` held when it last changed, for the render to read (a ref is never read while drawing). */
+  const [stamps, setStamps] = useState<ReadonlyMap<number, { key: string; at: number }>>(() => new Map());
   const [fades, setFades] = useState<RangeMark[]>([]);
-  const [, setTick] = useState(0);
+  /** The time the render goes by: it moves when a tag's quiet while is up, never inside the render. */
+  const [now, setNow] = useState(() => Date.now());
 
   const marks: RangeMark[] = [];
   const tags: GridTag[] = [];
-  const now = Date.now();
   const placed: { id: number; key: string; range: GridRange; color: string; agent: boolean }[] = [];
   if (sheet && source) {
     for (const peer of peers) {
@@ -64,7 +67,7 @@ export function useSheetPeers(
       placed.push({ id: peer.clientId, key, range, color: look.color, agent: agent && working });
       // An agent's cursor says who it is (`SheetCursors`); a person's range gets their name.
       if (agent) continue;
-      const last = moved.current.get(peer.clientId);
+      const last = stamps.get(peer.clientId);
       const recent = last?.key === key ? now - last.at < TAG_MS : true;
       tags.push({
         id: String(peer.clientId),
@@ -82,6 +85,7 @@ export function useSheetPeers(
     const at = Date.now();
     const gone: RangeMark[] = [];
     const seen = new Set<number>();
+    let changed = false;
     for (const p of placed) {
       seen.add(p.id);
       const last = moved.current.get(p.id);
@@ -96,11 +100,17 @@ export function useSheetPeers(
         });
       }
       moved.current.set(p.id, { key: p.key, at });
+      changed = true;
     }
-    for (const id of [...moved.current.keys()]) if (!seen.has(id)) moved.current.delete(id);
+    for (const id of [...moved.current.keys()]) {
+      if (seen.has(id)) continue;
+      moved.current.delete(id);
+      changed = true;
+    }
+    if (changed) setStamps(new Map(moved.current));
     if (gone.length) setFades((list) => [...list, ...gone]);
     // Tags hide once their owner has been still a while.
-    const hide = setTimeout(() => setTick((n) => n + 1), TAG_MS + 50);
+    const hide = setTimeout(() => setNow(Date.now()), TAG_MS + 50);
     return () => clearTimeout(hide);
   }, [signature, reduced]);
 

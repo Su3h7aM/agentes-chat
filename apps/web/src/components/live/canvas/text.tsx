@@ -1,6 +1,6 @@
 import type { PeerUser } from "@agenteschat/live/awareness";
 import { type ShapeView, shapeTextFragment } from "@agenteschat/live/canvas";
-import { type CSSProperties, useCallback, useEffect, useRef } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { usePeerLooks } from "../peers";
 import { RichText, RichView } from "../rich";
@@ -30,7 +30,9 @@ export function CanvasRich({
   const fragment = editing && !env.readOnly ? shapeTextFragment(env.room.doc, shape.id) : null;
   const id = shape.id;
   const done = useRef(env.doneEditing);
-  done.current = env.doneEditing;
+  useLayoutEffect(() => {
+    done.current = env.doneEditing;
+  }, [env.doneEditing]);
 
   // The box closing for any reason (Esc, a press elsewhere, the shape gone) says how tall its words came out.
   useEffect(() => {

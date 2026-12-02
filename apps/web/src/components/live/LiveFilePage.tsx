@@ -28,7 +28,7 @@ import {
   useMatchMedia,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
 import { useFileShare } from "@/components/artifacts/ShareDialog";
@@ -77,6 +77,22 @@ export interface LiveFileSearch extends LiveEditorSearch {
  * narrow by the conversation beside it folds the same way (`usePageRoom`).
  */
 export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
+
+const bannerFormats = new Map<string, Intl.DateTimeFormat>();
+/** The saved version's day and time, in the reader's language (one formatter each, built once). */
+function bannerFormat(language: string): Intl.DateTimeFormat {
+  let format = bannerFormats.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, {
+      day: "numeric",
+      month: "short",
+      hour: clockHour(language),
+      minute: "2-digit",
+    });
+    bannerFormats.set(language, format);
+  }
+  return format;
+}
 
 /** The editor of each kind; a kind this build has none for says so instead of opening. */
 const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
@@ -176,7 +192,10 @@ export function LiveFilePage({
   // Whom the person follows: their presence says so, and the island shows while they are here.
   const following = followId === null ? null : (peers.find((p) => p.clientId === followId) ?? null);
   const followedName = useRef<string | null>(null);
-  if (following) followedName.current = looks(following.user).name;
+  const followingName = following ? looks(following.user).name : null;
+  useEffect(() => {
+    if (followingName) followedName.current = followingName;
+  }, [followingName]);
   useEffect(() => {
     live.room?.setLocal({ following: followId ?? undefined });
   }, [live.room, followId]);
@@ -224,13 +243,13 @@ export function LiveFilePage({
     onSearch({ present: true });
   };
   const presenting = Boolean(search.present);
+  const endPresenting = useEffectEvent(() => {
+    if (!document.fullscreenElement && presenting) onSearch({ present: undefined });
+  });
   useEffect(() => {
-    const onChange = () => {
-      if (!document.fullscreenElement && presenting) onSearch({ present: undefined });
-    };
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, [presenting, onSearch]);
+    document.addEventListener("fullscreenchange", endPresenting);
+    return () => document.removeEventListener("fullscreenchange", endPresenting);
+  }, []);
   useEffect(() => {
     if (!presenting && document.fullscreenElement && document.fullscreenElement === pageRef.current) {
       void document.exitFullscreen?.().catch(() => {});
@@ -279,8 +298,11 @@ export function LiveFilePage({
   );
   const selected = selectionKey(selection);
   // Another selection: what was asked about before ("Variações" on one picture) gives way to it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selection's key stands for it
-  useEffect(() => setAsked(null), [selected]);
+  const [askedAt, setAskedAt] = useState(selected);
+  if (askedAt !== selected) {
+    setAskedAt(selected);
+    setAsked(null);
+  }
   const about = previewing ? null : asked ? asked.selection : selection && selected !== dropped ? selection : null;
   const [prefill, setPrefill] = useState<{ text: string; key: number } | null>(null);
   const [quoted, setQuoted] = useState<{ text: string; key: number } | null>(null);
@@ -593,16 +615,7 @@ function VersionBanner({
   const versions = useArtifactVersions(org.id, fileId);
   const at = versions.data?.find((v) => v.version === version)?.createdAt;
   const today = at ? dayLabel(t, i18n.language, at) === t("common.today") : false;
-  const when = at
-    ? today
-      ? formatTime(i18n.language, at)
-      : new Intl.DateTimeFormat(i18n.language, {
-          day: "numeric",
-          month: "short",
-          hour: clockHour(i18n.language),
-          minute: "2-digit",
-        }).format(new Date(at))
-    : null;
+  const when = at ? (today ? formatTime(i18n.language, at) : bannerFormat(i18n.language).format(new Date(at))) : null;
   return (
     <div className="lf-banner" role="status">
       <span className="lf-banner__words">

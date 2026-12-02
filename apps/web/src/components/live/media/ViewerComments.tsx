@@ -5,7 +5,16 @@ import { MAX_PREVIEW_BYTES } from "@agenteschat/client/lib/files";
 import { formatPercent } from "@agenteschat/client/lib/format";
 import { Button, ComposerStart, cx } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { FileView, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
@@ -289,8 +298,10 @@ export function ViewerComments({
   );
 
   // The draft as the send reads it (the conversation calls `prepareAbout` as the message goes).
-  const draftNow = useRef<Draft | null>(null);
-  draftNow.current = draft;
+  const draftNow = useRef(draft);
+  useLayoutEffect(() => {
+    draftNow.current = draft;
+  }, [draft]);
   /** The comment's pictures go up as its message goes; it goes without them when they can't (the agent reads the file). */
   const prepareAbout = useCallback(
     async (about: LiveSelection): Promise<LiveSelection> => {

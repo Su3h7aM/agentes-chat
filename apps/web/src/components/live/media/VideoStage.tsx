@@ -53,12 +53,17 @@ export function VideoStage({
   const nameOf = usePinAuthor();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
-  const overlay = useRef<HTMLDivElement | null>(null);
   const [stage, setStage] = useState({ w: 0, h: 0 });
   const [ratio, setRatio] = useState(16 / 9);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [drag, setDrag] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null);
+  const [drag, setDrag] = useState<{
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    rect: DOMRect;
+  } | null>(null);
+  /** Lets go of the metadata listener on the video it was put on, when the video changes or goes. */
+  const unsized = useRef<(() => void) | null>(null);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -73,11 +78,14 @@ export function VideoStage({
 
   const onVideo = useCallback(
     (el: HTMLVideoElement | null) => {
+      unsized.current?.();
+      unsized.current = null;
       video.current = el;
       if (el) {
         const sized = () => el.videoWidth && el.videoHeight && setRatio(el.videoWidth / el.videoHeight);
         sized();
         el.addEventListener("loadedmetadata", sized);
+        unsized.current = () => el.removeEventListener("loadedmetadata", sized);
       }
       onHandle?.(
         el
@@ -121,21 +129,21 @@ export function VideoStage({
     e.stopPropagation();
     video.current?.pause();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ from: { x: e.clientX, y: e.clientY }, to: { x: e.clientX, y: e.clientY } });
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDrag({ from: { x: e.clientX, y: e.clientY }, to: { x: e.clientX, y: e.clientY }, rect });
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag) setDrag({ from: drag.from, to: { x: e.clientX, y: e.clientY } });
+    if (drag)
+      setDrag({ from: drag.from, to: { x: e.clientX, y: e.clientY }, rect: e.currentTarget.getBoundingClientRect() });
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
-    const r = overlay.current?.getBoundingClientRect();
-    const mark = r ? markOf(drag.from, { x: e.clientX, y: e.clientY }, r) : null;
+    const mark = markOf(drag.from, { x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect());
     setDrag(null);
     const v = video.current;
     if (v) onMark(mark, v.currentTime, v);
   };
-  const r = drag ? overlay.current?.getBoundingClientRect() : null;
-  const dragging = drag && r ? markOf(drag.from, drag.to, r) : null;
+  const dragging = drag ? markOf(drag.from, drag.to, drag.rect) : null;
 
   const markers =
     duration > 0
@@ -193,9 +201,7 @@ export function VideoStage({
           // A comment's pictures are this video's frame: drawn from another origin, they couldn't be read back.
           crossOrigin="anonymous"
         >
-          {/* biome-ignore lint/a11y/noStaticElementInteractions: Comment's marking surface; the keys stay the player's */}
           <div
-            ref={overlay}
             className="mf-overlay"
             data-active={marks.tool === "comment" || undefined}
             onPointerDown={onPointerDown}
