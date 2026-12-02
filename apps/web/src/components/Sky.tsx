@@ -33,8 +33,7 @@ import {
   workspaceInk,
   workspaceTones,
 } from "@agenteschat/ui";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -107,6 +106,12 @@ function greetingSky(hour: SkyHour): SkyOptions {
   };
 }
 
+/** Marks a workspace's greeting as closed, so no other channel opened this page load shows it again. */
+function closeGreeting(orgId: string) {
+  const g = greetings.get(orgId);
+  if (g) g.closed = true;
+}
+
 /**
  * The day's greeting, on the first channel opened on a new day: a card standing on the composer (the page's
  * `.channel__floor`), over the conversation and never in its flow, so nothing in it moves when the card comes or goes.
@@ -145,10 +150,9 @@ export function ChannelWelcome({
   // floats over it comes down with it. With reduced motion it only fades.
   const close = () => {
     if (greeting.closed) return;
-    greeting.closed = true;
-    const card = box.current;
-    const floor = dock.current;
-    if (!card || !floor || typeof floor.animate !== "function") return setClosed(true);
+    closeGreeting(org.id);
+    const el = box.current;
+    if (!el || typeof el.animate !== "function") return setClosed(true);
     const gone = () => setClosed(true);
     // First its shadow leaves the composer (the cut closes on the composer's edge), then the card goes behind it.
     const leaving = reduced
@@ -283,10 +287,11 @@ export function AgentCover({
   at?: number;
   clear?: Clear;
 }) {
-  const host = useRef<HTMLDivElement>(null);
+  // The element lives in state, so the pool (read on every frame) never touches a ref during render.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
-    <div className="agp-cover__sky" data-busy={busy || undefined} aria-hidden="true" ref={host}>
-      <PixelSky options={agentCoverOptions(color, { busy, clear, pool: facePool(host, clear, at) })} />
+    <div className="agp-cover__sky" data-busy={busy || undefined} aria-hidden="true" ref={setHost}>
+      <PixelSky options={agentCoverOptions(color, { busy, clear, pool: facePool({ current: host }, clear, at) })} />
     </div>
   );
 }
@@ -617,8 +622,10 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
   // Eases toward the new level frame by frame (at once with reduced motion, followed as it changes, as the sky does).
   const reduced = usePrefersReducedMotion();
   const level = useRef({ now: target, target });
-  level.current.target = target;
-  if (reduced) level.current.now = target;
+  useLayoutEffect(() => {
+    level.current.target = target;
+    if (reduced) level.current.now = target;
+  }, [target, reduced]);
   const opts: SkyOptions = {
     pixel: 4,
     surface: "--side",
@@ -752,8 +759,10 @@ export function OnboardingHorizon({ progress, clear }: { progress: number; clear
   const target = 0.45 + 0.4 * Math.max(0, Math.min(1, progress));
   const reduced = usePrefersReducedMotion();
   const level = useRef({ now: target, target });
-  level.current.target = target;
-  if (reduced) level.current.now = target;
+  useLayoutEffect(() => {
+    level.current.target = target;
+    if (reduced) level.current.now = target;
+  }, [target, reduced]);
   const opts: SkyOptions = {
     pixel: 4,
     surface: "--side",

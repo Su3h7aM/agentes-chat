@@ -222,6 +222,54 @@ export function ChangeAvatarDialog({ open, onClose }: { open: boolean; onClose: 
 const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
+ * The moves on the draft that outlive a render: the remembered look of each build (to come back to it) and the shuffle,
+ * which runs a few faces on the large portrait before it lands. A pick during a shuffle wins: its last face would replace it.
+ */
+function useMoves(
+  open: boolean,
+  draft: PersonRecipe,
+  apply: (next: PersonRecipe) => void,
+  setTrying: (trying: Partial<PersonRecipe> | null) => void,
+) {
+  const looks = useRef<Partial<Record<PersonBuild, PersonRecipe>>>({});
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    if (open) looks.current = {};
+  }, [open]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
+  const wear = (next: PersonRecipe) => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+    apply(next);
+  };
+  const set = (field: PersonField, value: string) => wear({ ...draft, [field]: value });
+  const setBuild = (to: PersonBuild) => {
+    if (to === draft.build) return;
+    looks.current[draft.build] = draft;
+    wear(switchBuild(draft, to, looks.current[to]));
+  };
+  const shuffle = () => {
+    const end = randomPerson(Math.random(), draft.build);
+    if (timer.current) clearInterval(timer.current);
+    if (calm()) return wear(end);
+    let n = 0;
+    timer.current = setInterval(() => {
+      n += 1;
+      if (n < 7) return setTrying(randomPerson(Math.random(), draft.build));
+      if (timer.current) clearInterval(timer.current);
+      timer.current = null;
+      wear(end);
+    }, 55);
+  };
+  return { set, setBuild, shuffle };
+}
+
+/**
  * "Your avatar", from the question's "Build an avatar": the person builds a pixel portrait (ADR 0166). Masculine or Feminine picks what is offered (cuts,
  * clothes, earrings, what goes around the neck and on the head; Beard on one, makeup on the other), each option is the
  * person's own portrait wearing it, and pointing at one tries it on the large portrait. A photo is one link away.
@@ -247,53 +295,27 @@ export function AvatarBuilderDialog({
   /** The option under the pointer, tried on the large portrait. */
   const [trying, setTrying] = useState<Partial<PersonRecipe> | null>(null);
   const [pop, setPop] = useState(0);
-  const looks = useRef<Partial<Record<PersonBuild, PersonRecipe>>>({});
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
-
   // Opens on the portrait the person has now, else on the plain start.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as it opens
-  useEffect(() => {
-    if (!open) return;
-    setDraft(recipeOfUrl(mine) ?? PERSON_DEFAULT);
-    setTab("face");
-    setAll(false);
-    setTrying(null);
-    looks.current = {};
-  }, [open]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearInterval(timer.current);
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft(recipeOfUrl(mine) ?? PERSON_DEFAULT);
+      setTab("face");
+      setAll(false);
+      setTrying(null);
+    }
+  }
+  const { set, setBuild, shuffle } = useMoves(
+    open,
+    draft,
+    (next) => {
+      setDraft(next);
+      setTrying(null);
+      setPop((n) => n + 1);
     },
-    [],
+    setTrying,
   );
-
-  const wear = (next: PersonRecipe) => {
-    // A pick during a shuffle wins: its last face would replace it.
-    if (timer.current) clearInterval(timer.current);
-    timer.current = null;
-    setDraft(next);
-    setTrying(null);
-    setPop((n) => n + 1);
-  };
-  const set = (field: PersonField, value: string) => wear({ ...draft, [field]: value });
-  const setBuild = (to: PersonBuild) => {
-    if (to === draft.build) return;
-    looks.current[draft.build] = draft;
-    wear(switchBuild(draft, to, looks.current[to]));
-  };
-  const shuffle = () => {
-    const end = randomPerson(Math.random(), draft.build);
-    if (timer.current) clearInterval(timer.current);
-    if (calm()) return wear(end);
-    let n = 0;
-    timer.current = setInterval(() => {
-      n += 1;
-      if (n < 7) return setTrying(randomPerson(Math.random(), draft.build));
-      if (timer.current) clearInterval(timer.current);
-      timer.current = null;
-      wear(end);
-    }, 55);
-  };
 
   const save = useMutation({
     mutationFn: async () => {

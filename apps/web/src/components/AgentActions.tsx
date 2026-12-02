@@ -255,16 +255,13 @@ function CopyHookButton({ action: a }: { action: AgentAction }) {
   const agent = useDirectory(org.id).agentById.get(a.agentId);
   const routineId = hookToCopy(a, { userId: me.user.id, managesRoutines: managesRoutinesOf(agent) });
   if (!routineId) return null;
-  const copy = async () => {
+  const copy = () => {
     setBusy(true);
-    try {
-      const hook = await api.routines.hook(org.id, routineId);
-      await copyText(hook.url, () => toast.show(t("routines.webhookCopied")));
-    } catch (error) {
-      toast.show(errorMessage(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
+    return api.routines
+      .hook(org.id, routineId)
+      .then((hook) => copyText(hook.url, () => toast.show(t("routines.webhookCopied"))))
+      .catch((error) => toast.show(errorMessage(t, error), "error"))
+      .finally(() => setBusy(false));
   };
   return (
     <span className="ag-rc__extra">
