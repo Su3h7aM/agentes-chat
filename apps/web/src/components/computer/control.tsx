@@ -250,6 +250,7 @@ export function HandBackFoot({
   };
   return (
     <fieldset
+      ref={keepFocus}
       className="brw-ac__foot brw-ac__fail brw-ac__back"
       aria-label={title}
       style={{ margin: 0, minInlineSize: 0, borderInline: 0, borderBlockEnd: 0 }}
