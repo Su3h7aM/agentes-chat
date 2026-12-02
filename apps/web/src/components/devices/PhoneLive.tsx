@@ -18,8 +18,10 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -70,11 +72,15 @@ export function PhoneLive({
   const { org, me } = useOrg();
   const toast = useToast();
   const createSocket = useContext(SocketFactoryContext);
-  const [mode, setMode] = useState<DesktopMode>("watch");
-  const [view, setView] = useState<PhoneScreenState>("connecting");
+  const [{ mode, round }, setConnection] = useState<{ mode: DesktopMode; round: number }>({ mode: "watch", round: 0 });
+  const [status, setStatus] = useState<{ stream: string; view: PhoneScreenState }>();
   const [shown, setShown] = useState(false);
   const [shape, setShape] = useState(PHONE_SHAPE);
-  const [round, setRound] = useState(0);
+  const retryStream = useCallback(() => setConnection((current) => ({ ...current, round: current.round + 1 })), []);
+  const switchMode = useCallback(
+    (next: DesktopMode) => setConnection((current) => ({ mode: next, round: current.round + 1 })),
+    [],
+  );
   const [full, setFull] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -84,7 +90,6 @@ export function PhoneLive({
   const name = p.name;
   const s = p.status;
   const controller = personInControl(s);
-  const inControl = mode === "control" && view === "live";
   const mayTake = mayTakePhone(p, me.user.id);
   const agent = s.kind === "in_use" && s.agentId ? (s.agentName ?? name) : null;
   const person = s.kind === "in_use" && s.userName ? firstName(s.userName) : null;
@@ -94,19 +99,24 @@ export function PhoneLive({
 
   // A phone that can't show opens nothing (offline, or waiting on its person): the list says when that changes.
   const away = phoneScreenAway(p);
-  // `t`, `toast` and the names only word a close: a new socket for them would drop the screen for nothing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  const active = p.mayUse && !away;
+  const stream = `${org.id}:${p.id}:${mode}:${round}`;
+  if (!active && status) setStatus(undefined);
+  const view = active && status?.stream === stream ? status.view : "connecting";
+  const inControl = mode === "control" && view === "live";
+  const showRefusal = useEffectEvent((reason: NonNullable<ReturnType<typeof phoneCloseState>["control"]>) => {
+    toast.show(
+      controlRefusalText(t, reason, { host, name, agent: agent ?? name }),
+      reason === "lost" ? "success" : "error",
+    );
+  });
   useEffect(() => {
-    if (!sees || away) return;
+    if (!active) return;
+    const setView = (view: PhoneScreenState) => setStatus({ stream, view });
     let done = false;
     let pictured = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    // A new stream (control taken, given back) shows nothing of its own until its first picture: an iPhone's test
-    // helper starts in several seconds, and input before then would go nowhere.
-    setView("connecting");
-    const socket = createSocket(
-      phoneScreenUrl(window.location, { orgId: org.id, phoneId: p.id, mode, session: sessionId }),
-    );
+    const socket = createSocket(phoneScreenUrl(window.location, { orgId: org.id, phoneId: p.id, mode, session: sessionId }));
     (socket as unknown as WebSocket).binaryType = "arraybuffer";
     socketRef.current = socket;
     socket.onmessage = (ev) => {
@@ -114,7 +124,8 @@ export function PhoneLive({
       void createImageBitmap(new Blob([ev.data]))
         .then((bitmap) => {
           const canvas = canvasRef.current;
-          if (!done && canvas) {
+          try {
+            if (done || !canvas) return;
             if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
               canvas.width = bitmap.width;
               canvas.height = bitmap.height;
@@ -122,11 +133,14 @@ export function PhoneLive({
             }
             canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
             attempts.current = 0;
-            pictured = true;
-            setShown(true);
-            setView("live");
+            if (!pictured) {
+              pictured = true;
+              setShown(true);
+              setView("live");
+            }
+          } finally {
+            bitmap.close();
           }
-          bitmap.close();
         })
         .catch(() => undefined)
         .finally(() => {
@@ -141,28 +155,25 @@ export function PhoneLive({
       });
       // A watcher meets these only when the phone itself can't be used: opening again at once would loop.
       if (next.control && mode === "control") {
-        toast.show(
-          controlRefusalText(t, next.control, { host, name, agent: agent ?? name }),
-          next.control === "lost" ? "success" : "error",
-        );
-        setMode("watch");
+        showRefusal(next.control);
+        switchMode("watch");
         return;
       }
       if (next.control) return setView("unavailable");
       setView(next.state);
-      if (next.retry === "now") setRound((r) => r + 1);
-      else if (next.retry === "later")
-        retry = setTimeout(() => setRound((r) => r + 1), desktopRetryMs(attempts.current++));
+      if (next.retry === "now") retryStream();
+      else if (next.retry === "later") retry = setTimeout(retryStream, desktopRetryMs(attempts.current++));
     };
     return () => {
       done = true;
       clearTimeout(retry);
       socket.onclose = null;
       socket.onmessage = null;
+      down.current = null;
       socket.close(1000);
       socketRef.current = null;
     };
-  }, [createSocket, org.id, p.id, sees, away, mode, round, sessionId]);
+  }, [createSocket, org.id, p.id, active, mode, stream, retryStream, switchMode, sessionId]);
 
   useEffect(() => {
     const onChange = () => setFull(document.fullscreenElement === stageRef.current);
@@ -195,7 +206,8 @@ export function PhoneLive({
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     // Keys on the stage's own buttons (Back, Home) stay theirs.
-    if (!inControl || e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!inControl || e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing)
+      return;
     const key = KEYS[e.key];
     if (key) send({ type: "key", key });
     else if (e.key.length === 1) send({ type: "text", text: e.key });
@@ -209,11 +221,11 @@ export function PhoneLive({
 
   const action =
     mode === "control" ? (
-      <Button size="sm" icon="undo" onClick={() => setMode("watch")}>
+      <Button size="sm" icon="undo" onClick={() => switchMode("watch")}>
         {t("devices.screen.give")}
       </Button>
     ) : mayTake && view === "live" && !controller ? (
-      <Button size="sm" icon="pointer" onClick={() => setMode("control")}>
+      <Button size="sm" icon="pointer" onClick={() => switchMode("control")}>
         {t("devices.screen.take")}
       </Button>
     ) : null;
@@ -286,7 +298,7 @@ export function PhoneLive({
               <strong>{cover.title}</strong>
               {cover.text && <span>{cover.text}</span>}
               {cover.retry && (
-                <Button size="sm" onClick={() => setRound((r) => r + 1)}>
+                <Button size="sm" onClick={() => retryStream()}>
                   {t("common.retry")}
                 </Button>
               )}

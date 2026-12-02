@@ -88,16 +88,18 @@ function Wrap({
   onClick: (e: React.MouseEvent) => void;
   children: ReactNode;
 }) {
-  return inline ? (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keeps the card's own click away from its buttons
-    <span className="ac-acts" onClick={onClick} onKeyDown={() => {}}>
+  const Element = inline ? "span" : "div";
+  return (
+    <Element
+      role="group"
+      className={inline ? "ac-acts" : "nt-steprow ac-acts"}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+      }}
+    >
       {children}
-    </span>
-  ) : (
-    // biome-ignore lint/a11y/noStaticElementInteractions: keeps the row's own click away from its buttons
-    <div className="nt-steprow ac-acts" onClick={onClick} onKeyDown={() => {}}>
-      {children}
-    </div>
+    </Element>
   );
 }
 
