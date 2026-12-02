@@ -272,6 +272,7 @@ import { useApi } from "@/api/context";
 import {
   anchorShift,
   anchorsScroll,
+  isWebKitGTK,
   listMover,
   needsManualAnchor,
   type RestoredAnchor,
@@ -664,7 +665,7 @@ type DrawnPool = { rows: Set<Element>; top: number };
 /**
  * Tracks whether a WebKitGTK smooth-wheel animation may currently be gliding on the scroller.
  * Writing `el.scrollTop` during `ScrollAnimationSmooth` aborts the remaining wheel delta, so
- * non-urgent layout work above the viewport waits for `scrollend` or two quiet animation frames.
+ * non-urgent layout work above the viewport waits for `scrollend` or a quiet period.
  */
 type WheelGlide = {
   active: boolean;
@@ -1548,7 +1549,9 @@ function ChannelView({
   const gapRef = useRef(gap);
   gapRef.current = gap;
   const [newerLoading, setNewerLoading] = useState(false);
-  const manualAnchor = needsManualAnchor();
+  const webKitGTK = isWebKitGTK();
+  const manualAnchor = webKitGTK || needsManualAnchor();
+  const drawRowsAhead = manualAnchor && !webKitGTK;
   const restoredAnchor = useRef<RestoredAnchor | null>(null);
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
@@ -1869,7 +1872,7 @@ function ChannelView({
   // Newest at the bottom: follow new messages and streaming text while the person is at the
   // bottom; if they scrolled up, the round button at the top right leads back instead of jumping.
   const scroller = useRef<HTMLElement>(null);
-  // Rows drawn ahead and the scroll position they were drawn for, shared by `drawNear` and `ProgressiveAnchor`.
+  // Rows drawn ahead and the scroll position they were drawn for, shared with `ProgressiveAnchor`.
   const drawnPool = useRef<DrawnPool>({ rows: new Set<Element>(), top: 0 });
   const wheelGlide = useRef<WheelGlide>({
     active: false,
@@ -2277,8 +2280,7 @@ function ChannelView({
       const urgentMargin = Math.max(300, Math.round(el.clientHeight * 0.5));
       const hasRunway = hasDrawnRunwayAbove(el, drawn.rows, urgentMargin);
       if (!force && Math.abs(top - drawn.top) < 600 && hasRunway) return;
-      // On WebKitGTK, writing `scrollTop` mid-smooth-wheel animation aborts the remaining wheel delta.
-      // While safe drawn runway remains above the viewport, defer topping up until `scrollend` / wheel idle.
+      // While drawn rows remain above the viewport, wait for the wheel to stop before writing `scrollTop`.
       if (!force && wheelGlide.current.active && hasRunway) {
         if (!idleDrawQueued) {
           idleDrawQueued = true;
@@ -2291,17 +2293,14 @@ function ChannelView({
         return;
       }
       drawn.top = top;
-      // On WebKitGTK, ResizeObserver runs after the frame that draws newly un-skipped rows paints, so any
-      // placeholder→real growth above the viewport would visibly jump for one frame and snap back on the next.
-      // Capture a stable visible anchor before `drawAhead` and restore it synchronously before paint, then seed
-      // `heights` from the already-fresh layout so `hold` never double-applies the same growth.
+      // Restore the visible row before paint when placeholders grow above it. Record the new heights so
+      // the resize observer only compensates for later changes.
       const reading = !stick.current && Date.now() >= autoScrollUntil.current;
       const anchor = reading ? visibleAnchor(el, { skipClipped: skipUnmeasuredClipped }) : null;
       const { added, removed } = drawAhead(el, Math.max(DRAW_AHEAD, el.clientHeight), drawn.rows, {
         lockHeights: true,
       });
-      // Reads before the `scrollTop` write below: the new rows' heights come from the one layout the anchor's
-      // restore reads too (WebKitGTK would lay out again for reads after the write). Scrolling changes no height.
+      // Read the new heights before writing `scrollTop` so they share the anchor's layout pass.
       if (heights) {
         for (const row of added) {
           if (row instanceof HTMLElement) {
@@ -2322,14 +2321,17 @@ function ChannelView({
         }
       }
     };
-    const drawNear = () => {
+    const onScroll = () => {
+      if (!drawRowsAhead && !wheelGlide.current.active) return;
       const top = el.scrollTop;
-      if (top > anchorEdge) anchorEdge = top;
-      else if (anchorEdgeFrame === 0 && typeof requestAnimationFrame === "function") {
-        anchorEdgeFrame = requestAnimationFrame(() => {
-          anchorEdgeFrame = 0;
-          anchorEdge = el.scrollTop;
-        });
+      if (drawRowsAhead) {
+        if (top > anchorEdge) anchorEdge = top;
+        else if (anchorEdgeFrame === 0 && typeof requestAnimationFrame === "function") {
+          anchorEdgeFrame = requestAnimationFrame(() => {
+            anchorEdgeFrame = 0;
+            anchorEdge = el.scrollTop;
+          });
+        }
       }
       if (wheelGlide.current.active) {
         if (wheelGlide.current.sameTask) {
@@ -2340,7 +2342,7 @@ function ChannelView({
           armWheelFallback();
           // After a wheel glide finishes, top up the drawn buffer even if the step was shorter than 600px,
           // so the reader starts every step with a full drawn runway above the viewport.
-          if (!idleDrawQueued && Math.abs(top - drawn.top) >= 200) {
+          if (drawRowsAhead && !idleDrawQueued && Math.abs(top - drawn.top) >= 200) {
             idleDrawQueued = true;
             cancelIdleDraw = whenWheelIdle(() => {
               idleDrawQueued = false;
@@ -2350,12 +2352,10 @@ function ChannelView({
           }
         }
       }
-      runDrawNear(false);
+      if (drawRowsAhead) runDrawNear(false);
     };
-    // Background pre-measurement for unmeasured initial rows above the viewport on manual anchoring:
-    // lays out 13-row slices closest-to-viewport first while idle, locks each row's exact content-box height
-    // into `contain-intrinsic-block-size`, and drops `data-drawn` before paint so offscreen rows cost zero
-    // rasterization while eliminating both placeholder jumps and mid-scroll `scrollTop` writes.
+    // With skipped rows, measure a slice above the viewport while idle. Keep its real height so the
+    // browser can skip the row again without moving the reader's place.
     let premeasureFrame = 0;
     let premeasureTimer: ReturnType<typeof setTimeout> | undefined;
     let cancelPremeasureWait: (() => void) | null = null;
@@ -2438,7 +2438,8 @@ function ChannelView({
       if (moreAbove) schedulePremeasure();
     };
     const schedulePremeasure = () => {
-      if (premeasureStopped || premeasureScheduled || !heights || typeof requestAnimationFrame !== "function") return;
+      if (premeasureStopped || premeasureScheduled || !drawRowsAhead || typeof requestAnimationFrame !== "function")
+        return;
       premeasureScheduled = true;
       premeasureFrame = requestAnimationFrame(() => {
         premeasureFrame = 0;
@@ -2455,8 +2456,10 @@ function ChannelView({
       finishWheelGlide();
     };
     if (heights) {
-      el.addEventListener("scroll", drawNear, { passive: true });
+      el.addEventListener("scroll", onScroll, { passive: true });
       el.addEventListener("scrollend", onScrollEnd, { passive: true });
+    }
+    if (drawRowsAhead) {
       seedVisibleMeasured();
       schedulePremeasure();
     }
@@ -2479,13 +2482,12 @@ function ChannelView({
         return;
       }
       const widthNow = el.clientWidth;
-      if (widthNow > 0 && lastClientWidth > 0 && widthNow !== lastClientWidth) {
+      if (drawRowsAhead && widthNow > 0) {
+        if (lastClientWidth > 0 && widthNow !== lastClientWidth) {
+          clearLockedRowHeights(el);
+          schedulePremeasure();
+        } else if (drawn.rows.size === 0 && el.scrollHeight > el.clientHeight) schedulePremeasure();
         lastClientWidth = widthNow;
-        clearLockedRowHeights(el);
-        schedulePremeasure();
-      } else if (widthNow > 0) {
-        lastClientWidth = widthNow;
-        if (drawn.rows.size === 0 && el.scrollHeight > el.clientHeight) schedulePremeasure();
       }
       const saved = restoredAnchor.current;
       restoredAnchor.current = null;
@@ -2498,14 +2500,16 @@ function ChannelView({
         if (!(target instanceof HTMLElement) || target.parentElement !== el) continue;
         const before = heights.get(target);
         const after = target.offsetHeight;
-        const wasMeasured = measuredRows.has(target) || isRowHeightLocked(target);
+        const wasMeasured = !drawRowsAhead || measuredRows.has(target) || isRowHeightLocked(target);
         heights.set(target, after);
         // Laid out whole once: it may be skipped now, at the height it remembers (layout.css).
-        if (before === undefined) target.dataset.sized = "";
+        if (drawRowsAhead && before === undefined) target.dataset.sized = "";
         if (before !== undefined && before !== after) {
           // If a row's locked height changed while drawn/visible (e.g. "Ver mais", card load), refresh its lock.
-          if (target.classList.contains("ac-msg") && isRowHeightLocked(target)) lockRowHeights([target]);
-          if (target.classList.contains("ac-msg") && after > 0) measuredRows.add(target);
+          if (drawRowsAhead && target.classList.contains("ac-msg")) {
+            if (isRowHeightLocked(target)) lockRowHeights([target]);
+            if (after > 0) measuredRows.add(target);
+          }
           if (reading && !restored) {
             listTop ??= el.getBoundingClientRect().top - scrollTop;
             resized.push({
@@ -2560,7 +2564,7 @@ function ChannelView({
                 if (node instanceof Element) {
                   ro.observe(node);
                   if (
-                    heights &&
+                    drawRowsAhead &&
                     node.classList.contains("ac-msg") &&
                     !node.hasAttribute(DRAWN) &&
                     !isRowHeightLocked(node)
@@ -2581,14 +2585,14 @@ function ChannelView({
       finishWheelGlide();
       restoredAnchor.current = null;
       clearTimeout(later);
-      el.removeEventListener("scroll", drawNear);
+      el.removeEventListener("scroll", onScroll);
       el.removeEventListener("scrollend", onScrollEnd);
       ro.disconnect();
       mo?.disconnect();
       for (const row of drawn.rows) row.removeAttribute(DRAWN);
       drawn.rows.clear();
     };
-  }, [isMember, manualAnchor]);
+  }, [isMember, manualAnchor, drawRowsAhead]);
   const lastKey = timeline.at(-1)?.key;
   const previousLastKey = useRef(lastKey);
   /** The person asked for the end (the round button, "Fim da resposta", a correction sent). */
@@ -2868,10 +2872,10 @@ function ChannelView({
     return true;
   }
 
+  const wheelFollowQueued = useRef(false);
   // Any new page of data (first load, refetch, cache → server) re-pins while at the bottom,
   // without waiting for observers (some environments have none).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the data changes
-  const wheelFollowQueued = useRef(false);
   useLayoutEffect(() => {
     if (!stick.current || Date.now() < autoScrollUntil.current) return;
     if (wheelGlide.current.active) {
@@ -3692,6 +3696,7 @@ function ChannelView({
                             ref={scroller}
                             className="channel__messages"
                             data-manual-anchor={manualAnchor ? "" : undefined}
+                            data-webkit-gtk={webKitGTK ? "" : undefined}
                             data-look={look.style}
                             data-faces={look.faces ? undefined : "false"}
                             data-wallpaper={wallpaper?.wallpaper.kind}
@@ -3894,7 +3899,7 @@ function ChannelView({
                                   wheelGlide={wheelGlide}
                                   whenWheelIdle={whenWheelIdle}
                                   prependedPage={joined ?? undefined}
-                                  drawnPool={manualAnchor ? drawnPool : undefined}
+                                  drawnPool={drawRowsAhead ? drawnPool : undefined}
                                 />
                                 {repliesPending && (
                                   <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
@@ -4456,14 +4461,9 @@ class ProgressiveAnchor extends Component<{
       return;
     }
     if (!anchor) return;
-    // A page committed at the 56px placeholder height (`content-visibility`) cannot know how tall it is: its rows
-    // would grow after paint and move the reader's row once per row. Drawn, every row of the page has its real
-    // height now, so the one restore below lands on a truthful list. Once that frame finishes rendering and the
-    // browser records each row's real height (`contain-intrinsic-size: auto`), far rows are let go without shrinking.
-    // If WebKitGTK ever hitches on laying out a full 50-row page at once, the fallback is drawing it in two or three
-    // chunks over consecutive frames, each above the viewport with its own anchor; one commit is enough today.
+    // Reveal skipped rows before restoring the anchor so their actual sizes are included in the correction.
     let joined: Element[] | null = null;
-    if (pageArrived && prependedPage) {
+    if (pageArrived && prependedPage && !el.hasAttribute("data-webkit-gtk")) {
       const ids = new Set(prependedPage.map((m) => m.id));
       joined = [];
       let lastJoined: Element | null = null;
@@ -4486,8 +4486,7 @@ class ProgressiveAnchor extends Component<{
         joined.push(boundary);
       }
     }
-    // Lock each newly joined row's real content-box height immediately from the already-fresh layout so
-    // `drawNear` and `scheduleRelease` never let WebKitGTK shrink it back to placeholder.
+    // Preserve each newly joined row's measured height when draw-ahead releases it.
     if (joined && drawnPool) lockRowHeights(joined);
     if (joined && joined.length > 0) this.scheduleRelease(el, joined, drawnPool);
     const beforeTop = el.scrollTop;
@@ -4537,8 +4536,8 @@ class ProgressiveAnchor extends Component<{
     this.pendingReleases.add(cancel);
     // `contain-intrinsic-size: auto` records each row's real height during the frame's rendering (after animation
     // callbacks), so releasing waits for a task after that frame. Where manual anchoring is active (`drawnPool`),
-    // re-lock each released row's exact content-box height in `contain-intrinsic-block-size` right before dropping
-    // `data-drawn` so WebKitGTK never shrinks `scrollHeight` even if its native remembered size was dropped.
+    // re-lock each released row's exact content-box height in `contain-intrinsic-block-size` before dropping
+    // `data-drawn` in case the browser has lost the remembered height.
     frame = requestAnimationFrame(() => {
       timer = setTimeout(() => {
         this.pendingReleases.delete(cancel);
