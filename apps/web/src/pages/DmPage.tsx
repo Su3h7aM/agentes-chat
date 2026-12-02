@@ -113,7 +113,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         ? t("dm.subtitle", { role, owner })
         : t("dm.subtitleNoOwner", { role })
     : undefined;
-  const header = ({
+  const dmHeader = ({
     onSearch,
     side,
     searching,
@@ -186,7 +186,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         createdAt: "",
       }}
       chrome={{
-        header,
+        header: dmHeader,
         composerTarget: name,
         ...(rightHand && agent
           ? {

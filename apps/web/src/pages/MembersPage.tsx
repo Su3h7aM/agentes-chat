@@ -105,22 +105,21 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const api = useApi();
   const [giving, setGiving] = useState(false);
   const [mail, setMail] = useState<{ lost: RoleMailLoss[]; answer: (yes: boolean) => void } | null>(null);
-  const giveRoles = async (m: Person, roleIds: string[]) => {
+  const giveRoles = (m: Person, roleIds: string[]) => {
     const added = roleIds.filter((id) => !(m.roleIds ?? []).includes(id));
     setGiving(true);
-    try {
-      const lost = (await Promise.all(added.map((id) => api.roles.mailLoss(org.id, id, [m.userId])))).flat();
-      const yes = lost.length === 0 || (await new Promise<boolean>((answer) => setMail({ lost, answer })));
-      if (!yes) return;
-      setRolesOf.mutate(
-        { userId: m.userId, roleIds, ...(added.length ? { mailLossSeen: lost.map((x) => x.accountId) } : {}) },
-        { onError: (e) => toast.show(errorText(t, e), "error") },
-      );
-    } catch (e) {
-      toast.show(errorText(t, e), "error");
-    } finally {
-      setGiving(false);
-    }
+    return Promise.all(added.map((id) => api.roles.mailLoss(org.id, id, [m.userId])))
+      .then(async (lists) => {
+        const lost = lists.flat();
+        const yes = lost.length === 0 || (await new Promise<boolean>((answer) => setMail({ lost, answer })));
+        if (!yes) return;
+        setRolesOf.mutate(
+          { userId: m.userId, roleIds, ...(added.length ? { mailLossSeen: lost.map((x) => x.accountId) } : {}) },
+          { onError: (e) => toast.show(errorText(t, e), "error") },
+        );
+      })
+      .catch((e: unknown) => toast.show(errorText(t, e), "error"))
+      .finally(() => setGiving(false));
   };
   // The filter's values: `owner`, or a role's id.
   const people = useMemo(

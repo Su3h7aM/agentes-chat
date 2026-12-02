@@ -503,18 +503,17 @@ function PlanOnlyMe({ n }: { n: AppNotification }) {
   const [busy, setBusy] = useState(false);
   const accountId = n.source.accountId;
   if (!accountId || n.doneAt) return null;
-  const onlyMe = async () => {
+  const onlyMe = () => {
     setBusy(true);
-    try {
-      await api.machines.setAccountServes(org.id, accountId, "owner");
-      toast.show(t("notifications.planServes.done"), "success");
-      for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
-        void qc.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
+    return api.machines
+      .setAccountServes(org.id, accountId, "owner")
+      .then(() => {
+        toast.show(t("notifications.planServes.done"), "success");
+        for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
+          void qc.invalidateQueries({ queryKey: key });
+      })
+      .catch((error: unknown) => toast.show(errorText(t, error), "error"))
+      .finally(() => setBusy(false));
   };
   return (
     <div className="nt-steprow">
@@ -535,18 +534,17 @@ function PlanTakeBack({ n }: { n: AppNotification }) {
   const [busy, setBusy] = useState(false);
   const accountId = n.source.accountId;
   if (!accountId || n.doneAt) return null;
-  const take = async (agentId?: string) => {
+  const take = (agentId?: string) => {
     setBusy(true);
-    try {
-      await api.machines.takeBackPlan(org.id, accountId, agentId);
-      toast.show(t("notifications.planLent.done"), "success");
-      for (const key of [keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
-        void qc.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
+    return api.machines
+      .takeBackPlan(org.id, accountId, agentId)
+      .then(() => {
+        toast.show(t("notifications.planLent.done"), "success");
+        for (const key of [keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
+          void qc.invalidateQueries({ queryKey: key });
+      })
+      .catch((error: unknown) => toast.show(errorText(t, error), "error"))
+      .finally(() => setBusy(false));
   };
   return (
     <div className="nt-steprow">
@@ -1469,10 +1467,7 @@ export function NotificationsPage({
       {
         onSuccess: (res) => {
           setReplying(null);
-          setDrafts((d) => {
-            const { [n.id]: _, ...others } = d;
-            return others;
-          });
+          setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== n.id)));
           markRead(n);
           const name = nameOf(t, dir, n.actors[0]);
           if (res.kind === "question") {

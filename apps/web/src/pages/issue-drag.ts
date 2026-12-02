@@ -780,6 +780,14 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
   return api;
 }
 
+/** What a card takes before the page's engine exists (the first render, before its layout effect made it). */
+const idleHandlers: CardHandlers = {
+  draggable: false,
+  onDragStart: (e) => e.preventDefault(),
+  onPointerDown: () => {},
+  onKeyDown: () => {},
+};
+
 /**
  * The page's side: where each card goes while one moves (`entries`), how many each group shows, the group a card
  * would land in, the props of a card (`card`), and the line a screen reader hears (`live`).
@@ -796,23 +804,27 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
   useLayoutEffect(() => {
     optionsRef.current = options;
   });
-  const [engine] = useState(() =>
-    createEngine<T>({
-      root,
-      options: () => optionsRef.current,
-      move: () => moveRef.current,
-      // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
-      setMove: (next) => {
-        const value = typeof next === "function" ? next(moveRef.current) : next;
-        moveRef.current = value;
-        setMove(value);
-      },
-      say: setLive,
-    }),
-  );
-  useEffect(() => engine.attach(), [engine]);
-  useLayoutEffect(() => engine.settle(move));
-  useEffect(() => engine.hold(move), [engine, move]);
+  // Made once the page is mounted (before it paints): it reads the root and the latest options and move as it acts.
+  const [engine, setEngine] = useState<ReturnType<typeof createEngine<T>> | null>(null);
+  useLayoutEffect(() => {
+    setEngine(
+      createEngine<T>({
+        root,
+        options: () => optionsRef.current,
+        move: () => moveRef.current,
+        // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
+        setMove: (next) => {
+          const value = typeof next === "function" ? next(moveRef.current) : next;
+          moveRef.current = value;
+          setMove(value);
+        },
+        say: setLive,
+      }),
+    );
+  }, []);
+  useEffect(() => engine?.attach(), [engine]);
+  useLayoutEffect(() => engine?.settle(move));
+  useEffect(() => engine?.hold(move), [engine, move]);
 
   const itemOf = (id: string) => {
     for (const g of options.groups) {
@@ -873,7 +885,7 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
     /** A card's `data-slot` in a group. */
     slot: (item: T, group: string) => slotKey(item.id, group, options.repeats),
     /** A card's handlers: the same object every render for the same card in the same group. */
-    card: (item: T, group: string) => engine.handlers(item.id, group),
+    card: (item: T, group: string) => engine?.handlers(item.id, group) ?? idleHandlers,
   };
 }
 

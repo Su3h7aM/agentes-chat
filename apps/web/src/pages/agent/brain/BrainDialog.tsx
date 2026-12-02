@@ -233,10 +233,8 @@ function BrainFlow({
   };
 
   // A link to the account list opens it once, on the first screen's first showing.
-  const listAsked = useRef(at === "switch" && can("brain"));
-  useEffect(() => {
-    if (screen !== "glance") listAsked.current = false;
-  }, [screen]);
+  const [listAsked, setListAsked] = useState(at === "switch" && can("brain"));
+  if (screen !== "glance" && listAsked) setListAsked(false);
 
   // Opening it is looking at the plans: their usage is looked up again (it comes back as `machine.updated`).
   useEffect(() => {
@@ -259,6 +257,14 @@ function BrainFlow({
   const failed = (e: unknown) => {
     toast.show(keyRefusal(t, e)?.text ?? t("agentPage.work.failed"), "error");
     refresh();
+  };
+
+  /** Runs `work` with the dialog locked; a failure is said by `failed`. */
+  const locked = (work: () => Promise<void>) => {
+    setBusy(true);
+    return work()
+      .catch(failed)
+      .finally(() => setBusy(false));
   };
 
   // ── switching ──
@@ -306,8 +312,7 @@ function BrainFlow({
   const switchTo = async (row: BrainRow, fresh = false) => {
     const team = s.takesTeam(row) ? s.team.map((a) => ({ id: a.id, name: a.name })) : [];
     const from = s.currentAccount ? accountInLine(t, s.currentAccount) : (s.currentRow?.title ?? "");
-    setBusy(true);
-    try {
+    return locked(async () => {
       const before: Before = {
         brain: view.brain,
         account: view.account,
@@ -373,19 +378,14 @@ function BrainFlow({
               },
         );
       }
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** "Trocar também": the others left on the old account onto the new one, each by the server's own rules. */
   const switchTeam = async () => {
     if (!switched || switched.team.length === 0) return;
     const { row, team } = switched;
-    setBusy(true);
-    try {
+    return locked(async () => {
       // What each had, read before anything changes ("Desfazer" puts it back).
       const theirs = await Promise.all(
         team.map((a) =>
@@ -426,19 +426,14 @@ function BrainFlow({
             ? t("connectAi.doneAll", { names: namesText(t, names, 2), label: switched.said })
             : switched.line,
       });
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** "Desfazer": each agent the switch changed back to what it had, this one's computer and key too. */
   const undo = async () => {
     if (!switched) return;
     const { row, before: b, others } = switched;
-    setBusy(true);
-    try {
+    return locked(async () => {
       if (row.moves)
         await setTarget.mutateAsync({ agentId: agent.id, machineId: b.machineId === NO_COMPUTER ? null : b.machineId });
       // Only a key picked by name changed the key (and maybe the model): those go back.
@@ -461,11 +456,7 @@ function BrainFlow({
       refresh(others.map((o) => o.id));
       setSwitched(null);
       toast.show(t("agentPage.work.brain.v2.undone"));
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** A row picked to switch to: its sign-in first where it needs one, else at once. */
@@ -584,8 +575,7 @@ function BrainFlow({
     if (Object.keys(input).length === 0) return home();
     // Letting more people in on someone else's plan asks first: it spends their plan.
     if (input.onlyOwner === false && !(await asks.ask(EVERYONE_AUDIENCE)([]))) return;
-    setBusy(true);
-    try {
+    return locked(async () => {
       const result = await api.agents.setBrain(org.id, agent.id, { brain: s.kind, ...input });
       refresh();
       if (input.onlyOwner !== undefined)
@@ -601,28 +591,19 @@ function BrainFlow({
         );
       setMore(null);
       home();
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   const machineValue = machinePick ?? work.machineId;
   const machineChosen = s.runsOn.find((x) => x.machineId === machineValue);
   const saveMachine = async () => {
     if (!machineChosen) return;
-    setBusy(true);
-    try {
+    return locked(async () => {
       await setTarget.mutateAsync({ agentId: agent.id, machineId: machineChosen.machineId });
       refresh();
       toast.show(t("agentPage.work.saved.computer", { ...g, computer: s.nameOf(machineChosen.name) }));
       setMachinePick(undefined);
       home();
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   // ── "Usar em outros agentes" (ADR 0094): what is saved, each agent taking it by its own rules ──
@@ -821,7 +802,7 @@ function BrainFlow({
             {...(mayAdd ? { onAdd: () => go("add") } : {})}
             {...(signs ? { onAgain: againFrom } : {})}
             onManage={manage}
-            open={listAsked.current}
+            open={listAsked}
             disabled={busy || !can("brain")}
           />
           {accountNotes()}

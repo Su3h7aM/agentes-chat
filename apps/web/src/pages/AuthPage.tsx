@@ -343,22 +343,20 @@ export function AuthPage({
     setError(e instanceof ApiError && e.status === 429 ? t("auth.tooManyTries") : errorText(t, e));
 
   /** Who is this e-mail: the next step follows from the server's answer. */
-  const lookUp = async (value = email) => {
+  const lookUp = (value = email) => {
     setPending(true);
     setError(null);
-    try {
-      const found = await withHumanCheck(human.check, (token) =>
-        api.account.signInOptions({ email: value.trim(), ...(access ? { access } : {}) }, token),
-      );
-      setOptions(found);
-      setPassword("");
-      if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
-      else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setPending(false);
-    }
+    return withHumanCheck(human.check, (token) =>
+      api.account.signInOptions({ email: value.trim(), ...(access ? { access } : {}) }, token),
+    )
+      .then((found) => {
+        setOptions(found);
+        setPassword("");
+        if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
+        else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
+      })
+      .catch(fail)
+      .finally(() => setPending(false));
   };
 
   // Came with the e-mail (an invitation's "Entrar"): straight to the next step. Back from a refused provider, the
