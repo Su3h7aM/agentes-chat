@@ -30,15 +30,25 @@ export function PersonPortrait({
   className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const code = JSON.stringify(recipe);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `code` is the recipe by value
   useLayoutEffect(() => {
     const el = canvas.current;
     if (!el) return;
     // The box is the canvas's parent: its size says how many cells to show and how large to draw them.
-    const side = el.parentElement?.clientWidth || el.clientWidth || 36;
-    const ratio = typeof devicePixelRatio === "number" ? Math.max(1, devicePixelRatio) : 1;
-    renderPerson(el, recipe, { crop: crop ?? cropFor(side), px: side * ratio });
-  }, [code, crop]);
+    let lastSide = 0;
+    let lastRatio = 0;
+    const draw = () => {
+      const side = el.parentElement?.clientWidth || el.clientWidth || 36;
+      const ratio = typeof devicePixelRatio === "number" ? Math.max(1, devicePixelRatio) : 1;
+      if (side === lastSide && ratio === lastRatio) return;
+      lastSide = side;
+      lastRatio = ratio;
+      renderPerson(el, recipe, { crop: crop ?? cropFor(side), px: side * ratio });
+    };
+    draw();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(draw);
+    observer.observe(el.parentElement ?? el);
+    return () => observer.disconnect();
+  }, [recipe, crop]);
   return <canvas ref={canvas} className={cx("ac-portrait", className)} />;
 }

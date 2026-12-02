@@ -1,6 +1,7 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { rankedScore } from "../search";
 import { Kbd } from "./Kbd";
 import { SearchMark } from "./SearchMark";
@@ -67,14 +68,16 @@ export function CommandPalette({
 }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
-  const listId = useId();
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (open) {
       setQ("");
       setActive(0);
     }
-  }, [open]);
+  }
+  const listId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const shown = useMemo(() => [...filterPalette(items, q), ...(extra ? extra(q) : [])], [items, extra, q]);
   const current = Math.min(active, Math.max(0, shown.length - 1));
   const choose = (item: PaletteItem | undefined) => {
@@ -116,6 +119,7 @@ export function CommandPalette({
                 setActive(0);
               }}
               onKeyDown={(e) => {
+                if (composes(e.nativeEvent)) return;
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   if (shown.length === 0) return;
@@ -151,7 +155,11 @@ export function CommandPalette({
                       className={cx("ac-menu__item", "ac-palette__item")}
                       onPointerMove={() => setActive(i)}
                       onClick={() => choose(item)}
-                      onKeyDown={() => {}}
+                      onKeyDown={(e) => {
+                        if (composes(e.nativeEvent) || (e.key !== "Enter" && e.key !== " ")) return;
+                        e.preventDefault();
+                        choose(item);
+                      }}
                     >
                       <span className="ac-menu__leading ac-palette__mark">{item.mark}</span>
                       <span className="ac-palette__label">

@@ -1,5 +1,5 @@
 import { Popover as RPopover, Tabs as RTabs } from "radix-ui";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
 import {
   EMOJI_CATEGORIES,
@@ -315,11 +315,11 @@ function TabbedPicker({
   const [tab, setTab] = useState(() => readPickerTab(ids));
   // True while the first panel mounts: the panel of a tab chosen later leaves the focus on the tabs.
   const [autoFocus, setAutoFocus] = useState(true);
-  useEffect(() => setAutoFocus(false), []);
   return (
     <Tabs
       value={tab}
       onValueChange={(next) => {
+        setAutoFocus(false);
         setTab(next);
         rememberPickerTab(next);
       }}
