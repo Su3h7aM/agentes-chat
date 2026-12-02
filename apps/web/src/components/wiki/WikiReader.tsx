@@ -44,7 +44,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
-import { typingInField } from "@/lib/keys";
+import { composes, typingInField } from "@/lib/keys";
 import { type EmbedRenderer, Markdown } from "@/lib/markdown";
 import { isAttachmentName } from "@/lib/obsidian";
 import { useToast } from "@/lib/toast";
@@ -55,6 +55,18 @@ import { WikiAudienceDialog, WikiWhoSeesDialog } from "./WikiAudience";
 import { WikiBulkDeleteDialog } from "./WikiBulk";
 import { WikiFolderPicker, WikiTagsEdit } from "./WikiProps";
 import { WikiRichEditor, type WikiRichEditorHandle } from "./WikiRichEditor";
+
+/** One list formatter per language and options: making one costs far more than using it. */
+const listFormats = new Map<string, Intl.ListFormat>();
+function listFormat(locale: string, options: Intl.ListFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = listFormats.get(key);
+  if (!format) {
+    format = new Intl.ListFormat(locale, options);
+    listFormats.set(key, format);
+  }
+  return format;
+}
 
 /** The name of who wrote it, and for whom ("Theo", "Ana"). */
 function useNames() {
@@ -225,7 +237,7 @@ function useAccessLabel(p: WikiPageData) {
   const dir = useDirectory(org.id);
   const list = (names: string[]) => {
     const shown = names.length > 3 ? [...names.slice(0, 2), t("wiki.access.more", { count: names.length - 2 })] : names;
-    return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(shown);
+    return listFormat(i18n.language, { type: "conjunction" }).format(shown);
   };
   const known = (names: (string | undefined)[]) => names.filter((n): n is string => Boolean(n));
   const people = p.audience
@@ -579,7 +591,7 @@ function TitleField({
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
       onKeyDown={(e) => {
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && !composes(e.nativeEvent)) {
           e.preventDefault();
           onEnter();
         }

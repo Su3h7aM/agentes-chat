@@ -41,6 +41,7 @@ import { useQueries } from "@tanstack/react-query";
 import { type CSSProperties, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { composes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
 import { Names, useRoleNav } from "./parts";
 
@@ -156,7 +157,7 @@ export function LookDialog({
                 value={draft.name}
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !composes(e.nativeEvent)) {
                     e.preventDefault();
                     save();
                   }
@@ -321,7 +322,7 @@ export function NewRoleDialog({
               placeholder={t("rolesPage.namePlaceholder")}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !composes(e.nativeEvent)) {
                   e.preventDefault();
                   submit();
                 }

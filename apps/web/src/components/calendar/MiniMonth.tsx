@@ -1,5 +1,5 @@
 import { sameDay } from "@agenteschat/client/lib/calendar";
-import { toYmd } from "@agenteschat/client/lib/format";
+import { dateFormat, toYmd } from "@agenteschat/client/lib/format";
 import { Button, monthGrid } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,7 +27,7 @@ export function MiniMonth({
       setMonth(new Date(focus.getFullYear(), focus.getMonth(), 1));
   }
   const days = monthGrid(month);
-  const title = new Intl.DateTimeFormat(i18n.language, { month: "long", year: "numeric" }).format(month);
+  const title = dateFormat(i18n.language, { month: "long", year: "numeric" }).format(month);
   return (
     <section className="cal-mini" aria-label={t("calendar.miniMonth")}>
       <div className="cal-mini__head">
@@ -52,7 +52,7 @@ export function MiniMonth({
       <div className="cal-mini__grid">
         {days.slice(0, 7).map((d) => (
           <span key={`h${toYmd(d)}`} className="cal-mini__dow" aria-hidden="true">
-            {new Intl.DateTimeFormat(i18n.language, { weekday: "narrow" }).format(d)}
+            {dateFormat(i18n.language, { weekday: "narrow" }).format(d)}
           </span>
         ))}
         {days.map((d) => (
@@ -64,7 +64,7 @@ export function MiniMonth({
             data-today={sameDay(d, today) || undefined}
             data-busy={busy.has(toYmd(d)) || undefined}
             aria-pressed={sameDay(d, focus)}
-            aria-label={new Intl.DateTimeFormat(i18n.language, { dateStyle: "full" }).format(d)}
+            aria-label={dateFormat(i18n.language, { dateStyle: "full" }).format(d)}
             onClick={() => onPick(d)}
           >
             {d.getDate()}

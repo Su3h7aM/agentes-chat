@@ -99,7 +99,8 @@ export function CodeHomeAgent({
       now.x += (aim.x - now.x) * k;
       now.y += (aim.y - now.y) * k;
       view.draw(TILT.yaw * now.x, TILT.pitch * now.y, idlePose(t / 1000, seed).blink, (t - born) / 1000);
-      frame = seen && !document.hidden ? requestAnimationFrame(tick) : 0;
+      if (seen && !document.hidden) frame = requestAnimationFrame(tick);
+      else frame = 0;
     };
     const resume = () => {
       if (frame || !seen || document.hidden) return;

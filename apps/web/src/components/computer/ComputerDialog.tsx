@@ -53,7 +53,7 @@ import { colorOf } from "../Sky";
 import { SetupWait, useWaitReader } from "../WorkspaceComputer";
 import { CantShowCover, ScreenNotice, Stage } from "./covers";
 import { type AgentComputerView, useAgentComputer } from "./facts";
-import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture } from "./head";
+import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture, keepPicture } from "./head";
 import { KeptRunningButton } from "./KeptRunning";
 import { useOpenComputer } from "./open";
 import "./computer.css";
@@ -338,10 +338,10 @@ export function ComputerStage({
   const mine = controlledBy(f?.handoff, me.user.id);
   const watching = f ? liveSubLine(t, f, { name: agent.name, person, nowMs: now }) : t("agentComputer.sub.watching");
   // A picture kept for a view that doesn't come (a cover took the stage) is for none that comes later.
-  const keptRef = slots.picture;
+  const kept = slots.picture;
   useLayoutEffect(() => {
-    if (surface !== "screen" && surface !== "page") keptRef.current = null;
-  }, [surface, keptRef]);
+    if (surface !== "screen" && surface !== "page") keepPicture(kept, null);
+  }, [surface, kept]);
   const head: DialogHeadSlots = { ...slots, watching };
   const refused = (err: unknown) =>
     slots.say((err as { status?: number }).status === 409 ? t("browser.card.busy") : t("browser.card.openFailed"));

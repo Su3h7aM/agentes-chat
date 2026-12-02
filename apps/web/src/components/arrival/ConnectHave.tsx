@@ -9,6 +9,7 @@ import {
   pickable,
   unnamedAccount,
 } from "@agenteschat/client/lib/ai-accounts";
+import { numberFormat } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type PlanChoice, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { roomWord } from "@agenteschat/client/lib/plan-usage";
@@ -243,7 +244,7 @@ export function HaveRow({
             <i style={{ "--used": `${used}%` } as CSSProperties} />
           </span>
           <span className="arrival-have__pct">
-            {new Intl.NumberFormat(i18n.language, { style: "percent" }).format(used / 100)}
+            {numberFormat(i18n.language, { style: "percent" }).format(used / 100)}
           </span>
         </span>
       )}

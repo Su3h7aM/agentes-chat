@@ -48,8 +48,10 @@ export function useGiveRole() {
     const seen = lost.map((m) => m.accountId);
     let added = 0;
     let failed: unknown = null;
+    const byId = new Map(people.map((x) => [x.userId, x]));
+    // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: each save carries what the last one agreed
     for (const userId of userIds) {
-      const p = people.find((x) => x.userId === userId);
+      const p = byId.get(userId);
       if (!p) continue;
       try {
         await set.mutateAsync({ userId, roleIds: [...(p.roleIds ?? []), role.id], mailLossSeen: seen });

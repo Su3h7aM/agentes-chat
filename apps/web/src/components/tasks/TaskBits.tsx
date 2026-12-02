@@ -29,6 +29,7 @@ import { WaitMark } from "@/components/RequestCard";
 import { useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
+import { composes } from "@/lib/keys";
 import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
@@ -491,6 +492,7 @@ function ReasonInput({
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Enter") {
+          if (composes(e.nativeEvent)) return;
           e.preventDefault();
           onEnter();
         } else if (e.key === "Escape" && onEscape) {

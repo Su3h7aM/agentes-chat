@@ -1,6 +1,7 @@
 import { Button, Icon, Popover, SearchField } from "@agenteschat/ui";
 import { type KeyboardEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { composes } from "@/lib/keys";
 
 /** "#Processo, vendas" → ["processo", "vendas"]: the tags as the server keeps them (at most 20). */
 export const tagsOf = (text: string, base: string[] = []) =>
@@ -133,6 +134,7 @@ export function WikiTagsEdit({ tags, onChange }: { tags: string[]; onChange: (ta
     setText("");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (composes(e.nativeEvent)) return;
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
       commit();

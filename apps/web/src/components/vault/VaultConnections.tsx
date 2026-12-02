@@ -43,6 +43,18 @@ import { AccessBlock, AgentFaces, accessSentence, agentsSummary } from "./VaultA
 import { ScopeLine, VaultTile } from "./VaultItemDialog";
 import "./vault.css";
 
+/** One list formatter per language and options: making one costs far more than using it. */
+const listFormats = new Map<string, Intl.ListFormat>();
+function listFormat(locale: string, options: Intl.ListFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = listFormats.get(key);
+  if (!format) {
+    format = new Intl.ListFormat(locale, options);
+    listFormats.set(key, format);
+  }
+  return format;
+}
+
 /*
  * Settings › Vault › Connections (ADR 0144): one card per password manager the server can read. Not connected: its
  * steps and fields, from the source's own description. Connected: what it reads, how many items, when it last synced,
@@ -418,7 +430,7 @@ function SourceCard({
   const dir = useDirectory(org.id);
   const [removing, setRemoving] = useState<VaultConnection | null>(null);
   const id = `vlt-src-${source.kind}`;
-  const kinds = new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }).format(
+  const kinds = listFormat(i18n.language, { style: "long", type: "conjunction" }).format(
     source.kinds.map((k) => t(`vault.kindPlural.${k}`)),
   );
   // Out of the list at once and the dialog closes; a refusal puts it back and says why.
