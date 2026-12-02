@@ -111,7 +111,7 @@ describe("words set from the composer leave nothing selected", () => {
     const prefill = between("const handed = prefill.text;", "useEffect(() => {\n    if (focusAt)");
     expect(prefill).toContain("put(next);");
     expect(prefill).not.toContain("setText(next);");
-    expect(composer).toContain("if (!sent && value) put(joinDrafts(value, textRef.current));");
+    expect(composer).toContain("if (!sent && value && mounted.current) put(joinDrafts(value, textRef.current));");
   });
 });
 
