@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import type { AgentHolds, BrowserHandoff, DesktopPictureView, DesktopStatus } from "../api/types";
 import { handoffScreen } from "../browser";
+import { useLatest } from "../lib/latest";
 import { edit, optimistic } from "../lib/optimistic";
 import { type Seat, screenId } from "../lib/seat";
 import { useSeat } from "../lib/seat-context";
@@ -465,8 +466,7 @@ export function useBrowserScreen(
   const lost = status.error instanceof ApiError && (status.error.status === 403 || status.error.status === 404);
   const data = lost ? undefined : status.data;
   const key = data ? browserScreenKey(data) : null;
-  const keyRef = useRef(key);
-  keyRef.current = key;
+  const keyRef = useLatest(key);
   const [refusal, setRefusal] = useState<{ key: string; at: number; n: number } | null>(null);
   const [, setTick] = useState(0);
   const refusalMs = refusal ? screenRefusalMs(refusal.n) : 0;
@@ -477,14 +477,17 @@ export function useBrowserScreen(
     const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, refusal.at + refusalMs - Date.now()));
     return () => clearTimeout(timer);
   }, [refused, refusal, refusalMs]);
-  const report = useCallback((state: DesktopViewState) => {
-    const current = keyRef.current;
-    // Live again: the next refusal waits the shortest time.
-    if (state === "live") setRefusal(null);
-    else if (current !== null && previewGivesUp(state)) {
-      setRefusal((was) => ({ key: current, at: Date.now(), n: was?.key === current ? was.n + 1 : 0 }));
-    }
-  }, []);
+  const report = useCallback(
+    (state: DesktopViewState) => {
+      const current = keyRef.current;
+      // Live again: the next refusal waits the shortest time.
+      if (state === "live") setRefusal(null);
+      else if (current !== null && previewGivesUp(state)) {
+        setRefusal((was) => ({ key: current, at: Date.now(), n: was?.key === current ? was.n + 1 : 0 }));
+      }
+    },
+    [keyRef],
+  );
   const desktop = o.enabled && browserShowsDesktop(data, o) && !refused;
   const near = useLinger(o.shown, SCREEN_LINGER_MS);
   const wants = desktop && near;

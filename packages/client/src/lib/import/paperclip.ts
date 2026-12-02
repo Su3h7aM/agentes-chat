@@ -100,6 +100,7 @@ export function parse(files: ImportFile[], d: Draft) {
   }
 
   const agents = d.agents.map((a) => a.key);
+  const agentKeys = new Set(agents);
   const about = join([
     str(info.description),
     list(info.goals)
@@ -121,7 +122,7 @@ export function parse(files: ImportFile[], d: Draft) {
       continue;
     }
     // The schedule lives in the vendor sidecar; without one the routine stays behind.
-    const assignee = agents.includes(str(fm.data.assignee)) ? str(fm.data.assignee) : "";
+    const assignee = agentKeys.has(str(fm.data.assignee)) ? str(fm.data.assignee) : "";
     const triggers = list(obj(obj(vendor.routines)[m[1]]).triggers)
       .map(obj)
       .filter((t) => str(t.kind) === "schedule");

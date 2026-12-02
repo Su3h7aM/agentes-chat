@@ -223,12 +223,13 @@ export const firstTasks = (card: TeamProposalCard) =>
  */
 export function teamColumns(plan: TeamPlan) {
   const columns = new Map<string, { key: string; channel: string; fresh: boolean; agents: TeamPlan["agents"] }>();
+  const newChannels = new Set(plan.newChannels);
   for (const a of plan.agents) {
     const key = a.channel ? `#${a.channel}` : `@${a.handle}`;
     const col = columns.get(key) ?? {
       key,
       channel: a.channel,
-      fresh: a.channel !== "" && plan.newChannels.includes(a.channel),
+      fresh: a.channel !== "" && newChannels.has(a.channel),
       agents: [],
     };
     col.agents.push(a);

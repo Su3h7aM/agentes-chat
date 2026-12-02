@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useLatest } from "../lib/latest";
 import type { ConnectionStatus } from "./connection";
 
 /** A drop shorter than this shows nothing: the connection retries by itself and most drops end well before. */
@@ -33,8 +34,7 @@ export function useReconnectCause(
 ): { cause: ReconnectCause | null; recheck: () => void } {
   const [cause, setCause] = useState<ReconnectCause | null>(null);
   const [shown, setShown] = useState(false);
-  const latest = useRef(check);
-  latest.current = check;
+  const latest = useLatest(check);
   const dropped = status === "reconnecting";
   useEffect(() => {
     setShown(false);
@@ -58,6 +58,6 @@ export function useReconnectCause(
       live = false;
       clearInterval(every);
     };
-  }, [shown, ask]);
+  }, [shown, ask, latest]);
   return { cause: shown ? cause : null, recheck: () => setAsk((n) => n + 1) };
 }

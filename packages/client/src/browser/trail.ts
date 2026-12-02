@@ -86,9 +86,9 @@ export function browserTrailPages(steps: BrowserTrailStep[]): BrowserTrailPage[]
 
 /** The sites (or apps) it visited, in order of first visit ("airbnb.com.br", "google.com"). */
 export function browserTrailHosts(steps: BrowserTrailStep[]): string[] {
-  const hosts: string[] = [];
-  for (const p of browserTrailPages(steps)) if (p.host && !hosts.includes(p.host)) hosts.push(p.host);
-  return hosts;
+  const hosts = new Set<string>();
+  for (const p of browserTrailPages(steps)) if (p.host) hosts.add(p.host);
+  return [...hosts];
 }
 
 /** From its first call to its last. */

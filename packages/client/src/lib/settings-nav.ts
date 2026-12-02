@@ -47,9 +47,10 @@ export function settingsNav<T extends { id: string }>(
   short: readonly string[],
 ): { main: T[]; advanced: T[] } {
   const ids = new Set(open.map((s) => s.id));
+  const shortIds = new Set(short);
   return {
     main: short.flatMap((id) => open.filter((s) => s.id === id)),
-    advanced: open.filter((s) => !short.includes(s.id) && settingsEntry(s.id, ids, short) === s.id),
+    advanced: open.filter((s) => !shortIds.has(s.id) && settingsEntry(s.id, ids, short) === s.id),
   };
 }
 

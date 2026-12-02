@@ -74,8 +74,11 @@ export function scopeGroups(
   const groups: ScopeGroup[] = [
     { id: "builtin", ...builtinName, scopes: catalog.builtinScopes.map((s) => row(null, s)) },
   ];
+  // The first definition with an id answers for it, as `find` did.
+  const defs = new Map<string, (typeof catalog.connectors)[number]>();
+  for (const d of catalog.connectors) if (!defs.has(d.id)) defs.set(d.id, d);
   for (const c of connections.filter((x) => !x.revokedAt)) {
-    const def = catalog.connectors.find((d) => d.id === c.connector);
+    const def = defs.get(c.connector);
     if (!def) continue;
     groups.push({
       id: c.id,

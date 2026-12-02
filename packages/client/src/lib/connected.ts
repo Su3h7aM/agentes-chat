@@ -220,8 +220,10 @@ export function connectedSummary(t: TFunction, item: Pick<ConnectedItem, "server
 
 /** What changed in the GitHub organizations we reach since `before`, in a sentence; it says so when nothing did. */
 export function orgAccessChange(t: TFunction, before: readonly string[], now: readonly string[]) {
-  const added = now.filter((o) => !before.includes(o));
-  const removed = before.filter((o) => !now.includes(o));
+  const had = new Set(before);
+  const has = new Set(now);
+  const added = now.filter((o) => !had.has(o));
+  const removed = before.filter((o) => !has.has(o));
   if (added.length === 0 && removed.length === 0) return t("connectFlow.githubOrgs.same");
   return [
     added.length > 0 ? t("connectFlow.githubOrgs.added", { names: added.join(", ") }) : "",

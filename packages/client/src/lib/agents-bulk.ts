@@ -149,8 +149,7 @@ export function undoToasts(
 }
 
 /** Desfazer after a new owner: each agent it reached back on its owner, then on the AI the owner change moved. */
-export const ownersBack = (before: readonly OwnerChange[], r: AgentsBulkResult): AgentsBulkAction => ({
-  type: "owner",
-  changes: before.filter((b) => r.done.includes(b.agentId)),
-  setups: r.aiMoved ?? [],
-});
+export const ownersBack = (before: readonly OwnerChange[], r: AgentsBulkResult): AgentsBulkAction => {
+  const done = new Set(r.done);
+  return { type: "owner", changes: before.filter((b) => done.has(b.agentId)), setups: r.aiMoved ?? [] };
+};

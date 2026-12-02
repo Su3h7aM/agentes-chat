@@ -48,7 +48,8 @@ export function codeDeadline(code: Pick<SurfaceLinkCode, "expiresAt">, receivedA
  * clock and this device's may disagree.
  */
 export function newlyLinked(data: SurfaceLinks | null | undefined, before: readonly string[]): SurfaceLink | null {
-  return data?.links.find((l) => l.status === "active" && !before.includes(l.id)) ?? null;
+  const known = new Set(before);
+  return data?.links.find((l) => l.status === "active" && !known.has(l.id)) ?? null;
 }
 
 /** The surface's name for a message's `via` (its id, the name lower-cased): the server's when it matches, else the id. */
