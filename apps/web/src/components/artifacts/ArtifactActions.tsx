@@ -40,10 +40,16 @@ export function useDeleteArtifact(onDeleted?: (ids: string[]) => void) {
   };
   const restore = async (ids: string | string[]) => {
     const list = typeof ids === "string" ? [ids] : ids;
-    const restores = await Promise.allSettled(list.map((id) => api.artifacts.restore(org.id, id)));
-    const failure = restores.findLast((result) => result.status === "rejected");
-    if (failure) {
-      const failed: unknown = failure.reason;
+    // Each restore consumes workspace storage, so apply them in order against the remaining quota.
+    let failed: unknown = null;
+    for (const id of list) {
+      try {
+        await api.artifacts.restore(org.id, id);
+      } catch (err) {
+        failed = err;
+      }
+    }
+    if (failed) {
       toast.show(
         failed instanceof ApiError && failed.status === 409 ? t("artifacts.purged") : errorText(t, failed),
         "error",

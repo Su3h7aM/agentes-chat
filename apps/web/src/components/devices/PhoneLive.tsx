@@ -40,6 +40,14 @@ const KEYS: Record<string, "enter" | "delete" | "back"> = { Enter: "enter", Back
 /** A phone's screen before its first picture: a common phone's shape. */
 export const PHONE_SHAPE = { width: 9, height: 19.5 };
 
+function paintPhoneFrame(canvas: HTMLCanvasElement, bitmap: ImageBitmap) {
+  try {
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
+  } finally {
+    bitmap.close();
+  }
+}
+
 /**
  * A phone's screen live (bring your own devices): watching for whoever may use it, and control for whoever may take
  * it (`mayTakePhone`), which pauses an agent holding it until they give it back. In control a click taps, a drag
@@ -124,22 +132,21 @@ export function PhoneLive({
       void createImageBitmap(new Blob([ev.data]))
         .then((bitmap) => {
           const canvas = canvasRef.current;
-          try {
-            if (done || !canvas) return;
-            if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-              canvas.width = bitmap.width;
-              canvas.height = bitmap.height;
-              setShape({ width: bitmap.width, height: bitmap.height });
-            }
-            canvas.getContext("2d")?.drawImage(bitmap, 0, 0);
-            attempts.current = 0;
-            if (!pictured) {
-              pictured = true;
-              setShown(true);
-              setView("live");
-            }
-          } finally {
+          if (done || !canvas) {
             bitmap.close();
+            return;
+          }
+          if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            setShape({ width: bitmap.width, height: bitmap.height });
+          }
+          paintPhoneFrame(canvas, bitmap);
+          attempts.current = 0;
+          if (!pictured) {
+            pictured = true;
+            setShown(true);
+            setView("live");
           }
         })
         .catch(() => undefined)
@@ -149,6 +156,7 @@ export function PhoneLive({
     };
     socket.onclose = (ev) => {
       if (done) return;
+      done = true;
       socketRef.current = null;
       const next = phoneCloseState(ev.code, (ev as { reason?: string }).reason ?? "", {
         opening: mode === "control" && !pictured,

@@ -97,6 +97,7 @@ export function usePreviewUrl(artifactId: string, version: number, contentType: 
   const blob = useArtifactBlob(org.id, artifactId, version, enabled);
   const source = enabled ? blob.data : undefined;
   const [preview, setPreview] = useState<{ source: Blob; contentType: string; url: string }>();
+  if (preview && (preview.source !== source || preview.contentType !== contentType)) setPreview(undefined);
   useEffect(() => {
     if (!source) return;
     // Exactly the allowed type, whatever the server or the bytes say.

@@ -215,7 +215,8 @@ export function DeviceList({ label, children }: { label: string; children: React
     return () => cancelAnimationFrame(frame);
   }, []);
   return (
-    <ul className={settled ? "ac-list ac-list--settled dv-list" : "ac-list dv-list"} aria-label={label}>
+    // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics under list-style: none
+    <ul className={settled ? "ac-list ac-list--settled dv-list" : "ac-list dv-list"} role="list" aria-label={label}>
       {children}
     </ul>
   );
