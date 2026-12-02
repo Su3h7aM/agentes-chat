@@ -4,7 +4,7 @@ import { joinNames, namesText } from "@agenteschat/client/lib/format";
 import type { RoleTab } from "@agenteschat/client/lib/roles";
 import { Avatar, Chip, ChipButton, RoleMark, Tip } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import type { HTMLAttributes, ReactNode } from "react";
+import { type HTMLAttributes, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -17,6 +17,7 @@ const MARK = "\u0000";
  */
 export function Names({ names, max = 2, bold = false }: { names: readonly string[]; max?: number; bold?: boolean }) {
   const { t } = useTranslation();
+  const [reveal, setReveal] = useState(false);
   const shown = names.slice(0, max);
   const rest = names.slice(max);
   const word = (n: ReactNode, key: string) => (bold ? <b key={key}>{n}</b> : <span key={key}>{n}</span>);
@@ -34,11 +35,22 @@ export function Names({ names, max = 2, bold = false }: { names: readonly string
         if (i % 2 === 0) return p;
         if (p !== "more") return word(shown[Number(p)], `n${p}`);
         return (
-          <Tip key="more" tip={joinNames(rest, t)} look="ac-msg__note-tip ac-glass">
-            {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the tip with the other names opens on the keys' focus too */}
-            <b className="roles-names__more" tabIndex={0}>
+          <Tip key="more" button open={reveal} tip={joinNames(rest, t)} look="ac-msg__note-tip ac-glass">
+            <button
+              type="button"
+              className="roles-names__more"
+              onClick={() => setReveal((open) => !open)}
+              onBlur={() => setReveal(false)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && reveal) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setReveal(false);
+                }
+              }}
+            >
               {t("notifications.namesMore", { count: rest.length })}
-            </b>
+            </button>
           </Tip>
         );
       })}
