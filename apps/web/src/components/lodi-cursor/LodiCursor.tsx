@@ -1,7 +1,7 @@
 import { glidePoint } from "@agenteschat/client";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { gradientOf, prefersReducedMotion } from "@agenteschat/ui";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CursorMark } from "@/components/browser/AgentCursor";
 import { NAV_ID, PHONE_QUERY, useNavDrawer } from "@/components/NavDrawer";
@@ -55,9 +55,9 @@ export function LodiCursor() {
   const drawer = useNavDrawer();
   const state = useArrivals();
   const lodi = dir.agents.find(isRightHand);
+  const layer = useRef<HTMLDivElement>(null);
   const pointer = useRef<HTMLSpanElement>(null);
   const at = useRef<Point>({ x: 0, y: 0 });
-  const [shownFor, setShownFor] = useState<Arrival | null>(null);
   const active = useRef<AbortController | null>(null);
   const raf = useRef(0);
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -143,7 +143,7 @@ export function LodiCursor() {
         const box = document.querySelector<HTMLElement>(".nav-toggle")?.getBoundingClientRect();
         if (!box || box.width === 0) return;
         cursor.current.step({ ...start, instant: true });
-        setShownFor(a);
+        layer.current?.setAttribute("data-shown", "true");
         await frame();
         const target = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
         const bunches = [
@@ -167,7 +167,7 @@ export function LodiCursor() {
       }
       if (!inSight(nav, rows)) return drawIn(rows, signal);
       cursor.current.step({ ...start, instant: true });
-      setShownFor(a);
+      layer.current?.setAttribute("data-shown", "true");
       await frame();
       if (signal.aborted) return;
       // A section's button beside its title (`SidebarSection`).
@@ -191,7 +191,9 @@ export function LodiCursor() {
     };
     const finish = () => {
       clean();
-      if (!disposed) arrivals.done(a);
+      if (disposed) return;
+      layer.current?.removeAttribute("data-shown");
+      arrivals.done(a);
     };
     void run().then(finish, finish);
     const el = pointer.current;
@@ -202,6 +204,7 @@ export function LodiCursor() {
       cancelAnimationFrame(raf.current);
       clearTimeout(press.current);
       el?.classList.remove("is-press");
+      layer.current?.removeAttribute("data-shown");
       queueMicrotask(() => {
         if (active.current === stop) arrivals.done(a);
       });
@@ -211,11 +214,7 @@ export function LodiCursor() {
   if (!lodi) return null;
   const [, deep] = gradientOf(colorOf(lodi));
   return createPortal(
-    <div
-      className="lodi-cursor"
-      aria-hidden="true"
-      data-shown={(shownFor !== null && shownFor === state.waiting) || undefined}
-    >
+    <div ref={layer} className="lodi-cursor" aria-hidden="true">
       <span ref={pointer} className="brw-cur lodi-cursor__cur" style={{ "--cursor": deep } as CSSProperties}>
         <CursorMark agentId={lodi.id} name={lodi.name} />
       </span>

@@ -194,14 +194,20 @@ export function HandBackFoot({
     setWriting(false);
     keysWere.current?.focus({ preventScroll: true });
   };
+  const keepFocus = useCallback((field: HTMLFieldSetElement | null) => {
+    if (!field) return;
+    const press = (e: MouseEvent) => {
+      if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+    };
+    field.addEventListener("mousedown", press);
+    return () => field.removeEventListener("mousedown", press);
+  }, []);
   return (
     <fieldset
+      ref={keepFocus}
       className="brw-ac__foot brw-ac__fail brw-ac__back"
       aria-label={title}
       style={{ margin: 0, minInlineSize: 0, borderInline: 0, borderBlockEnd: 0 }}
-      onMouseDown={(e) => {
-        if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault();
-      }}
     >
       {hint && !warned && <p className="brw-ac__hint">{hint}</p>}
       {warned && (
