@@ -1,4 +1,4 @@
-import type { AskToJoinResult, InvitationPreview } from "@agenteschat/client";
+import type { AskToJoinResult, InvitationPreview, JoinClaim } from "@agenteschat/client";
 import { ApiError, invitationQuery, invitationStateQuery, keys, useAuthConfig, useMe } from "@agenteschat/client";
 import { authErrorText, errorCode, errorText, invitedErrorText, knownErrorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate, joinNames } from "@agenteschat/client/lib/format";
@@ -36,7 +36,16 @@ import {
 } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
@@ -71,11 +80,11 @@ export function InvitePage({ token, join = false, mail }: { token: string; join?
   if (preview.isError) return <LoadFailed retrying={preview.isFetching} retry={() => void preview.refetch()} />;
   const invitation = preview.data;
   if (!invitation) return <GoneInvitation token={token} />;
-  if (invitation.kind === "link") return <LinkInvitation token={token} preview={invitation} />;
+  if (invitation.kind === "link") return <LinkInvitation key={token} token={token} preview={invitation} />;
   // A paused or deleting workspace's invitation takes nobody, as a closed link says.
   if (invitation.closed) return <ClosedInvitation preview={invitation} />;
   if (invitation.full) return <FullWorkspace preview={invitation} />;
-  return <EmailInvitation token={token} preview={invitation} join={join} proof={mail} />;
+  return <EmailInvitation key={token} token={token} preview={invitation} join={join} proof={mail} />;
 }
 
 /* ---------- The page's parts ---------- */
@@ -610,9 +619,11 @@ function EmailInvitation({
     });
 
   // Back from a provider's sign-in started here (`?join=1`), as the invited address: accepted at once.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, on the way back
-  useEffect(() => {
+  const acceptAfterSignIn = useEffectEvent(() => {
     if (join && step === "accept") void run(() => accept());
+  });
+  useEffect(() => {
+    acceptAfterSignIn();
   }, []);
 
   const ready =
@@ -1050,7 +1061,7 @@ function LinkInvitation({ token, preview }: { token: string; preview: Invitation
   const emails = sendsEmail(useAuthConfig().data);
   const [asked, setAsked] = useState<Asked | null>(() => readAsked(token));
   // Waiting goes on while it signs in, so the page never flashes the account's own form on the way in.
-  if (asked) return <Waiting token={token} preview={preview} asked={asked} />;
+  if (asked) return <Waiting key={asked.key} token={token} preview={preview} asked={asked} />;
   // A link that took all the people it may (ADR 0184): said before anyone asks, with whom to ask for another.
   if (preview.full) return <FullLink preview={preview} />;
   if (user) return <AskAsAccount token={token} preview={preview} />;
@@ -1253,7 +1264,8 @@ function AskSteps({
   const [note, setNote] = useState("");
   const noteLimit = useTextLimit(JOIN_NOTE_MAX);
   // A code proves one address: another address starts over.
-  const [proof, setProof] = useState<{ email: string; code: string } | null>(null);
+  const proof = useRef<{ email: string; code: string } | null>(null);
+  const codeRequest = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
@@ -1267,6 +1279,7 @@ function AskSteps({
   const capped = codes.capped === key;
 
   const go = (next: AskStep) => {
+    codeRequest.current += 1;
     setError(null);
     setWrong(false);
     setStep(next);
@@ -1274,16 +1287,19 @@ function AskSteps({
 
   /** The email's Continue: a code to it, unless it's proven already or one went out a moment ago. */
   const toCode = async () => {
-    if (proof?.email === key) return go("name");
+    if (proof.current?.email === key) return go("name");
     if (codes.waiting(key)) return go("code");
+    const request = ++codeRequest.current;
     setError(null);
     const failed = await codes.send(key, { email: email.trim() });
+    if (request !== codeRequest.current) return;
     if (failed) setError(failed);
     else go("code");
   };
 
   const ask = async () => {
-    if (!proof) return go("email");
+    const verified = proof.current;
+    if (!verified || verified.email !== key) return go("email");
     setPending(true);
     setError(null);
     try {
@@ -1291,7 +1307,7 @@ function AskSteps({
         name: name.trim(),
         email: email.trim(),
         ...(note.trim() ? { note: note.trim() } : {}),
-        code: proof.code,
+        code: verified.code,
         password,
       });
       if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
@@ -1303,7 +1319,7 @@ function AskSteps({
       setPending(false);
       // The proof ran out (30 minutes) or was used: a new code, from the email.
       if (errorCode(e)?.startsWith("join.code_")) {
-        setProof(null);
+        proof.current = null;
         codes.forget();
         setWrong(false);
         setStep("email");
@@ -1339,6 +1355,11 @@ function AskSteps({
   const first = name.trim().split(/\s+/)[0] ?? "";
   const fix = step === "email" ? emailTypoFix(email) : null;
   const typed = email.trim();
+  const changeEmail = (value: string) => {
+    codeRequest.current += 1;
+    setEmail(value);
+    setError(null);
+  };
   const bubble: Record<AskStep, [string, string]> = {
     email: [t(modeKey(preview, "invite.ask.hello"), { org }), t("invite.ask.emailLead")],
     code: [t("invite.ask.codeTitle", { email: typed }), t("invite.ask.codeLead")],
@@ -1377,15 +1398,12 @@ function AskSteps({
               spellCheck={false}
               placeholder={t("auth.flow.emailPlaceholder")}
               value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setError(null);
-              }}
+              onChange={(e) => changeEmail(e.target.value)}
               invalid={error !== null}
               autoFocus
             />
             {fix && (
-              <button type="button" className="auth__fix" onClick={() => setEmail(fix)}>
+              <button type="button" className="auth__fix" onClick={() => changeEmail(fix)}>
                 {t("auth.flow.didYouMean", { email: fix })}
               </button>
             )}
@@ -1417,7 +1435,7 @@ function AskSteps({
             slot={human.slot}
             onWrong={setWrong}
             onProven={(code) => {
-              setProof({ email: key, code });
+              proof.current = { email: key, code };
               go("name");
             }}
           />
@@ -1514,13 +1532,6 @@ function AskSent({ preview, sent }: { preview: InvitationPreview; sent: AskToJoi
   );
 }
 
-/** The page's own request, answered: in (signing in), in with a sign-in by hand, turned down, or ended. */
-type Answer =
-  | { state: "in"; orgId: string }
-  | { state: "signIn"; orgId: string }
-  | { state: "denied"; reason: string | null }
-  | { state: "ended" };
-
 /**
  * A check that failed for a moment and may answer the next time: no connection, the server restarting, too many
  * checks from here. Any other refusal is the server's last word on the key.
@@ -1543,8 +1554,11 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
   const navigate = useNavigate();
   const openJoined = useOpenJoined();
   const header = useRef<HTMLElement>(null);
-  const started = useRef(false);
-  const [answer, setAnswer] = useState<Answer | null>(null);
+  const entering = useRef<Promise<boolean> | null>(null);
+  const redirected = useRef(false);
+  const [signInFailed, setSignInFailed] = useState(false);
+  // Keep the first terminal answer. An approval's sign-in token is returned only once.
+  const [answer, setAnswer] = useState<Exclude<JoinClaim, { status: "pending" }> | null>();
   const claim = useQuery({
     queryKey: [...keys.invitation(token), "claim", asked.key],
     // null ends the wait: a key that matches nothing (404) or a check the server refused. A failure for a moment
@@ -1557,49 +1571,63 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
         return null;
       }
     },
-    enabled: answer === null,
-    refetchInterval: ANSWER_POLL_MS,
+    enabled: answer === undefined,
+    refetchInterval: (query) =>
+      query.state.data === undefined || query.state.data?.status === "pending" ? ANSWER_POLL_MS : false,
     retry: false,
   });
   const got = claim.data;
+  if (answer === undefined && got !== undefined && got?.status !== "pending") setAnswer(got);
 
-  /**
-   * Approved: "Aprovado" for a moment while the one-time sign-in goes through, then the workspace, or their own
-   * onboarding first (`useOpenJoined`).
-   */
-  const enter = async (orgId: string, signIn: string) => {
-    if (started.current) return;
-    started.current = true;
-    const [result] = await Promise.all([auth.signInOneTime(signIn), pause(ENTER_MOMENT_MS)]);
-    if (!result.ok) return setAnswer({ state: "signIn", orgId });
+  const enter = useEffectEvent(async (orgId: string, active: () => boolean) => {
+    if (!active()) return;
     const burst = prepareBurst(header.current ?? document.body);
     await qc.invalidateQueries({ queryKey: keys.me });
+    if (!active()) return;
     burst();
     await openJoined(orgId);
-  };
+  });
+  const startSignIn = useEffectEvent((token: string) =>
+    Promise.all([auth.signInOneTime(token), pause(ENTER_MOMENT_MS)]).then(
+      ([result]) => result.ok,
+      () => false,
+    ),
+  );
+  const openInvitation = useEffectEvent((invitation: Extract<JoinClaim, { status: "invited" }>) => {
+    void navigate({
+      to: "/invite/$token",
+      params: { token: invitation.token },
+      search: { mail: invitation.mail },
+      replace: true,
+    });
+  });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each answer once; signing in starts on the first
   useEffect(() => {
-    if (answer !== null || got === undefined || got?.status === "pending") return;
-    // Whatever it says (null: nothing more to learn with this key), it's the last word: the checks stop, and a
-    // reload no longer waits.
+    if (answer === undefined) return;
     forgetAsked(token);
-    if (got?.status === "in") {
-      setAnswer({ state: "in", orgId: got.orgId });
-      void enter(got.orgId, got.signIn);
-    } else if (got?.status === "invited") {
-      // An account that was already there: its invitation, as its email opens it, where it signs in and joins.
-      void navigate({ to: "/invite/$token", params: { token: got.token }, search: { mail: got.mail }, replace: true });
-    } else if (got?.status === "denied") setAnswer({ state: "denied", reason: got.reason });
-    else setAnswer({ state: "ended" });
-  }, [got]);
+    if (answer?.status === "invited" && !redirected.current) {
+      redirected.current = true;
+      openInvitation(answer);
+    }
+    if (answer?.status !== "in") return;
+    entering.current ??= startSignIn(answer.signIn);
+    let active = true;
+    void entering.current.then((ok) => {
+      if (!active) return;
+      if (ok) void enter(answer.orgId, () => active);
+      else setSignInFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [answer, token]);
 
   const org = preview.orgName;
   const facts = orgOf(preview);
   const host = preview.agents?.[0];
   const signInAgain = (redirect: string) => navigate({ to: "/login", search: { redirect, email: asked.email } });
 
-  if (answer?.state === "in")
+  if (answer?.status === "in" && !signInFailed)
     return (
       <InviteScreen
         org={facts}
@@ -1612,7 +1640,7 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
         <WaitCard host={host} title={t(modeKey(preview, "invite.entering"), { org })} sub={t("invite.enteringReady")} />
       </InviteScreen>
     );
-  if (answer?.state === "signIn") {
+  if (answer?.status === "in") {
     const { orgId } = answer;
     return (
       <InviteScreen
@@ -1629,7 +1657,7 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
       </InviteScreen>
     );
   }
-  if (answer?.state === "denied")
+  if (answer?.status === "denied")
     return (
       <InviteScreen
         org={facts}
@@ -1643,7 +1671,7 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
         {answer.reason && <Reason text={answer.reason} />}
       </InviteScreen>
     );
-  if (answer?.state === "ended")
+  if (answer === null || answer?.status === "closed")
     return (
       <InviteScreen
         org={facts}

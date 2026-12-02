@@ -53,7 +53,7 @@ import {
   Tip,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -121,22 +121,26 @@ export function TaskManagerPage({
   const programText = useProgramText();
   const { stop, stopping, said } = useTaskStop();
   const [q, setQ] = useState("");
+  const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
+  const searchFor = (value: string) => {
+    setQ(value);
+    if (!value.trim()) setShut(new Set());
+  };
   // The agent card chosen (null: Todos), the task row chosen (a run id), the agents opened in the table.
   const [card, setCard] = useState<string | null>(agent ?? null);
-  useEffect(() => {
-    if (agent) setCard(agent);
-  }, [agent]);
   const [selected, setSelected] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
   const [endedOpen, setEndedOpen] = useState(false);
   // Which "Parar tudo" confirmation is open: the toolbar's, or an agent row's (`row:<id>`).
   const [confirm, setConfirm] = useState<string | null>(null);
   // The task whose steps are open in the panel ("Ver passos"); it stays open after the task ends.
   const [panel, setPanel] = useState<string | null>(openRun ?? null);
-  useEffect(() => {
-    if (openRun) setPanel(openRun);
-  }, [openRun]);
+  const [previousLink, setPreviousLink] = useState({ agent, openRun });
+  if (agent !== previousLink.agent || openRun !== previousLink.openRun) {
+    if (agent && agent !== previousLink.agent) setCard(agent);
+    if (openRun && openRun !== previousLink.openRun) setPanel(openRun);
+    setPreviousLink({ agent, openRun });
+  }
   // The computer whose line is open ("Ver fila"): the line's own dialog, as a conversation's header opens it.
   const [queueOf, setQueueOf] = useState<string | null>(null);
   const openTask = useOpenTask();
@@ -169,9 +173,9 @@ export function TaskManagerPage({
   const hidden = view.data?.hidden;
 
   // The cards: who has tasks, in the table's order, then who worked in the last hour; the chosen one stays.
-  const cardIds: string[] = [];
+  const cardIds = new Set<string>();
   const addCard = (id: string) => {
-    if (!cardIds.includes(id) && listsAgent(org, dir.anyAgent(id))) cardIds.push(id);
+    if (!cardIds.has(id) && listsAgent(org, dir.anyAgent(id))) cardIds.add(id);
   };
   for (const g of groupTasks(all).groups) addCard(g.agentId);
   for (const task of all) addCard(task.agentId);
@@ -194,9 +198,6 @@ export function TaskManagerPage({
   };
   // A search opens every agent, so what it found shows; one folded during it stays folded until the search ends.
   const searching = query !== "";
-  useEffect(() => {
-    if (!searching) setShut(new Set());
-  }, [searching]);
   const isOpen = (key: string) => (searching ? !shut.has(key) : opened.has(key));
   const toggle = (key: string) =>
     (searching ? setShut : setOpened)((was) => {
@@ -387,8 +388,8 @@ export function TaskManagerPage({
           <div className="tm-search">
             <SearchField
               value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onClear={() => setQ("")}
+              onChange={(e) => searchFor(e.target.value)}
+              onClear={() => searchFor("")}
               clearLabel={t("filters.clearSearch")}
               placeholder={t("taskManager.search")}
               aria-label={t("taskManager.search")}
@@ -402,7 +403,7 @@ export function TaskManagerPage({
       {view.isLoading && <LoadingList count={4} avatar={false} />}
       {view.isError && !view.data && <ErrorState error={view.error} onRetry={() => void view.refetch()} />}
 
-      {view.data && cardIds.length > 0 && (
+      {view.data && cardIds.size > 0 && (
         <Carousel
           label={t("taskManager.cards.label")}
           previousLabel={t("taskManager.cards.previous")}
@@ -421,7 +422,7 @@ export function TaskManagerPage({
               setConfirm(null);
             }}
           />
-          {cardIds.map((id) => (
+          {[...cardIds].map((id) => (
             <AgentCard
               key={id}
               agentId={id}
@@ -471,7 +472,10 @@ export function TaskManagerPage({
             </span>
           </div>
           {shown.length === 0 ? (
-            <EmptyState size="panel" actions={<Button onClick={() => setQ("")}>{t("filters.clearSearch")}</Button>}>
+            <EmptyState
+              size="panel"
+              actions={<Button onClick={() => searchFor("")}>{t("filters.clearSearch")}</Button>}
+            >
               {t("taskManager.noResults")}
             </EmptyState>
           ) : card ? (
