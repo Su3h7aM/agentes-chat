@@ -33,7 +33,7 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type MouseEvent, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { useArtifactDownload, useDeleteArtifact } from "@/components/artifacts/ArtifactActions";
@@ -312,7 +312,9 @@ export function DrivePage({
 
   // "/" searches, ⌘A selects what's shown, Esc clears the selection.
   const keys = useRef({ shownCount, pickedCount, trashOpen, selectAll, clearSelection });
-  keys.current = { shownCount, pickedCount, trashOpen, selectAll, clearSelection };
+  useLayoutEffect(() => {
+    keys.current = { shownCount, pickedCount, trashOpen, selectAll, clearSelection };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = keys.current;

@@ -5,7 +5,7 @@ import { aiAppAsk, appMark } from "@agenteschat/client/lib/apps";
 import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { Button, Icon, ProviderLogo, Skeleton, SwapLabel, Textarea } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { GuideExtras, GuideInstalls, GuideWords } from "@/components/AiApps";
@@ -138,7 +138,9 @@ export function AskYourAi({
     });
 
   const report = useRef(onClient);
-  report.current = onClient;
+  useLayoutEffect(() => {
+    report.current = onClient;
+  });
   useEffect(() => {
     if (client) report.current?.(client);
   }, [client]);
@@ -153,9 +155,13 @@ export function AskYourAi({
   const latest = proposals.data ?? null;
   const seen = useRef<string | null | undefined>(undefined);
   const arrived = useRef(onProposal);
-  arrived.current = onProposal;
+  useLayoutEffect(() => {
+    arrived.current = onProposal;
+  });
   const clientNow = useRef(client ?? null);
-  clientNow.current = client ?? null;
+  useLayoutEffect(() => {
+    clientNow.current = client ?? null;
+  });
   useEffect(() => {
     if (proposals.data === undefined) return;
     const id = latest?.id ?? null;

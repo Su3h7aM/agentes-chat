@@ -52,7 +52,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
@@ -328,7 +328,9 @@ export function IssueDetails({
   // A file pasted anywhere in the task (the description being edited too) joins "Anexos"; from another tab, the
   // toast takes there.
   const tabNow = useRef(tab);
-  tabNow.current = tab;
+  useLayoutEffect(() => {
+    tabNow.current = tab;
+  });
   const adding = useIssueFileAdd(i, (count) => {
     if (tabNow.current === "files") return;
     toast.show(t("issues.files.added", { count }), "success", {

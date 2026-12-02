@@ -80,7 +80,7 @@ import {
   Textarea,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { LevelRow, useConnectedById } from "@/components/AccessLevels";
@@ -799,7 +799,9 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
 
   // Keyboard: Enter goes on (⌘/Ctrl+Enter inside the instructions), Esc goes back (or leaves a field).
   const keyboard = useRef({ next, back });
-  keyboard.current = { next, back };
+  useLayoutEffect(() => {
+    keyboard.current = { next, back };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
