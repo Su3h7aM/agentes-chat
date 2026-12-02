@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
+import { dateFormatter } from "../intl";
 import { Button } from "./Button";
 import { useFieldControl } from "./Field";
 
@@ -104,7 +105,7 @@ export function DatePicker({
   }, [open, focusKey]);
 
   const label = selected
-    ? new Intl.DateTimeFormat(
+    ? dateFormatter(
         locale,
         short
           ? {
@@ -115,14 +116,14 @@ export function DatePicker({
           : { weekday: "short", day: "numeric", month: "short", year: "numeric" },
       ).format(selected)
     : (placeholder ?? "");
-  const monthTitle = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" }).format(focus);
+  const monthTitle = dateFormatter(locale, { month: "long", year: "numeric" }).format(focus);
   // The week starts where the reader's language starts it (CLDR: Sunday in the US, Brazil, Japan…; else Monday).
   const weekStart = localeInfo(appLocale([locale], true) ?? "en").weekStart;
   const weekdays = monthGrid(focus, weekStart)
     .slice(0, 7)
     .map((d) => ({
-      short: new Intl.DateTimeFormat(locale, { weekday: "narrow" }).format(d),
-      long: new Intl.DateTimeFormat(locale, { weekday: "long" }).format(d),
+      short: dateFormatter(locale, { weekday: "narrow" }).format(d),
+      long: dateFormatter(locale, { weekday: "long" }).format(d),
     }));
   const days = monthGrid(focus, weekStart);
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7));

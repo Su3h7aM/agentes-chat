@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { addLiveBrain, drawLiveBrain, type LiveBrain } from "../brain/live";
 import { BRAIN_GRID, type BrainPortraitKind, type BrainPortraitState } from "../brain/portrait.js";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { Icon, type IconName } from "../icons/Icon";
 import type { AgentAppearance } from "./AgentLook";
 import { ProviderLogo } from "./ProviderLogo";
@@ -31,7 +32,7 @@ export interface BrainPortraitProps {
 export function BrainPortrait({ kind, state = "idle", size = 48, agent, label, className }: BrainPortraitProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef({ kind, state, agentLook: agent });
-  look.current = { kind, state, agentLook: agent };
+  useLatest(look, { kind, state, agentLook: agent });
   const live = useRef<LiveBrain | null>(null);
   useLayoutEffect(() => {
     const el = canvas.current;

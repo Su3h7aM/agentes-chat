@@ -1,5 +1,13 @@
 import { durations, motion } from "@agenteschat/tokens";
-import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "./cx";
 import { prefersReducedMotion } from "./sky/engine";
 
@@ -148,6 +156,22 @@ const draws = new Map<unknown, { height: number | null; copy: HTMLElement | null
 /** An element's height, or null while it isn't drawn: a height of nothing it never had to glide from. */
 const drawnHeight = (el: HTMLElement) => (el.getClientRects().length > 0 ? el.getBoundingClientRect().height : null);
 
+function attachMorphObserver(
+  watched: { current: { el: HTMLElement; watch: ResizeObserver } | null },
+  el: HTMLElement,
+  id: unknown,
+  owner: object,
+) {
+  if (watched.current?.el === el || typeof ResizeObserver === "undefined") return;
+  watched.current?.watch.disconnect();
+  const watch = new ResizeObserver(() => {
+    const last = draws.get(id);
+    if (last?.owner === owner) last.height = el.getBoundingClientRect().height;
+  });
+  watch.observe(el);
+  watched.current = { el, watch };
+}
+
 /**
  * Glides the element's height from its last draw to this one, after every render. `key` carries that height to
  * another instance drawn in its place (a waiting request's card replaced by its answered one). `live`: this draw can
@@ -158,7 +182,7 @@ export function useMorph(
   ref: RefObject<HTMLElement | null>,
   { key, live = false }: { key?: string; live?: boolean } = {},
 ) {
-  const owner = useRef({}).current;
+  const [owner] = useState(() => ({}));
   const id = key ?? owner;
   // Between draws its size also changes with no draw of its own (a fold's transition, a narrower column): watched, so
   // the next draw glides from where it stands, never from a height it left long ago.
