@@ -2,8 +2,8 @@ import type { ArtifactDetail } from "@agenteschat/client";
 import { useQuery } from "@tanstack/react-query";
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, View } from "react-native";
-import { PdfUtil, PdfView } from "react-native-pdf-light";
+import { FlatList, type ListRenderItem, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { type PageDim, PdfView } from "react-native-pdf-light";
 import { type SharedValue, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PressScale, SCREEN_X, sidesPastFold, useFoldRoom, useReducedMotion } from "@/ui";
@@ -99,17 +99,39 @@ export function PdfPages({ detail, talkFile }: { detail: ArtifactDetail; talkFil
   useRevealHere(detail.id, count > 0 && viewport > 0 && !!path, (selection) => {
     if (selection.page) turn(selection.page - 1, selection.mark?.y);
   });
-  const failed = copy.isError || pages.isError;
-  const reader = () => {
-    if (failed)
-      return (
-        <View style={[styles.middle, { backgroundColor: c.grouped }]}>
-          <LoadFailed title={t("mobile.files.talk.pdfFailed")} onRetry={() => void retry()} />
-        </View>
-      );
-    if (!copy.data) return <PageBones />;
-    if (!pages.data || !path) return <PageBones />;
+
+  const path = copy.data?.path;
+  const count = copy.data?.sizes.length ?? 0;
+  const failedWords = t("mobile.files.talk.pdfFailed");
+  const renderPage = useCallback<ListRenderItem<PageDim>>(
+    ({ index }) =>
+      path === undefined ? null : (
+        <PdfPage
+          path={path}
+          page={index + 1}
+          count={count}
+          width={pageWidth}
+          height={heights[index] ?? pageWidth}
+          pins={pins}
+          draft={draft?.selection.page === index + 1 ? draft : null}
+          zoom={zoom}
+          failedWords={failedWords}
+          onPin={onPin}
+          onMark={onMark}
+        />
+      ),
+    [path, count, pageWidth, heights, pins, draft, zoom, failedWords, onPin, onMark],
+  );
+  if (copy.isError)
     return (
+      <View style={[styles.middle, { backgroundColor: c.grouped }]}>
+        <LoadFailed onRetry={() => void copy.refetch()} />
+      </View>
+    );
+  if (!copy.data) return <PageBones />;
+  const { sizes } = copy.data;
+  return (
+    <View style={styles.fill}>
       <FlatList
         ref={list}
         key={pageWidth}
