@@ -133,7 +133,11 @@ const celebrated = new Set<string>();
 const CELEBRATE_MS = 10_000;
 
 /** The agent's color when I approved this one just now and it hasn't burst yet; null otherwise. */
-function celebrationFor(a: Approval, meId: string | null, color: string): string | null {
+function celebrationFor(
+  a: Pick<Approval, "id" | "status" | "decidedByUserId" | "decidedAt">,
+  meId: string | null,
+  color: string,
+): string | null {
   if (a.status !== "approved" || !meId || a.decidedByUserId !== meId || !a.decidedAt) return null;
   if (celebrated.has(a.id) || Date.now() - new Date(a.decidedAt).getTime() > CELEBRATE_MS) return null;
   celebrated.add(a.id);
@@ -154,10 +158,12 @@ function useApprovalAnswer(a: Approval): AskAnswer | null {
   const cancelAhead = useCancelAhead();
   const known = useApprovals(useOrgId()).data;
   // Approved by me a moment ago (the card answered on screen): the check bursts once in the agent's tones.
-  const settled = a.status !== "pending";
+  const { id, status, decidedByUserId, decidedAt } = a;
   const color = agentLook(dir.anyAgent(a.agentId)).color;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once it is answered (or once I am known), not again for a refreshed approval
-  const celebrate = useMemo(() => (settled ? celebrationFor(a, meId, color) : null), [settled, meId, a.id]);
+  const celebrate = useMemo(
+    () => celebrationFor({ id, status, decidedByUserId, decidedAt }, meId, color),
+    [id, status, decidedByUserId, decidedAt, meId, color],
+  );
   if (a.status === "pending") return null;
   // Approved and waiting for a request asked before it: what for, and what moves it (`HeldLine`).
   const waitsOn = approvalLine([a], known).get(a.id)?.waitsOn;

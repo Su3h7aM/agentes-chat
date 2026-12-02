@@ -24,7 +24,7 @@ describe("a conversation's rows are drawn again only for what changed in them", 
     const data = src("features/chat/screen/useChatData.ts");
     expect(data).toContain("const NO_REPLYING = new Map<string, string[]>();");
     expect(data).toContain("(isThread ? NO_REPLYING : replyingUnder(live.runs, topIds, linkThreads))");
-    expect(data).toContain("const replying = useMemo(() => replyingNow, [replyingKey]);");
+    expect(data).toContain("const replying = useChatSnapshot(replyingKey, replyingNow);");
     // The list redraws its mounted rows on a version of what they are handed, not on each new `renderItem`.
     const list = src("features/chat/screen/ChatList.tsx");
     expect(list).toContain("const rowsVersion = useVersionOf(renderItem);");

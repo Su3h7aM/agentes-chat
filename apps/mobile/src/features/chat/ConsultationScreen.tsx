@@ -107,7 +107,8 @@ function Consultation({
     return (listed.data ?? []).filter((x) => memberIds.has(x.id));
   }, [several, group, listed.data]);
   const choices = consultChoices(items, Date.now(), items[0]?.agentId).filter((ch) => openableConsultation(ch.opens));
-  const [pick, setPick] = useState(opened);
+  const [selection, setSelection] = useState<{ opened: string; id: string } | null>(null);
+  const pick = selection?.opened === opened ? selection.id : opened;
   const picked = consultChoiceOf(choices, items, pick) ?? choices[0];
   // On the chosen agent's own exchange as its asker asked it, so the title and "Falar com" stay on the asker.
   const consultationId = choices.length > 1 && picked ? picked.opens : pick;
@@ -172,7 +173,9 @@ function Consultation({
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pad}>
             <Segmented
               value={picked.agentId}
-              onChange={(agentId) => setPick(choices.find((ch) => ch.agentId === agentId)?.opens ?? pick)}
+              onChange={(agentId) =>
+                setSelection({ opened, id: choices.find((ch) => ch.agentId === agentId)?.opens ?? pick })
+              }
               items={choices.map((ch) => {
                 const name = `${nameOf(ch.agentId)} `;
                 return {

@@ -26,6 +26,7 @@ import { buildRows, inTimeOrder, keepSameRows } from "../logic";
 import { timesOnPull } from "../look";
 import type { Unseen } from "../scroll";
 import { movedOnKey, stoppedRunsKey, stoppedRunsOf } from "../stopped-runs";
+import { useChatSnapshot } from "./hooks";
 import { DIVIDER_KEY, isQuietLine, type Row, withLiveRows } from "./rows";
 import type { ChatData } from "./useChatData";
 
@@ -99,8 +100,7 @@ export function useChatRows({
     return conversationWaits(isThread ? list : list.filter((m) => !m.threadId), live.receipts, (id) => ids.has(id));
   }, [isThread, list, live.receipts, liveRunIds]);
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
-  const waits = useMemo(() => waitsNow, [waitsKey]);
+  const waits = useChatSnapshot(waitsKey, waitsNow);
   // A thread's first line: in a DM, with whom (its channel name is internal, "dm-…"); in a channel, where. Its words and
   // its count, not the lists' objects: the DM and channel lists are read again with each message, and the rows were
   // all built again with them.
@@ -127,8 +127,7 @@ export function useChatRows({
     ...[...relaysNow.relays].map(([id, r]) => `${id}:${r.message.id}`),
     ...[...relaysNow.standIns].map(([id, c]) => `${id}:${c.id}`),
   ].join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `relaysKey` stands for the folds
-  const relays = useMemo(() => relaysNow, [relaysKey]);
+  const relays = useChatSnapshot(relaysKey, relaysNow);
   // The messages' rows, built again only when the messages (or the thread's head) change: an agent's run events, many a
   // second while it works, touch only the live rows after them.
   const messageRows = useMemo<Row[]>(() => {
@@ -235,14 +234,12 @@ export function useChatRows({
   );
   // The rows redraw when a notice's fold changes, not on every message (the folds are rebuilt on each).
   const foldsKey = [...foldsNow].map(([id, f]) => `${id}:${f.fold === "line" ? f.messageId : f.fold}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `foldsKey` stands for the folds
-  const consultFolds = useMemo(() => foldsNow, [foldsKey]);
+  const consultFolds = useChatSnapshot(foldsKey, foldsNow);
   // One stop is one pill: the stopped reply's, with its notice's words (who, the reason), the notice itself drawing
   // nothing while that reply is here (`stoppedRunsOf`). Rebuilt with the messages, redrawn only when a stop changes.
   const stoppedNow = useMemo(() => stoppedRunsOf(shownMessages), [shownMessages]);
   const stoppedKey = stoppedRunsKey(stoppedNow);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `stoppedKey` stands for the stops
-  const stoppedRuns = useMemo(() => stoppedNow, [stoppedKey]);
+  const stoppedRuns = useChatSnapshot(stoppedKey, stoppedNow);
   // A stop whose agent works here again, or wrote after it, is over: its pill offers no "Continue". At work for real,
   // not a guess at who will answer; by who, not by each step of their work.
   const atWorkAgents = runs.flatMap((r) => (r.provisional ? [] : [r.agentId])).join(" ");
@@ -251,8 +248,7 @@ export function useChatRows({
     [shownMessages, atWorkAgents],
   );
   const movedKey = movedOnKey(movedNow);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `movedKey` stands for the set
-  const stopsMoved = useMemo(() => movedNow, [movedKey]);
+  const stopsMoved = useChatSnapshot(movedKey, movedNow);
   // Work handed off from here stays on the line for as long as it is out (ADR 0095 addendum), with the other agent's
   // state (`useLineConsults`, where the line and the header's pill are drawn: the workspace's presence changes often,
   // and the whole conversation was drawn again with each).
@@ -364,8 +360,7 @@ export function useRowReceipts({
         receiptNow.decidedBy ?? null,
       ])
     : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `receiptKey` stands for the receipt
-  const receipt = useMemo(() => receiptNow, [receiptKey]);
+  const receipt = useChatSnapshot(receiptKey, receiptNow);
   // Agents' messages that called several agents (their strip, `FanStrip`) and a person's mention of everyone one agent
   // answered for all (`EveryoneLine`). Only their receipts redraw the list.
   const fanned = useMemo(
@@ -377,8 +372,8 @@ export function useRowReceipts({
   );
   const fanNow = fanned.map((m) => [m.id, live.receipts[m.id]] as const);
   const fanKey = JSON.stringify(fanNow);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `fanKey` stands for the receipts
-  const receipts: ReceiptsState = useMemo(() => Object.fromEntries(fanNow.filter(([, r]) => r)), [fanKey]);
+  const fan = useChatSnapshot(fanKey, fanNow);
+  const receipts: ReceiptsState = useMemo(() => Object.fromEntries(fan.filter(([, r]) => r)), [fan]);
   return { receiptId, receipt, markAt, receipts };
 }
 

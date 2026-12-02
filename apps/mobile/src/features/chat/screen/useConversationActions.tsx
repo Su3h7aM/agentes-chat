@@ -229,21 +229,24 @@ export function useConversationActions({
       if (request.current === attempt) missing(error);
     }
   });
+  const scrollToSeek = useEffectEvent((seek: string, index: number) => {
+    request.current = null;
+    setSeek(null);
+    letGo();
+    if (quietSeek.current === seek) {
+      quietSeek.current = null;
+      void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
+      return;
+    }
+    void listRef.current?.scrollToIndex({ index, animated: true, ...aimAt(index, 0.4, "start") });
+    setFlashId(seek);
+  });
   useEffect(() => {
     if (!seek || !seekReady) return;
     const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === seek);
     if (index >= 0) {
       if (!listUp) return;
-      request.current = null;
-      setSeek(null);
-      letGo();
-      if (quietSeek.current === seek) {
-        quietSeek.current = null;
-        void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
-        return;
-      }
-      void listRef.current?.scrollToIndex({ index, animated: true, ...aimAt(index, 0.4, "start") });
-      setFlashId(seek);
+      scrollToSeek(seek, index);
       return;
     }
     // A page read around it that still doesn't show it: deleted or not visible.
@@ -257,7 +260,7 @@ export function useConversationActions({
       if (seekRefreshing) return;
     }
     void loadAround(seek);
-  }, [seek, seekReady, listUp, seekRefreshing, shownRows, isThread, around, letGo, aimAt, listRef]);
+  }, [seek, seekReady, listUp, seekRefreshing, shownRows, isThread, around]);
   useEffect(() => {
     if (!flashId) return;
     const timer = setTimeout(() => setFlashId(null), FLASH_MS);

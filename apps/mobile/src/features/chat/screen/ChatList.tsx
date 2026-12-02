@@ -13,6 +13,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -307,6 +308,7 @@ export function useListPlacement({
     return () => clearTimeout(timer);
   }, [showList, revealLate]);
 
+  const onFollowingEnd = useEffectEvent((following: boolean) => setAtEnd(following));
   // Whether the list follows the end (its own intent: kept through a drag's momentum and while a scroll to the end
   // lands, released by reading up, rearmed back near the end): the "new messages" button shows otherwise.
   useEffect(() => {
@@ -315,10 +317,10 @@ export function useListPlacement({
     if (!state) return;
     // A new list opens at the end (initialScrollAtEnd); only changes count from here, so the button never
     // flashes on open.
-    setAtEnd(true);
-    const off = state.listen("isFollowingEnd", setAtEnd);
+    onFollowingEnd(true);
+    const off = state.listen("isFollowingEnd", (following) => onFollowingEnd(following));
     return () => off();
-  }, [showList, listRef, setAtEnd]);
+  }, [showList, listRef]);
 
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end, and a conversation asked to open at a message (a pin) at that message.
@@ -535,14 +537,15 @@ export function useListPlacement({
     });
     return () => shown.remove();
   }, [toReadRef]);
+  const onRowsResized = useEffectEvent(() => watchList());
   // Rows growing or shrinking (a reply streaming, a card opening) move the waiting requests' cards and the live rows.
   useEffect(() => {
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    const off = state.listen("totalSize", watchList);
+    const off = state.listen("totalSize", () => onRowsResized());
     return () => off();
-  }, [showList, watchList, listRef]);
+  }, [showList, listRef]);
 
   return {
     listFade,
