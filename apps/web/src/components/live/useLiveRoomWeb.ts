@@ -88,24 +88,35 @@ export function useLiveVersionRoom(
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 60_000,
   });
-  const [room, setRoom] = useState<LiveRoom | null>(null);
   const loaded = query.data;
+  const request = useMemo(
+    () => (version && loaded && kind ? { orgId, fileId, version, kind, userId, loaded } : null),
+    [orgId, fileId, version, kind, userId, loaded],
+  );
+  const [opened, setOpened] = useState<{ request: typeof request; room: LiveRoom } | null>(null);
   useEffect(() => {
-    if (!loaded || !kind) {
-      setRoom(null);
-      return;
-    }
+    if (!request) return;
     const made = new LiveRoom({
-      orgId,
-      fileId,
-      me: { kind: "person", id: userId },
-      kind,
+      orgId: request.orgId,
+      fileId: request.fileId,
+      me: { kind: "person", id: request.userId },
+      kind: request.kind,
       url: "about:blank",
       createSocket: stillSocket,
-      loadState: async () => loaded,
+      loadState: async () => request.loaded,
+      start: false,
     });
-    setRoom(made);
-    return () => made.destroy();
-  }, [loaded, kind, orgId, fileId, userId]);
+    const stop = made.subscribe(() => {
+      if (!made.state.loaded) return;
+      stop();
+      setOpened({ request, room: made });
+    });
+    made.start();
+    return () => {
+      stop();
+      made.destroy();
+    };
+  }, [request]);
+  const room = opened?.request === request && !opened.room.destroyed ? opened.room : null;
   return { room, failed: query.isError, retry: () => void query.refetch() };
 }
