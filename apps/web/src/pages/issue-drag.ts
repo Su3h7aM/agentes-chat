@@ -789,9 +789,13 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
   const [move, setMove] = useState<Move | null>(null);
   const [live, setLive] = useState("");
   const moveRef = useRef(move);
-  moveRef.current = move;
+  useLayoutEffect(() => {
+    moveRef.current = move;
+  });
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
   const [engine] = useState(() =>
     createEngine<T>({
       root,
