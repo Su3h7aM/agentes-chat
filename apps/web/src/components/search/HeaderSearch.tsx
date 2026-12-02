@@ -17,6 +17,11 @@ import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 
+/** Writes a ref the workspace search owns (kept out of the component so the compiler sees a plain call). */
+function assignRef<T>(ref: { current: T }, value: T) {
+  ref.current = value;
+}
+
 /**
  * The conversation header's search (Discord's): an icon that opens, in place, a field whose mini menu offers the
  * filters and recent searches; Enter shows the results in the panel (`onOpen`). The field closes back to its icon on
@@ -49,17 +54,16 @@ export function HeaderSearch({
   const focusNext = useRef<"field" | "icon" | null>(null);
   useEffect(() => {
     if (!ws) return;
-    ws.field.current = {
+    const handle = ws.field;
+    assignRef(handle, {
       focus: () => {
         if (phone) return setSheet(true);
         if (input.current) return input.current.focus();
         focusNext.current = "field";
         setOpen(true);
       },
-    };
-    return () => {
-      ws.field.current = null;
-    };
+    });
+    return () => assignRef(handle, null);
   });
   const place = ws?.placeOf(channelId);
   // On arriving in a channel, an empty search (or one only scoped to another place) is scoped here; a removed chip

@@ -14,7 +14,7 @@ import {
   typingOperator,
 } from "@agenteschat/client/lib/search-filters";
 import { cx, Icon, type IconName, Token } from "@agenteschat/ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import "./search.css";
@@ -71,6 +71,11 @@ function RecentSearch({ text, directory, words }: { text: string; directory: Sea
       {parsed.text && <span className="search-menu__text">{parsed.text}</span>}
     </span>
   );
+}
+
+/** Focuses a field from an event handler (a hook, so refs read only when it runs, never while rendering). */
+function useFocuser(ref: RefObject<HTMLInputElement | null>) {
+  return useCallback(() => ref.current?.focus(), [ref]);
 }
 
 /**
@@ -132,6 +137,7 @@ export function SearchBox({
   const { t, i18n } = useTranslation();
   const own = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
+  const focusInput = useFocuser(input);
   const [more, setMore] = useState(false);
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -142,7 +148,7 @@ export function SearchBox({
     onChipsChange(dedupe([...chips, chip]));
     onTextChange(rest);
     setActive(-1);
-    input.current?.focus();
+    focusInput();
   };
   const typed = typingOperator(text, words);
   const typing = typed && ops.includes(typed.op) ? typed : null;
@@ -152,7 +158,7 @@ export function SearchBox({
   const insertOp = (op: SearchOp) => {
     onTextChange(`${withSpace(text.trimEnd())}${words.ops[op]}:`);
     setActive(-1);
-    input.current?.focus();
+    focusInput();
   };
 
   const options: Option[] = [];
@@ -241,7 +247,7 @@ export function SearchBox({
         className: "search-menu__filter",
         pick: () => {
           setMore(true);
-          input.current?.focus();
+          focusInput();
         },
       });
     }
@@ -294,7 +300,7 @@ export function SearchBox({
     } else if (e.key === "ArrowUp" && shown && options.length) {
       e.preventDefault();
       setActive(current < 0 ? options.length - 1 : (current - 1 + options.length) % options.length);
-    } else if (e.key === "Enter") {
+    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       e.preventDefault();
       const option = shown && current >= 0 ? options[current] : undefined;
       if (option) return option.pick();
@@ -328,7 +334,7 @@ export function SearchBox({
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on the field's padding focuses its input. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the input inside takes the keys. */}
-      <div className="search-box__field" onClick={() => input.current?.focus()}>
+      <div className="search-box__field" onClick={() => focusInput()}>
         <Icon name="search" size={16} className="search-box__icon" />
         {chips.map((c) => {
           const label = searchChipLabel(t, i18n.language, c);
@@ -376,7 +382,7 @@ export function SearchBox({
               e.stopPropagation();
               onClear();
               setMore(false);
-              input.current?.focus();
+              focusInput();
             }}
           >
             <Icon name="close" size={14} />
