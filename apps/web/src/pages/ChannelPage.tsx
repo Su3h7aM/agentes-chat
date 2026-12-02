@@ -263,6 +263,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useInsertionEffect,
   useLayoutEffect,
   useMemo,
@@ -515,6 +516,7 @@ import {
   useTypingSender,
 } from "@/realtime/context";
 import { ThreadPage } from "./ThreadPage";
+import "./channel.css";
 
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
@@ -1158,7 +1160,7 @@ function ChannelView({
   // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
   const [searchOpen, setSearchOpen] = useState(Boolean(carried));
   // The thread a hit opened: it goes over the results, where any other thread takes their place.
-  const hitThread = useRef(carried?.thread);
+  const [hitThread, setHitThread] = useState(carried?.thread);
   const carry = headerSearch?.carry;
   useEffect(() => {
     if (!searchOpen || !carry) return;
@@ -1186,9 +1188,11 @@ function ChannelView({
   });
   // Closed by the URL (Back, a thread taking its place): a close asked before would close it again on Forward.
   const profileShown = agentPlace?.agentId;
-  useEffect(() => {
+  const [previousProfile, setPreviousProfile] = useState(profileShown);
+  if (previousProfile !== profileShown) {
+    setPreviousProfile(profileShown);
     if (!profileShown) setProfileAsk(null);
-  }, [profileShown]);
+  }
   const shownAgentId = profile?.agentId;
   const askProfileClose = useCallback(() => {
     if (!shownAgentId) return;
@@ -1217,9 +1221,11 @@ function ChannelView({
   // A thread the URL brings back (Back, Forward) takes the search's place like one opened from here (the URL holds one
   // panel: a thread or an agent's page).
   const panelId = panel?.id;
-  useEffect(() => {
-    if (panelId && panelId !== hitThread.current) setSearchOpen(false);
-  }, [panelId]);
+  const [previousPanelId, setPreviousPanelId] = useState(panelId);
+  if (previousPanelId !== panelId) {
+    setPreviousPanelId(panelId);
+    if (panelId && panelId !== hitThread) setSearchOpen(false);
+  }
   // A question an agent asked another from here, opened from its line in the reply ("Theo ⇄ Iris"): a dialog over
   // the conversation, whatever pane is open beside it.
   const [consult, setConsult] = useState<{ id: string; group?: readonly ConsultPairItem[] } | null>(null);
@@ -1238,9 +1244,16 @@ function ChannelView({
     [profileKeeps, setFilePlace],
   );
   const closeFilePanel = useCallback(() => setFilePlace(null), [setFilePlace]);
-  useEffect(() => {
-    if (panel || profile || searchOpen || filePlace) setTasksOpen(false);
-  }, [panel, profile, searchOpen, filePlace]);
+  const otherPane =
+    panel?.id ??
+    profile?.agentId ??
+    (searchOpen ? "search" : undefined) ??
+    (filePlace ? `file:${filePlace.fileId}` : undefined);
+  const [previousPane, setPreviousPane] = useState(otherPane);
+  if (previousPane !== otherPane) {
+    setPreviousPane(otherPane);
+    if (otherPane) setTasksOpen(false);
+  }
   const toggleTasks = useCallback(() => {
     if (profileKeeps()) return;
     setPanel(null);
@@ -1283,8 +1296,7 @@ function ChannelView({
   // `/mission` with several agents and none named: "Nova missão" with the goal filled in.
   const [missionDraft, setMissionDraft] = useState<string | null>(null);
   // Once per conversation (each one mounts its own view): the cursor waits in the box, at the end of a draft.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only on opening; a thread opened with it takes the focus
-  useEffect(() => {
+  const focusComposerOnOpen = useEffectEvent((draftKey: string | undefined | null) => {
     const box = composer.current;
     if (draftKey && peekDraft(draftKey)) {
       // Text handed here is for the person to finish, whatever else holds the focus.
@@ -1293,6 +1305,9 @@ function ChannelView({
       focusAtEnd(box);
     }
     if (draftKey) clearDraft(draftKey);
+  });
+  useEffect(() => {
+    focusComposerOnOpen(draftKey);
   }, [draftKey]);
   // A printable key typed on the conversation, outside any field, goes into its box. Space, Enter, the arrows and the
   // page keys stay the list's, and a key with ⌘, Ctrl or Alt is a shortcut.
@@ -1350,9 +1365,8 @@ function ChannelView({
   const fileTalk = useFileTalk();
   const fileHere = fileTalk && thread && fileTalk.rootId === thread.id ? fileTalk : null;
   const prefill = fileHere?.prefill ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its key); the draft is read as it is then
-  useEffect(() => {
-    if (!prefill || !fileHere) return;
+  const applyPrefill = useEffectEvent((key: number) => {
+    if (!prefill || prefill.key !== key || !fileHere) return;
     const words = prefill.text;
     // What was typed stays after the agent's @; the same request twice doesn't write it twice.
     setDraft((now) => (now.trim() ? (now.startsWith(words.trim()) ? now : `${words}${now}`) : words));
@@ -1363,7 +1377,11 @@ function ChannelView({
       box.focus({ preventScroll: true });
       box.setSelectionRange(box.value.length, box.value.length);
     });
-  }, [prefill?.key]);
+  });
+  const prefillKey = prefill?.key;
+  useEffect(() => {
+    if (prefillKey !== undefined) applyPrefill(prefillKey);
+  }, [prefillKey]);
   // "Citar" in the file (a document's words): a quote of it in this composer, once per request (its key).
   const fileQuote = fileHere?.quoted ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its key)
@@ -1572,7 +1590,7 @@ function ChannelView({
   useInsertionEffect(() => {
     gapRef.current = gap;
   });
-  const [newerLoading, setNewerLoading] = useState(false);
+  const newerLoading = useRef(false);
   const webKitGTK = isWebKitGTK();
   const manualAnchor = webKitGTK || needsManualAnchor();
   const drawRowsAhead = manualAnchor && !webKitGTK;
@@ -1716,10 +1734,10 @@ function ChannelView({
   };
   const loadNewer = () => {
     const newest = older.at(-1);
-    if (!gap || newerLoading || !newest) return;
+    if (!gap || newerLoading.current || !newest) return;
     const request = ++newerRequest.current;
     const scope = olderScopeRef.current;
-    setNewerLoading(true);
+    newerLoading.current = true;
     api.chat
       .messages(org.id, channel.id, { after: newest.createdAt, limit: OLDER_PAGE, onCards: cardsInto(qc, org.id) })
       .then((page) => {
@@ -1736,7 +1754,7 @@ function ChannelView({
       })
       .catch(() => undefined)
       .finally(() => {
-        if (request === newerRequest.current && scope === olderScopeRef.current) setNewerLoading(false);
+        if (request === newerRequest.current && scope === olderScopeRef.current) newerLoading.current = false;
       });
   };
   // A long read keeps every page it loaded, each row with its author, face and cards. Back at the bottom the
@@ -1753,9 +1771,7 @@ function ChannelView({
     qc.setQueryData<OlderPages>(olderKey, { pages: tail, done: false });
   };
   // A response belongs to the channel that asked for it. A route that reuses this view must not let the old one land.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the local writers would reset this once per render
-  useEffect(() => {
-    if (olderResetScope.current === olderScope) return;
+  const resetOlder = useEffectEvent(() => {
     olderResetScope.current = olderScope;
     cancelOlderChunks();
     olderRequest.current += 1;
@@ -1764,8 +1780,11 @@ function ChannelView({
     const cached = qc.getQueryData<OlderPages>(olderKey);
     setOlderWindow({ pages: cached?.pages ?? [], joined: null, status: cached?.done ? "done" : "idle" });
     setGap(false);
-    setNewerLoading(false);
-  }, [olderKey, olderScope, qc]);
+    newerLoading.current = false;
+  });
+  useEffect(() => {
+    if (olderResetScope.current !== olderScope) resetOlder();
+  }, [olderScope]);
 
   // Every thread with replies is one line under its root; its replies live in the panel.
   const threadLines = useMemo(() => {
@@ -2656,8 +2675,7 @@ function ChannelView({
   };
   const previousSlots = useRef(slotsKey);
   const previousKeys = useRef<ReadonlySet<string>>(new Set());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever rows or agents' blocks come
-  useLayoutEffect(() => {
+  const followNewRows = useEffectEvent((lastKey: string | undefined, slotsKey: string) => {
     // A new row glides down (streaming text is followed by the ResizeObserver above).
     // Not while the channel is still loading (first page, thread replies): that lands at once.
     const before = previousLastKey.current;
@@ -2694,6 +2712,9 @@ function ChannelView({
       }
       if (newBlock) setUnseenRun(true);
     }
+  });
+  useLayoutEffect(() => {
+    followNewRows(lastKey, slotsKey);
   }, [lastKey, slotsKey]);
 
   // A block's row draws only once it has something to show (`RunBlock`, `rowShows`): then what is on screen is measured
@@ -2750,10 +2771,10 @@ function ChannelView({
 
   // Dev only: "click → first paint of messages".
   const fromCache = useRef(messages.data !== undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reports once the rows (or an empty channel) are on screen
+  const painted = timeline.length > 0 || serverRead;
   useEffect(() => {
-    if (timeline.length > 0 || serverRead) reportPainted(channel.id, channel.name, fromCache.current);
-  }, [timeline.length > 0, serverRead, channel.id, channel.name]);
+    if (painted) reportPainted(channel.id, channel.name, fromCache.current);
+  }, [painted, channel.id, channel.name]);
 
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTree(org.id);
@@ -2928,15 +2949,22 @@ function ChannelView({
   // `?m=` (or a quote clicked): the message on screen, or the page around it read from the server at any distance;
   // scrolled to and lit once.
   const [focusTarget, setFocusTarget] = useState(focusMessageId);
-  const [focusDone, setFocusDone] = useState(!focusMessageId);
+  const [focusDone, setFocusDone] = useState(() => !focusMessageId);
   // The target whose page was asked for, and whether it came.
   const [around, setAround] = useState<{ id: string; done: boolean } | null>(null);
   const jumping = useRef(false);
+  const focusRequest = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      focusRequest.current += 1;
+    },
+    [],
+  );
   const found = focusTarget ? timeline.some((i) => i.kind === "message" && i.message.id === focusTarget) : false;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
-  useEffect(() => {
+  const resolveFocus = useEffectEvent(() => {
     if (focusDone || !focusTarget || !serverRead) return;
     if (found) {
+      focusRequest.current += 1;
       setFocusDone(true);
       // A search hit's Ir para: the message is there, so the panel over it goes (the header's field keeps the words).
       if (jumping.current && !panel) setSearchOpen(false);
@@ -2945,7 +2973,11 @@ function ChannelView({
       highlightMessage(scroller.current, focusTarget);
       return;
     }
+    const request = focusRequest.current;
+    const scope = olderScopeRef.current;
+    const current = () => focusRequest.current === request && olderScopeRef.current === scope;
     const missing = (error?: unknown) => {
+      if (!current()) return;
       setFocusDone(true);
       const text =
         error === undefined || (error instanceof ApiError && error.status === 404)
@@ -2976,6 +3008,7 @@ function ChannelView({
       api.chat
         .messages(org.id, channel.id, { around: focusTarget, limit: 1 })
         .then((page) => {
+          if (!current()) return;
           setAround({ id: focusTarget, done: true });
           if (!page.some((m) => m.id === focusTarget)) return missing();
           setFocusDone(true);
@@ -2996,16 +3029,26 @@ function ChannelView({
     api.chat
       .messages(org.id, channel.id, { around: focusTarget, limit: FOCUS_PAGE, onCards: cardsInto(qc, org.id) })
       .then((page) => {
+        if (!current()) return;
+        newerRequest.current += 1;
+        newerLoading.current = false;
         showAround(page);
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
+  });
+  useEffect(() => {
+    if (focusDone || !focusTarget || !serverRead) return;
+    if (found || around?.id !== focusTarget || (around.done && !messages.isFetching)) resolveFocus();
   }, [found, focusDone, focusTarget, serverRead, around, messages.isFetching]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
+    focusRequest.current += 1;
     if (highlightMessage(scroller.current, messageId)) {
       stick.current = false;
       if (!panel) setSearchOpen(false);
+      jumping.current = false;
+      setFocusDone(true);
       return;
     }
     jumping.current = true;
@@ -3021,8 +3064,7 @@ function ChannelView({
     at: channel.lastReadAt ?? dmRead?.lastReadAt,
   }));
   const threadLanded = useRef(openedUnread.count === 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the messages and the threads are in
-  useEffect(() => {
+  const landAtThread = useEffectEvent(() => {
     // The threads as the server has them now: a list kept from an earlier visit knows nothing of the new reply.
     if (threadLanded.current || !serverRead || !openThreads.isSuccess || openThreads.isFetching || !channelList) return;
     threadLanded.current = true;
@@ -3030,14 +3072,17 @@ function ChannelView({
     const threads = (openThreads.data?.threads ?? []).filter((x) => !x.context);
     const root = unreadThreadRootId(channelList.visible, threads, openedUnread.at, me.user.id);
     if (root) jumpTo(root);
+  });
+  useEffect(() => {
+    if (serverRead && openThreads.isSuccess && !openThreads.isFetching && channelList) landAtThread();
   }, [serverRead, openThreads.isSuccess, openThreads.isFetching, channelList]);
   // A message link to this same conversation (a pill) changes only `?m=`: the page stays, so jump to it.
   const linked = useRef(focusMessageId);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new `?m=`
+  const jumpToLink = useEffectEvent((id: string) => jumpTo(id));
   useEffect(() => {
-    if (!focusMessageId || focusMessageId === linked.current) return;
+    if (focusMessageId === linked.current) return;
     linked.current = focusMessageId;
-    jumpTo(focusMessageId);
+    if (focusMessageId) jumpToLink(focusMessageId);
   }, [focusMessageId]);
 
   // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them.
@@ -3349,17 +3394,17 @@ function ChannelView({
     unseenSummary.mentionsMe,
   );
   const landingAtRead = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the divider a catch-up asked for is drawn
-  useLayoutEffect(() => {
-    if (!catchUp.current || unseenFrom === null) return;
+  const openCatchUp = useEffectEvent(() => {
     catchUp.current = false;
     openUnseen(!landingAtRead.current);
     landingAtRead.current = false;
+  });
+  useLayoutEffect(() => {
+    if (catchUp.current && unseenFrom !== null) openCatchUp();
   }, [unseenFrom]);
   // Opening at the last read message: the line goes before the first unread one, once the messages are in.
   const atReadDone = useRef(!readFrom);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the page with them arrives
-  useLayoutEffect(() => {
+  const landAtRead = useEffectEvent(() => {
     if (atReadDone.current || !serverRead) return;
     const items = timeline.flatMap((i) => (i.kind === "message" ? [i] : []));
     const id = firstUnreadId(
@@ -3380,7 +3425,11 @@ function ChannelView({
     landingAtRead.current = true;
     catchUp.current = true;
     markUnseen(key);
-  }, [serverRead, messages.isFetching]);
+  });
+  const fetchingMessages = messages.isFetching;
+  useLayoutEffect(() => {
+    if (serverRead || fetchingMessages) landAtRead();
+  }, [serverRead, fetchingMessages]);
   const chromeSuggestions = chrome?.suggestions;
   const emptySuggestions = useMemo(() => {
     if (chromeSuggestions) return chromeSuggestions.map((text) => ({ label: text, text }));
@@ -3412,11 +3461,13 @@ function ChannelView({
   // The range starts further back than what is loaded: page back to it (like `?m=`).
   const adjustFirst = adjusting?.context?.firstMessageId;
   const adjustFound = adjustList.some((m) => m.id === adjustFirst);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: steps while older pages arrive
+  const loadOlderForRange = useEffectEvent(() => loadOlder());
+  const olderLength = older.length;
+  // An older page can extend the range even if its request batches loading and idle into one render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: olderLength triggers another page when the range grows
   useEffect(() => {
-    if (!adjustFirst || adjustFound || !serverRead || olderState !== "idle") return;
-    loadOlder();
-  }, [adjustFirst, adjustFound, serverRead, olderState, older.length]);
+    if (adjustFirst && !adjustFound && serverRead && olderState === "idle") loadOlderForRange();
+  }, [adjustFirst, adjustFound, serverRead, olderState, olderLength]);
   // Esc leaves the selection (back to the thread).
   useEffect(() => {
     if (!adjusting) return;
@@ -4260,7 +4311,7 @@ function ChannelView({
                             jumping={focusDone ? undefined : focusTarget}
                             onClose={() => setSearchOpen(false)}
                             onOpenThread={(id, focus) => {
-                              hitThread.current = id;
+                              setHitThread(id);
                               setPanel({ id, reply: false, focus });
                             }}
                           />
@@ -5307,14 +5358,17 @@ function StoppedLine({
 
 function useAfter(ms: number, on: boolean) {
   const [late, setLate] = useState(false);
+  const [previousDelay, setPreviousDelay] = useState<number | null>(null);
+  const delay = on ? ms : null;
+  if (previousDelay !== delay) {
+    setPreviousDelay(delay);
+    if (late) setLate(false);
+  }
   useEffect(() => {
-    if (!on) {
-      setLate(false);
-      return;
-    }
-    const timer = setTimeout(() => setLate(true), ms);
+    if (delay === null) return;
+    const timer = setTimeout(() => setLate(true), delay);
     return () => clearTimeout(timer);
-  }, [ms, on]);
+  }, [delay]);
   return on && late;
 }
 
@@ -5355,7 +5409,7 @@ function useBlocksInView(scroller: { current: HTMLElement | null }, key: string,
     );
     for (const row of rows) io.observe(row);
     return () => io.disconnect();
-  }, [key]);
+  }, [key, scroller, attr]);
   return inView;
 }
 
@@ -5398,13 +5452,16 @@ const byPlace = (a: HTMLElement, b: HTMLElement) =>
  */
 function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: AskRegistry, on: boolean) {
   const [out, setOut] = useState<PendingAsk[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
+  const [previous, setPrevious] = useState({ registry, on });
+  if (previous.registry !== registry || previous.on !== on) {
+    setPrevious({ registry, on });
+    if (out.length) setOut([]);
+  }
   useEffect(() => {
     const root = scroller.current;
-    setOut((prev) => (prev.length === 0 ? prev : []));
-    if (!root || typeof IntersectionObserver === "undefined") return;
+    if (!on || !root || typeof IntersectionObserver === "undefined") return;
     return watchAsks(root, registry, setOut);
-  }, [registry, on]);
+  }, [registry, on, scroller]);
   return out;
 }
 
@@ -5677,21 +5734,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
   const atWork = consult ? !consult.yours && !consult.wait : Boolean(lead);
   const faces = barFaces(entries).filter((e) => e !== lead);
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the globe button inside is the keyboard way; the row is a bigger target
-    // biome-ignore lint/a11y/useKeyWithClickEvents: same
-    <div
-      className="working-tail"
-      data-browser={openBrowser ? true : undefined}
-      onClick={
-        openBrowser
-          ? (e) => {
-              // Its own buttons keep their job.
-              if ((e.target as HTMLElement).closest("button, [role=dialog]")) return;
-              openBrowser();
-            }
-          : undefined
-      }
-    >
+    <div className="working-tail" data-browser={openBrowser ? true : undefined}>
       <div className="working-tail__face" aria-hidden="true">
         {worker && (
           <span className="working-tail__who">
@@ -6721,10 +6764,23 @@ function ChannelDetails({
   // Who can join (ADR 0125): saved on each change once it means something (a role picked under "Departamentos").
   const [access, setAccess] = useState<ChannelAccess>(() => accessOf(channel));
   const accessKey = `${channel.visibility}:${(channel.audienceRoleIds ?? []).join(",")}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `accessKey` stands for the channel's access
-  useEffect(() => {
-    if (open) setAccess(accessOf(channel));
-  }, [open, accessKey]);
+  const [previous, setPrevious] = useState({ open, accessKey, name: channel.name, topic: channel.topic });
+  if (
+    previous.open !== open ||
+    previous.accessKey !== accessKey ||
+    previous.name !== channel.name ||
+    previous.topic !== channel.topic
+  ) {
+    setPrevious({ open, accessKey, name: channel.name, topic: channel.topic });
+    if (open) {
+      if (!previous.open || previous.accessKey !== accessKey) setAccess(accessOf(channel));
+      if (!previous.open || previous.name !== channel.name) {
+        setName(channel.name);
+        setNameError(undefined);
+      }
+      if (!previous.open || previous.topic !== channel.topic) setTopic(channel.topic);
+    }
+  }
   const saveAccess = (next: ChannelAccess) => {
     setAccess(next);
     if (!accessValid(next)) return;
@@ -6743,15 +6799,9 @@ function ChannelDetails({
   const [removing, setRemoving] = useState<{ kind: "person" | "agent"; id: string; name: string } | null>(null);
   // The last description sent: blur and close both save, and closing with the X does both.
   const sentTopic = useRef<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    setName(channel.name);
-    setNameError(undefined);
-  }, [open, channel.name]);
-  useEffect(() => {
-    if (!open) return;
-    setTopic(channel.topic);
-    sentTopic.current = null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new saved topic or an opening starts a new send
+  useLayoutEffect(() => {
+    if (open) sentTopic.current = null;
   }, [open, channel.topic]);
   useEffect(() => {
     if (!saved) return;
@@ -7246,7 +7296,6 @@ function ChannelDetails({
         onInvite={inviteInstead}
         channel={channel}
         exclude={inChannel}
-        onAdded={refresh}
       />
     </>
   );
@@ -7259,7 +7308,6 @@ function AddMembersDialog({
   onInvite,
   channel,
   exclude,
-  onAdded,
 }: {
   open: boolean;
   onClose: () => void;
@@ -7267,27 +7315,34 @@ function AddMembersDialog({
   onInvite: () => void;
   channel: Channel;
   exclude: Set<PickKey>;
-  onAdded: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<Set<PickKey>>(new Set());
-  useEffect(() => {
+  const [selected, setSelected] = useState<Set<PickKey>>(() => new Set());
+  const [previousOpen, setPreviousOpen] = useState(open);
+  if (previousOpen !== open) {
+    setPreviousOpen(open);
     if (open) {
       setQ("");
       setSelected(new Set());
     }
-  }, [open]);
+  }
   const add = useMutation({
     mutationFn: async () => {
-      await Promise.all([...selected].map((key) => api.chat.addMember(org.id, channel.id, memberOf(key))));
+      const results = await Promise.allSettled(
+        [...selected].map((key) => api.chat.addMember(org.id, channel.id, memberOf(key))),
+      );
+      const failed = results.find((result) => result.status === "rejected");
+      if (failed) throw failed.reason;
     },
-    onSuccess: () => {
-      onAdded();
-      onClose();
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.roster(org.id, channel.id) });
+      void qc.invalidateQueries({ queryKey: keys.channelMembers(org.id, channel.id) });
     },
+    onSuccess: onClose,
   });
   // Who was in before Adicionar, also while it closes: the ones being added keep their rows.
   const rows = useMemberRows(q, useHeldWhile(exclude, add.isPending || !open), undefined, { channel: true });

@@ -1,0 +1,15 @@
+.working-tail[data-browser] {
+  position: relative;
+}
+.working-tail[data-browser] .ac-typing__browser::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.working-tail[data-browser] .ac-typing__browser:active:not(:disabled) {
+  transform: none;
+}
+.working-tail[data-browser] :is(button, a, input, summary, [role="button"]):not(.ac-typing__browser) {
+  position: relative;
+  z-index: 1;
+}

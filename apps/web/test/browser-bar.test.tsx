@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe("the working row while an agent is in its browser", () => {
-  test("says 'No navegador'; a click on the row brings the agent's browser card into view in the conversation", async () => {
+  test("says 'No navegador' and opens the agent's browser card from its accessible button", async () => {
     const state = seedState();
     const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(5);
@@ -36,7 +36,7 @@ describe("the working row while an agent is in its browser", () => {
     expect(bar().dataset.browser).toBe("true");
     // The row says its step.
     expect(bar().querySelector(".ac-typing__text")?.textContent).toStartWith("Ada ");
-    expect(within(bar()).getByRole("button", { name: "No navegador" })).toBeTruthy();
+    const browser = within(bar()).getByRole("button", { name: "No navegador" });
 
     // The agent's browser card on its live row: its page always in view, in a frame of its color whose top says
     // what it does now.
@@ -45,12 +45,12 @@ describe("the working row while an agent is in its browser", () => {
     expect(card().classList.contains("is-open")).toBe(true);
     expect(card().querySelector(".brw-mf__now")?.textContent).toContain("Ada está abrindo o navegador");
 
-    // The row itself is the target (its words), not only the button: the card comes into view, no page change.
+    // The button brings the card into view within this conversation.
     let shown = false;
     card().scrollIntoView = () => {
       shown = true;
     };
-    await act(async () => fireEvent.click(bar().querySelector(".ac-typing__text") as HTMLElement));
+    await act(async () => fireEvent.click(browser));
     await settle(2);
     expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(shown).toBe(true);
