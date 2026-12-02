@@ -222,6 +222,7 @@ export function EndpointForm({
   const Foot = onCancel ? DialogFooter : FormActions;
 
   if (saved) {
+    const testingModels = new Set(probe.isPending ? probe.variables.models : []);
     return (
       <>
         <Body>
@@ -244,30 +245,32 @@ export function EndpointForm({
               );
             })}
           </ul>
-          {resultModels.map((model) => (
-            <div className="ac-iconline endpoint-attachments" key={model.id} aria-live="polite">
-              <b>{model.id}</b>
-              {ENDPOINT_ATTACHMENTS.map((field) => {
-                const testing =
-                  probe.isPending &&
-                  probe.variables.models?.includes(model.id) &&
-                  pendingAttachments(model, probe.variables.force).includes(field);
-                return (
+          {resultModels.map((model) => {
+            const testing = probe.isPending && testingModels.has(model.id);
+            const pending = new Set(testing ? pendingAttachments(model, probe.variables.force) : []);
+            return (
+              <div className="ac-iconline endpoint-attachments" key={model.id} aria-live="polite">
+                <b>{model.id}</b>
+                {ENDPOINT_ATTACHMENTS.map((field) => (
                   <span className="ac-field__example" key={field}>
                     {t(`endpoint.capabilities.${field}`)} ·{" "}
-                    {t(testing ? "endpoint.capabilities.testing" : attachmentLabel(attachmentValue(model, field)))}
+                    {t(
+                      pending.has(field)
+                        ? "endpoint.capabilities.testing"
+                        : attachmentLabel(attachmentValue(model, field)),
+                    )}
                   </span>
-                );
-              })}
-              <Button
-                size="sm"
-                disabled={probe.isPending || pendingAttachments(model, true).length === 0}
-                onClick={() => testAttachments(saved.cred.id, [model.id], true)}
-              >
-                {t("endpoint.capabilities.retest")}
-              </Button>
-            </div>
-          ))}
+                ))}
+                <Button
+                  size="sm"
+                  disabled={probe.isPending || pendingAttachments(model, true).length === 0}
+                  onClick={() => testAttachments(saved.cred.id, [model.id], true)}
+                >
+                  {t("endpoint.capabilities.retest")}
+                </Button>
+              </div>
+            );
+          })}
           {probe.isError && <SettingNote icon="alert">{t("endpoint.capabilities.failed")}</SettingNote>}
         </Body>
         <Foot>

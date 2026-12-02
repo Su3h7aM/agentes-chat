@@ -101,7 +101,7 @@ import {
 } from "@agenteschat/ui";
 import { matchesWords } from "@agenteschat/ui/search";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -163,20 +163,24 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   // answers are in (`catchUp`, bounded), every plan reads as ready with its sign-in loading, as the rest of the page
   // says ready. Asked once per agent: still none after it, and nothing is coming (`caughtUp`).
   const behind = behindComputer({ edition, setup, brain: view });
-  const [caughtUp, setCaughtUp] = useState<string>();
-  const caught = agentId !== undefined && caughtUp === agentId;
-  const [asking, setAsking] = useState(false);
+  const [request, setRequest] = useState<{ agentId: string; done: boolean }>();
+  if (request && request.agentId !== agentId) setRequest(undefined);
+  else if (behind && agentId !== undefined && !request) setRequest({ agentId, done: false });
+  const caught = request?.agentId === agentId && request?.done === true;
+  const requestingAgent = request?.done === false ? request.agentId : undefined;
   const { refetch: brainAgain } = brain;
   const { refetch: accountsAgain } = ai;
   useEffect(() => {
-    if (!behind || caught) return;
-    setAsking(true);
+    if (!requestingAgent) return;
+    let canceled = false;
     void catchUp([brainAgain(), accountsAgain()]).then(() => {
-      setAsking(false);
-      setCaughtUp(agentId);
+      if (!canceled) setRequest({ agentId: requestingAgent, done: true });
     });
-  }, [behind, caught, agentId, brainAgain, accountsAgain]);
-  const catching = (behind && !caught) || asking;
+    return () => {
+      canceled = true;
+    };
+  }, [requestingAgent, brainAgain, accountsAgain]);
+  const catching = (behind && !caught) || requestingAgent !== undefined;
   // A panel here waited for that computer: once it's ready, it says so whenever it shows again (another plan, another
   // step and back).
   const [waited, setWaited] = useState(false);
@@ -586,9 +590,13 @@ export function ExistingThinks({ agent, used }: { agent: PlanAgent; used: Existi
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
-  const [on, setOn] = useState(!used.onlyOwner);
+  const [replyOverride, setReplyOverride] = useState<{ onlyOwner: boolean; on: boolean }>();
+  if (replyOverride && replyOverride.onlyOwner !== used.onlyOwner) setReplyOverride(undefined);
+  const on = replyOverride?.on ?? !used.onlyOwner;
+  const setOn = (next: boolean) => setReplyOverride({ onlyOwner: used.onlyOwner, on: next });
   const [busy, setBusy] = useState(false);
-  const [untested, setUntested] = useState(used.untested);
+  const [tested, setTested] = useState<{ original: Credential; credential: Credential }>();
+  const untested = tested && tested.original === used.untested ? tested.credential : used.untested;
   const repliesShown = usePlanRepliesShown(on);
   const a = used.account;
   const reply = async (next: boolean) => {
@@ -616,7 +624,12 @@ export function ExistingThinks({ agent, used }: { agent: PlanAgent; used: Existi
   return (
     <Card as="section" className="ai-panel ai-panel--plan" aria-label={used.label}>
       {untested && !keyThinks(untested) ? (
-        <KeyUntested cred={untested} onTested={setUntested} />
+        <KeyUntested
+          cred={untested}
+          onTested={(credential) => {
+            if (used.untested) setTested({ original: used.untested, credential });
+          }}
+        />
       ) : (
         <SettingNote icon="check" live>
           {thinksWithLine(t, used.scope, agent.name, used.label)}
@@ -772,11 +785,12 @@ export interface PlanStage {
 
 /** Tells the dialog where the panel is while it shows, and that it left once it doesn't. */
 function SayStage({ stage, onStage }: { stage: PlanStage; onStage: ((stage: PlanStage | null) => void) | undefined }) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per stage; `back` only closes over the panel's setter
+  const { kind } = stage;
+  const say = useEffectEvent(() => onStage?.(stage));
   useEffect(() => {
-    onStage?.(stage);
+    if (kind) say();
     return () => onStage?.(null);
-  }, [stage.kind, onStage]);
+  }, [kind, onStage]);
   return null;
 }
 
@@ -1312,11 +1326,13 @@ function PlanSteps({
   const ready = gate.state === "ready";
   // The account picked before the panel opened: used once, when the plan can run there.
   const usedPick = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the plan turns ready
+  const assignPicked = useEffectEvent((account: MachineAccount) =>
+    everyone ? assignAll(account) : assign(agent.id, account),
+  );
   useEffect(() => {
     if (!use || !ready || usedPick.current) return;
     usedPick.current = true;
-    void (everyone ? assignAll(use) : assign(agent.id, use));
+    void assignPicked(use);
   }, [use, ready]);
   const brand = planLabel(t, choice);
   const current = view?.accounts.find(

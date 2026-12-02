@@ -276,8 +276,8 @@ function DecisionForm({
           {modeCredentials.length === 0 && !draftGone ? (
             <SettingNote icon="info">
               {t(mode === "openrouter" ? "jev.decision.noOpenRouter" : "jev.decision.noCustom")}{" "}
-              <a className="ac-link" href="#sec-keys">
-                {t("settings.keysTitle")}
+              <a className="ac-link" href="#sec-ai-accounts">
+                {t("aiHub.accounts")}
               </a>
               .
             </SettingNote>
