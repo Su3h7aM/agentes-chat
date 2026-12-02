@@ -27,13 +27,10 @@ export function DocTitle({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const rename = useRenameLiveFile(orgId, fileId);
-  const [draft, setDraft] = useState(value);
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  // Renamed elsewhere (another person, an agent) while not editing: the new name.
-  useEffect(() => {
-    if (!editing) setDraft(value);
-  }, [value, editing]);
+  const cancelled = useRef(false);
+  const shown = draft ?? value;
   // A document just made from "New": its title selected, ready to be named (once; kept a moment for a remount).
   useEffect(() => {
     if (!canRename || !wasJustCreated(fileId)) return;
@@ -44,27 +41,27 @@ export function DocTitle({
   }, [canRename, fileId]);
   if (!canRename) return <h1 className="wiki-title lf-doc__title lf-doc__title--still">{value}</h1>;
   const commit = () => {
-    const next = draft.replace(/\s+/g, " ").trim();
-    setEditing(false);
-    if (next && next !== value) {
+    const next = draft?.replace(/\s+/g, " ").trim();
+    setDraft(null);
+    if (!cancelled.current && next && next !== value) {
       rename.mutate(next, { onError: (error) => toast.show(errorText(t, error, i18n.language), "error") });
-    } else setDraft(value);
+    }
+    cancelled.current = false;
   };
   return (
     <h1 className="wiki-title lf-doc__title">
       <span className="lf-doc__title-mirror" aria-hidden="true">
-        {`${draft || " "} `}
+        {`${shown || " "} `}
       </span>
       <textarea
         ref={field}
         className="lf-doc__title-field"
         aria-label={t("live.doc.title")}
         placeholder={t("live.kinds.untitled.document")}
-        value={draft}
+        value={shown}
         rows={1}
         maxLength={200}
         spellCheck={false}
-        onFocus={() => setEditing(true)}
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -75,10 +72,8 @@ export function DocTitle({
           } else if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            setDraft(value);
-            setEditing(false);
-            // Blurring now would rename with the old draft: put it back first, then leave.
-            requestAnimationFrame(() => field.current?.blur());
+            cancelled.current = true;
+            e.currentTarget.blur();
           }
         }}
       />
