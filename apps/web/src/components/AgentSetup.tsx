@@ -83,7 +83,7 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   LevelRow,
@@ -98,6 +98,7 @@ import { ModelSelect, modelOptions, NO_OWNER, OwnerSelect } from "@/components/A
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { PlanReplies } from "@/components/ai/PlanReplies";
 import { usePlanHold } from "@/components/ai/plan-hold";
+import { whileBusy } from "@/components/busy";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useChannelActions } from "@/components/channel-actions";
@@ -305,7 +306,8 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     return def ? [connectorName(t, def)] : [];
   });
   const placeable = visible.list.filter((c) => addsAgentsTo(c, me.user.id, org));
-  const firstChannel = placeable.find((c) => suggestedChannels(role, placeable).includes(c.id));
+  const suggestedIds = new Set(suggestedChannels(role, placeable));
+  const firstChannel = placeable.find((c) => suggestedIds.has(c.id));
   const audience = audienceOf(agent);
   const onPlan = Boolean(agent.brain && agent.brain.kind !== "model");
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
@@ -629,6 +631,8 @@ export function SetupAsks({ lead, asks }: { lead: string; asks: { label: string;
   );
 }
 
+const ALWAYS_CELEBRATES = () => true;
+
 /**
  * A step done while the card is in view (after everything it reads has loaded): its line for a moment, and a burst of
  * pixels in the agent's colors, a bigger one when it was the last. `celebrates`: whether its line comes with the burst
@@ -641,15 +645,17 @@ export function useDoneSay<S extends string>(
   color: string | undefined,
   burstRef: RefObject<HTMLCanvasElement | null>,
   sayOf: (step: S) => string,
-  celebrates: (step: S) => boolean = () => true,
+  celebrates: (step: S) => boolean = ALWAYS_CELEBRATES,
 ) {
   const [said, setSaid] = useState<{ step: S; text: string } | null>(null);
   const seen = useRef<Set<S> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const say = useRef(sayOf);
-  say.current = sayOf;
   const party = useRef(celebrates);
-  party.current = celebrates;
+  useLayoutEffect(() => {
+    say.current = sayOf;
+    party.current = celebrates;
+  }, [sayOf, celebrates]);
   const doneKey = doneNow.join();
   useEffect(() => {
     if (!ready) return;
@@ -769,18 +775,16 @@ export function useStepSave(agent: Agent, step: AgentSetupStep, onSaved: () => v
   const toast = useToast();
   const confirm = useConfirmSetup(org.id, agent.id);
   const [busy, setBusy] = useState(false);
-  const run = async (save: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await save();
-      await confirm.mutateAsync(step);
-      onSaved();
-    } catch (e) {
-      toast.show(errorText(t, e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (save: () => Promise<unknown>) =>
+    whileBusy(
+      setBusy,
+      async () => {
+        await save();
+        await confirm.mutateAsync(step);
+        onSaved();
+      },
+      (e) => toast.show(errorText(t, e), "error"),
+    );
   return { busy, run };
 }
 
@@ -928,7 +932,8 @@ function WhereDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () =>
   const save = () =>
     run(async () => {
       const wanted = [...picked];
-      if (wanted.length === current.length && wanted.every((id) => current.includes(id))) return;
+      const had = new Set(current);
+      if (wanted.length === current.length && wanted.every((id) => had.has(id))) return;
       // The PUT replaces the list: start from what the server has now (its DMs, channels this person can't see).
       const now = await api.agents.channels(org.id, agent.id);
       await api.agents.setChannels(org.id, agent.id, channelsAfter(now, current, wanted));
@@ -1011,7 +1016,7 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const saved = audienceOf(agent);
   const [audience, setAudience] = useState<AgentAudience>(saved);
   // A person's id, a role's `role:<id>` or `NO_OWNER` (ADR 0085, addendum of 2026-11-21).
-  const [ownerId, setOwnerId] = useState(ownerValueOf(agent, NO_OWNER));
+  const [ownerId, setOwnerId] = useState(() => ownerValueOf(agent, NO_OWNER));
   const [share, setShare] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const { ownerUserId: owner, ownerRoleId } = ownerPatchOf(ownerId, NO_OWNER);
@@ -1053,29 +1058,27 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
     : ownerName
       ? t("audience.ownerAlways", { name: ownerIsMe ? t("agentSetup.who.youCap") : ownerName })
       : undefined;
-  const save = async () => {
-    setBusy(true);
-    try {
-      // A person or a role (ADR 0085, addendum of 2026-11-21): the server clears the other one.
-      if (owner !== (agent.ownerUserId ?? null) || ownerRoleId !== (agent.ownerRoleId ?? null))
-        await update.mutateAsync(ownerRoleId ? { ownerRoleId } : { ownerUserId: owner });
-      if (!sameAudience(audience, saved)) {
-        // The one save that asks first when it takes mailboxes away or opens someone else's plan (`useWidenAsk`).
-        const next = audiencePatch(audience);
-        if (!(await widen.saveAsync(next, asks.ask(next)))) return;
-      }
-      if (planKind && brain && share !== null && share === brain.onlyOwner) {
-        await api.agents.setBrain(org.id, agent.id, { onlyOwner: !share });
-        await qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) });
-      }
-      await confirm.mutateAsync("who");
-      onSaved();
-    } catch (e) {
-      toast.show(errorText(t, e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = () =>
+    whileBusy(
+      setBusy,
+      async () => {
+        // A person or a role (ADR 0085, addendum of 2026-11-21): the server clears the other one.
+        if (owner !== (agent.ownerUserId ?? null) || ownerRoleId !== (agent.ownerRoleId ?? null))
+          await update.mutateAsync(ownerRoleId ? { ownerRoleId } : { ownerUserId: owner });
+        if (!sameAudience(audience, saved)) {
+          // The one save that asks first when it takes mailboxes away or opens someone else's plan (`useWidenAsk`).
+          const next = audiencePatch(audience);
+          if (!(await widen.saveAsync(next, asks.ask(next)))) return;
+        }
+        if (planKind && brain && share !== null && share === brain.onlyOwner) {
+          await api.agents.setBrain(org.id, agent.id, { onlyOwner: !share });
+          await qc.invalidateQueries({ queryKey: keys.agentBrain(org.id, agent.id) });
+        }
+        await confirm.mutateAsync("who");
+        onSaved();
+      },
+      (e) => toast.show(errorText(t, e), "error"),
+    );
   const add = (value: string) => {
     const [kind, id] = value.split(":");
     if (!id) return;

@@ -33,7 +33,9 @@ export function ChatWallpaper({
   const photo = wallpaper.kind === "photo" ? wallpaper : null;
   // Read by the paint below, which runs only when what it draws changes (`drawn`), not on every render.
   const latest = useRef({ wallpaper, bands });
-  latest.current = { wallpaper, bands };
+  useLayoutEffect(() => {
+    latest.current = { wallpaper, bands };
+  }, [wallpaper, bands]);
   const color = "color" in wallpaper ? wallpaper.color : "";
   // With the sky as drawn now: the crowd and "auto" draw `sky`, which follows the workspace's accent.
   const drawn = photo ? "" : `${wallpaper.kind}:${color}:${bands?.join(",") ?? ""}:${drawnKey("sky")}`;

@@ -617,9 +617,8 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
                 choices={choices.map((label) => ({ label, busy: picking(label) }))}
                 onPick={(i) => pick(choices[i])}
                 disabled={busy}
-                other={
-                  writing ? undefined : { label: t("ask.otherAnswer"), onClick: () => setWriting(true), ref: reopen }
-                }
+                other={writing ? undefined : { label: t("ask.otherAnswer"), onClick: () => setWriting(true) }}
+                otherRef={reopen}
               />
             )}
             {mine && field}

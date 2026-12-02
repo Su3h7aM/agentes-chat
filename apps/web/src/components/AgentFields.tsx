@@ -696,8 +696,8 @@ function useInPlace(editing: boolean) {
     }
   }, [editing]);
   return {
-    button,
-    field,
+    buttonRef: button,
+    fieldRef: field,
     begin: () => {
       open.current = true;
     },
@@ -751,9 +751,9 @@ export function InPlaceText({
   onCommit: (value: string) => void;
 }) {
   const [typed, setTyped] = useState<string | null>(null);
-  const edit = useInPlace(typed !== null);
+  const { buttonRef, fieldRef, begin, end } = useInPlace(typed !== null);
   const close = (keep: boolean, refocus: boolean) => {
-    if (!edit.end(refocus)) return;
+    if (!end(refocus)) return;
     const next = (typed ?? "").trim();
     if (keep && next && next !== value) onCommit(next);
     setTyped(null);
@@ -767,7 +767,7 @@ export function InPlaceText({
           </span>
         )}
         <input
-          ref={edit.field}
+          ref={fieldRef}
           id={id}
           data-esc-own=""
           value={typed}
@@ -796,14 +796,14 @@ export function InPlaceText({
     );
   return (
     <button
-      ref={edit.button}
+      ref={buttonRef}
       type="button"
       id={id}
       className="agp-inplace"
       aria-label={editLabel}
       aria-describedby={describedBy}
       onClick={() => {
-        edit.begin();
+        begin();
         setTyped(value);
       }}
     >
@@ -841,7 +841,7 @@ export function RoleTag({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
   const list = useRef<HTMLDivElement>(null);
-  const edit = useInPlace(typed !== null);
+  const { buttonRef, fieldRef, begin, end } = useInPlace(typed !== null);
   const role = value.trim();
   const text = role || t("agent.noRole");
   const q = (query ?? "").trim();
@@ -859,7 +859,7 @@ export function RoleTag({
   }, [active]);
 
   const close = (next: string | null, refocus: boolean) => {
-    if (!edit.end(refocus)) return;
+    if (!end(refocus)) return;
     if (next !== null && next !== role) onChange?.(next);
     setTyped(null);
     setQuery(null);
@@ -897,14 +897,14 @@ export function RoleTag({
   if (typed === null)
     return (
       <button
-        ref={edit.button}
+        ref={buttonRef}
         type="button"
         id={id}
         className="agp-roletag"
         data-empty={!role || undefined}
         aria-label={t("agent.editRole", { role: text })}
         onClick={() => {
-          edit.begin();
+          begin();
           setTyped(value);
           setQuery(null);
           setActive(roles.findIndex((r) => fold(r.name) === fold(role)));
@@ -924,7 +924,7 @@ export function RoleTag({
       <span className="agp-roletag agp-roletag--edit">
         <Icon name={iconIn(roles, typed)} size={16} />
         <input
-          ref={edit.field}
+          ref={fieldRef}
           id={id}
           role="combobox"
           aria-label={t("agent.roleLabel")}
