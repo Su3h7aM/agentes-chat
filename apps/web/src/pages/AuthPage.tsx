@@ -241,7 +241,8 @@ export function AuthPage({
   const refusal = refused ? signInRefusalText(t, refused, canReset) : null;
   const [error, setError] = useState<string | null>(refusal);
   const [wrong, setWrong] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(() => !!initialEmail && isEmail(initialEmail) && !refused);
+  const linkedLookup = useRef<Promise<SignInOptions> | null>(null);
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const [passFocus, setPassFocus] = useState(false);
@@ -351,19 +352,23 @@ export function AuthPage({
   const fail = (e: unknown) =>
     setError(e instanceof ApiError && e.status === 429 ? t("auth.tooManyTries") : errorText(t, e));
 
+  const requestOptions = (value: string) =>
+    withHumanCheck(human.check, (token) =>
+      api.account.signInOptions({ email: value.trim(), ...(access ? { access } : {}) }, token),
+    );
+  const applyOptions = (found: SignInOptions) => {
+    setOptions(found);
+    setPassword("");
+    if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
+    else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
+  };
+
   /** Who is this e-mail: the next step follows from the server's answer. */
-  const lookUp = (value = email) => {
+  const lookUp = () => {
     setPending(true);
     setError(null);
-    return withHumanCheck(human.check, (token) =>
-      api.account.signInOptions({ email: value.trim(), ...(access ? { access } : {}) }, token),
-    )
-      .then((found) => {
-        setOptions(found);
-        setPassword("");
-        if (found.account) go(found.password ? "password" : found.providers.length > 0 ? "social" : "noPassword");
-        else go(found.canSignUp ? "name" : found.accessExpired ? "expired" : "closed");
-      })
+    return requestOptions(email)
+      .then(applyOptions)
       .catch(fail)
       .finally(() => setPending(false));
   };
@@ -371,11 +376,24 @@ export function AuthPage({
   // Came with the e-mail (an invitation's "Entrar"): straight to the next step. Back from a refused provider, the
   // refusal stays in view.
   const lookUpLinked = useEffectEvent(() => {
-    if (initialEmail && isEmail(initialEmail) && !refused) void lookUp(initialEmail);
+    if (!initialEmail || !isEmail(initialEmail) || refused) return;
+    if (!linkedLookup.current) linkedLookup.current = requestOptions(initialEmail);
+    let active = true;
+    void linkedLookup.current
+      .then((found) => {
+        if (active) applyOptions(found);
+      })
+      .catch((error) => {
+        if (active) fail(error);
+      })
+      .finally(() => {
+        if (active) setPending(false);
+      });
+    return () => {
+      active = false;
+    };
   });
-  useEffect(() => {
-    lookUpLinked();
-  }, []);
+  useEffect(() => lookUpLinked(), []);
 
   // `to` is a path with its query (an email's `?open=`, `?connect=ai`): an href, not a route. One under /api/ (an
   // OAuth callback that waited for this sign-in) is the server's: a full load.

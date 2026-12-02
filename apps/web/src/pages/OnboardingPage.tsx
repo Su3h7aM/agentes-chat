@@ -59,7 +59,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
@@ -426,12 +426,25 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
     aiAnswered.mutate(orgId);
   };
   // An AI connected on the AI step answers it: at once where the agents already thought, else once they think.
-  const [aiConnected, setAiConnected] = useState(false);
+  const connectedOrgId =
+    step === "ai" &&
+    aiPick !== null &&
+    thinks === true &&
+    !jevShown &&
+    !aiAnswered.isPending &&
+    aiAnswered.status === "idle" &&
+    open.status === "idle"
+      ? orgId
+      : undefined;
+  if (connectedOrgId && jevAsks) {
+    setSkipAsk(false);
+    setJevShown(true);
+  }
+  const autoAnswerOrg = jevAsks ? undefined : connectedOrgId;
+  const answerConnectedAi = useEffectEvent((id: string) => aiAnswered.mutate(id));
   useEffect(() => {
-    if (step !== "ai" || !aiConnected || thinks !== true || jevShown) return;
-    if (aiAnswered.status !== "idle" || open.status !== "idle") return;
-    finishAi();
-  });
+    if (autoAnswerOrg) answerConnectedAi(autoAnswerOrg);
+  }, [autoAnswerOrg]);
 
   const save = useMutation({
     // Owning a workspace that waits for its first plan is said in place, with the way to that plan.
@@ -1037,14 +1050,7 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
             )
           }
         >
-          <AiStep
-            orgId={orgId}
-            agents={crew}
-            onConnected={(choice) => {
-              setAiPick(choice);
-              setAiConnected(true);
-            }}
-          />
+          <AiStep orgId={orgId} agents={crew} onConnected={setAiPick} />
           {/* "Connect later" asks first: without an AI the first delivery doesn't happen. */}
           <Dialog
             open={skipAsk}

@@ -7,7 +7,7 @@ import { toYmd } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { Button, Field, Icon, Input, Locked, normalizeAppearance, Textarea } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -191,11 +191,10 @@ export function AgentStep({
   };
 
   // Back from an app's sign-in (OAuth leaves the page): the flow reopens on its confirmation, which makes the routine.
-  const back = useRef(false);
-  useEffect(() => {
-    if (back.current || !returned || !agent) return;
+  const [returnedHandled, setReturnedHandled] = useState(false);
+  if (!returnedHandled && returned && agent) {
     if (returned.connected && connections.data && servers.data && catalog.data) {
-      back.current = true;
+      setReturnedHandled(true);
       // Its confirmation, where its routine is made (as Settings does): a server row by its id (`custom:<id>`, an app
       // signed in through its own MCP server), else the newest of that app's connections.
       const all = connectedItems(connections.data, servers.data, catalog.data.connectors);
@@ -209,11 +208,11 @@ export function AgentStep({
         setFlow({ step: "done", item });
     }
     if (returned.mail === "connected" && mail.data) {
-      back.current = true;
+      setReturnedHandled(true);
       const box = mail.data.find((m) => m.id === returned.account) ?? mail.data[0];
       if (box) setMailFlow({ step: 1, account: box });
     }
-  }, [returned, agent, connections.data, servers.data, catalog.data, mail.data]);
+  }
 
   const face: ShellFace = agent
     ? { id: agent.id, name: agent.name, look: agent.look }
