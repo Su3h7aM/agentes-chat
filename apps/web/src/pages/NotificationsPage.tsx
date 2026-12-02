@@ -109,7 +109,7 @@ import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
-import { matchesNow } from "@/hooks/useMatchMedia";
+import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { useNow } from "@/hooks/useNow";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -1226,8 +1226,8 @@ function useLater() {
 /** Items that just arrived (or came back) glow in; merged ones pulse. Nothing on the first load. */
 function useArrivals(items: AppNotification[], filter: NotificationFilter, ready: boolean) {
   const prev = useRef<Map<string, string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const [pulse, setPulse] = useState<Set<string>>(new Set());
+  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
+  const [pulse, setPulse] = useState<Set<string>>(() => new Set());
   const later = useLater();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new filter starts over
   useEffect(() => {
@@ -1242,12 +1242,14 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
     const added = items.filter((n) => !before.has(n.id)).map((n) => n.id);
     const bumped = items.filter((n) => before.has(n.id) && before.get(n.id) !== n.updatedAt).map((n) => n.id);
     if (added.length) {
+      const addedIds = new Set(added);
       setFresh((s) => new Set([...s, ...added]));
-      later(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 2400);
+      later(() => setFresh((s) => new Set([...s].filter((id) => !addedIds.has(id)))), 2400);
     }
     if (bumped.length) {
+      const bumpedIds = new Set(bumped);
       setPulse((s) => new Set([...s, ...bumped]));
-      later(() => setPulse((s) => new Set([...s].filter((id) => !bumped.includes(id)))), 800);
+      later(() => setPulse((s) => new Set([...s].filter((id) => !bumpedIds.has(id)))), 800);
     }
   }, [items, ready, later]);
   return { fresh, pulse };
@@ -1311,8 +1313,8 @@ export function NotificationsPage({
   const [cur, setCur] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [leaving, setLeaving] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [leaving, setLeaving] = useState<Set<string>>(() => new Set());
   const [replied, setReplied] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -1344,28 +1346,11 @@ export function NotificationsPage({
 
   // The first item opens by itself beside the list: what waits on me first. Where the screen shows one of the two,
   // the list stays until the person picks.
-  const firstId = waiting[0]?.id ?? days[0]?.[1][0]?.id ?? null;
-  const curShown = cur !== null && items.some((x) => x.id === cur);
-  useEffect(() => {
-    if (historyView || linked || curShown || !firstId || matchesNow(NARROW)) return;
-    setCur(firstId);
-  }, [historyView, linked, curShown, firstId]);
-  // Any item picked puts the linked request away: once that item is done, the next item opens, not the request again.
-  useEffect(() => {
-    if (cur) setLinked(null);
-  }, [cur]);
-  const curImprovement = improvements.find((p) => p.id === historyId);
-  const selectedRequest = decided.find((a) => a.id === historyId);
-  const historyShown = Boolean(curImprovement || selectedRequest);
-  const firstHistoryId = improvements[0]?.id ?? decided[0]?.id;
-  const askedAgent = useRef(agentId);
-  useEffect(() => {
-    if (historyShown || !firstHistoryId) return;
-    const fromAgent = askedAgent.current && improvements.find((p) => p.agentId === askedAgent.current);
-    askedAgent.current = undefined;
-    if (fromAgent) setHistoryId(fromAgent.id);
-    else if (!matchesNow(NARROW)) setHistoryId(firstHistoryId);
-  }, [historyShown, firstHistoryId, improvements]);
+  const narrow = useMatchMedia(NARROW);
+  const firstId = waiting[0]?.id ?? days[0]?.[1][0]?.id;
+  const firstRequest = decided[0]?.id;
+  if (!narrow && !requestsView && !linked && firstId && !items.some((item) => item.id === cur)) setCur(firstId);
+  if (!narrow && requestsView && firstRequest && !decided.some((item) => item.id === req)) setReq(firstRequest);
 
   // A request asked for by its id (a link, a push): its item among what waits, else, still waiting, on its own beside
   // the list, else among the decided ones.
@@ -1386,7 +1371,6 @@ export function NotificationsPage({
     setDecidedLink(true);
     setHistoryId(id);
   }, [items, list.isSuccess, approvals.isSuccess, approvals.data]);
-
   const markRead = (n: AppNotification) => {
     if (n.readAt === null) action.mutate({ type: "read", item: n, read: true });
   };

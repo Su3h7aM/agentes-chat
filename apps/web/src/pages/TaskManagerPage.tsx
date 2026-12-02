@@ -54,7 +54,7 @@ import {
   Tip,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -124,22 +124,26 @@ export function TaskManagerPage({
   const programText = useProgramText();
   const { stop, stopping, said } = useTaskStop();
   const [q, setQ] = useState("");
+  const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
+  const searchFor = (value: string) => {
+    setQ(value);
+    if (!value.trim()) setShut(new Set());
+  };
   // The agent card chosen (null: Todos), the task row chosen (a run id), the agents opened in the table.
   const [card, setCard] = useState<string | null>(agent ?? null);
-  useEffect(() => {
-    if (agent) setCard(agent);
-  }, [agent]);
   const [selected, setSelected] = useState<string | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
   const [endedOpen, setEndedOpen] = useState(false);
   // Which "Parar tudo" confirmation is open: the toolbar's, or an agent row's (`row:<id>`).
   const [confirm, setConfirm] = useState<string | null>(null);
   // The task whose steps are open in the panel ("Ver passos"); it stays open after the task ends.
   const [panel, setPanel] = useState<string | null>(openRun ?? null);
-  useEffect(() => {
-    if (openRun) setPanel(openRun);
-  }, [openRun]);
+  const [previousLink, setPreviousLink] = useState({ agent, openRun });
+  if (agent !== previousLink.agent || openRun !== previousLink.openRun) {
+    if (agent && agent !== previousLink.agent) setCard(agent);
+    if (openRun && openRun !== previousLink.openRun) setPanel(openRun);
+    setPreviousLink({ agent, openRun });
+  }
   // The computer whose line is open ("Ver fila"): the line's own dialog, as a conversation's header opens it.
   const [queueOf, setQueueOf] = useState<string | null>(null);
   const openTask = useOpenTask();
@@ -172,9 +176,9 @@ export function TaskManagerPage({
   const hidden = view.data?.hidden;
 
   // The cards: who has tasks, in the table's order, then who worked in the last hour; the chosen one stays.
-  const cardIds: string[] = [];
+  const cardIds = new Set<string>();
   const addCard = (id: string) => {
-    if (!cardIds.includes(id) && listsAgent(org, dir.anyAgent(id))) cardIds.push(id);
+    if (!cardIds.has(id) && listsAgent(org, dir.anyAgent(id))) cardIds.add(id);
   };
   for (const g of groupTasks(all).groups) addCard(g.agentId);
   for (const task of all) addCard(task.agentId);
@@ -197,9 +201,6 @@ export function TaskManagerPage({
   };
   // A search opens every agent, so what it found shows; one folded during it stays folded until the search ends.
   const searching = query !== "";
-  useEffect(() => {
-    if (!searching) setShut(new Set());
-  }, [searching]);
   const isOpen = (key: string) => (searching ? !shut.has(key) : opened.has(key));
   const toggle = (key: string) =>
     (searching ? setShut : setOpened)((was) => {
@@ -361,54 +362,66 @@ export function TaskManagerPage({
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <OpenQueue.Provider value={setQueueOf}>
-      <div className="page page--list tm">
-        <PageHeader
-          title={t("taskManager.title")}
-          count={
-            (working > 0 || summary.waiting > 0) && (
-              <span className="tm-sum">
-                {working > 0 && (
-                  <span className="tm-sum__item">
-                    <PixelSpinner size={14} />
-                    {t("taskManager.working", { count: working })}
-                  </span>
-                )}
-                {summary.waiting > 0 && (
-                  <span className="tm-sum__item tm-sum__item--wait">
-                    <WaitMark />
-                    {t("taskManager.waiting", { count: summary.waiting })}
-                  </span>
-                )}
-              </span>
-            )
-          }
-          actions={
-            <div className="tm-search">
-              <SearchField
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onClear={() => setQ("")}
-                clearLabel={t("filters.clearSearch")}
-                placeholder={t("taskManager.search")}
-                aria-label={t("taskManager.search")}
-              />
-            </div>
-          }
-        />
+    <div className="page page--list tm">
+      <PageHeader
+        title={t("taskManager.title")}
+        count={
+          (working > 0 || summary.waiting > 0) && (
+            <span className="tm-sum">
+              {working > 0 && (
+                <span className="tm-sum__item">
+                  <PixelSpinner size={14} />
+                  {t("taskManager.working", { count: working })}
+                </span>
+              )}
+              {summary.waiting > 0 && (
+                <span className="tm-sum__item tm-sum__item--wait">
+                  <WaitMark />
+                  {t("taskManager.waiting", { count: summary.waiting })}
+                </span>
+              )}
+            </span>
+          )
+        }
+        actions={
+          <div className="tm-search">
+            <SearchField
+              value={q}
+              onChange={(e) => searchFor(e.target.value)}
+              onClear={() => searchFor("")}
+              clearLabel={t("filters.clearSearch")}
+              placeholder={t("taskManager.search")}
+              aria-label={t("taskManager.search")}
+            />
+          </div>
+        }
+      />
 
         {view.data && <CapacityStrip causes={causes} lined={lined} computers={computers} onQueue={setQueueOf} />}
 
         {view.isLoading && <LoadingList count={4} avatar={false} />}
         {view.isError && !view.data && <ErrorState error={view.error} onRetry={() => void view.refetch()} />}
 
-        {view.data && cardIds.length > 0 && (
-          <Carousel
-            label={t("taskManager.cards.label")}
-            previousLabel={t("taskManager.cards.previous")}
-            nextLabel={t("taskManager.cards.next")}
-            className="tm-cards"
-          >
+      {view.data && cardIds.size > 0 && (
+        <Carousel
+          label={t("taskManager.cards.label")}
+          previousLabel={t("taskManager.cards.previous")}
+          nextLabel={t("taskManager.cards.next")}
+          className="tm-cards"
+        >
+          <AgentCard
+            agentId={null}
+            name={t("taskManager.all")}
+            tasks={all}
+            hidden={hiddenCount(hidden, null)}
+            pressed={card === null}
+            onPress={() => {
+              setCard(null);
+              setSelected(null);
+              setConfirm(null);
+            }}
+          />
+          {[...cardIds].map((id) => (
             <AgentCard
               agentId={null}
               name={t("taskManager.all")}
@@ -453,133 +466,137 @@ export function TaskManagerPage({
           </section>
         )}
 
-        {view.data && all.length > 0 && (
-          <section className="tm-now" aria-label={heading}>
-            <div className="tm-tools">
-              <h2>{heading}</h2>
-              {/* A selected task's actions (each row's ⋯ has them too); nothing greyed out while none is. */}
-              {(selTask || stopTool) && (
-                <span className="tm-tools__acts">
-                  {selTask && (
-                    <Button size="sm" variant="ghost" icon="list" onClick={() => setPanel(selTask.runId)}>
-                      {t("taskManager.actions.steps")}
-                    </Button>
-                  )}
-                  {stopTool}
-                </span>
+      {view.data && all.length > 0 && (
+        <section className="tm-now" aria-label={heading}>
+          <div className="tm-tools">
+            <h2>{heading}</h2>
+            <span className="tm-tools__acts">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="list"
+                disabled={!selTask}
+                onClick={() => selTask && setPanel(selTask.runId)}
+              >
+                {t("taskManager.actions.steps")}
+              </Button>
+              {stopTool}
+            </span>
+          </div>
+          {shown.length === 0 ? (
+            <EmptyState
+              size="panel"
+              actions={<Button onClick={() => searchFor("")}>{t("filters.clearSearch")}</Button>}
+            >
+              {t("taskManager.noResults")}
+            </EmptyState>
+          ) : card ? (
+            <TaskTable>
+              {tasksOf(shown, card).length > 0 ? (
+                <>
+                  <TaskWaitLines tasks={tasksOf(shown, card)} />
+                  <ul className="tm-list">{tasksOf(shown, card).map((task) => row(task, "agent"))}</ul>
+                </>
+              ) : (
+                <p className="tm-none">{agentCardLine(t, 0, hiddenCount(hidden, card))}</p>
               )}
-            </div>
-            {shown.length === 0 ? (
-              <EmptyState size="panel" actions={<Button onClick={() => setQ("")}>{t("filters.clearSearch")}</Button>}>
-                {t("taskManager.noResults")}
-              </EmptyState>
-            ) : card ? (
-              <TaskTable>
-                {tasksOf(shown, card).length > 0 ? (
-                  <>
-                    <TaskWaitLines tasks={tasksOf(shown, card)} />
-                    <ul className="tm-list">{tasksOf(shown, card).map((task) => row(task, "agent"))}</ul>
-                  </>
-                ) : (
-                  <p className="tm-none">{agentCardLine(t, 0, hiddenCount(hidden, card))}</p>
-                )}
-                {returnsSection}
-              </TaskTable>
-            ) : (
-              <TaskTable>
-                {grouped.groups.length > 0 && (
-                  <TaskSection
-                    title={t("taskManager.sections.asked")}
-                    count={grouped.groups.reduce((n, g) => n + g.tasks.length, 0)}
-                    tasks={grouped.groups.flatMap((g) => g.tasks)}
-                  >
-                    {grouped.groups.map((g) => (
-                      <Fragment key={g.agentId}>
-                        <AgentRow
-                          group={g}
-                          name={nameOf(g.agentId)}
-                          now={now}
-                          open={isOpen(g.agentId)}
-                          onToggle={() => toggle(g.agentId)}
-                          stopAll={
-                            g.stoppable.length > 0
-                              ? {
-                                  label: t("taskManager.actions.stopAllOf", { name: nameOf(g.agentId) }),
-                                  onSelect: () => setConfirm(`row:${g.agentId}`),
-                                  confirm: (trigger) => (
-                                    <StopAllConfirm
-                                      anchor
-                                      agentId={g.agentId}
-                                      runIds={g.stoppable}
-                                      helpers={g.helpers}
-                                      open={confirm === `row:${g.agentId}`}
-                                      onOpenChange={(open) => setConfirm(open ? `row:${g.agentId}` : null)}
-                                      onStop={(runIds, reason) => stop(runIds, reason, g.helpers > 0)}
-                                      trigger={trigger}
-                                    />
-                                  ),
-                                }
-                              : null
-                          }
-                        />
-                        {isOpen(g.agentId) && g.tasks.map((task) => row(task, "grouped"))}
-                      </Fragment>
-                    ))}
-                  </TaskSection>
-                )}
-                {grouped.delegated.length > 0 && (
-                  <TaskSection
-                    title={t("taskManager.sections.delegated")}
-                    count={grouped.delegated.reduce((n, g) => n + g.tasks.length, 0)}
-                    tasks={grouped.delegated.flatMap((g) => g.tasks)}
-                  >
-                    {grouped.delegated.map((g) => (
-                      <Fragment key={g.agentId}>
-                        <AgentRow
-                          group={g}
-                          name={nameOf(g.agentId)}
-                          now={now}
-                          open={isOpen(`by:${g.agentId}`)}
-                          onToggle={() => toggle(`by:${g.agentId}`)}
-                          stopAll={
-                            g.stoppable.length > 0
-                              ? {
-                                  label: t("taskManager.actions.stopAllOf", { name: nameOf(g.agentId) }),
-                                  onSelect: () => setConfirm(`by:${g.agentId}`),
-                                  confirm: (trigger) => (
-                                    <StopAllConfirm
-                                      anchor
-                                      agentId={g.agentId}
-                                      runIds={g.stoppable}
-                                      open={confirm === `by:${g.agentId}`}
-                                      onOpenChange={(open) => setConfirm(open ? `by:${g.agentId}` : null)}
-                                      onStop={(runIds, reason) => stop(runIds, reason, true)}
-                                      trigger={trigger}
-                                    />
-                                  ),
-                                }
-                              : null
-                          }
-                        />
-                        {isOpen(`by:${g.agentId}`) && g.tasks.map((task) => row(task, "flat"))}
-                      </Fragment>
-                    ))}
-                  </TaskSection>
-                )}
-                {grouped.background.length > 0 && (
-                  <TaskSection
-                    title={t("taskManager.sections.background")}
-                    count={grouped.background.length}
-                    tasks={grouped.background}
-                  >
-                    {grouped.background.map((task) => row(task, "flat"))}
-                  </TaskSection>
-                )}
-                {returnsSection}
-              </TaskTable>
-            )}
-          </section>
-        )}
+              {returnsSection}
+            </TaskTable>
+          ) : (
+            <TaskTable>
+              {grouped.groups.length > 0 && (
+                <TaskSection
+                  title={t("taskManager.sections.asked")}
+                  count={grouped.groups.reduce((n, g) => n + g.tasks.length, 0)}
+                  tasks={grouped.groups.flatMap((g) => g.tasks)}
+                >
+                  {grouped.groups.map((g) => (
+                    <Fragment key={g.agentId}>
+                      <AgentRow
+                        group={g}
+                        name={nameOf(g.agentId)}
+                        now={now}
+                        open={isOpen(g.agentId)}
+                        onToggle={() => toggle(g.agentId)}
+                        stopAll={
+                          g.stoppable.length > 0
+                            ? {
+                                label: t("taskManager.actions.stopAllOf", { name: nameOf(g.agentId) }),
+                                onSelect: () => setConfirm(`row:${g.agentId}`),
+                                confirm: (trigger) => (
+                                  <StopAllConfirm
+                                    anchor
+                                    agentId={g.agentId}
+                                    runIds={g.stoppable}
+                                    helpers={g.helpers}
+                                    open={confirm === `row:${g.agentId}`}
+                                    onOpenChange={(open) => setConfirm(open ? `row:${g.agentId}` : null)}
+                                    onStop={(runIds, reason) => stop(runIds, reason, g.helpers > 0)}
+                                    trigger={trigger}
+                                  />
+                                ),
+                              }
+                            : null
+                        }
+                      />
+                      {isOpen(g.agentId) && g.tasks.map((task) => row(task, "grouped"))}
+                    </Fragment>
+                  ))}
+                </TaskSection>
+              )}
+              {grouped.delegated.length > 0 && (
+                <TaskSection
+                  title={t("taskManager.sections.delegated")}
+                  count={grouped.delegated.reduce((n, g) => n + g.tasks.length, 0)}
+                  tasks={grouped.delegated.flatMap((g) => g.tasks)}
+                >
+                  {grouped.delegated.map((g) => (
+                    <Fragment key={g.agentId}>
+                      <AgentRow
+                        group={g}
+                        name={nameOf(g.agentId)}
+                        now={now}
+                        open={isOpen(`by:${g.agentId}`)}
+                        onToggle={() => toggle(`by:${g.agentId}`)}
+                        stopAll={
+                          g.stoppable.length > 0
+                            ? {
+                                label: t("taskManager.actions.stopAllOf", { name: nameOf(g.agentId) }),
+                                onSelect: () => setConfirm(`by:${g.agentId}`),
+                                confirm: (trigger) => (
+                                  <StopAllConfirm
+                                    anchor
+                                    agentId={g.agentId}
+                                    runIds={g.stoppable}
+                                    open={confirm === `by:${g.agentId}`}
+                                    onOpenChange={(open) => setConfirm(open ? `by:${g.agentId}` : null)}
+                                    onStop={(runIds, reason) => stop(runIds, reason, true)}
+                                    trigger={trigger}
+                                  />
+                                ),
+                              }
+                            : null
+                        }
+                      />
+                      {isOpen(`by:${g.agentId}`) && g.tasks.map((task) => row(task, "flat"))}
+                    </Fragment>
+                  ))}
+                </TaskSection>
+              )}
+              {grouped.background.length > 0 && (
+                <TaskSection
+                  title={t("taskManager.sections.background")}
+                  count={grouped.background.length}
+                  tasks={grouped.background}
+                >
+                  {grouped.background.map((task) => row(task, "flat"))}
+                </TaskSection>
+              )}
+              {returnsSection}
+            </TaskTable>
+          )}
+        </section>
+      )}
 
         {/* A fold only for what ended: an empty one would open on nothing. */}
         {endedRows.length > 0 && (
