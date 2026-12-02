@@ -4,8 +4,9 @@ import { Button, Switch } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
-import { AUTO_UPDATE_PREF, autoUpdateOn, noteLines } from "../../control/version";
-import { readPref, type UpdateCheck, useAppInfo, useLocalServer } from "../../hooks";
+import { noteLines } from "../../control/version";
+import { type UpdateCheck, useAppInfo, useLocalServer } from "../../hooks";
+import { useAutoUpdate } from "../../ui/essentials";
 import { CardTitle, hintFor, PrefCard, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { clock } from "../../ui/time";
@@ -28,12 +29,7 @@ export function Updates({ update }: { update: UpdateCheck }) {
   const [manual, setManual] = useState(false);
   const local = useLocalServer();
   // Installing at night is on by default; the essentials follow a change here (`writeAutoUpdate`).
-  const [auto, setAuto] = useState(() => autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-  useEffect(() => {
-    const reread = () => setAuto(autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-    window.addEventListener("storage", reread);
-    return () => window.removeEventListener("storage", reread);
-  }, []);
+  const auto = useAutoUpdate();
   const details = useAppInfo()?.details;
   useEffect(() => host.onUpdateProgress((got, total) => setProgress({ got, total })), [host]);
 
@@ -156,7 +152,6 @@ export function Updates({ update }: { update: UpdateCheck }) {
               aria-describedby="auto-update-hint"
               checked={auto}
               onCheckedChange={(on) => {
-                setAuto(on);
                 writeAutoUpdate(on);
               }}
             />

@@ -76,7 +76,12 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
   const nightlyAt = clock(nightAt().toISOString(), i18n.language, nightAt());
   const reachItem = ctx.essentials.list.find((e) => e.id === "reach");
   // How people get here, being chosen inline under reach's row (Turn on, Change).
-  const [choosing, setChoosing] = useState(false);
+  const [choosing, setChoosing] = useState(ctx.focus === "reach" && !local.reach);
+  const [focus, setFocus] = useState(ctx.focus);
+  if (focus !== ctx.focus) {
+    setFocus(ctx.focus);
+    if (ctx.focus === "reach" && !local.reach) setChoosing(true);
+  }
   const fixCtx: FixContext = {
     local,
     reach,
@@ -84,11 +89,6 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
     reread: ctx.essentials.reread,
     chooseReach: () => setChoosing(true),
   };
-  // The Overview's Turn on lands here on reach's row: the picker opens with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when a route asks for reach's row
-  useEffect(() => {
-    if (ctx.focus === "reach" && !local.reach) setChoosing(true);
-  }, [ctx.focus]);
 
   const noPassword = useNoPassword(address, running);
 

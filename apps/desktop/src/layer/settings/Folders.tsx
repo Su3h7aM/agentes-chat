@@ -159,7 +159,8 @@ function FolderRow({
   const toast = useToast();
   const agents = home.status?.agents ?? [];
   const name = baseName(folder.path);
-  const using = agents.filter((a) => folder.agents.includes(a.id));
+  const selected = new Set(folder.agents);
+  const using = agents.filter((a) => selected.has(a.id));
   // Each change sends the whole list: the next waits for the one before it.
   const [pending, run] = usePending<"agents">();
 
@@ -228,7 +229,7 @@ function FolderRow({
                   <label key={a.id} htmlFor={id} className="dk-drop__row">
                     <Checkbox
                       id={id}
-                      checked={folder.agents.includes(a.id)}
+                      checked={selected.has(a.id)}
                       disabled={pending !== null}
                       onCheckedChange={(on) => void run("agents", () => toggle(a.id, on))}
                     />

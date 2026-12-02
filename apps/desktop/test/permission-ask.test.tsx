@@ -74,7 +74,7 @@ test("Full Disk Access an agent's command waits on: what, why, who asked, one bu
     await act(async () => host.showLayer({ screen: "permissionAsk" }));
     await until(() => el.querySelector("h1")?.textContent === "agentes.chat needs Full Disk Access");
     // In the sheet frame, over the site there (a Mac).
-    const sheet = el.querySelector('.dk-shf[data-mode="sheet"] [role="dialog"] [data-screen="permissionAsk"]');
+    const sheet = el.querySelector('.dk-shf[data-mode="sheet"] dialog[open] [data-screen="permissionAsk"]');
     expect(sheet).toBeTruthy();
     // Short: why, then who asked for what (the command as it ran, in the code face), one button. The steps wait
     // behind How to allow it; the footer keeps only its buttons.

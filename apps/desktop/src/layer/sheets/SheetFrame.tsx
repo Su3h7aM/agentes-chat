@@ -21,7 +21,7 @@ import {
   PixelSpinner,
   ScrollArea,
 } from "@agenteschat/ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import "./sheets.css";
 
 /** The id of the sheet's title, which names the dialog. */
@@ -37,13 +37,48 @@ export function SheetFrame({
   mac: boolean;
   children: ReactNode;
 }) {
+  const card = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = card.current;
+    if (!dialog || dialog.contains(document.activeElement)) return;
+    dialog.querySelector<HTMLElement>(`#${SHEET_TITLE_ID}`)?.focus();
+  }, []);
   return (
     <div className="dk-shf" data-mode={mode} data-mac={mac || undefined}>
       {mode === "sheet" && <div className="dk-shf__scrim" />}
       {mac && <div className="dk-shf__drag" data-tauri-drag-region />}
-      <div className="dk-shf__card" role="dialog" aria-modal="true" aria-labelledby={SHEET_TITLE_ID}>
+      {/* Keep the card in the layer so its menus can still portal to the webview's body. */}
+      <dialog
+        open
+        ref={card}
+        className="dk-shf__card"
+        aria-modal="true"
+        aria-labelledby={SHEET_TITLE_ID}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node))
+            return;
+          const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("*")].filter(
+            (el) =>
+              el.tabIndex >= 0 &&
+              !el.matches(":disabled") &&
+              el.getClientRects().length > 0 &&
+              getComputedStyle(el).visibility === "visible",
+          );
+          const first = controls[0];
+          const last = controls.at(-1);
+          const active = document.activeElement;
+          if (!first || !last) {
+            event.preventDefault();
+            return;
+          }
+          if (event.shiftKey ? active === first || !controls.includes(active as HTMLElement) : active === last) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        }}
+      >
         {children}
-      </div>
+      </dialog>
     </div>
   );
 }
@@ -84,7 +119,7 @@ export function Sheet({
           </div>
         )}
         {step && <span className="dk-sh__step">{step}</span>}
-        <h1 id={SHEET_TITLE_ID} className="dk-sh__title">
+        <h1 id={SHEET_TITLE_ID} tabIndex={-1} className="dk-sh__title">
           {title}
         </h1>
         {lead && <p className="dk-sh__lead">{lead}</p>}

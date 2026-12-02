@@ -61,16 +61,26 @@ function useLayerSite(): LayerState["site"] {
 }
 
 /** The server the window opens now (`servers.json`), read again when asked. */
-function useCurrentServer(): [string | null, () => void] {
+function useCurrentServer(local: { run: boolean; publicUrl?: string | null }): [string | null, () => void] {
   const host = useHost();
   const [current, setCurrent] = useState<string | null>(null);
+  const generation = useRef(0);
   const read = useCallback(() => {
+    const request = ++generation.current;
     void host
       .servers()
-      .then((l) => setCurrent(l.current))
+      .then((l) => {
+        if (request === generation.current) setCurrent(l.current);
+      })
       .catch(() => {});
   }, [host]);
-  useEffect(read, [read]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the server list changes when the local address or status changes
+  useEffect(() => {
+    read();
+    return () => {
+      generation.current++;
+    };
+  }, [read, local.run, local.publicUrl]);
   return [current, read];
 }
 
@@ -101,7 +111,7 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
   const local = useLocalServer();
   const update = useUpdateCheck(false);
   const site = useLayerSite();
-  const [current, readCurrent] = useCurrentServer();
+  const [current, readCurrent] = useCurrentServer(local);
   const homes = pairedHomes(snap);
   const essentials = useEssentials(update.state, homes);
   const needs = rowsNeedingYou(essentials.list);
@@ -127,8 +137,6 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
     firstShown.current = shownAt;
     again.current();
   }, [shownAt, again]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: again when the server here's address moves, or it leaves
-  useEffect(readCurrent, [local.run, local.publicUrl]);
 
   // The asked row, brought into view once its section drew it. No ring: a ring is for keyboard focus alone.
   // The row found is marked a moment.
@@ -224,7 +232,7 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
   return (
     <div className="dk-sx">
       <nav className="dk-pnav dk-sx__nav" aria-label={t("desktop.settings.nav.label")}>
-        <h1 id={SHEET_TITLE_ID} className="dk-sx__title">
+        <h1 id={SHEET_TITLE_ID} tabIndex={-1} className="dk-sx__title">
           {t("desktop.settings.nav.thisDevice")}
         </h1>
         {shown.map(sectionItem)}

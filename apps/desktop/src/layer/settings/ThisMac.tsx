@@ -643,13 +643,17 @@ export function PeoplePicker({
   const api = useMemo(() => siteApi(host, server), [host, server]);
   useEffect(() => {
     let live = true;
-    Promise.all([api.orgs.members(orgId), api.roles.list(orgId)])
-      .then(([members, list]) => {
+    void (async () => {
+      try {
+        const [members, list] = await Promise.all([api.orgs.members(orgId), api.roles.list(orgId)]);
         if (!live) return;
         setPeople(members.filter((m) => m.userId !== ownerUserId));
         setRoles(list.roles.filter((r) => r.kind === "custom"));
-      })
-      .catch((err) => live && setFailed(errorText(t, err, i18n.language)));
+        setFailed(null);
+      } catch (err) {
+        if (live) setFailed(errorText(t, err, i18n.language));
+      }
+    })();
     return () => {
       live = false;
     };

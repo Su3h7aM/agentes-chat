@@ -19,7 +19,7 @@ import {
   ProviderLogo,
   Segmented,
 } from "@agenteschat/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useStore } from "../../app";
 import {
@@ -290,6 +290,7 @@ function AddAccountDialog({
   const [view, setView] = useState<LoginView>({ phase: "starting" });
   const [attempt, setAttempt] = useState(0);
   const k = KINDS[kind];
+  const accountAdded = useEffectEvent(onAdded);
 
   // A new sign-in per attempt ("Tentar de novo"); closing the dialog cancels the one waiting.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` starts a new sign-in on purpose.
@@ -300,7 +301,7 @@ function AddAccountDialog({
       kind,
       onChange: (next) => {
         setView(next);
-        if (next.phase === "done") onAdded();
+        if (next.phase === "done") accountAdded();
       },
     });
     return () => login.cancel();
