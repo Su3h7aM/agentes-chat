@@ -1271,7 +1271,8 @@ export function arrivalOf(args: {
 }) {
   const talks = args.agents.filter((a) => a.canTalk !== false);
   const first = args.pinned.flatMap((id) => talks.filter((a) => a.id === id));
-  const order = [...first, ...talks.filter((a) => !args.pinned.includes(a.id))];
+  const pinnedIds = new Set(args.pinned);
+  const order = [...first, ...talks.filter((a) => !pinnedIds.has(a.id))];
   return {
     agents: order.slice(0, ARRIVAL_AGENTS).map((a) => a.id),
     people: args.people

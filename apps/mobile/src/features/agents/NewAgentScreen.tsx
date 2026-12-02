@@ -348,8 +348,9 @@ function useMyChannels(from: AgentProposal | null) {
   const proposed = from?.params.draft;
   return useMemo(() => {
     const dmIds = new Set((dms.data ?? []).map((dm) => dm.channelId));
+    const proposedChannels = new Set(proposed?.channelIds);
     return (channels.data ?? []).filter(
-      (ch) => (ch.isMember || proposed?.channelIds.includes(ch.id)) && !dmIds.has(ch.id) && addsAgentsTo(ch, meId, org),
+      (ch) => (ch.isMember || proposedChannels.has(ch.id)) && !dmIds.has(ch.id) && addsAgentsTo(ch, meId, org),
     );
   }, [channels.data, dms.data, proposed, meId, org]);
 }
@@ -889,7 +890,9 @@ function ReviewStep({ d }: StepProps) {
   const granted = items.filter((i) => (levels[i.id] ?? "none") !== "none");
   const myMail = (proposed?.mail ?? []).filter((m) => m.accountId in mailLevels);
   // Revisar lists what a proposal asked for at any level, so a change can be taken back.
-  const listedApps = proposed ? items.filter((i) => i.id in proposedLevels || granted.includes(i)) : granted;
+  const listedApps = proposed
+    ? items.filter((i) => i.id in proposedLevels || (levels[i.id] ?? "none") !== "none")
+    : granted;
   const taken = useMemo(
     () => takenHandles([...dir.agentById.values()], [...dir.memberById.values()]),
     [dir.agentById, dir.memberById],

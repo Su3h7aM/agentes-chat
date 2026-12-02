@@ -94,6 +94,7 @@ export function unseenBelow(rows: readonly ScrollRow[], seenKey: string | null, 
   const at = rows.findIndex((r) => r.key === seenKey);
   if (at < 0) return none;
   const out: Unseen = { ...none, authors: [], working: [] };
+  const authors = new Set<string>();
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i] as ScrollRow;
     const postedSince = seenPostedId !== undefined && r.id !== undefined && r.id > seenPostedId;
@@ -102,8 +103,9 @@ export function unseenBelow(rows: readonly ScrollRow[], seenKey: string | null, 
     out.firstKey ??= r.key;
     out.messages++;
     if (r.mentionsMe) out.mentionsMe = true;
-    if (r.who && !out.authors.includes(r.who)) out.authors.push(r.who);
+    if (r.who) authors.add(r.who);
   }
+  out.authors = [...authors];
   return out;
 }
 

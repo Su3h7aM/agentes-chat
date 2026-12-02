@@ -106,7 +106,10 @@ export function AgentsBulkStrip({ picked, groups }: { picked: Agent[]; groups: A
                 names: names(done),
                 sector: name,
               }),
-            ({ done }) => bulk.mutateAsync({ type: "sector", changes: before.filter((b) => done.includes(b.agentId)) }),
+            ({ done }) => {
+              const moved = new Set(done);
+              return bulk.mutateAsync({ type: "sector", changes: before.filter((b) => moved.has(b.agentId)) });
+            },
           );
         },
       });

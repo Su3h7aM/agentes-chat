@@ -422,7 +422,8 @@ function WhereStep({ agent }: { agent: Agent }) {
   const save = () =>
     run(async () => {
       const wanted = [...picked];
-      if (wanted.length === current.length && wanted.every((id) => current.includes(id))) return;
+      const currentIds = new Set(current);
+      if (wanted.length === current.length && wanted.every((id) => currentIds.has(id))) return;
       // The PUT replaces the list: start from what the server has now (its DMs, channels this person can't see).
       const now = await api.agents.channels(orgId, agent.id);
       await api.agents.setChannels(orgId, agent.id, channelsAfter(now, current, wanted));

@@ -309,7 +309,8 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   ) => {
     const scope = approveAllScope(list).ids;
     if (scope.length < 2) return null;
-    const high = list.some((a) => scope.includes(a.id) && approvalRisk(a) === "high");
+    const inScope = new Set(scope);
+    const high = list.some((a) => inScope.has(a.id) && approvalRisk(a) === "high");
     const lead = run ? alwaysLead(list) : undefined;
     return {
       acts: (

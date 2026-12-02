@@ -447,7 +447,8 @@ export function parseCollapsed<K extends string>(
   try {
     const v: unknown = JSON.parse(raw);
     if (!Array.isArray(v)) return [];
-    return keys ? keys.filter((k) => v.includes(k)) : v.filter((k): k is K => typeof k === "string");
+    const folded = new Set<unknown>(v);
+    return keys ? keys.filter((k) => folded.has(k)) : v.filter((k): k is K => typeof k === "string");
   } catch {
     return [];
   }
@@ -461,7 +462,8 @@ export function toggleCollapsed<K extends string>(
 ): K[] {
   const on = list.includes(key);
   if (!keys) return on ? list.filter((k) => k !== key) : [...list, key];
-  return keys.filter((k) => (k === key ? !on : list.includes(k)));
+  const folded = new Set(list);
+  return keys.filter((k) => (k === key ? !on : folded.has(k)));
 }
 
 // ── Threads ─────────────────────────────────────────────────────────────────
