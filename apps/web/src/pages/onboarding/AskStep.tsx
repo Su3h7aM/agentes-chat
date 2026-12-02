@@ -45,7 +45,6 @@ export function AskYourAi({
   onProposal,
   org = "",
   client: initial = null,
-  onClient,
 }: {
   orgId: string;
   variant: AskVariant;
@@ -53,8 +52,6 @@ export function AskYourAi({
   org?: string;
   /** The assistant picked before (`ASK_CLIENTS` id): the row starts on it. */
   client?: string | null;
-  /** The assistant picked in the row. */
-  onClient?: (client: AppClient) => void;
 }) {
   const { t } = useTranslation();
   const apps = useApps(orgId, false, APPS_POLL_MS);
@@ -77,14 +74,6 @@ export function AskYourAi({
       const m = appMark(a);
       return m.kind !== "brand" || makerOf(m.id) === makerOf(client.mark);
     });
-
-  const report = useRef(onClient);
-  useLayoutEffect(() => {
-    report.current = onClient;
-  });
-  useEffect(() => {
-    if (client) report.current?.(client);
-  }, [client]);
 
   // Without a connector (asked, or none possible here): the JSON request and the field for the answer.
   const [pasting, setPasting] = useState(false);

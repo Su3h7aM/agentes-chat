@@ -1276,6 +1276,7 @@ function AskSteps({
   // A code proves one address: another address starts over.
   const proof = useRef<{ email: string; code: string } | null>(null);
   const codeRequest = useRef(0);
+  const asking = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
@@ -1308,8 +1309,10 @@ function AskSteps({
   };
 
   const ask = async () => {
+    if (asking.current) return;
     const verified = proof.current;
     if (!verified || verified.email !== key) return go("email");
+    asking.current = true;
     setPending(true);
     setError(null);
     try {
@@ -1321,12 +1324,8 @@ function AskSteps({
         password,
       });
       if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
-      else {
-        setPending(false);
-        setSent(result);
-      }
+      else setSent(result);
     } catch (e) {
-      setPending(false);
       // The proof ran out (30 minutes) or was used: a new code, from the email.
       if (errorCode(e)?.startsWith("join.code_")) {
         proof.current = null;
@@ -1335,6 +1334,9 @@ function AskSteps({
         setStep("email");
       }
       setError(errorText(t, e));
+    } finally {
+      asking.current = false;
+      setPending(false);
     }
   };
 
@@ -1620,7 +1622,7 @@ function Waiting({ token, preview, asked }: { token: string; preview: Invitation
       openInvitation(answer);
     }
     if (answer?.status !== "in") return;
-    entering.current ??= startSignIn(answer.signIn);
+    if (!entering.current) entering.current = startSignIn(answer.signIn);
     let active = true;
     void entering.current.then((ok) => {
       if (!active) return;
