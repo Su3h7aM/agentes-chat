@@ -403,12 +403,13 @@ function RenameDialog({
           if (!name || busy) return;
           setBusy(true);
           try {
-            await api.machines.renameAccount(org.id, account.machineId, account.id, name);
+            await finallyDo(
+              () => api.machines.renameAccount(org.id, account.machineId, account.id, name),
+              () => setBusy(false),
+            );
           } catch {
             toast.show(t("agentPage.work.failed"), "error");
             return;
-          } finally {
-            setBusy(false);
           }
           onSaved(name);
         }}

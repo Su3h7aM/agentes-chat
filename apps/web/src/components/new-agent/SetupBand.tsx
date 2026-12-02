@@ -65,10 +65,10 @@ export function SetupBand({
   const [thoughtAtStart, setThoughtAtStart] = useState<boolean | null>(null);
   if (ready && thoughtAtStart === null) setThoughtAtStart(thinks);
   const dawning = ready && thoughtAtStart === false && thinks;
-  const dawnAt = useRef<number | null>(null);
+  const [dawnAt, setDawnAt] = useState<number | null>(null);
   useEffect(() => {
-    if (dawning) dawnAt.current ??= now();
-  }, [dawning]);
+    if (dawning && dawnAt === null) setDawnAt(now());
+  }, [dawning, dawnAt]);
   // The apps granted since the band was first read light up with an arrival; the ones already granted just are.
   const grantedKey = apps
     .filter((a) => a.granted)
@@ -97,7 +97,7 @@ export function SetupBand({
   const night = () => {
     if (!thinks) return 1;
     if (!dawning || prefersReducedMotion()) return 0;
-    return Math.max(0, 1 - (now() - (dawnAt.current ?? now())) / DAWN_MS);
+    return Math.max(0, 1 - (now() - (dawnAt ?? now())) / DAWN_MS);
   };
   // On a phone too narrow for every slot, the path scrolls sideways and fades where more is past its edge.
   useScrollEdges(path, [apps.length, needsAi], "x");
