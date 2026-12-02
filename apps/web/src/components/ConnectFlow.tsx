@@ -1042,15 +1042,16 @@ function OwnClient({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const saved = own.current.data?.client ?? null;
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(saved?.clientId ?? "");
   const [secret, setSecret] = useState("");
-  const [scopes, setScopes] = useState("");
+  const [scopes, setScopes] = useState(saved?.scopes ?? "");
   const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    if (!saved) return;
-    setClientId(saved.clientId);
-    setScopes(saved.scopes ?? "");
-  }, [saved]);
+  const [previousClient, setPreviousClient] = useState(saved);
+  if (saved !== previousClient) {
+    setPreviousClient(saved);
+    setClientId(saved?.clientId ?? "");
+    setScopes(saved?.scopes ?? "");
+  }
   if (own.current.isPending || own.current.error) {
     return (
       <div className="cflow__key">
@@ -1418,6 +1419,333 @@ export function ConnectedDone({
             {t("connectFlow.done.ok")}
           </Button>
         )}
+      </DialogFooter>
+    </>
+  );
+}
+
+/** A catalog connector's tools for the read-only review (classified by our scopes). */
+function catalogReviewTools(t: TFunction, item: ConnectedItem): ReviewTool[] {
+  const prefix = item.def ? item.def.id : null;
+  return (item.def?.tools ?? []).map((tool) => {
+    const parts = partsOf(tool.name, prefix);
+    const level = catalogToolClass(tool);
+    return {
+      name: tool.name,
+      label: toolName(t, parts, tool.name),
+      description: "",
+      subject: parts.subject,
+      level,
+      suggested: level,
+      reason: null,
+      sensitive: tool.sensitive,
+      pending: false,
+      savedLabel: humanize(tool.name),
+    };
+  });
+}
+
+/**
+ * A server by address's own instructions (MCP's `instructions`, ADR 0016 addendum of 2026-11-22): a setting whose
+ * switch says whether agents get them, saved with the step's Continuar, then the text as agents read it, as written
+ * (outside words: nothing in them made a link or a chip), in a well, folded as a long text on a page is (`FoldedBody`).
+ * A server that sends none says so, with no switch.
+ */
+function ServerInstructions({
+  server,
+  on,
+  onChange,
+}: {
+  server: CustomServer;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const view = instructionsView(t, i18n.language, server, on);
+  if (view.kind === "hidden") return null;
+  if (view.kind === "none") return <SettingRow title={view.title} status={view.status} />;
+  return (
+    <section className="cflow-notes" aria-label={view.title} data-off={view.faded ? true : undefined}>
+      <SettingRow
+        title={view.title}
+        hint={{ name: t("common.about", { label: view.title }), text: view.hint }}
+        status={view.status}
+        htmlFor="cflow-notes-use"
+      >
+        <Switch id="cflow-notes-use" checked={on} onCheckedChange={onChange} />
+      </SettingRow>
+      <FoldedBody body={view.text} plain />
+    </section>
+  );
+}
+
+/**
+ * Step 2: "Revise o que o agente pode fazer sozinho".
+ * Servers by address: every tool comes in working at its level (a guess asks
+ * for approval and says "Nova"); the person changes what they want. Ours:
+ * read-only, by scope.
+ */
+function ToolsStep({
+  item,
+  naming,
+  onNext,
+  onClose,
+}: {
+  item: ConnectedItem;
+  /** A new account the provider didn't name: its name, editable, above its tools. */
+  naming: boolean;
+  onNext: (item: ConnectedItem) => void;
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const catalog = useCatalog();
+  const { save, refresh } = useCustomServerAction(org.id);
+  const rename = useRenameConnection(org.id);
+  const [server, setServer] = useState(item.server);
+  const [label, setLabel] = useState(item.label);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const tools = server ? reviewToolsOf(t, server) : [];
+  const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
+  // Saved with Continuar, beside the tools' levels. An older server leaves it out: on.
+  // Kept from when the step opened: fresher data must not move it under the draft.
+  const [startedOn] = useState(item.server?.useInstructions ?? true);
+  const [useInstructions, setUseInstructions] = useState(startedOn);
+  const next = (saved?: CustomServer) => onNext(saved ? fromServer(saved, catalog.data?.connectors ?? []) : item);
+  const name = itemName(t, item);
+
+  if (!server) {
+    const list = catalogReviewTools(t, item);
+    return (
+      <>
+        <DialogBody className="cflow__body">
+          <p className="muted cflow__text">{t("toolReview.catalogLead", { name })}</p>
+          {list.length === 0 ? <p className="muted">{t("toolReview.noTools")}</p> : <ToolLevelsView tools={list} />}
+        </DialogBody>
+        <DialogFooter bar>
+          <Button onClick={onClose}>{t("common.cancel")}</Button>
+          <Button variant="primary" onClick={() => next()}>
+            {t("connectFlow.next")}
+          </Button>
+        </DialogFooter>
+      </>
+    );
+  }
+
+  const saveAll = async () => {
+    const wanted = label.trim();
+    let named = server.label;
+    if (naming && wanted && wanted !== server.label) {
+      try {
+        named = (await rename.mutateAsync({ id: server.id, label: wanted })).label;
+      } catch (error) {
+        setLabelError(errorText(t, error, i18n.language));
+        return;
+      }
+    }
+    save.mutate(
+      {
+        id: server.id,
+        label: named,
+        tools: reviewDecisions(tools, state.levels, state.decided),
+        ...instructionsSave(server, useInstructions, startedOn),
+      },
+      { onSuccess: (saved) => next(saved) },
+    );
+  };
+
+  return (
+    <>
+      <Locked when={save.isPending || rename.isPending}>
+        <DialogBody className="cflow__body tr-body">
+          {naming && (
+            <Field
+              label={t("connectFlow.accountName")}
+              id="cflow-account"
+              hint={{
+                name: t("common.about", { label: t("connectFlow.accountName") }),
+                text: t("connectFlow.accountNameHelp"),
+              }}
+              error={labelError ?? undefined}
+            >
+              <Input
+                value={label}
+                maxLength={80}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                  setLabelError(null);
+                }}
+              />
+            </Field>
+          )}
+          <div className="cflow__lead">
+            {server.toolsError ? (
+              <Alert>{t("toolReview.unreadable", { reason: server.toolsError })}</Alert>
+            ) : (
+              <p className="muted cflow__text">{t("toolReview.lead", { count: tools.length, name })}</p>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="repeat"
+              disabled={refresh.isPending}
+              loading={refresh.isPending}
+              onClick={() => refresh.mutate(server.id, { onSuccess: (fresh) => setServer(fresh) })}
+            >
+              {server.toolsError ? t("common.retry") : t("toolReview.refresh")}
+            </Button>
+          </div>
+          {tools.length === 0 ? (
+            server.toolsError ? null : (
+              <p className="muted">{t("toolReview.noTools")}</p>
+            )
+          ) : (
+            <ToolReview name={name} tools={tools} state={state} onChange={setState} />
+          )}
+          <ServerInstructions server={server} on={useInstructions} onChange={setUseInstructions} />
+        </DialogBody>
+      </Locked>
+      <DialogFooter bar note={t("toolReview.later")}>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
+        <Button
+          variant="primary"
+          disabled={save.isPending || rename.isPending}
+          loading={save.isPending || rename.isPending}
+          onClick={() => void saveAll()}
+        >
+          {t("connectFlow.next")}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+/**
+ * Step 3: "Todos os agentes" on top (the main choice: it sets every agent), then one level per agent; "Liberar"
+ * merges them into each agent's grants.
+ */
+function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const myRoleIds = useMyRoleIds();
+  const api = useApi();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const agents = useAgents(org.id);
+  // A personal connection goes on for the agents its person may change (their own, and the ones they manage); a team
+  // one for the agents the person manages (ADR 0085 addendum of 2026-11-17): the server refuses the rest.
+  const list = (agents.data ?? []).filter((a) =>
+    item.ownerUserId ? canEditAudience(org, a, me.user.id, myRoleIds) : managesAgent(a),
+  );
+  const access = useAgentsAccess(list);
+  const resourceId = `connector:${item.id}`;
+  const current = (agentId: string) => levelIn(access.byAgent.get(agentId), resourceId);
+  const [who, setWho] = useState<Record<string, LevelState> | null>(null);
+  const loaded = agents.isSuccess && !access.loading && !access.fetching;
+  // Starts once from each agent's level, read fresh: a connection made a moment ago is already every agent's.
+  if (loaded && who === null) setWho(Object.fromEntries(list.map((a) => [a.id, current(a.id)])));
+  const ready = who !== null;
+  const picked = (agentId: string) => who?.[agentId] ?? "none";
+  const levelLabel = (l: LevelState) => t(`access.level.${l}`);
+  // The connection's own levels (no "Ler" when none of its tools only reads), from any agent's fresh tree.
+  const tree = list.map((a) => access.byAgent.get(a.id)).find((x) => x !== undefined);
+  const levels = (tree && resourcesOf(tree).find((r) => r.id === resourceId)?.levels) ?? LEVELS;
+  const options = (agentId: string) => [
+    ...levels.map((l) => ({ value: l as LevelState, label: levelLabel(l) })),
+    // Granted tool by tool before: shown as is until a level is picked.
+    ...(current(agentId) === "custom" ? [{ value: "custom" as LevelState, label: levelLabel("custom") }] : []),
+  ];
+  const asks = asksCount(t, item);
+
+  const grant = useMutation({
+    mutationFn: async () => {
+      const changed = list.filter((a) => {
+        const level = picked(a.id);
+        return level !== "custom" && level !== current(a.id);
+      });
+      for (const a of changed) {
+        const saved = await saveLevels(api, org.id, a.id, { [resourceId]: picked(a.id) as Level });
+        qc.setQueryData(keys.agentAccess(org.id, a.id), saved);
+      }
+      return changed.length;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.access(org.id) });
+      void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
+      const count = list.filter((a) => picked(a.id) !== "none").length;
+      toast.show(t("connectFlow.saved", { count, name: itemName(t, item) }));
+      onClose();
+    },
+  });
+
+  return (
+    <>
+      <Locked when={grant.isPending}>
+        <DialogBody className="cflow__body">
+          {!ready ? (
+            <LoadingList count={3} />
+          ) : list.length === 0 ? (
+            <p className="muted">{t("connectFlow.noAgents")}</p>
+          ) : (
+            <>
+              {list.length > 1 && (
+                <div className="cflow-agent cflow-agent--all">
+                  <span className="cflow-agent__all-icon" aria-hidden="true">
+                    <Icon name="members" size={16} />
+                  </span>
+                  <span className="cflow-agent__name">
+                    <span>{t("connectFlow.everyone")}</span>
+                    <span className="small muted">{t("connectFlow.everyoneCount", { count: list.length })}</span>
+                  </span>
+                  <Segmented<LevelState | "">
+                    size="sm"
+                    label={t("connectFlow.everyoneLevel")}
+                    value={sharedLevel(list.map((a) => picked(a.id))) ?? ""}
+                    onValueChange={(l) => {
+                      if (l) setWho(Object.fromEntries(list.map((a) => [a.id, l])));
+                    }}
+                    options={levels.map((l) => ({ value: l, label: levelLabel(l) }))}
+                  />
+                </div>
+              )}
+              <ul className="cflow-agents">
+                {list.map((a) => (
+                  <li key={a.id} className="cflow-agent">
+                    <AgentAvatar agentId={a.id} name={a.name} size="sm" />
+                    <span className="cflow-agent__name">
+                      <span>{a.name}</span>
+                      {a.role && <span className="small muted">{a.role}</span>}
+                    </span>
+                    <Segmented
+                      size="sm"
+                      label={t("connectFlow.levelOf", { name: a.name })}
+                      value={picked(a.id)}
+                      onValueChange={(l) => setWho((w) => ({ ...w, [a.id]: l }))}
+                      options={options(a.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="small muted cflow__asks ac-iconline">
+            <Icon name="lock" />
+            {asks > 0 ? t("connectFlow.asksCount", { count: asks }) : t("connectFlow.asksDefault")}
+          </p>
+        </DialogBody>
+      </Locked>
+      <DialogFooter bar>
+        <Button disabled={grant.isPending} onClick={onBack}>
+          {t("connectFlow.back")}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!ready || grant.isPending}
+          loading={grant.isPending}
+          onClick={() => grant.mutate()}
+        >
+          {t("connectFlow.grant")}
+        </Button>
       </DialogFooter>
     </>
   );
