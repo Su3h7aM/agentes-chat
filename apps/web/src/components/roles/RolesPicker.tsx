@@ -37,7 +37,8 @@ export function RolesPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const picked = sortRoles(roles.filter((r) => value.includes(r.id)));
+  const valueIds = new Set(value);
+  const picked = sortRoles(roles.filter((r) => valueIds.has(r.id)));
   // Each picked cargo by its mark and name; none, Todos' mark and "Membro".
   const everyone = roles.find(isEveryone);
   const shown = picked.length ? picked : everyone ? [{ ...everyone, name: t("roles.member") }] : [];
@@ -93,10 +94,11 @@ export function RoleChoices({
   const { t } = useTranslation();
   const { org } = useOrg();
   // Read as the menu opens: one taken out keeps its place until it closes.
-  const [held] = useState(() => (invite ? value : []));
-  const listed = sortRoles(roles.filter((r) => !isEveryone(r) && (r.givable || held.includes(r.id))));
+  const [held] = useState(() => new Set(invite ? value : []));
+  const valueIds = new Set(value);
+  const listed = sortRoles(roles.filter((r) => !isEveryone(r) && (r.givable || held.has(r.id))));
   const givable = listed.filter((r) => r.givable);
-  const above = roles.some((r) => !isEveryone(r) && !r.givable && !held.includes(r.id));
+  const above = roles.some((r) => !isEveryone(r) && !r.givable && !held.has(r.id));
   // A personal workspace says it in the invitation's plain words (ADR 0159), naming its helper role as it's called.
   const helper = isPersonal(org) ? personalHelperRole(roles) : null;
   const toggle = (id: string, on: boolean) =>
@@ -106,8 +108,8 @@ export function RoleChoices({
       {listed.map((r) => (
         <MenuCheckboxItem
           key={r.id}
-          checked={value.includes(r.id)}
-          disabled={disabled || (!r.givable && !value.includes(r.id))}
+          checked={valueIds.has(r.id)}
+          disabled={disabled || (!r.givable && !valueIds.has(r.id))}
           leading={<RoleMark color={r.color} icon={r.icon} size={18} />}
           description={r.givable ? undefined : t("rolesPage.aboveYou")}
           onCheckedChange={(on) => toggle(r.id, on)}
