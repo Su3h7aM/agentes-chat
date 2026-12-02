@@ -162,24 +162,31 @@ function Gate() {
     if (isDown && !launching) setLaunching(true);
   }, [isDown, launching]);
 
-  // Just signed in (not a cold start already signed in): "Entrando…" for a moment while the app fills in. The timer
-  // outlives this effect: the session flipping within that moment reruns it past the sign-in check, and clearing the
-  // timer there left the screen up for good.
-  const [welcoming, setWelcoming] = useState(false);
+  // A fresh sign-in shows "Entrando…" while the app fills in. Its timers survive session refreshes.
+  const [welcome, setWelcome] = useState<{ link: string | null } | null>(null);
   const wasSignedIn = useRef<boolean | null>(null);
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the welcome timer must outlive this effect (see above)
   useEffect(() => {
     if (session.pending) return;
     const before = wasSignedIn.current;
     wasSignedIn.current = signedIn;
-    // A web link opened while signed out opens now; one opened before signing out never does.
-    if (before === true && !signedIn) takeLink();
-    if (before !== false || !signedIn) return;
-    const link = takeLink();
-    if (link) setTimeout(() => router.navigate(link as Href), 0);
-    setWelcoming(true);
-    setTimeout(() => setWelcoming(false), 1400);
+    if (before === true && !signedIn) {
+      takeLink();
+      setWelcome(null);
+    } else if (before === false && signedIn) {
+      setWelcome({ link: takeLink() });
+    }
   }, [signedIn, session.pending]);
+  useEffect(() => {
+    if (!signedIn || !welcome) return;
+    const { link } = welcome;
+    const frame = link ? requestAnimationFrame(() => router.navigate(link as Href)) : null;
+    const timer = setTimeout(() => setWelcome(null), 1400);
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [signedIn, welcome]);
+  const welcoming = welcome !== null;
   const accepting = useAcceptPendingInvite(signedIn && !session.pending);
   const entering = enteringShown({ signedIn, launching, welcoming, ready, accepting });
   useResumeAsk(!signedIn && !session.pending, pathname);

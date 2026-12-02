@@ -1,6 +1,6 @@
 import { deviceFailure, networkThrow } from "@agenteschat/client/lib/errors";
 import { passwordState } from "@agenteschat/client/lib/text";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authClient } from "@/lib/auth";
 import { reportError } from "@/lib/error-reports";
@@ -31,13 +31,23 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   const [pending, setPending] = useState(false);
   const [secret, setSecret] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const request = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      request.current = null;
+    },
+    [],
+  );
   const ready = passwordState(password) === "ok";
   const save = async () => {
-    if (!token || !ready || pending) return;
+    if (!token || !ready || request.current !== null) return;
+    const submit = Symbol();
+    request.current = submit;
     setPending(true);
     setError(null);
     try {
       const refused = refusalOf(await authClient().resetPassword({ newPassword: password, token }));
+      if (request.current !== submit) return;
       if (refused) {
         haptics.warning();
         if (refused.code && LINK_GONE.has(refused.code)) setState("expired");
@@ -47,13 +57,17 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
       haptics.success();
       setState("done");
     } catch (e) {
+      if (request.current !== submit) return;
       // Only a request that never got an answer is "no connection"; anything else reads as the generic failure.
       const network = networkThrow(e);
       if (deviceFailure(e)) reportError(e, { where: "signIn" });
       haptics.warning();
       setError(t(network ? "mobile.auth.errors.network" : "mobile.auth.errors.generic"));
     } finally {
-      setPending(false);
+      if (request.current === submit) {
+        request.current = null;
+        setPending(false);
+      }
     }
   };
   const toSignIn = () => landOn("/sign-in");
