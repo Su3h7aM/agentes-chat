@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   describeDelta,
+  describeRow,
   diffElementMetrics,
   diffGeometryFindings,
+  diffProbes,
+  formatJumpSample,
   formatReport,
   type LandmarkMetrics,
   percentile,
@@ -194,6 +197,61 @@ describe("formatReport", () => {
   test("says when a section has no rows", () => {
     const md = formatReport({ title: "T", sections: [{ title: "Empty", rows: [] }] });
     expect(md).toContain("_No rows._");
+  });
+});
+
+describe("describeRow", () => {
+  test("says same or differs by the comparison's own judgment when it made one", () => {
+    expect(describeRow({ metric: "font", chromium: `"Inter"`, webkit: "Inter", match: true })).toBe("same");
+    expect(describeRow({ metric: "font", chromium: "Inter", webkit: "Arial", match: false })).toBe("differs");
+  });
+
+  test("keeps the numeric delta for numbers, whatever the judgment", () => {
+    expect(describeRow({ metric: "width", chromium: 100, webkit: 104, match: true })).toBe("+4 (×1.04)");
+  });
+
+  test("falls back to comparing the raw values without a judgment", () => {
+    expect(describeRow({ metric: "x", chromium: "a", webkit: "a" })).toBe("same");
+  });
+});
+
+describe("diffProbes", () => {
+  test("matches equal values and flags a different word", () => {
+    const diffs = diffProbes({ "html.gutter": "unset" }, { "html.gutter": "none" }, 1);
+    expect(diffs).toEqual([{ metric: "html.gutter", chromium: "unset", webkit: "none", delta: null, match: false }]);
+  });
+
+  test("tolerates a scrollbar edge within the tolerance and flags it beyond", () => {
+    expect(diffProbes({ "messages.scrollbarLeft": 1000 }, { "messages.scrollbarLeft": 1001 }, 1)[0]?.match).toBe(true);
+    expect(diffProbes({ "messages.scrollbarLeft": 1000 }, { "messages.scrollbarLeft": 1003 }, 1)[0]?.match).toBe(false);
+  });
+
+  test("compares type size and leading to 0.01 px, whatever the tolerance", () => {
+    const diffs = diffProbes({ "md p.fontSize": 15 }, { "md p.fontSize": 15.5 }, 10);
+    expect(diffs[0]?.match).toBe(false);
+  });
+
+  test("flags a value measured on one side only and skips one measured on neither", () => {
+    const diffs = diffProbes(
+      { "input.height": null, "gone.height": null },
+      { "input.height": 36, "gone.height": null },
+      1,
+    );
+    expect(diffs).toEqual([{ metric: "input.height", chromium: null, webkit: 36, delta: null, match: false }]);
+  });
+});
+
+describe("formatJumpSample", () => {
+  test("names the frame, the scroll, the row's movement and its text", () => {
+    expect(
+      formatJumpSample({
+        frame: 42,
+        scrollTop: 880.4,
+        deltaScroll: 120,
+        rowDelta: 183,
+        rowTextPreview: "Lançamento | ok",
+      }),
+    ).toBe(`frame 42: scrollTop 880.4, scroll 120 px, row moved 183 px, "Lançamento | ok"`);
   });
 });
 

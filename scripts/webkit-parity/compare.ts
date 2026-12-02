@@ -183,6 +183,42 @@ export function diffElementMetrics(
   return out;
 }
 
+/** One value a screen probe read: a number, a word (such as `unset` or `none`), or null where nothing was measured. */
+export type ProbeValue = string | number | null;
+
+/** Probe keys that are type size or leading: compared to 0.01 px, as `diffElementMetrics` compares them. */
+const EXACT_PROBE = /(fontSize|lineHeight)$/;
+
+/**
+ * Compares the flat values a screen probe reads (the gutter, scrollbar edges, `user-select` on controls, formatting
+ * landmarks). A key one engine measured and the other did not is a mismatch; a key neither measured is skipped.
+ */
+export function diffProbes(
+  chromium: Record<string, ProbeValue>,
+  webkit: Record<string, ProbeValue>,
+  tolerancePx: number,
+): MetricDiff[] {
+  const keys = [...new Set([...Object.keys(chromium), ...Object.keys(webkit)])].sort();
+  const out: MetricDiff[] = [];
+  for (const key of keys) {
+    const a = chromium[key] ?? null;
+    const b = webkit[key] ?? null;
+    if (a === null && b === null) continue;
+    if (a === null || b === null) {
+      out.push({ metric: key, chromium: a, webkit: b, delta: null, match: false });
+    } else if (typeof a === "number" && typeof b === "number") {
+      const delta = b - a;
+      const tolerance = EXACT_PROBE.test(key) ? 0.01 : tolerancePx;
+      out.push({ metric: key, chromium: a, webkit: b, delta, match: Math.abs(delta) <= tolerance });
+    } else {
+      const left = String(a).trim();
+      const right = String(b).trim();
+      out.push({ metric: key, chromium: left, webkit: right, delta: null, match: left === right });
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Report
 // ---------------------------------------------------------------------------------------------------------------------
@@ -193,6 +229,30 @@ export interface ReportRow {
   metric: string;
   chromium: ReportValue;
   webkit: ReportValue;
+  /**
+   * Whether the two sides agree once the comparison's own rules apply (a font stack without its quotes, a number
+   * within tolerance). Set, it decides `same`/`differs` for text; unset, the raw values are compared.
+   */
+  match?: boolean;
+}
+
+/** One frame of a scroll benchmark where a visible row moved beyond what the scroll moved it. */
+export interface JumpSample {
+  /** Frame index within the run, counting from 0. */
+  frame: number;
+  /** The conversation list's `scrollTop` when the frame was read. */
+  scrollTop: number;
+  /** The scroll applied before the frame (the list moved this much). */
+  deltaScroll: number;
+  /** How far the worst row moved between the two frames. */
+  rowDelta: number;
+  /** The first 60 characters of that row's text, whitespace collapsed. */
+  rowTextPreview: string;
+}
+
+/** A jump sample as one report line: where it happened, and what moved. */
+export function formatJumpSample(sample: JumpSample): string {
+  return `frame ${sample.frame}: scrollTop ${round(sample.scrollTop)}, scroll ${round(sample.deltaScroll)} px, row moved ${round(sample.rowDelta)} px, "${sample.rowTextPreview}"`;
 }
 
 export interface ReportSection {
@@ -220,6 +280,18 @@ export function describeDelta(chromium: ReportValue, webkit: ReportValue): strin
   // A side that isn't there (a viewport an engine couldn't open at) is not compared at all.
   if (chromium === null || webkit === null) return "—";
   return chromium === webkit ? "same" : "differs";
+}
+
+/**
+ * The delta cell of one report row. A row the comparison already judged (`match` set) says `same` or `differs` by that
+ * judgment, so a text value that only differs in what the comparison ignores is `same`; numbers keep their delta.
+ */
+export function describeRow(row: ReportRow): string {
+  const bothNumbers = typeof row.chromium === "number" && typeof row.webkit === "number";
+  if (!bothNumbers && row.match !== undefined && row.chromium !== null && row.webkit !== null) {
+    return row.match ? "same" : "differs";
+  }
+  return describeDelta(row.chromium, row.webkit);
 }
 
 /**
@@ -255,8 +327,7 @@ export function formatReport(result: ParityResult): string {
         "| Metric | Chromium | WebKitGTK | Delta / Ratio |",
         "| --- | ---: | ---: | ---: |",
         ...section.rows.map(
-          (r) =>
-            `| ${cell(r.metric)} | ${cell(r.chromium)} | ${cell(r.webkit)} | ${cell(describeDelta(r.chromium, r.webkit))} |`,
+          (r) => `| ${cell(r.metric)} | ${cell(r.chromium)} | ${cell(r.webkit)} | ${cell(describeRow(r))} |`,
         ),
         "",
       );
