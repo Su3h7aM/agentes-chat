@@ -400,19 +400,25 @@ export function MissionFindings({ mission, agentName }: { mission: Mission; agen
     list.push({ kind: "decision", text: mission.openQuestion });
   // The sentence around the decision's own words, which keep their code and bold.
   const decided = t("missions.findings.decisionText", { text: "\u0000" }).split("\u0000");
+  const occurrences = new Map<string, number>();
+  const findings = list.map((finding) => {
+    const content = JSON.stringify([finding.kind, finding.text, finding.refs]);
+    const occurrence = (occurrences.get(content) ?? 0) + 1;
+    occurrences.set(content, occurrence);
+    return { finding, key: `${content}:${occurrence}` };
+  });
   return (
     <ul className="mi-findings" aria-label={t("missions.findings.label", { name: agentName })}>
-      {list.map((f, i) => (
+      {findings.map(({ finding: f, key }) => (
         <li
-          // biome-ignore lint/suspicious/noArrayIndexKey: findings have no id and never reorder
-          key={i}
+          key={key}
           className={f.kind === "decision" ? "mi-finding mi-finding--decision ac-iconline" : "mi-finding ac-iconline"}
           data-kind={f.kind}
         >
           <Icon name={FINDING_ICONS[f.kind]} size={16} label={t(`missions.findings.${f.kind}`)} />
           <span className="mi-finding__tx">
             {f.kind === "decision" && decided[0]}
-            {inlineWords(f.text, `f${i}`)}
+            {inlineWords(f.text, "finding")}
             {f.kind === "decision" && decided[1]}
             {f.refs?.map((ref) => {
               const url = findingRefUrl(ref, repo);

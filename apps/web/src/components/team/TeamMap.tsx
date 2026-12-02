@@ -13,7 +13,7 @@ import {
 import { excerpt } from "@agenteschat/client/lib/text";
 import { Button, EmptyState, HintLine, Icon, RoleMark } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type DragEvent, useLayoutEffect, useRef, useState } from "react";
+import { type DragEvent, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -66,12 +66,21 @@ export function TeamMap({ team }: { team: Team }) {
     const roleId = roleOfOwnerValue(key);
     return roleId ? look.dir.roleById.has(roleId) : look.members.has(key);
   });
-  const waiting = (id: string) => approvals.filter((a) => a.agentId === id && a.status === "pending").length;
+  const waiting = new Map<string, number>();
+  for (const approval of approvals) {
+    if (approval.status === "pending") waiting.set(approval.agentId, (waiting.get(approval.agentId) ?? 0) + 1);
+  }
+  const activeRoutines = new Map<string, Routine[]>();
+  for (const routine of routines) {
+    if (!routine.active) continue;
+    const list = activeRoutines.get(routine.agentId);
+    if (list) list.push(routine);
+    else activeRoutines.set(routine.agentId, [routine]);
+  }
   // A routine shows in the column of the channel it posts to, else in its agent's first column.
   const routinesIn = (agent: TeamAgent, channelId: string | null, first: boolean) => {
     const inChannels = new Set(agent.channelIds);
-    return routines.filter((r) => {
-      if (r.agentId !== agent.id || !r.active) return false;
+    return (activeRoutines.get(agent.id) ?? []).filter((r) => {
       const target = "channelId" in r.target ? r.target.channelId : null;
       const here = target !== null && inChannels.has(target);
       return here ? target === channelId : first;
@@ -100,87 +109,98 @@ export function TeamMap({ team }: { team: Team }) {
   const box = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const shape = `${band.map((a) => a.id).join()}#${columns.map((c) => `${c.channelId}:${c.agents.map((a) => a.id).join()}`).join("|")}#${team.consultations.length}#${team.agents.map((a) => a.reportsToAgentId ?? "").join()}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measured when the columns or the consultations change
+  const ownerShape = columns.map((col) => col.agents.map(ownerKey).join()).join("|");
+  const ownersKey = owners.join();
+  const measure = useEffectEvent(() => {
+    const el = box.current;
+    if (!el) return;
+    const base = el.getBoundingClientRect();
+    const rect = (q: string) => el.querySelector<HTMLElement>(q)?.getBoundingClientRect();
+    const out: Line[] = [];
+    for (const id of owners) {
+      const p = rect(`[data-map-person="${id}"]`);
+      if (!p) continue;
+      const x0 = p.left + p.width / 2 - base.left;
+      const y0 = p.bottom - base.top;
+      for (const c of columns) {
+        if (!c.agents.some((a) => ownerKey(a) === id)) continue;
+        const col = rect(`[data-map-col="${c.channelId ?? NO_CHANNEL}"]`);
+        if (!col) continue;
+        const x1 = col.left + col.width / 2 - base.left;
+        const y1 = col.top - base.top;
+        const mid = (y0 + y1) / 2;
+        out.push({
+          key: `o-${id}-${c.channelId}`,
+          kind: "owner",
+          d: `M${x0},${y0} C${x0},${mid} ${x1},${mid} ${x1},${y1}`,
+        });
+      }
+    }
+    for (const s of sups) {
+      const p = rect(`[data-map-sup="${s.id}"]`);
+      if (!p) continue;
+      const x0 = p.left + p.width / 2 - base.left;
+      const y0 = p.bottom - base.top;
+      for (const a of team.agents) {
+        if (a.reportsToAgentId !== s.id) continue;
+        const card = rect(`[data-map-agent="${a.id}"]`);
+        if (!card) continue;
+        const x1 = card.left + card.width / 2 - base.left;
+        const y1 = card.top - base.top;
+        const mid = (y0 + y1) / 2;
+        out.push({
+          key: `l-${s.id}-${a.id}`,
+          kind: "line",
+          d: `M${x0},${y0} C${x0},${mid} ${x1},${mid} ${x1},${y1}`,
+        });
+      }
+    }
+    const pairs = new Set<string>();
+    for (const c of team.consultations) {
+      const key = [c.askerAgentId, c.targetAgentId].sort().join("|");
+      if (pairs.has(key)) continue;
+      pairs.add(key);
+      const a = rect(`[data-map-agent="${c.askerAgentId}"]`);
+      const b = rect(`[data-map-agent="${c.targetAgentId}"]`);
+      if (!a || !b) continue;
+      if (Math.abs(a.left - b.left) < 4) {
+        // The same column: a loop out of their right edges.
+        const x = a.right - base.left;
+        const ya = a.top + a.height / 2 - base.top;
+        const yb = b.top + b.height / 2 - base.top;
+        out.push({ key: `a-${key}`, kind: "ask", d: `M${x},${ya} C${x + 28},${ya} ${x + 28},${yb} ${x},${yb}` });
+        continue;
+      }
+      const [l, r] = a.left <= b.left ? [a, b] : [b, a];
+      const x0 = l.right - base.left;
+      const y0 = l.top + l.height / 2 - base.top;
+      const x1 = r.left - base.left;
+      const y1 = r.top + r.height / 2 - base.top;
+      out.push({
+        key: `a-${key}`,
+        kind: "ask",
+        d: `M${x0},${y0} C${(x0 + x1) / 2},${y0} ${(x0 + x1) / 2},${y1} ${x1},${y1}`,
+      });
+    }
+    setLines((previous) =>
+      previous.length === out.length &&
+      previous.every((line, i) => line.key === out[i]?.key && line.d === out[i]?.d && line.kind === out[i]?.kind)
+        ? previous
+        : out,
+    );
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ownership and ordering can change without resizing the map
+  useLayoutEffect(() => {
+    measure();
+  }, [shape, ownerShape, ownersKey, team.consultations]);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => {
-      const base = el.getBoundingClientRect();
-      const rect = (q: string) => el.querySelector<HTMLElement>(q)?.getBoundingClientRect();
-      const out: Line[] = [];
-      for (const id of owners) {
-        const p = rect(`[data-map-person="${id}"]`);
-        if (!p) continue;
-        const x0 = p.left + p.width / 2 - base.left;
-        const y0 = p.bottom - base.top;
-        for (const c of columns) {
-          if (!c.agents.some((a) => ownerKey(a) === id)) continue;
-          const col = rect(`[data-map-col="${c.channelId ?? NO_CHANNEL}"]`);
-          if (!col) continue;
-          const x1 = col.left + col.width / 2 - base.left;
-          const y1 = col.top - base.top;
-          const mid = (y0 + y1) / 2;
-          out.push({
-            key: `o-${id}-${c.channelId}`,
-            kind: "owner",
-            d: `M${x0},${y0} C${x0},${mid} ${x1},${mid} ${x1},${y1}`,
-          });
-        }
-      }
-      for (const s of sups) {
-        const p = rect(`[data-map-sup="${s.id}"]`);
-        if (!p) continue;
-        const x0 = p.left + p.width / 2 - base.left;
-        const y0 = p.bottom - base.top;
-        for (const a of team.agents) {
-          if (a.reportsToAgentId !== s.id) continue;
-          const card = rect(`[data-map-agent="${a.id}"]`);
-          if (!card) continue;
-          const x1 = card.left + card.width / 2 - base.left;
-          const y1 = card.top - base.top;
-          const mid = (y0 + y1) / 2;
-          out.push({
-            key: `l-${s.id}-${a.id}`,
-            kind: "line",
-            d: `M${x0},${y0} C${x0},${mid} ${x1},${mid} ${x1},${y1}`,
-          });
-        }
-      }
-      const pairs = new Set<string>();
-      for (const c of team.consultations) {
-        const key = [c.askerAgentId, c.targetAgentId].sort().join("|");
-        if (pairs.has(key)) continue;
-        pairs.add(key);
-        const a = rect(`[data-map-agent="${c.askerAgentId}"]`);
-        const b = rect(`[data-map-agent="${c.targetAgentId}"]`);
-        if (!a || !b) continue;
-        if (Math.abs(a.left - b.left) < 4) {
-          // The same column: a loop out of their right edges.
-          const x = a.right - base.left;
-          const ya = a.top + a.height / 2 - base.top;
-          const yb = b.top + b.height / 2 - base.top;
-          out.push({ key: `a-${key}`, kind: "ask", d: `M${x},${ya} C${x + 28},${ya} ${x + 28},${yb} ${x},${yb}` });
-          continue;
-        }
-        const [l, r] = a.left <= b.left ? [a, b] : [b, a];
-        const x0 = l.right - base.left;
-        const y0 = l.top + l.height / 2 - base.top;
-        const x1 = r.left - base.left;
-        const y1 = r.top + r.height / 2 - base.top;
-        out.push({
-          key: `a-${key}`,
-          kind: "ask",
-          d: `M${x0},${y0} C${(x0 + x1) / 2},${y0} ${(x0 + x1) / 2},${y1} ${x1},${y1}`,
-        });
-      }
-      setLines(out);
-    };
-    measure();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => measure());
     ro.observe(el);
     return () => ro.disconnect();
-  }, [shape, owners.join()]);
+  }, []);
 
   const [over, setOver] = useState<string | null>(null);
   /** A supervisor in the band takes an agent that may report to it, from who manages that agent (`links`). */
@@ -398,7 +418,7 @@ export function TeamMap({ team }: { team: Team }) {
                       first={first}
                       routines={routinesIn(a, c.channelId, first)}
                       when={when}
-                      waiting={first ? waiting(a.id) : 0}
+                      waiting={first ? (waiting.get(a.id) ?? 0) : 0}
                       onDragStart={(e) => {
                         e.dataTransfer.setData(AGENT_DRAG, a.id);
                         // A channel moves it, a supervisor links it: a drop whose effect isn't allowed never fires.
