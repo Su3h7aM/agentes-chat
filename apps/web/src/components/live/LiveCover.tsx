@@ -13,7 +13,7 @@ import {
   sheetLocale,
 } from "@agenteschat/live/spreadsheet";
 import { AvatarStack, cx } from "@agenteschat/ui";
-import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, createContext, type ReactNode, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { CanvasMini } from "./canvas";
@@ -21,6 +21,7 @@ import { DocCover } from "./document/DocCover";
 import { FontAssetUrl } from "./fonts";
 import { PeerFace, usePeerLooks } from "./peers";
 import { SlideThumb } from "./slides";
+import { useBoxSize } from "./slides/useBoxSize";
 import "./covers.css";
 
 /**
@@ -215,26 +216,11 @@ function SheetCover({ preview, tiny }: { preview: SheetPreview; tiny: boolean })
 
 // ── Slides ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The width of an element, followed as it changes (0 until known). */
-function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
-  const [el, setEl] = useState<T | null>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (!el) return;
-    setWidth(el.clientWidth);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [el]);
-  return [setEl, width];
-}
-
 /** A presentation's first slide, itself drawn small (never a picture of it), on the cover's sunken ground. */
 function SlidesCover({ preview, fileId }: { preview: SlidesPreview; fileId: string }) {
   const api = useApi();
   const { org } = useOrg();
-  const [ref, width] = useWidth<HTMLDivElement>();
+  const [ref, { w: width }] = useBoxSize<HTMLDivElement>();
   const first = preview.first;
   // An empty deck still shows its theme's ground.
   const ground = (THEMES[preview.theme] ?? THEMES.sky).colors.bg;

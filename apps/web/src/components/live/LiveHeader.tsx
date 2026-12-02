@@ -408,13 +408,11 @@ function TitleField({
   onRename: (title: string) => void;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraft] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  // Renamed elsewhere (another person, an agent) while not editing: the new name.
-  useEffect(() => {
-    if (!editing) setDraft(value);
-  }, [value, editing]);
+  const cancelled = useRef(false);
+  const shown = draft ?? value;
   // A file just made from "New": its title selected, ready to be named (once; kept a moment for a remount).
   useEffect(() => {
     if (!canRename || !wasJustCreated(fileId)) return;
@@ -431,21 +429,22 @@ function TitleField({
     );
   }
   const commit = () => {
-    const next = draft.replace(/\s+/g, " ").trim();
+    const next = draft?.replace(/\s+/g, " ").trim();
     setEditing(false);
-    if (next && next !== value) onRename(next);
-    else setDraft(value);
+    setDraft(null);
+    if (!cancelled.current && next && next !== value) onRename(next);
+    cancelled.current = false;
   };
   return (
     <h1 className={cx("lf-title", editing && "is-editing")} title={editing ? undefined : value}>
       <span className="lf-title__mirror" aria-hidden="true">
-        {`${draft || " "} `}
+        {`${shown || " "} `}
       </span>
       <textarea
         ref={field}
         className="lf-title__field"
         aria-label={t("live.shell.title")}
-        value={draft}
+        value={shown}
         rows={1}
         maxLength={200}
         spellCheck={false}
@@ -459,10 +458,8 @@ function TitleField({
           } else if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            setDraft(value);
-            setEditing(false);
-            // Blurring now would rename with the old draft: put it back first, then leave.
-            requestAnimationFrame(() => field.current?.blur());
+            cancelled.current = true;
+            e.currentTarget.blur();
           }
         }}
       />

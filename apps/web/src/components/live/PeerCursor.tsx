@@ -1,8 +1,7 @@
 import { AGENT_ARROW, CURSOR_FLIP_AT, CURSOR_IDLE_MS, cursorTagLifts, glideMs } from "@agenteschat/client";
 import type { Peer, PeerUser } from "@agenteschat/live/awareness";
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
-import { useLatest } from "./latest";
 import { PeerFace, peerWorking, usePeerLook } from "./peers";
 
 /**
@@ -39,18 +38,21 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
   /** Where it is now, in the editor's units (mid-glide too). */
   const now = useRef<CursorPoint | null>(null);
   const gliding = useRef(false);
-  const project = useLatest(toScreen);
+  const project = useRef(toScreen);
+  useLayoutEffect(() => {
+    project.current = toScreen;
+  }, [toScreen]);
 
-  const place = (p: CursorPoint) => {
+  const place = useCallback((p: CursorPoint) => {
     now.current = p;
     const node = el.current;
     if (!node) return;
     const s = project.current(p);
     node.style.transform = `translate3d(${s.x}px, ${s.y}px, 0)`;
-  };
+  }, []);
 
   /** Near the layer's right or bottom edge the tag opens to the arrow's left or above it, never cut. */
-  const edges = (p: CursorPoint) => {
+  const edges = useCallback((p: CursorPoint) => {
     const node = el.current;
     const box = node?.parentElement;
     if (!node || !box) return;
@@ -59,14 +61,17 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
     const h = box.clientHeight;
     node.classList.toggle("is-flip", w > 0 && s.x > w * CURSOR_FLIP_AT);
     node.classList.toggle("is-lift", cursorTagLifts(s.y, h));
-  };
+  }, []);
 
   const x = at?.x;
   const y = at?.y;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per point the peer gives, reading the newest.
+  const visible = Boolean(look) && x !== undefined && y !== undefined;
   useLayoutEffect(() => {
     const node = el.current;
-    if (x === undefined || y === undefined || !node) return;
+    if (!visible || x === undefined || y === undefined || !node) {
+      now.current = null;
+      return;
+    }
     const to = { x, y };
     node.classList.remove("is-idle", "is-quiet");
     edges(to);
@@ -99,11 +104,14 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
       clearTimeout(quiet);
       clearTimeout(idle);
     };
-  }, [x, y, reduced]);
+  }, [visible, x, y, reduced, edges, place]);
 
   // The editor's own view moved (a scroll, a zoom): the cursor stays on its point, at once.
   useLayoutEffect(() => {
-    if (now.current && !gliding.current) place(now.current);
+    if (now.current && !gliding.current) {
+      place(now.current);
+      edges(now.current);
+    }
   });
 
   if (!look || x === undefined || y === undefined) return null;
