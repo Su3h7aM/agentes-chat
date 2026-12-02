@@ -9,7 +9,7 @@
  * that it didn't finish.
  */
 import { Button, Icon, PixelSpinner, useNow } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import {
@@ -89,16 +89,19 @@ export function HereSetup({
   useEffect(() => {
     if (end === "running") title.current?.focus();
   }, [end]);
+  const actOnEscape = useEffectEvent(() => {
+    if (end === "done") onContinue();
+    else if (end !== "stopping" && !reachOnly) onCancel();
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.preventDefault();
-      if (end === "done") onContinue();
-      else if (end !== "stopping" && !reachOnly) onCancel();
+      actOnEscape();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [end, reachOnly, onCancel, onContinue]);
+  }, []);
 
   // An address that didn't lead here: its ways on are the footer's (Try again the main one).
   const addressActs = end === "done" && address !== null;

@@ -43,7 +43,6 @@ export function ThreadsScreen() {
   const factsOf = useRowFacts();
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
   const rows = threadRows(list.rows);
-  const sections = threadSections(rows);
   const folded = new Set(collapsed);
   const pull = usePullRefresh(() => list.refetch());
   const bulk = useBulkClose();

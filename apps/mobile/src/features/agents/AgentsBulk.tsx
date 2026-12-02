@@ -83,39 +83,39 @@ export function useAgentsChange(groups: AgentGroup[]) {
     const pick = (key: "cannotSector" | "cannotOwner", open: () => void) =>
       can.length === 0 ? toast({ title: note(key) ?? "", icon: "lock" }) : open();
 
-  const sector = () =>
-    pick("cannotSector", () => {
-      openOptionPick({
-        title: t("team.list.bulk.sector"),
-        value: null,
-        note: note("cannotSector"),
-        options: [
-          ...groups.map((g) => ({ key: g.id, label: g.name })),
-          { key: NO_GROUP, label: t("agentGroups.none") },
-        ],
-        apply: (key) => {
-          closeOptionPick();
-          const groupId = key === NO_GROUP ? null : key;
-          const ids = can.map((a) => a.id).filter((id) => (groupOf(groups, id)?.id ?? null) !== groupId);
-          const before = sectorsBefore(groups, ids);
-          const name = groups.find((g) => g.id === groupId)?.name ?? "";
-          run(
-            ids,
-            () => bulk.mutateAsync({ type: "sector", changes: ids.map((agentId) => ({ agentId, groupId })) }),
-            ({ done }) =>
-              t(groupId ? "team.list.bulk.movedTo" : "team.list.bulk.movedOut", {
-                count: done.length,
-                names: names(done),
-                sector: name,
-              }),
-            ({ done }) => {
-              const moved = new Set(done);
-              return bulk.mutateAsync({ type: "sector", changes: before.filter((b) => moved.has(b.agentId)) });
-            },
-          );
-        },
+    const sector = () =>
+      pick("cannotSector", () => {
+        openOptionPick({
+          title: t("team.list.bulk.sector"),
+          value: null,
+          note: note("cannotSector"),
+          options: [
+            ...groups.map((g) => ({ key: g.id, label: g.name })),
+            { key: NO_GROUP, label: t("agentGroups.none") },
+          ],
+          apply: (key) => {
+            closeOptionPick();
+            const groupId = key === NO_GROUP ? null : key;
+            const ids = can.map((a) => a.id).filter((id) => (groupOf(groups, id)?.id ?? null) !== groupId);
+            const before = sectorsBefore(groups, ids);
+            const name = groups.find((g) => g.id === groupId)?.name ?? "";
+            run(
+              ids,
+              () => bulk.mutateAsync({ type: "sector", changes: ids.map((agentId) => ({ agentId, groupId })) }),
+              ({ done }) =>
+                t(groupId ? "team.list.bulk.movedTo" : "team.list.bulk.movedOut", {
+                  count: done.length,
+                  names: names(done),
+                  sector: name,
+                }),
+              ({ done }) => {
+                const moved = new Set(done);
+                return bulk.mutateAsync({ type: "sector", changes: before.filter((b) => moved.has(b.agentId)) });
+              },
+            );
+          },
+        });
       });
-    });
 
     const owner = () =>
       pick("cannotOwner", () => {

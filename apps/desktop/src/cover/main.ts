@@ -537,10 +537,7 @@ async function checkCover() {
   const { signal } = opening;
   if (document.visibilityState !== "visible" || signal.aborted) return;
   const waited = performance.now() - shownAt;
-  const server = await currentServer();
-  if (signal.aborted) return;
-  const here = await localStatus();
-  if (signal.aborted) return;
+  const [server, here] = await Promise.all([currentServer(), localStatus()]);
   overHere = !!here && isHereServer(here, server);
   if (here && overHere) {
     const state = coverHere(here, server);
@@ -564,7 +561,7 @@ async function checkCover() {
   // the person chooses. The separate cover of macOS and Windows leaves loading to the page behind it.
   const linux = platform === "linux" && stuckSteps < STUCK_STEPS_MS.length;
   const early = waited < CHECK_MS;
-  if (early && !linux) return;
+  if (tooOld || (early && !linux)) return;
   const answers = await reachable(server);
   if (tooOld) return;
   if (answers && !unreachable && linux) {

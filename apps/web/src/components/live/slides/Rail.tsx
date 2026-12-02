@@ -1,6 +1,6 @@
 import type { Peer, PeerUser } from "@agenteschat/live/awareness";
 import type { DeckView, SlideTheme } from "@agenteschat/live/slides";
-import { cx, Icon, MenuItem, MenuSeparator, MoreMenu, useMatchMedia } from "@agenteschat/ui";
+import { Button, cx, Icon, Menu, MenuItem, MenuSeparator, useMatchMedia } from "@agenteschat/ui";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -326,7 +326,7 @@ export function Rail(props: RailProps) {
                       </MenuItem>
                     ) : null,
                   )}
-                </MoreMenu>
+                </Menu>
               </span>
               <span className="sl-rail__frame">
                 <button

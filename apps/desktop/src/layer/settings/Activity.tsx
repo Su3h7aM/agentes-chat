@@ -32,7 +32,6 @@ export function Activity() {
   const snap = useSnapshot();
   const toast = useToast();
   const homes = pairedHomes(snap);
-  const homeKey = homes.map((h) => h.homeId).join(",");
   const [filter, setFilter] = useState<string>("all");
   const [entries, setEntries] = useState<HomeEntry[]>([]);
   const [cursor, setCursor] = useState<ActivityCursor>({});
@@ -77,22 +76,21 @@ export function Activity() {
   );
 
   // First page whenever the filter or the organizations change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the scope's ids
   useEffect(() => {
-    void loadPage(startCursor(scope), false);
-  }, [scopeKey, homeKey, loadPage]);
+    void loadPage(startCursor(scopeKey ? scopeKey.split(",") : []), false);
+    return () => {
+      generation.current++;
+    };
+  }, [scopeKey, loadPage]);
 
   // New lines arrive live.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: keyed by the scope's ids
-  useEffect(
-    () =>
-      store.onEvent((homeId, event) => {
-        if (event.kind !== "activity") return;
-        if (!scope.includes(homeId)) return;
-        setEntries((prev) => [{ ...event.entry, homeId }, ...prev]);
-      }),
-    [store, scopeKey],
-  );
+  useEffect(() => {
+    const ids = new Set(scopeKey ? scopeKey.split(",") : []);
+    return store.onEvent((homeId, event) => {
+      if (event.kind !== "activity" || !ids.has(homeId)) return;
+      setEntries((prev) => [{ ...event.entry, homeId }, ...prev]);
+    });
+  }, [store, scopeKey]);
 
   const copyDiagnostics = async () => {
     const texts = await Promise.all(
