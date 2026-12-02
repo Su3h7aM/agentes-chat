@@ -96,7 +96,7 @@ export function SlideFocus({
   // The slide in sight, by id: someone moving slides around keeps it in sight; one deleted gives way to its place.
   const [currentId, setCurrentId] = useState(slideId);
   const at = deck.slides.findIndex((s) => s.id === currentId);
-  const [lastAt, setLastAt] = useState(Math.max(0, at));
+  const [lastAt, setLastAt] = useState(() => Math.max(0, at));
   const index = at >= 0 ? at : Math.min(lastAt, deck.slides.length - 1);
   const current: SlideData | null = deck.slides[index] ?? null;
   const shownId = current?.id ?? null;

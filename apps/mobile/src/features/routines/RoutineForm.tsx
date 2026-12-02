@@ -257,7 +257,7 @@ function Form({ routine }: { routine: Routine | undefined }) {
   }, [d.target, channels.data]);
 
   // What the person typed, in any language: the server reads it (never the phone) and it becomes the rule.
-  const [phrase, setPhrase] = useState(phraseOf(routine));
+  const [phrase, setPhrase] = useState(() => phraseOf(routine));
   const [phraseTyped, setPhraseTyped] = useState(false);
   const typePhrase = (text: string) => {
     setTouched(true);
