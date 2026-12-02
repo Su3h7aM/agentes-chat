@@ -30,7 +30,10 @@ export function DeleteAgentDialog({
   const qc = useQueryClient();
   const toast = useToast();
   const [typed, setTyped] = useState("");
-  const purge = useMutation({ mutationFn: (id: string) => api.agents.purge(org.id, id) });
+  const purge = useMutation({
+    mutationFn: (id: string) => api.agents.purge(org.id, id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.agents(org.id) }),
+  });
   const g = agentGrammar(agent?.name ?? "");
   const ready = Boolean(agent) && matchesName(typed, agent?.name ?? "");
   const close = () => {
@@ -43,7 +46,6 @@ export function DeleteAgentDialog({
     purge.mutate(agent.id, {
       onSuccess: () => {
         toast.show(t("agentPage.delete.done", g));
-        void qc.invalidateQueries({ queryKey: keys.agents(org.id) });
         onDeleted?.();
         close();
       },
