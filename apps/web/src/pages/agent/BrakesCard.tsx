@@ -1,7 +1,7 @@
 import { type AgentBrakes, BRAKES_DEFAULTS, useAgents, useUpdateAgent } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { Button, Card, CheckboxPill, Input, Segmented, Select, SettingNote, SettingRow, Switch } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -26,8 +26,13 @@ export function BrakesCard() {
   const saved: AgentBrakes = agent.brakes ?? BRAKES_DEFAULTS;
   const pending = update.isPending ? (update.variables?.brakes ?? {}) : {};
   const b = { ...saved, ...pending };
-  const [project, setProject] = useState(b.project);
-  useEffect(() => setProject(saved.project), [saved.project]);
+  const [projectDraft, setProject] = useState<string>();
+  const [previousProject, setPreviousProject] = useState(saved.project);
+  if (previousProject !== saved.project) {
+    setPreviousProject(saved.project);
+    setProject(undefined);
+  }
+  const project = projectDraft ?? b.project;
   const save = (patch: Partial<AgentBrakes>) => {
     if (!editable) return;
     update.mutate({ brakes: patch }, { onError: () => toast.show(t("brakes.failed"), "error") });

@@ -76,6 +76,13 @@ const SOURCES: { source: ItemSource; icon: IconName }[] = [
 type Filters = Record<ItemSource, boolean>;
 const ALL_SOURCES: Filters = { person: true, agent: true, reminder: true, deadline: true };
 
+const dateInViewZone = (date: Date, zone: string) =>
+  new Date(date.getTime() + (offsetMinutes(zone, date) + date.getTimezoneOffset()) * 60_000);
+const shiftItems = (list: CalItem[], zone: string) =>
+  list.map((item) =>
+    item.allDay ? item : { ...item, start: dateInViewZone(item.start, zone), end: dateInViewZone(item.end, zone) },
+  );
+
 /** A pending edit or delete of a recurring event: which occurrences? */
 interface SeriesAsk {
   action: "edit" | "delete";
@@ -129,12 +136,9 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   const soon = useCalendar(org.id, startOfDay(now).toISOString(), addDays(startOfDay(now), 14).toISOString());
   // The calendar can be read in another zone: items are shown at that zone's wall-clock time.
   const [viewZone, setViewZone] = useState(() => browserTimezone() ?? "UTC");
-  const toView = (d: Date) => new Date(d.getTime() + (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
+  const toView = (d: Date) => dateInViewZone(d, viewZone);
   const fromView = (d: Date) => new Date(d.getTime() - (offsetMinutes(viewZone, d) + d.getTimezoneOffset()) * 60_000);
-  const shiftItems = (list: CalItem[]) =>
-    list.map((it) => (it.allDay ? it : { ...it, start: toView(it.start), end: toView(it.end) }));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: toView only depends on the zone
-  const all = useMemo(() => shiftItems(toItems(range.data)), [range.data, viewZone]);
+  const all = useMemo(() => shiftItems(toItems(range.data), viewZone), [range.data, viewZone]);
   const sourced = all.filter((it) => filters[it.source]);
   // An item of several (a task due) shows while one of them does.
   const ownerShown = (it: CalItem) => !it.owner || itemOwners(it).some((o) => !hidden.has(actorKey(o)));
@@ -144,7 +148,7 @@ export function CalendarPage({ today: todayProp, day }: { today?: Date; day?: st
   );
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
   const upcoming = upcomingItems(
-    shiftItems(toItems(soon.data)).filter((it) => filters[it.source] && ownerShown(it)),
+    shiftItems(toItems(soon.data), viewZone).filter((it) => filters[it.source] && ownerShown(it)),
     now,
   );
   // Once the linked event has loaded, its details open; closing them drops the link.

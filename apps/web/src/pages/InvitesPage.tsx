@@ -308,24 +308,26 @@ function WaitingRequests({
   const reasonLimit = useTextLimit(JOIN_REASON_MAX);
   const [handOff, setHandOff] = useState<{ name: string; url: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [gone, setGone] = useState(false);
+  const [resolved, setResolved] = useState<{ id: string; action?: string; request?: JoinRequest }>();
   const approveButtons = useRef(new Map<string, HTMLButtonElement>());
-  const opened = useRef<string | null>(null);
   const shown = useShown(requests);
 
-  useEffect(() => {
-    if (!focus || opened.current === focus || !list.data || !cargosLoaded) return;
-    opened.current = focus;
+  if (focus && list.data && cargosLoaded && (resolved?.id !== focus || resolved.action !== action)) {
     const request = list.data.find((r) => r.id === focus);
-    if (!request) return setGone(true);
-    if (action === "deny") {
+    setResolved({ id: focus, action, request });
+    if (request && action === "deny") {
       setReason("");
-      return setDenying(request);
+      setDenying(request);
     }
-    const button = approveButtons.current.get(request.id);
+  }
+  const linkedRequest = resolved?.id === focus && resolved?.action === action ? resolved : undefined;
+  const approvalFocus = action !== "deny" ? linkedRequest?.request?.id : undefined;
+  useEffect(() => {
+    if (!approvalFocus) return;
+    const button = approveButtons.current.get(approvalFocus);
     button?.scrollIntoView({ block: "center" });
     button?.focus();
-  }, [focus, action, list.data, cargosLoaded]);
+  }, [approvalFocus]);
 
   // Approving gives what the approver picks (ADR 0184 §8): a link's cargo above theirs starts out, and the row says so.
   const rolesOf = (r: JoinRequest) => roles[r.id] ?? approvalCargos(orgRoles, r.link?.roleIds ?? []).given;
@@ -362,7 +364,7 @@ function WaitingRequests({
 
   return (
     <>
-      {gone && <Alert tone="neutral">{t("members.requests.gone")}</Alert>}
+      {linkedRequest && !linkedRequest.request && <Alert tone="neutral">{t("members.requests.gone")}</Alert>}
       {requests.length > 0 && (
         <section aria-label={t("members.waitingTitle")} className="section section--tight">
           <GroupHeading title={t("members.waitingTitle")} count={requests.length} />

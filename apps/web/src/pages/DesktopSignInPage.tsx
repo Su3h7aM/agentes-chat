@@ -19,57 +19,59 @@ import { APP_FRONT_LINK, BROWSER_SIGN_IN_PATH } from "@/lib/desktop";
  * `access`: an early-access link's token the app's window had, for the sign-up this makes.
  * `back`: the app takes its link back (`APP_FRONT_LINK`): once done, the page hands the person back to it.
  */
-export function DesktopSignInPage({
-  provider,
-  request,
-  done,
-  error,
-  access,
-  back = false,
-}: {
+type DesktopSignInProps = {
   provider?: SignInProvider;
   request?: string;
   done: boolean;
   error?: string;
   access?: string;
   back?: boolean;
-}) {
+};
+
+export function DesktopSignInPage(props: DesktopSignInProps) {
+  const { provider, request, done } = props;
+  return <DesktopSignInRequest key={`${provider}:${request}:${done}`} {...props} />;
+}
+
+function DesktopSignInRequest({ provider, request, done, error, access, back = false }: DesktopSignInProps) {
   const { t } = useTranslation();
   const auth = useAuth();
   // A refusal points to a password reset only where this server can mail its link.
   const canReset = useAuthConfig().data?.passwordReset === true;
-  const [state, setState] = useState<"opening" | "confirm" | "done" | "expired" | "refused">("opening");
+  const [stage, setState] = useState<"opening" | "confirm" | "done" | "expired">("opening");
+  const state = error ? "refused" : !provider || !request ? "expired" : stage;
   const [code, setCode] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
-  const started = useRef(false);
+  const opening = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    if (error) {
-      setState("refused");
-      return;
-    }
-    if (!provider || !request) {
-      setState("expired");
-      return;
-    }
+    if (error || !provider || !request) return;
+    let active = true;
     if (!done) {
-      const keep: Record<string, string> = back ? { back: "1" } : {};
-      const after = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request, done: "1", ...keep })}`;
-      const refused = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request, ...keep })}`;
-      void auth.signInSocial(provider, after, access, refused).then((r) => {
-        if (!r.ok) setState("expired");
-      });
-      return;
-    }
-    void auth.desktopRequestCode(request).then((c) => {
-      if (!c) setState("expired");
-      else {
-        setCode(c);
-        setState("confirm");
+      if (!opening.current) {
+        const keep: Record<string, string> = back ? { back: "1" } : {};
+        const after = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request, done: "1", ...keep })}`;
+        const refused = `${BROWSER_SIGN_IN_PATH}?${new URLSearchParams({ provider, request, ...keep })}`;
+        opening.current = auth.signInSocial(provider, after, access, refused).then((result) => result.ok);
       }
-    });
+      void opening.current
+        .catch(() => false)
+        .then((ok) => {
+          if (active && !ok) setState("expired");
+        });
+    } else {
+      void auth
+        .desktopRequestCode(request)
+        .catch(() => null)
+        .then((code) => {
+          if (!active) return;
+          setCode(code);
+          setState(code ? "confirm" : "expired");
+        });
+    }
+    return () => {
+      active = false;
+    };
   }, [auth, provider, request, done, error, access, back]);
   const toApp = state === "done" && back;
   useBackToApp(toApp ? APP_FRONT_LINK : null);
@@ -77,7 +79,10 @@ export function DesktopSignInPage({
   const confirm = async () => {
     if (!request || working) return;
     setWorking(true);
-    const r = await auth.desktopHandoff(request).catch(() => ({ ok: false }));
+    const r = await auth
+      .desktopHandoff(request)
+      .catch(() => ({ ok: false }))
+      .finally(() => setWorking(false));
     setState(r.ok ? "done" : "expired");
   };
 
