@@ -16,7 +16,7 @@ import {
   RadioGroup,
   teamSky,
 } from "@agenteschat/ui";
-import { type CSSProperties, type ReactNode, useMemo, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -82,19 +82,21 @@ export function World({
   const col = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLElement>(null);
   const host = useRef<HTMLDivElement>(null);
-  const cover = useMemo(() => {
+  // Made once mounted: its closures read the column and the host as each frame draws, never while this renders.
+  const [cover, setCover] = useState<ReturnType<typeof agentCoverOptions> | null>(null);
+  useEffect(() => {
     const clear = () => [
       col.current?.querySelector(".onbw__agent[data-lead]") ?? null,
       col.current,
       ...(top.current?.children ?? []),
     ];
-    return agentCoverOptions("sky", { clear, pool: facePool(host, clear, 0.5) });
+    setCover(agentCoverOptions("sky", { clear, pool: facePool(host, clear, 0.5) }));
   }, []);
   const speaker = sayBy ?? cast[0]?.id;
   return (
     <div className="onbw">
       <div className="onbw__cover" ref={host} aria-hidden="true">
-        <PixelSky options={cover} />
+        {cover && <PixelSky options={cover} />}
       </div>
       <header className="onbw__top" ref={top}>
         <span className="onbw__top-start">{start}</span>
@@ -410,7 +412,7 @@ export function confettiBits() {
 
 /** A few pixels of confetti over a sky. */
 export function Confetti() {
-  const bits = useMemo(confettiBits, []);
+  const bits = useMemo(() => confettiBits(), []);
   return (
     <span className="onb-confetti" aria-hidden="true">
       {bits.map((b) => (
@@ -514,34 +516,35 @@ const WALL_ROW = 10;
 /** Where the faces stand among each row's marks. */
 const WALL_FACES: readonly (readonly number[])[] = [[2, 7], [4], [2, 6]];
 
+/** The wall's rows: the connectors' marks in the order of `WALL_FIRST`, the faces standing among them. */
+function wallRows(connectors: readonly ConnectorDef[], faces: readonly ShellFace[]) {
+  const all = connectors.filter((c) => c.iconUrl);
+  const rank = (id: string) => {
+    const i = WALL_FIRST.indexOf(id);
+    return i < 0 ? WALL_FIRST.length : i;
+  };
+  const marks = [...all].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, WALL_ROWS * WALL_ROW);
+  let face = 0;
+  return Array.from({ length: WALL_ROWS }, (_, r) => {
+    const tiles: WallTile[] = marks
+      .slice(r * WALL_ROW, (r + 1) * WALL_ROW)
+      .map((def) => ({ kind: "mark", id: def.id, def }));
+    for (const at of WALL_FACES[r] ?? []) {
+      const who = faces.length > 0 ? faces[face % faces.length] : undefined;
+      face += 1;
+      if (who) tiles.splice(Math.min(at, tiles.length), 0, { kind: "face", id: `${who.id}-${r}-${at}`, who });
+    }
+    return { id: `row-${r}`, tiles };
+  });
+}
+
 /**
  * The apps a team works in, as a box's header: the connectors' own marks from this server's catalog, with a few agents
  * among them, fading at the sides. Decorative: the lead under it says it in words.
  */
 export function AppWall({ faces }: { faces: readonly ShellFace[] }) {
   const catalog = useCatalog();
-  const rows = useMemo(() => {
-    const all = (catalog.data?.connectors ?? []).filter((c) => c.iconUrl);
-    const rank = (id: string) => {
-      const i = WALL_FIRST.indexOf(id);
-      return i < 0 ? WALL_FIRST.length : i;
-    };
-    const marks = [...all].sort((a, b) => rank(a.id) - rank(b.id)).slice(0, WALL_ROWS * WALL_ROW);
-    let face = 0;
-    // A catalog with few marks fills fewer rows: a row with none would be its faces alone, under a full one.
-    const filled = Math.max(1, Math.ceil(marks.length / WALL_ROW));
-    return Array.from({ length: Math.min(WALL_ROWS, filled) }, (_, r) => {
-      const tiles: WallTile[] = marks
-        .slice(r * WALL_ROW, (r + 1) * WALL_ROW)
-        .map((def) => ({ kind: "mark", id: def.id, def }));
-      for (const at of WALL_FACES[r] ?? []) {
-        const who = faces.length > 0 ? faces[face % faces.length] : undefined;
-        face += 1;
-        if (who) tiles.splice(Math.min(at, tiles.length), 0, { kind: "face", id: `${who.id}-${r}-${at}`, who });
-      }
-      return { id: `row-${r}`, tiles };
-    });
-  }, [catalog.data, faces]);
+  const rows = useMemo(() => wallRows(catalog.data?.connectors ?? [], faces), [catalog.data, faces]);
   return (
     <div className="onb-wall" aria-hidden="true">
       <div className="onb-wall__rows">

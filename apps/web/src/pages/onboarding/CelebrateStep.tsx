@@ -22,6 +22,17 @@ import "./celebrate-step.css";
  * Under the list, "Change your photo" opens the avatar builder (and the photo upload) for the person's face on it.
  */
 
+/** The day the team began, long: a formatter per language, made once. */
+const LONG_DATES = new Map<string, Intl.DateTimeFormat>();
+function longDate(language: string): string {
+  let format = LONG_DATES.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { dateStyle: "long" });
+    LONG_DATES.set(language, format);
+  }
+  return format.format(new Date());
+}
+
 export function TeamWelcome({
   org,
   person,
@@ -62,7 +73,7 @@ export function TeamWelcome({
   const [uploading, setUploading] = useState(false);
   // The face on the photo is the account's: read again once a dialog closes.
   const faceChanged = () => void qc.invalidateQueries({ queryKey: keys.me });
-  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" }).format(new Date());
+  const date = longDate(i18n.language);
   const who = agentGrammar(agent.name);
   const the = t("onboarding.hire.the", who);
   const leadFor = (you: string) =>
@@ -110,31 +121,27 @@ export function TeamWelcome({
 
   const waiting = ai === null || planWaiting;
 
-  const download = async () => {
+  const download = () => {
     setSaving(true);
     const slug = slugify(org);
-    try {
-      await saveTeamPhoto(
-        {
-          cast: [agent],
-          person,
-          say,
-          eyebrow,
-          title,
-          // A picture to share names the person, where "You" would be whoever looks at it.
-          lead: leadFor(first || t("onboarding.celebrate.you")),
-        },
-        personal
-          ? t("onboarding.celebrate.photoFilePersonal")
-          : slug
-            ? t("onboarding.celebrate.photoFile", { slug })
-            : t("onboarding.celebrate.photoFileAny"),
-      );
-    } catch {
-      toast.show(t("onboarding.celebrate.photoFailed"), "error");
-    } finally {
-      setSaving(false);
-    }
+    return saveTeamPhoto(
+      {
+        cast: [agent],
+        person,
+        say,
+        eyebrow,
+        title,
+        // A picture to share names the person, where "You" would be whoever looks at it.
+        lead: leadFor(first || t("onboarding.celebrate.you")),
+      },
+      personal
+        ? t("onboarding.celebrate.photoFilePersonal")
+        : slug
+          ? t("onboarding.celebrate.photoFile", { slug })
+          : t("onboarding.celebrate.photoFileAny"),
+    )
+      .catch(() => toast.show(t("onboarding.celebrate.photoFailed"), "error"))
+      .finally(() => setSaving(false));
   };
 
   return (
