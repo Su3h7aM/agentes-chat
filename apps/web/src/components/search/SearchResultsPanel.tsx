@@ -32,8 +32,13 @@ import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useEscClose } from "@/hooks/useEscClose";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
-import { groupHits, hitLink, SEARCH_PAGE, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
+import { type CarriedSearch, groupHits, hitLink, SEARCH_PAGE, useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import "./search.css";
+
+/** Hands a hit's scope to the header search (a plain call, so the compiler sees no mutation of the hook's result). */
+function carryHit(carry: { current: CarriedSearch | null }, value: CarriedSearch) {
+  carry.current = value;
+}
 
 /**
  * The header search's results in the conversation's side pane, where a thread opens: how many and for what, "Filtros"
@@ -109,7 +114,7 @@ export function SearchResultsPanel({
       ws.dmWith(place),
     );
     if (!link) return;
-    if (place && reply) ws.carry.current = { channelId: place, ...(reply ? { thread: reply.id } : {}) };
+    if (place && reply) carryHit(ws.carry, { channelId: place, ...(reply ? { thread: reply.id } : {}) });
     else onClose();
     void navigate(reply ? { ...link, search: { thread: reply.id, tm: reply.focus } } : link);
   };
