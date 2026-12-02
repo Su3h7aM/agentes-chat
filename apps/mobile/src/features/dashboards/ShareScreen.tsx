@@ -27,6 +27,8 @@ import {
 } from "./logic";
 import { AudienceFields, MissingScreen } from "./parts";
 
+const NO_ROLES: Parameters<typeof accessPerson>[1] = [];
+
 /**
  * Share a dashboard, pushed (ADR 0135): who sees it (the whole workspace, some roles, only you), who edits it (whoever
  * sees it, only you and admins, or some roles), what showing it exposes, and who has access with these choices,
@@ -61,7 +63,7 @@ function Form({ board }: { board: Dashboard }) {
   const [draft, setDraft] = useState<AudienceDraft>(() => audienceDraftOf(board));
   // Who sees or edits it changed and not saved: a back swipe asks first.
   const leave = useUnsavedGuard(board.kind === "board" && audienceChanged(board, draft));
-  const roleList = roles.data?.roles ?? [];
+  const roleList = roles.data?.roles ?? NO_ROLES;
   const people = useMemo(() => {
     const list = [...(members.data ?? [])].sort(
       (a, b) => Number(b.userId === meId) - Number(a.userId === meId) || a.name.localeCompare(b.name),

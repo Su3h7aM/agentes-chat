@@ -1,6 +1,6 @@
 import { type CodeSession, terminalEndParams, useCodeSession } from "@agenteschat/client";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -91,13 +91,12 @@ function TerminalView({ session }: { session: CodeSession }) {
   const [keyboard, setKeyboard] = useState(false);
   const call = <K extends keyof TerminalCalls>(method: K, ...args: TerminalCalls[K]) =>
     web.current?.injectJavaScript(terminalCall({ cookie: lastCookie(), server }, method, ...args));
-  const look = { dark: scheme === "dark", background: colors.bg, foreground: colors.ink };
-  const lookKey = `${look.dark}${look.background}${look.foreground}`;
-  // The app's theme changed: the terminal's colors with it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the look is read whole when its key changes.
+  const dark = scheme === "dark";
+  const { bg: background, ink: foreground } = colors;
+  const updateLook = useEffectEvent((look: TerminalCalls["look"][0]) => call("look", look));
   useEffect(() => {
-    if (ready) call("look", look);
-  }, [ready, lookKey]);
+    if (ready) updateLook({ dark, background, foreground });
+  }, [ready, dark, background, foreground]);
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", () => setKeyboard(true));
     const hidden = Keyboard.addListener("keyboardDidHide", () => setKeyboard(false));
@@ -152,7 +151,7 @@ function TerminalView({ session }: { session: CodeSession }) {
               // the shell.
               web.current?.injectJavaScript(sessionCookieScript(lastCookie(), server));
               setReady(true);
-              call("look", look);
+              call("look", { dark, background, foreground });
               call("open");
             } else if (event.type === "state") setState(event.state);
             else setAgentFolder(true);
