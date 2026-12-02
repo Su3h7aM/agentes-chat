@@ -1226,9 +1226,11 @@ function HistoryDialog({ page, open, onClose }: { page: WikiPageData; open: bool
   const names = useNames();
   const note = useNoteText();
   const [diff, setDiff] = useState<{ version: number; before: string; after: string } | null>(null);
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) setDiff(null);
-  }, [open]);
+  }
   const show = async (version: number) => {
     const after = await api.wiki.version(org.id, page.slug, version);
     const before = version > 1 ? await api.wiki.version(org.id, page.slug, version - 1) : { body: "" };
