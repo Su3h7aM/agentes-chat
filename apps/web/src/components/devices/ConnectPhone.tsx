@@ -62,6 +62,7 @@ import {
   Segmented,
   Select,
   SettingsPath,
+  useNow,
 } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -212,15 +213,12 @@ function CableSteps({ host, stage }: { host: ComputerDevice; stage: AndroidStage
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
   const steps = androidSteps(stage, ticked, asked?.at === stage.kind ? asked.step : null);
   const waiting = stage.kind === "looking" && steps.now === "plug";
-  const [slow, setSlow] = useState(false);
+  const [since, setSince] = useState<number | null>(null);
   useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => setSlow(true), ANDROID_SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
+    setSince(waiting ? Date.now() : null);
   }, [waiting]);
+  const now = useNow(waiting ? 1000 : false);
+  const slow = waiting && since !== null && now - since >= ANDROID_SLOW_MS;
   const linux = computerKind(host.os) === "linux";
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
