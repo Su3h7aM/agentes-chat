@@ -4,7 +4,7 @@ import { makesAgents } from "@agenteschat/client/lib/permissions";
 import { useTrueSheetNavigation } from "@lodev09/react-native-true-sheet/navigation/expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, {
@@ -164,7 +164,9 @@ export function ShareScreen() {
   // bottom edge, over the home indicator at rest and right over the keyboard while it is up; the sheet keeps the
   // list's last rows clear of it. It presses the latest `send` (the footer is drawn from the options it was set with).
   const sendNow = useRef(send);
-  sendNow.current = send;
+  useLayoutEffect(() => {
+    sendNow.current = send;
+  });
   const label = picked ? t("mobile.share.send", { name: picked.name }) : t("mobile.share.pick");
   const ready = picked !== null && !sending;
   const hasShare = shared !== null;

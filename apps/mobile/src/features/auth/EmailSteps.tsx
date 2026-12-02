@@ -4,7 +4,7 @@ import { INVITATION_MAIL_PARAM } from "@agenteschat/client/lib/guards";
 import { humanCheckHeaders, withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useIsFocused } from "expo-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { firstName } from "@/features/shared/logic";
@@ -76,7 +76,9 @@ export function EmailSteps({
 
   // What the steps pushed over this screen share with it, under the invitation's token, while it is open.
   const latest = useRef(onSigningIn);
-  latest.current = onSigningIn;
+  useLayoutEffect(() => {
+    latest.current = onSigningIn;
+  }, [onSigningIn]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per invitation; the name goes over as it's sent on
   useEffect(() => {
     setInviteFlow(token, {

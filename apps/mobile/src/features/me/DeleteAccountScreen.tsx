@@ -15,7 +15,7 @@ import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate, joinNames } from "@agenteschat/client/lib/format";
 import { settingUp } from "@agenteschat/client/lib/guards";
 import { typedCode } from "@agenteschat/client/lib/join-requests";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -77,7 +77,10 @@ export function DeleteAccountScreen() {
   const config = useAuthConfig().data;
   // The account this screen is about: signing in again to another one deletes nothing.
   const account = useRef(me?.user.id);
-  account.current ??= me?.user.id;
+  const meId = me?.user.id;
+  useLayoutEffect(() => {
+    account.current ??= meId;
+  }, [meId]);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState<{ email: string; resendAt: number } | null>(null);

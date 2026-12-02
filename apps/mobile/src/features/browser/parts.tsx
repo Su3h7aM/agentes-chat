@@ -22,7 +22,7 @@ import { openRefusalKey, refusalGetsChrome } from "@agenteschat/client/lib/sites
 import { type AgentColorName, gradientOf, mixHex } from "@agenteschat/ui/agent/engine";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, type StyleProp, StyleSheet, TextInput, View, type ViewStyle } from "react-native";
 import { GestureDetector, GestureStateManager, type TouchData, useManualGesture } from "react-native-gesture-handler";
@@ -71,7 +71,9 @@ export function FrameView({
   );
   const pointerView = useDerivedValue(() => drawn);
   const now = useRef({ meta, view, enabled, onInput });
-  now.current = { meta, view, enabled, onInput };
+  useLayoutEffect(() => {
+    now.current = { meta, view, enabled, onInput };
+  });
   const [{ down, move, up, cancel }] = useState(() => {
     const fingers = createTouchInput((p, clamp) => touchOnPage(p, now.current.view, now.current.meta, clamp));
     const send = (events: BrowserInputEvent[]) => {
@@ -506,7 +508,9 @@ export function useLiveConnection(agentId: string, enabled: boolean, maxFps?: nu
   const copies = useRef<CopySlot["current"]>(null);
   // The rate when the watch starts; a change later goes through `setMaxFps` (never a new watch).
   const fps = useRef(maxFps);
-  fps.current = maxFps;
+  useLayoutEffect(() => {
+    fps.current = maxFps;
+  }, [maxFps]);
 
   useEffect(() => {
     if (!connection || !enabled) return;

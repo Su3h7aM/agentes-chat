@@ -1,5 +1,5 @@
 import type { InvitationPreview } from "@agenteschat/client";
-import { useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { Asked } from "./invite-steps";
 
 /*
@@ -102,7 +102,10 @@ export function useInviteFlow(token: string): InviteFlow | null {
 export function useInviteStepFlow<K extends InviteFlow["kind"]>(token: string, kind: K) {
   const live = useInviteFlow(token);
   const last = useRef<Extract<InviteFlow, { kind: K }> | null>(null);
-  if (live?.kind === kind) last.current = live as Extract<InviteFlow, { kind: K }>;
-  const opened = useRef(last.current !== null);
-  return { flow: last.current, opened: opened.current };
+  const flow = live?.kind === kind ? (live as Extract<InviteFlow, { kind: K }>) : last.current;
+  const opened = useRef(flow !== null);
+  useLayoutEffect(() => {
+    if (live?.kind === kind) last.current = live as Extract<InviteFlow, { kind: K }>;
+  }, [live, kind]);
+  return { flow, opened: opened.current };
 }

@@ -40,7 +40,7 @@ import { Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -216,7 +216,9 @@ function ConnectAiScreen({ flowId, depth, view }: { flowId: string; depth: numbe
   const live = useConnectAi(flowId);
   // Pronto takes the flow's pages away together: a page still sliding off once the flow ended keeps what it showed.
   const last = useRef(live);
-  if (live) last.current = live;
+  useLayoutEffect(() => {
+    if (live) last.current = live;
+  }, [live]);
   const flow = live ?? last.current;
   if (!flow)
     // Opened by its address alone, with no flow under it: the bar and its back, nothing to ask.

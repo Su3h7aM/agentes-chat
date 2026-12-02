@@ -56,7 +56,7 @@ import { Canvas, Fill, Shader, Skia } from "@shopify/react-native-skia";
 import * as Clipboard from "expo-clipboard";
 import { Stack, useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BackHandler,
@@ -231,7 +231,9 @@ export function AgentScreen({
   const [fresh, setFresh] = useState(0);
   // How far the page got, for the report of a screen that never opens.
   const pageNow = useRef({ ready, page, status: view.desktopQ.status });
-  pageNow.current = { ready, page, status: view.desktopQ.status };
+  useLayoutEffect(() => {
+    pageNow.current = { ready, page, status: view.desktopQ.status };
+  });
   const [taking, setTaking] = useState(false);
   // The mode of the stream's session now, as the page says it (`session`): a switch's cover waits for it.
   const [session, setSession] = useState<DesktopMode | null>(null);
@@ -1354,7 +1356,9 @@ function DirectKeys({
   // The field's text as last read: a held Backspace's repeats read it before the state catches up.
   const was = useRef("");
   const closing = useRef(onClose);
-  closing.current = onClose;
+  useLayoutEffect(() => {
+    closing.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     const sub = Keyboard.addListener("keyboardDidHide", () => closing.current());
     return () => sub.remove();

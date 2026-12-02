@@ -9,6 +9,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -137,7 +138,9 @@ export function NoticeIsland() {
   const { lead, small, others } = islandLead(snap.items);
   // The last one shown stays drawn while the island folds away.
   const shown = useRef<IslandItem | null>(null);
-  if (lead) shown.current = lead;
+  useLayoutEffect(() => {
+    if (lead) shown.current = lead;
+  }, [lead]);
   useEffect(() => {
     if (!snap.items.length) setOpen(false);
   }, [snap.items.length]);
@@ -180,8 +183,10 @@ export function NoticeIsland() {
   }, [scrolls, replyEnd, keyboardHeight, size.h, reducedMotion]);
   // What the content is laid out for: this shape, or folding away, the last one shown (it stays drawn while it goes).
   const lastShown = useRef<Shown | null>(null);
-  if (shape !== "none") lastShown.current = { shape, w: size.w, h: size.h, corner };
-  const drawn = lastShown.current;
+  useLayoutEffect(() => {
+    if (shape !== "none") lastShown.current = { shape, w: size.w, h: size.h, corner };
+  }, [shape, size.w, size.h, corner]);
+  const drawn: Shown | null = shape !== "none" ? { shape, w: size.w, h: size.h, corner } : lastShown.current;
 
   // The shape is a backdrop with nothing in it, so its size and corner spring without laying anything out again; the
   // content sits over it at its final size, behind its own fade (`IslandContent`).

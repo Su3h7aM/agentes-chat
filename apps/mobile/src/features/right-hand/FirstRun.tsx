@@ -45,7 +45,7 @@ import {
   lifeAreaTemplate,
 } from "@agenteschat/client/lib/team-plan";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { paysHere } from "@/lib/store";
@@ -159,7 +159,9 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
   const { steps, done, held, team, facts } = run;
   // Once, while a personal workspace's row of agents is still open for this person.
   const teamOpen = useRef(false);
-  teamOpen.current = steps.includes("team") && !done.has("team");
+  useLayoutEffect(() => {
+    teamOpen.current = steps.includes("team") && !done.has("team");
+  });
   useEffect(() => {
     templatesAfterAbout = (initial) => {
       if (teamOpen.current) openTeamTemplates(initial);

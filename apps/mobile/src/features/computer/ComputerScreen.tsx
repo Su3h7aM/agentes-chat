@@ -153,6 +153,7 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
   });
   // However the view goes (✕, Android's back, the app moving elsewhere), what it held goes back. `removed` comes
   // after this effect's cleanup, so unsubscribing waits a microtask.
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe (`off`), called in the cleanup
   useEffect(() => {
     const off = navigation.addListener("removed", () => leaving.current());
     return () => queueMicrotask(off);

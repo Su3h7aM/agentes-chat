@@ -13,7 +13,7 @@ import {
 } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import * as Notifications from "expo-notifications";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useOrg } from "@/providers/org";
 import { busyChannels, type WorkItem, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
@@ -198,13 +198,15 @@ export function useWaitingApprovals() {
   const approvals = useApprovals(orgId);
   const now = useNow();
   const before = useRef(NO_APPROVALS);
-  return useMemo(() => {
+  const waiting = useMemo(() => {
     const next = waitingApprovals(approvals.data ?? [], now);
     const kept = before.current;
-    if (next.length === kept.length && next.every((a, i) => a === kept[i])) return kept;
-    before.current = next;
-    return next;
+    return next.length === kept.length && next.every((a, i) => a === kept[i]) ? kept : next;
   }, [approvals.data, now]);
+  useLayoutEffect(() => {
+    before.current = waiting;
+  }, [waiting]);
+  return waiting;
 }
 
 /** The badge of Atividade: what waits on you (the inbox's own count, live through `notification.counts`). */

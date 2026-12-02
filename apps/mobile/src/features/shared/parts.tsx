@@ -672,7 +672,9 @@ export { goBack } from "@/ui/navigation";
  */
 export function useLatest<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
   const ref = useRef(fn);
-  ref.current = fn;
+  useLayoutEffect(() => {
+    ref.current = fn;
+  }, [fn]);
   return useCallback((...args: A) => ref.current(...args), []);
 }
 

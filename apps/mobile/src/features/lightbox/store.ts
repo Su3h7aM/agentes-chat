@@ -1,5 +1,5 @@
 import type { VideoThumbnail } from "expo-video";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { View } from "react-native";
 import { type AnimatedRef, useAnimatedRef } from "react-native-reanimated";
 import type { FileRef } from "../files/logic";
@@ -92,7 +92,9 @@ export const tileOf = (key: string): Tile | undefined => tiles.get(key);
 export function useLightboxTile(key: string | null, tile: Omit<Tile, "ref">): AnimatedRef<View> {
   const ref = useAnimatedRef<View>();
   const latest = useRef(tile);
-  latest.current = tile;
+  useLayoutEffect(() => {
+    latest.current = tile;
+  }, [tile]);
   useEffect(() => {
     if (!key) return;
     const entry: Tile = {

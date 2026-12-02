@@ -10,7 +10,15 @@ import {
   type VideoThumbnail,
   VideoView,
 } from "expo-video";
-import { type MutableRefObject, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type MutableRefObject,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   AccessibilityInfo,
@@ -183,7 +191,9 @@ function useStill(key: string, source: StillSource): Still | undefined {
   const [still, setStill] = useState(() => stills.get(key));
   // The link the still is read from: one per key (a message's video reads its link once), never a reason to read again.
   const from = useRef(source);
-  from.current = source;
+  useLayoutEffect(() => {
+    from.current = source;
+  }, [source]);
   useEffect(() => {
     const kept = stills.get(key);
     if (kept) {
@@ -294,7 +304,9 @@ export function VideoPlayer({
   const still = useStill(stillKey, source);
   const failed = still?.failed === true;
   const fail = useRef(onFailed);
-  fail.current = onFailed;
+  useLayoutEffect(() => {
+    fail.current = onFailed;
+  }, [onFailed]);
   useEffect(() => {
     if (failed) fail.current?.();
   }, [failed]);

@@ -184,7 +184,7 @@ function AppIconMaker({ current, set }: { current: PhoneIcon; set: (icon: PhoneI
     setMade(next);
     setReady(null);
   };
-  const use = () => {
+  const apply = () => {
     setChanging(true);
     set(shown)
       .catch(() => toast({ title: t("appIcon.failed"), icon: "x" }))
@@ -215,7 +215,7 @@ function AppIconMaker({ current, set }: { current: PhoneIcon; set: (icon: PhoneI
         label={inUse ? t("appIcon.inUse") : t("appIcon.use")}
         disabled={inUse}
         loading={changing}
-        onPress={use}
+        onPress={apply}
       />
 
       <GroupedHeader>{t("appIcon.sky")}</GroupedHeader>
