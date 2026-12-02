@@ -124,7 +124,6 @@ export const MAIL_SCOPES = {
   organize: "mail:organize",
   delete: "mail:delete",
 } as const;
-export const ALL_MAIL_SCOPES: string[] = Object.values(MAIL_SCOPES);
 
 /** Level and delete flag from an agent's mail scopes on one mailbox. */
 export function levelOf(scopes: Set<string>): { level: "none" | "read" | "read_write"; canDelete: boolean } {
@@ -997,17 +996,3 @@ export function mailProviders(mail: MailAdapters | null | undefined) {
 
 /** Active mailboxes for agents: not pending, not disconnected. */
 export const usableAccount = (row: MailAccountRow) => row.status === "active" && !row.revokedAt;
-
-/** Accounts with the given ids still connected (for grant validation). */
-export async function activeMailAccountIds(db: Database, orgId: string, ids: string[]) {
-  if (ids.length === 0) return new Set<string>();
-  const rows = await db
-    .select({ id: mailAccounts.id })
-    .from(mailAccounts)
-    .where(and(eq(mailAccounts.orgId, orgId), inArray(mailAccounts.id, ids), isNull(mailAccounts.revokedAt)));
-  return new Set(rows.map((r) => r.id));
-}
-
-/** Every mail account id of an org, connected or not (grants on them are managed only by the mail API). */
-export const mailAccountIdsSql = (orgId: string) =>
-  sql`(select ${mailAccounts.id} from ${mailAccounts} where ${mailAccounts.orgId} = ${orgId})`;

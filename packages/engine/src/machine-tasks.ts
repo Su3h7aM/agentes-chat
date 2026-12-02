@@ -681,29 +681,6 @@ export async function getTask(db: Executor, taskId: string): Promise<MachineTask
   return row ?? null;
 }
 
-/** An agent's own task (tools never reach another agent's). */
-export async function getAgentTask(db: Executor, orgId: string, agentId: string, taskId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(taskId)) return null;
-  const [row] = await db
-    .select()
-    .from(machineTasks)
-    .where(and(eq(machineTasks.orgId, orgId), eq(machineTasks.agentId, agentId), eq(machineTasks.id, taskId)));
-  return row ?? null;
-}
-
-/** The agent's recent tasks, running ones first. */
-export async function listAgentTasks(db: Executor, orgId: string, agentId: string, limit = 20) {
-  return db
-    .select()
-    .from(machineTasks)
-    .where(and(eq(machineTasks.orgId, orgId), eq(machineTasks.agentId, agentId)))
-    .orderBy(
-      sql`case when ${machineTasks.status} in ('queued', 'running') then 0 else 1 end`,
-      desc(machineTasks.createdAt),
-    )
-    .limit(limit);
-}
-
 /**
  * The agent's tasks this conversation may see (`list_tasks`, `task_status`,
  * `cancel_task`): those of its channel, and a mission's tasks only in that
@@ -750,22 +727,6 @@ export async function getConversationTask(
       ),
     );
   return row ?? null;
-}
-
-/** A thread's tasks (the app's live card, the agent's context). */
-export async function listThreadTasks(db: Executor, orgId: string, channelId: string, threadRootId: string | null) {
-  return db
-    .select()
-    .from(machineTasks)
-    .where(
-      and(
-        eq(machineTasks.orgId, orgId),
-        eq(machineTasks.channelId, channelId),
-        threadRootId ? eq(machineTasks.threadRootId, threadRootId) : isNull(machineTasks.threadRootId),
-      ),
-    )
-    .orderBy(desc(machineTasks.createdAt))
-    .limit(50);
 }
 
 /** One line more in `recent_lines` (oldest dropped past `RECENT_LINES`; the same line twice in a row is kept once). */

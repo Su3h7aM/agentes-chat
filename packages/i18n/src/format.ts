@@ -44,6 +44,16 @@ export function joinList(locale: string, items: readonly string[], type: "conjun
   return items.slice(0, -1).join(sep) + (type === "conjunction" ? lastAnd : lastOr) + items[items.length - 1];
 }
 
+/**
+ * Intl formatters kept by key: making one costs far more than using it, and these run once per row of a list or a
+ * table. Each key holds every argument that changes the output; the keys are the app's few locales and options.
+ */
+const kept = new Map<string, unknown>();
+function keptFormat<T>(key: string, make: () => T): T {
+  if (!kept.has(key)) kept.set(key, make());
+  return kept.get(key) as T;
+}
+
 /** "Ada, Atlas and Theo", "Ada、Atlas、Theo". */
 export const formatList = (
   locale: string,
@@ -51,7 +61,7 @@ export const formatList = (
   type: "conjunction" | "disjunction" = "conjunction",
 ): string =>
   typeof Intl.ListFormat === "function"
-    ? new Intl.ListFormat(locale, { type, style: "long" }).format(items)
+    ? keptFormat(`list|${locale}|${type}`, () => new Intl.ListFormat(locale, { type, style: "long" })).format(items)
     : joinList(locale, items, type);
 
 /**
@@ -61,12 +71,16 @@ export const formatList = (
 export function formatMoneyUsd(locale: string, n: number): string {
   const abs = Math.abs(n);
   const digits = abs === 0 || abs >= 0.01 ? 2 : abs >= 0.001 ? 3 : 4;
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(n);
+  return keptFormat(
+    `money|${locale}|${digits}`,
+    () =>
+      new Intl.NumberFormat(locale, {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }),
+  ).format(n);
 }
 
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -93,7 +107,10 @@ export const formatTime = (locale: string, d: Date | string | number) =>
 export function formatSpan(locale: string, ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const unit = (n: number, u: "hour" | "minute") =>
-    new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }).format(n);
+    keptFormat(
+      `unit|${locale}|${u}`,
+      () => new Intl.NumberFormat(locale, { style: "unit", unit: u, unitDisplay: "short" }),
+    ).format(n);
   if (minutes < 60) return unit(minutes, "minute");
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
@@ -112,7 +129,10 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 /** "2 min ago", "yesterday", "in 3 days", "now" (under a minute). */
 export function relativeTime(locale: string, d: Date | string | number, now: Date = new Date()): string {
   const diff = new Date(d).getTime() - now.getTime();
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
+  const rtf = keptFormat(
+    `relative|${locale}`,
+    () => new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" }),
+  );
   for (const [unit, ms] of UNITS) if (Math.abs(diff) >= ms) return rtf.format(Math.trunc(diff / ms), unit);
   return rtf.format(0, "second");
 }

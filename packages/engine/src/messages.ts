@@ -1831,12 +1831,6 @@ export interface EveryoneShapeMeta {
   by?: string;
 }
 
-export const everyoneShapeOf = (meta: Record<string, unknown> | null | undefined): EveryoneShapeMeta | null => {
-  const v = meta?.everyoneShape as Partial<EveryoneShapeMeta> | undefined;
-  if (!v || (v.answer !== "one" && v.answer !== "each" && v.answer !== "none")) return null;
-  return { answer: v.answer, ...(typeof v.by === "string" ? { by: v.by } : {}) };
-};
-
 /**
  * A person's @todos (outside a DM, with `mention_everyone`): the agents it would wake (the same set as the insert's
  * `everyone_agents`), judged once before the insert. `one`: only the best placed agent runs, as a plain mention it owes

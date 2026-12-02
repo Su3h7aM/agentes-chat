@@ -6,7 +6,7 @@ import {
   type DatabaseTarget,
   type KeyWrapper,
 } from "@agenteschat/adapters";
-import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, eq, inArray, isNull, schema } from "@agenteschat/db";
 import { recordAudit } from "../audit";
 import { caches, TtlCache } from "../cache";
 import { openSecret, sealSecret } from "../crypto";
@@ -770,7 +770,3 @@ export async function listServerDatabases(
   if (!row.wholeServer) return [row.database];
   return serverDatabases(deps, row, options);
 }
-
-/** Every database connection id of an org, connected or not (grants on them are managed only by the database API). */
-export const dbConnectionIdsSql = (orgId: string) =>
-  sql`(select ${dbConnections.id} from ${dbConnections} where ${dbConnections.orgId} = ${orgId})`;

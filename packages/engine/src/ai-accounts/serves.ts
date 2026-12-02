@@ -42,15 +42,6 @@ export type AccountRight = keyof AccountPermissions;
 export const ACCOUNT_OPENED_JOB = "account.opened";
 export const ACCOUNT_RIGHTS: readonly AccountRight[] = ["manage", "use", "reply"];
 
-const audience = (mode: AccountAudienceMode): AccountAudience => ({ mode, userIds: [], roleIds: [] });
-
-/** What a new account starts with: whoever added it and the administrators manage it, everyone uses it, agents on it answer their own owner. */
-export const DEFAULT_ACCOUNT_PERMISSIONS: AccountPermissions = {
-  manage: audience("admins"),
-  use: audience("everyone"),
-  reply: audience("owner"),
-};
-
 export const isAccountAudienceMode = (v: unknown): v is AccountAudienceMode =>
   typeof v === "string" && (ACCOUNT_AUDIENCE_MODES as readonly string[]).includes(v);
 

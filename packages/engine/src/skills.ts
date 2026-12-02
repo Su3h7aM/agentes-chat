@@ -177,9 +177,6 @@ export const SKILL_SCRIPTS: Record<string, string> = {
  */
 export type SkillFileStatus = "stored" | "script" | "ignored";
 
-/** Images the models read (what the Claude, OpenAI and Gemini APIs take). */
-export const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
 /** A file by its name: text the model reads, a script, or a binary (an image, a PDF, anything else). */
 export function classifyFile(path: string): { mime: string; kind: "text" | "script" | "binary" } {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "";

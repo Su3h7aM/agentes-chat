@@ -8,8 +8,6 @@
 
 export type FontCategory = "sans" | "serif" | "display" | "mono" | "handwriting";
 
-export const FONT_CATEGORIES: readonly FontCategory[] = ["sans", "serif", "display", "mono", "handwriting"];
-
 export type FontScript = "latin" | "latin-ext" | "cyrillic" | "greek" | "vietnamese";
 
 /** A weight as CSS says it, 100 to 900 in steps of 100. */
