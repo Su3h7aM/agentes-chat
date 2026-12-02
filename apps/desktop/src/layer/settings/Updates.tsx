@@ -4,9 +4,10 @@ import { Button, MenuItem, MoreMenu, Section, SettingRow, Switch } from "@agente
 import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
-import { AUTO_UPDATE_PREF, autoUpdateOn, noteLines } from "../../control/version";
-import { readPref, type UpdateCheck, useAppInfo, useLocalServer } from "../../hooks";
-import { hintFor } from "../../ui/settings";
+import { noteLines } from "../../control/version";
+import { type UpdateCheck, useAppInfo, useLocalServer } from "../../hooks";
+import { useAutoUpdate } from "../../ui/essentials";
+import { hintFor, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { clock } from "../../ui/time";
 import { writeAutoUpdate } from "./fixes";
@@ -27,12 +28,7 @@ export function Updates({ update }: { update: UpdateCheck }) {
   const [manual, setManual] = useState(false);
   const local = useLocalServer();
   // Installing at night is on by default; the essentials follow a change here (`writeAutoUpdate`).
-  const [auto, setAuto] = useState(() => autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-  useEffect(() => {
-    const reread = () => setAuto(autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-    window.addEventListener("storage", reread);
-    return () => window.removeEventListener("storage", reread);
-  }, []);
+  const auto = useAutoUpdate();
   const details = useAppInfo()?.details;
   useEffect(() => host.onUpdateProgress((got, total) => setProgress({ got, total })), [host]);
 
@@ -164,13 +160,25 @@ export function Updates({ update }: { update: UpdateCheck }) {
         >
           <Switch
             id="auto-update"
+            aria-describedby="auto-update-hint"
             checked={auto}
             onCheckedChange={(on) => {
-              setAuto(on);
               writeAutoUpdate(on);
             }}
           />
         </SettingRow>
+        {details && (
+          <PrefRow
+            title={t("desktop.prefs.updates.systemDetails")}
+            // Each separator stays with the part before it, so a wrapped line never starts with one.
+            desc={details.replaceAll(" · ", "\u00a0· ")}
+            end={
+              <Button size="sm" icon="copy" onClick={() => void copyDetails(details)}>
+                {t("desktop.common.copy")}
+              </Button>
+            }
+          />
+        )}
       </Section>
 
       {available && latest && (

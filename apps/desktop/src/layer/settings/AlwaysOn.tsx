@@ -79,14 +79,18 @@ interface Row {
 /** The rows to show, what needs the person first, then what is optional and off, then the rest in their order. */
 export function essentialRows(list: readonly Essential[]): Row[] {
   const perms = list.filter((e) => (MAC_PERMISSIONS as readonly string[]).includes(e.id) && e.state !== "na");
+  const firstOff = perms.find((p) => p.state === "off");
+  const permissionState: EssentialState = firstOff
+    ? "off"
+    : perms.some((p) => p.state === "checking")
+      ? "checking"
+      : "on";
   const rows: Row[] = [];
   for (const e of list) {
     if (e.state === "na") continue;
     if ((MAC_PERMISSIONS as readonly string[]).includes(e.id)) {
       if (e !== perms[0]) continue;
-      const off = perms.find((p) => p.state === "off");
-      const state: EssentialState = off ? "off" : perms.some((p) => p.state === "checking") ? "checking" : "on";
-      rows.push({ id: "permissions", state, essential: off ?? e, optional: false });
+      rows.push({ id: "permissions", state: permissionState, essential: firstOff ?? e, optional: false });
       continue;
     }
     rows.push({ id: e.id as RowId, state: e.state, essential: e, optional: e.optional === true });

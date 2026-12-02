@@ -137,11 +137,11 @@ export function RunHere({
     setPlace(next);
   };
 
-  const busy = setup !== null;
-  useEffect(() => {
-    onBusy(busy);
-    return () => onBusy(false);
-  }, [busy, onBusy]);
+  const endSetup = useCallback(() => {
+    setSetup(null);
+    onBusy(false);
+  }, [onBusy]);
+  useEffect(() => () => onBusy(false), [onBusy]);
 
   useEffect(
     () =>
@@ -159,12 +159,12 @@ export function RunHere({
 
   // The steps come back as they were: the undone setup reads as access off, the choices stay as made.
   const backToSteps = useCallback(() => {
-    setSetup(null);
+    endSetup();
     void host
       .localServer()
       .then(setStatus)
       .catch(() => {});
-  }, [host]);
+  }, [host, endSetup]);
 
   const runSetup = useCallback(
     async (where: LocalPlace, who: { name: string; email: string }, through?: ReachWay) => {
@@ -177,6 +177,7 @@ export function RunHere({
         usage,
       };
       setPlace(where);
+      onBusy(true);
       setSetup({ steps: setupSteps(where), changes: [], activeAt: Date.now(), end: "running", way: reachWay });
       warned.current = false;
       skipped.current = false;
@@ -185,7 +186,7 @@ export function RunHere({
         setSettled(true);
         // Shared with the phone and the team: the phone's code is next.
         if (where === "everywhere" && !warned.current) {
-          setSetup(null);
+          endSetup();
           setPhone(true);
           return;
         }
@@ -196,13 +197,14 @@ export function RunHere({
         else setSetup((s) => s && { ...s, end: "failed" });
       }
     },
-    [host, ask, usage, backToSteps],
+    [host, ask, usage, backToSteps, endSetup, onBusy],
   );
   const startSetup = (where: LocalPlace, through?: ReachWay) => void runSetup(where, { name, email }, through);
 
   /** Set up already: access alone runs again, through `through` (its address changed, or Try again). */
   const reachAgain = useCallback(
     async (through: ReachWay) => {
+      onBusy(true);
       setSetup({
         steps: setupSteps("everywhere"),
         changes: [...BEFORE_REACH, { step: "reach", state: "active" }],
@@ -215,14 +217,14 @@ export function RunHere({
         .setLocalReach(true, through)
         .catch(() => ({ ok: false as const, problem: { reason: "start" as const } }));
       if (result.ok) {
-        setSetup(null);
+        endSetup();
         setPhone(true);
         return;
       }
       const warn: StepChange = { step: "reach", state: "warn", reason: result.problem };
       setSetup((s) => s && { ...s, changes: [...s.changes, warn], end: "done" });
     },
-    [host],
+    [host, endSetup, onBusy],
   );
 
   /** On to the setup through `through`; once set up, access alone. */
@@ -296,7 +298,7 @@ export function RunHere({
           if (setup.way) void reachAgain(setup.way);
         }}
         onChangeAddress={() => {
-          setSetup(null);
+          endSetup();
           setNotHttps(false);
           setStep("net");
         }}

@@ -61,6 +61,7 @@ export function Connect({
   const hereCount = found.filter((o) => o.where === "here").length;
   const noneFound = noneFoundText(looking, found.length, address, tailnet?.state === "on");
   const own = ways.own;
+  const ownServers = new Set(own.all);
   // The typed address is being checked (not one of the servers found, whose own button shows it).
   const typedChecking = use.checking !== null && !found.some((f) => f.server === use.checking);
 
@@ -121,7 +122,7 @@ export function Connect({
           </div>
           <div className="dk-first__rows">
             {found.map((f) => {
-              const mine = f.where === "here" || own.all.includes(f.server);
+              const mine = f.where === "here" || ownServers.has(f.server);
               const claim = f.problem === "no-owner" ? use.claimHere(f.server) : null;
               // Used as is; one with a problem only when the app can take it from there (its owner page here).
               const usable = !f.problem || claim !== null;

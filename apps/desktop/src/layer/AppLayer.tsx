@@ -7,7 +7,7 @@
  * Until the new screens land, each route shows today's: the first run, the settings' tabs, and the pairing, Prepare,
  * link and iPhone screens in a sheet's card.
  */
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useState } from "react";
 import { useHost } from "../app";
 import type { LayerMode, LayerRoute, LayerState } from "../host/types";
 import { FirstRun } from "./first-run/FirstRun";
@@ -63,6 +63,7 @@ export function AppLayer() {
   }, [host, seq]);
 
   const hide = useCallback(() => void host.hideLayer().catch(() => {}), [host]);
+  const hideFromKey = useEffectEvent(hide);
 
   // ⌘W / Ctrl+W, and Esc where the screen has no Esc of its own: settings and sheets step aside (the site, or its
   // cover saying why it isn't there, comes back; with no server at all, Rust puts the first run back). The first run
@@ -78,11 +79,11 @@ export function AppLayer() {
       const escapes = e.key === "Escape" && !ownEscape;
       if (!close && !escapes) return;
       e.preventDefault();
-      hide();
+      hideFromKey();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [screen, hide]);
+  }, [screen]);
 
   if (!route || !state) return <div className="dk-layer" data-mode="hidden" />;
   const shown = <RouteScreen key={routeKey(route)} route={route} seq={state.seq} onClose={hide} />;

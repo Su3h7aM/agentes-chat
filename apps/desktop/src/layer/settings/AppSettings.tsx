@@ -6,7 +6,7 @@
  */
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { Button, Dialog, DialogFooter, Section, Select, SettingRow, Switch } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import { BROWSER_NOTIFY_PREF } from "../../control/browser";
@@ -55,29 +55,19 @@ export function AppSettings({ ctx }: { ctx: SettingsContext }) {
   // Pairing turns it on: read again when a workspace joins.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the count is the trigger
   useEffect(() => {
+    let live = true;
     host
       .autostart()
-      .then(setLaunch)
-      .catch(() => setLaunch(false));
-  }, [host, ctx.homes.length]);
-
-  // An opening that fell back to compatibility mode says so here once, with the way back to the graphics card.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per window
-  useEffect(() => {
-    if (!linux) return;
-    host
-      .compatMode()
-      .then((mode) => {
-        setCompat(mode.on);
-        setCompatOwn(mode.own);
-        if (!mode.fellBack) return;
-        toast(t("desktop.prefs.general.compatFellBack"), "alert", {
-          label: t("desktop.prefs.general.compatTryCard"),
-          run: () => void changeCompat(false, true),
-        });
+      .then((on) => {
+        if (live) setLaunch(on);
       })
-      .catch(() => setCompat(true));
-  }, [host, linux]);
+      .catch(() => {
+        if (live) setLaunch(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [host, ctx.homes.length]);
 
   const reopenNow = async () => {
     setReopening(true);
@@ -112,6 +102,30 @@ export function AppSettings({ ctx }: { ctx: SettingsContext }) {
       setCompatSaving(false);
     }
   };
+  const notifyFallback = useEffectEvent(() => {
+    toast(t("desktop.prefs.general.compatFellBack"), "alert", {
+      label: t("desktop.prefs.general.compatTryCard"),
+      run: () => void changeCompat(false, true),
+    });
+  });
+  useEffect(() => {
+    if (!linux) return;
+    let live = true;
+    void host
+      .compatMode()
+      .then((mode) => {
+        if (!live) return;
+        setCompat(mode.on);
+        setCompatOwn(mode.own);
+        if (mode.fellBack) notifyFallback();
+      })
+      .catch(() => {
+        if (live) setCompat(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [host, linux]);
 
   // Open at login has an ⓘ only where it changes something: agentes.chat running here, or agents working here.
   const launchHint = local.run || works;

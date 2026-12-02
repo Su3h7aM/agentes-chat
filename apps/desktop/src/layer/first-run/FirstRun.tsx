@@ -7,7 +7,7 @@
  * connect this computer instead: its own sheet (the `pairLink` route).
  */
 import { CLOUD_SERVER, type ConnectLink, parseConnectLink } from "@agenteschat/client/lib/server";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useHost } from "../../app";
 import { escapeAction, type FirstScreen, type LinkView, linkView, ownAddresses } from "../../control/first-run";
 import type { LocalServerStatus } from "../../control/local-server";
@@ -52,11 +52,13 @@ export function FirstRun({
   const [screen, setScreen] = useState<FirstScreen>(() =>
     linkOnly
       ? "link"
-      : dev === "company" || dev === "install"
-        ? dev
-        : (dev && dev !== "welcome") || mode === "owner"
-          ? "here"
-          : "welcome",
+      : mode === "owner"
+        ? "here"
+        : dev === "company" || dev === "install"
+          ? dev
+          : dev && dev !== "welcome"
+            ? "here"
+            : "welcome",
   );
   const [trail, setTrail] = useState<FirstScreen[]>(() => (screen === "welcome" || linkOnly ? [] : ["welcome"]));
   const trailRef = useLatest(trail);
@@ -75,10 +77,7 @@ export function FirstRun({
   // Company's server's address: it stays when a sheet about it is cancelled (the screen comes back new).
   const [address, setAddress] = useState("");
   // The setup is on screen: Esc and the window shown again leave it there.
-  const busy = useRef(false);
-  const setBusy = useCallback((on: boolean) => {
-    busy.current = on;
-  }, []);
+  const [busy, setBusy] = useState(false);
   const linkSeq = useRef(0);
   const screenRef = useLatest(screen);
   const discovery = useDiscovery();
@@ -132,6 +131,7 @@ export function FirstRun({
       }
       const parsed = parseConnectLink(raw, { allowHttp: "loopback" });
       const list = await host.servers();
+      if (seq !== linkSeq.current) return;
       setLink({ raw, parsed, view: linkView(parsed, "checking", list.current) });
       // Cancel comes back to where the person was.
       const from = screenRef.current;
@@ -150,24 +150,25 @@ export function FirstRun({
     [host, finish, screenRef],
   );
 
-  // How it opened (the layer's route): when it's made, and each time it shows again.
-  const takeMode = useCallback(() => {
-    // No account left on the server the app runs, or it was just erased: straight to Run here's first step, which
-    // makes the new owner.
-    if (mode === "owner" && screenRef.current !== "link" && !busy.current) {
-      setTrail(["welcome"]);
-      setScreen("here");
-    }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: check the signed-in accounts when the layer is shown again
+  useEffect(() => {
+    let live = true;
     void host
       .workspaces()
-      .then((list) => setCloudSignedIn(list.some((s) => s.server === CLOUD_SERVER && s.signedIn)))
-      .catch(() => setCloudSignedIn(false));
+      .then((list) => {
+        if (live) setCloudSignedIn(list.some((s) => s.server === CLOUD_SERVER && s.signedIn));
+      })
+      .catch(() => {
+        if (live) setCloudSignedIn(false);
+      });
     void host
       .servers()
       .then(({ current }) => setServerOpen(!!current))
       .catch(() => setServerOpen(false));
-  }, [host, mode, screenRef]);
-  useEffect(takeMode, [takeMode]);
+    return () => {
+      live = false;
+    };
+  }, [host, mode, shownAt]);
 
   useEffect(() => {
     let live = true;
@@ -201,35 +202,43 @@ export function FirstRun({
   );
   useEffect(() => {
     let first = true;
+    let live = true;
     const take = () => {
       const opening = first;
       first = false;
       void host
         .takeLink()
         .then((raw) => {
+          if (!live) return;
           if (raw) void openLink(raw);
           else if (opening && linkOnly) leaveLink();
         })
         .catch(() => {});
     };
     take();
-    return host.onLink(take);
+    const off = host.onLink(take);
+    return () => {
+      live = false;
+      linkSeq.current++;
+      off();
+    };
   }, [host, openLink, linkOnly, leaveLink]);
 
   // Shown again ("Add a workspace"): from the start, unless a link or the setup is on screen.
-  const shownFirst = useRef(shownAt);
-  const again = useLatest(() => {
-    takeMode();
-    if ((screen === "link" && link) || busy.current || mode === "owner") return;
-    setTrail([]);
-    setScreen("welcome");
-    setAddress("");
-  });
-  useEffect(() => {
-    if (shownAt === undefined || shownAt === shownFirst.current) return;
-    shownFirst.current = shownAt;
-    again.current();
-  }, [shownAt, again]);
+  const [lastShown, setLastShown] = useState(shownAt);
+  if (shownAt !== lastShown) {
+    setLastShown(shownAt);
+    if (shownAt !== undefined && !(screen === "link" && link) && !busy) {
+      if (mode === "owner") {
+        setTrail(["welcome"]);
+        setScreen("here");
+      } else {
+        setTrail([]);
+        setScreen("welcome");
+        setAddress("");
+      }
+    }
+  }
 
   /** Steps aside to the server open under the layer, if there is one. */
   const leave = useCallback(
@@ -241,17 +250,20 @@ export function FirstRun({
   );
 
   // Esc goes back a screen, or steps aside when a server is open already. Run here has its own (a step back).
+  const handleEscape = useEffectEvent(() => {
+    const action = escapeAction(trail.length, busy);
+    if (action === "back") back();
+    else if (action === "close") leave();
+  });
   useEffect(() => {
     if (screen === "here") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      const action = escapeAction(trail.length, busy.current);
-      if (action === "back") back();
-      else if (action === "close") leave();
+      handleEscape();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [screen, trail, back, leave]);
+  }, [screen]);
 
   const cancelLink = () => {
     const typed = link?.typed;

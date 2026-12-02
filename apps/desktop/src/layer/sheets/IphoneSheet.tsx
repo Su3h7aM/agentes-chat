@@ -22,7 +22,7 @@ import {
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Icon, InfoHint, PixelSpinner, QrCode, SettingsPath } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import {
@@ -54,8 +54,15 @@ export function IphoneSheet({ onClose }: { onClose: () => void }) {
   const local = useLocalServer();
   const home = pairedHomes(useSnapshot())[0];
   const homeId = home?.homeId;
-  const [setup, setSetup] = useState<ControlIphoneSetup | null>(null);
-  const asked = useRef(false);
+  const [status, setStatus] = useState<{ homeId: string; setup: ControlIphoneSetup } | null>(null);
+  const setup = status?.homeId === homeId ? (status?.setup ?? null) : null;
+  const asked = useRef<string | undefined>(undefined);
+  const setSetup = useCallback(
+    (setup: ControlIphoneSetup) => {
+      if (homeId) setStatus({ homeId, setup });
+    },
+    [homeId],
+  );
 
   useEffect(() => {
     if (!homeId) return;
@@ -79,22 +86,21 @@ export function IphoneSheet({ onClose }: { onClose: () => void }) {
       live = false;
       clearInterval(timer);
     };
-  }, [store, homeId]);
+  }, [store, homeId, setSetup]);
 
-  const download = () => {
+  const download = useCallback(() => {
     if (!homeId) return;
     void store
       .request(homeId, { type: "iphone.download" })
       .then(setSetup)
       .catch(() => {});
-  };
+  }, [homeId, store, setSetup]);
   // The Mac's own work starts by itself, once: a failed download waits for Try again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `download` only reads `homeId`, already a dependency
   useEffect(() => {
-    if (!downloadDue(setup) || asked.current) return;
-    asked.current = true;
+    if (!homeId || !downloadDue(setup) || asked.current === homeId) return;
+    asked.current = homeId;
     download();
-  }, [setup, homeId]);
+  }, [setup, homeId, download]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

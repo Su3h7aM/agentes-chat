@@ -5,7 +5,7 @@
  * notifications and the site's count with them (`useEssentialsWatch`); the app layer draws the list.
  */
 import type { TFunction } from "i18next";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import {
@@ -22,6 +22,7 @@ import {
 import type { TrayInput } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn } from "../control/version";
 import { readPref, useLocalServer, writePref } from "../hooks";
+import { prefKey } from "../prefs";
 
 /**
  * A popover brought up again and again reads at most this often (each read runs two programs and opens a file), unless
@@ -39,18 +40,21 @@ export function useHealth(): { health: Health | null; reread: () => void } {
   const latest = useRef(health);
   latest.current = health;
   const readAt = useRef(0);
-  const live = useRef(true);
+  const generation = useRef(0);
   const reread = useCallback(() => {
+    const request = ++generation.current;
     readAt.current = Date.now();
     void host
       .health()
-      .then((h) => live.current && setHealth(h))
+      .then((h) => {
+        if (request === generation.current) setHealth(h);
+      })
       .catch(() => {});
   }, [host]);
   useEffect(() => {
-    live.current = true;
     reread();
     const offHealth = host.onHealth((h) => {
+      generation.current++;
       readAt.current = Date.now();
       setHealth(h);
     });
@@ -60,7 +64,7 @@ export function useHealth(): { health: Health | null; reread: () => void } {
       if (waitsOnSystemSettings(latest.current) || Date.now() - readAt.current >= SHOWN_READ_GAP_MS) reread();
     });
     return () => {
-      live.current = false;
+      generation.current++;
       offHealth();
       offShown();
     };
@@ -68,15 +72,19 @@ export function useHealth(): { health: Health | null; reread: () => void } {
   return { health, reread };
 }
 
-/** Installing updates at night, as the app's settings left it (another web view may change it: `storage`). */
-function useAutoUpdate(): boolean {
-  const [on, setOn] = useState(() => autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-  useEffect(() => {
-    const reread = () => setOn(autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
-    window.addEventListener("storage", reread);
-    return () => window.removeEventListener("storage", reread);
-  }, []);
-  return on;
+const readAutoUpdate = () => autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null));
+
+function subscribeAutoUpdate(notify: () => void) {
+  const changed = (event: StorageEvent) => {
+    if (event.key === null || event.key === prefKey(AUTO_UPDATE_PREF)) notify();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+}
+
+/** Installing updates at night, including changes made in another web view. */
+export function useAutoUpdate(): boolean {
+  return useSyncExternalStore(subscribeAutoUpdate, readAutoUpdate, readAutoUpdate);
 }
 
 export interface Essentials {
@@ -105,6 +113,7 @@ export function useEssentials(
   const { health, reread } = useHealth();
   const paired = homes.filter((h) => h.status?.paired === true).length;
   const first = useRef(true);
+  const rereadNow = useEffectEvent(reread);
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again when what makes this computer used changes
   useEffect(() => {
     if (first.current) {
@@ -112,7 +121,7 @@ export function useEssentials(
       return;
     }
     // Pairing turns opening at login on right after it joins: read once that is done.
-    const timer = setTimeout(reread, 1500);
+    const timer = setTimeout(() => rereadNow(), 1500);
     return () => clearTimeout(timer);
   }, [paired, local.run, local.phase]);
   const list = essentialsOf({
@@ -154,13 +163,16 @@ export function useEssentialsWatch(essentials: Essentials) {
   const host = useHost();
   const { list, needs, read, server } = essentials;
   const key = list.map((e) => `${e.id}:${e.state}:${e.reason ?? ""}`).join("|");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when an essential's state changes
-  useEffect(() => {
-    if (!read) return;
+  const notifyFallen = useEffectEvent(() => {
     const { fallen, seen } = fallenSince(list, readPref<EssentialsSeen | null>(ESSENTIALS_NOTIFIED_PREF, null));
     writePref(ESSENTIALS_NOTIFIED_PREF, seen);
     for (const { title, body } of notificationsFor(t, fallen)) void host.notify(title, body).catch(() => {});
-  }, [read, key, host]);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when an essential's state changes
+  useEffect(() => {
+    if (!read) return;
+    notifyFallen();
+  }, [read, key]);
   useEffect(() => {
     if (!read) return;
     void host.publishHealth({ needs, server }).catch(() => {});

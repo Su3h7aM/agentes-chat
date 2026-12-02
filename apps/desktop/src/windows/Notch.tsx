@@ -6,7 +6,7 @@
  * This window has its own store, as every window; Rust only finds the notch and places the window.
  */
 import { Button, Icon } from "@agenteschat/ui";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../app";
 import { saidText } from "../control/activity";
@@ -74,30 +74,28 @@ export function Notch() {
     };
   }, [host]);
 
-  const peek = (ms: number) => {
+  const peek = useCallback((ms: number) => {
     if (peekTimer.current) clearTimeout(peekTimer.current);
     setMode((m) => (m === "open" ? m : "peek"));
     peekTimer.current = setTimeout(() => {
       setMode((m) => (m === "peek" ? "closed" : m));
       setDone(null);
     }, ms);
-  };
+  }, []);
 
   // A new request for a person drops the island; so does the end of the last work.
-  const helpKeys = state.help.map((h) => h.key).join("|");
+  const helpKeys = JSON.stringify(state.help.map((h) => h.key));
   const seenHelp = useRef<Set<string> | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of requests changes
   useEffect(() => {
-    const keys = new Set(state.help.map((h) => h.key));
+    const keys = new Set<string>(JSON.parse(helpKeys));
     const fresh = seenHelp.current !== null && [...keys].some((k) => !seenHelp.current?.has(k));
     seenHelp.current = keys;
     if (fresh) peek(PEEK_MS.needs);
-  }, [helpKeys]);
+  }, [helpKeys, peek]);
 
-  const workKeys = state.work.map((w) => w.key).join("|");
+  const workKeys = JSON.stringify(state.work.map((w) => w.key));
   const lastWork = useRef<NotchWork[]>([]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of work changes
-  useEffect(() => {
+  const updateWork = useEffectEvent(() => {
     const ended = finishedOf(lastWork.current, state.work, Date.now());
     lastWork.current = state.work;
     if (ended && state.kind === "idle") {
@@ -106,7 +104,9 @@ export function Notch() {
     } else if (state.work.length > 0) {
       setDone(null);
     }
-  }, [workKeys]);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only work arriving or ending triggers a peek
+  useEffect(() => updateWork(), [workKeys]);
 
   useEffect(
     () => () => {

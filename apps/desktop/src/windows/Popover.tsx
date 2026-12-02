@@ -18,7 +18,9 @@ import {
   type CSSProperties,
   Fragment,
   type ReactNode,
+  useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -121,33 +123,49 @@ export function Popover() {
   const local = useLocalServer();
   const localRuns = useLatest(local.run);
   const current = list.current;
-  const readList = () =>
+  const listGeneration = useRef(0);
+  const readList = useCallback(() => {
+    const request = ++listGeneration.current;
     void host
       .servers()
-      .then(setList)
+      .then((list) => {
+        if (request === listGeneration.current) setList(list);
+      })
       .catch(() => {});
-  useEffect(readList, [host]);
+  }, [host]);
+  // The server here's address moves with reach: read the list again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the local server's address and status trigger a read
+  useEffect(() => {
+    readList();
+    return () => {
+      listGeneration.current++;
+    };
+  }, [readList, local.publicUrl, local.run]);
   useEffect(() => host.onBadge(setCounts), [host]);
   // The server open now, checked again each time the popover shows (the cover says it as the server opens).
-  const [tooOld, setTooOld] = useState<VersionProblem | null>(null);
+  const [checkedServer, setCheckedServer] = useState<{ server: string; problem: VersionProblem | null } | null>(null);
+  const tooOld = checkedServer?.server === current ? checkedServer.problem : null;
   useEffect(() => {
-    if (!current) {
-      setTooOld(null);
-      return;
-    }
-    const ask = () =>
+    if (!current) return;
+    let generation = 0;
+    const ask = () => {
+      const request = ++generation;
       void host
         .checkServer(current)
-        .then((c) => setTooOld(versionProblem(c)))
+        .then((c) => {
+          if (request === generation) setCheckedServer({ server: current, problem: versionProblem(c) });
+        })
         .catch(() => {});
+    };
     ask();
-    return host.onShown((name) => {
+    const off = host.onShown((name) => {
       if (name === "popover") ask();
     });
+    return () => {
+      generation++;
+      off();
+    };
   }, [host, current]);
-  // The server here's address moves with reach: the list again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when its address or whether it runs changes
-  useEffect(readList, [local.publicUrl, local.run]);
 
   // The server here's sync made a home: its first tools once its runner is up.
   useEffect(() => host.onNewHostHome((homeId) => whenHostHomeReady(store, homeId)), [host, store]);
@@ -179,11 +197,15 @@ export function Popover() {
     .flatMap((h) => (h.status?.org?.id ? [h.status.org.id] : []))
     .filter((org) => Date.now() - (rotated.current.get(org) ?? 0) > 10 * 60_000);
   const refusedKey = refusedHere.join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of refused homes changes
   useEffect(() => {
-    if (refusedHere.length === 0) return;
-    for (const org of refusedHere) rotated.current.set(org, Date.now());
-    void host.syncLocalHomes(refusedHere).catch(() => {});
+    if (!refusedKey) return;
+    const now = Date.now();
+    const ids = [...new Set(refusedKey.split(","))].filter(
+      (org) => now - (rotated.current.get(org) ?? 0) > 10 * 60_000,
+    );
+    if (ids.length === 0) return;
+    for (const org of ids) rotated.current.set(org, now);
+    void host.syncLocalHomes(ids).catch(() => {});
   }, [host, refusedKey]);
 
   // This computer's essentials (ADR 0265 §7): one that falls by itself is a notification, once; how many need the
@@ -215,37 +237,36 @@ export function Popover() {
   // An agent asking for help in its browser: a macOS notification, if the person turned it on
   // (Preferências → Geral; off by default). Requests already there at start don't notify.
   const statuses = homes.map((h) => h.status);
-  const helpKeys = [...helpRequestKeys(statuses)].sort().join("|");
+  const helpKeys = JSON.stringify([...helpRequestKeys(statuses)].sort());
   const notified = useRef<Set<string> | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of requests changes
-  useEffect(() => {
-    if (notified.current === null) {
-      notified.current = helpRequestKeys(statuses);
-      return;
-    }
-    const fresh = newHelpRequests(notified.current, statuses);
+  const notifyRequests = useEffectEvent(() => {
+    const before = notified.current;
     notified.current = helpRequestKeys(statuses);
+    if (before === null) return;
+    const fresh = newHelpRequests(before, statuses);
     if (fresh.length === 0 || !readPref(BROWSER_NOTIFY_PREF, false)) return;
+    const byStatus = new Map(homes.map((h) => [h.status, h]));
     for (const r of fresh) {
-      const home = homes.find((h) => h.status === r.status);
+      const home = byStatus.get(r.status);
       const agent = agentOf(home, { id: r.agentId, name: t("desktop.tray.browser.someAgent") });
       const body = [r.status.org?.name, r.request].filter(Boolean).join(" · ");
       void host.notify(t("desktop.tray.browser.notifTitle", { agent: agent.name }), body).catch(() => {});
     }
-  }, [helpKeys]);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: compare requests only when their keys change
+  useEffect(() => notifyRequests(), [helpKeys]);
 
   // An OS permission an agent's work waits on here: the app layer asks for it, once per new wait.
   const asks = permissionAsks(homes);
-  const askKeys = asks.map(askKey).sort().join("|");
+  const askKeys = JSON.stringify(asks.map(askKey).sort());
   const asked = useRef(new Set<string>());
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the set of waits changes
   useEffect(() => {
-    const now = new Set(asks.map(askKey));
+    const now = new Set<string>(JSON.parse(askKeys));
     const fresh = [...now].some((k) => !asked.current.has(k));
     asked.current = now;
     if (!fresh) return;
     void host.showLayer({ screen: "permissionAsk" }).catch(() => {});
-  }, [askKeys]);
+  }, [askKeys, host]);
   const openAsk = () => void host.showLayer({ screen: "permissionAsk" }).catch(() => {});
 
   // "há 2 min" stays true. On Linux the hidden popover's page stays alive: no tick while it is hidden, and one at once
@@ -300,7 +321,7 @@ export function Popover() {
     };
     window.addEventListener("storage", reread);
     return () => window.removeEventListener("storage", reread);
-  });
+  }, [readList]);
 
   // The window follows the card's height, which `.dk-pop` caps. Its layout height: the drawn box is smaller
   // while the card's entrance animation scales it.
@@ -926,6 +947,7 @@ function AllowedBanner({ home }: { home: Home }) {
       toast(t("desktop.tray.allowedUndone", { tool }), "check");
     } catch {
       toast(t("desktop.common.error"), "alert");
+    } finally {
       setBusy(false);
     }
   };
@@ -1082,6 +1104,7 @@ function RequestCard({
           : t("desktop.common.error"),
         "alert",
       );
+    } finally {
       setBusy(false);
     }
   };

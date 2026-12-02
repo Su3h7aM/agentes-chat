@@ -72,6 +72,7 @@ export function ReadySheet({ target, onClose }: { target: PairTarget; onClose: (
       else onClose();
     } catch (err) {
       setFailed(errorText(t, err, i18n.language));
+    } finally {
       setBusy(false);
     }
   };
