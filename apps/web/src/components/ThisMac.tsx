@@ -3,6 +3,7 @@ import { Alert, Button, Icon, type IconName, SettingNote } from "@agenteschat/ui
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { whileBusy } from "@/components/busy";
 import {
   desktopHasSettingsLayer,
   desktopPlatform,
@@ -294,18 +295,16 @@ export function ReconnectThisMacButton({ orgId, primary = false }: { orgId: stri
   const toast = useToast();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const reconnect = async () => {
-    setBusy(true);
-    try {
-      await thisMac.reconnect(orgId);
-      toast.show(t("machines.thisMac.reconnecting"));
-      void qc.invalidateQueries({ queryKey: THIS_MAC_KEY });
-    } catch {
-      toast.show(t("machines.thisMac.failed"), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const reconnect = () =>
+    whileBusy(
+      setBusy,
+      async () => {
+        await thisMac.reconnect(orgId);
+        toast.show(t("machines.thisMac.reconnecting"));
+        void qc.invalidateQueries({ queryKey: THIS_MAC_KEY });
+      },
+      () => toast.show(t("machines.thisMac.failed"), "error"),
+    );
   return (
     <Button
       size="sm"

@@ -35,6 +35,7 @@ import { mix } from "@agenteschat/ui/sky/math";
 import { WALLPAPER_PAGE, wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
 import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { whileBusy } from "@/components/busy";
 import { SAMPLE_AGENT, type SampleLine, SampleMini, SampleRows } from "@/components/ChatSamples";
 import { ChatWallpaper, WallpaperThumb } from "@/components/ChatWallpaper";
 import { useOrg } from "@/components/org-context";
@@ -79,6 +80,17 @@ export interface WallpaperConversation {
 }
 
 /** A background's name (`wallpaperName`), with the web's `t`, which checks its keys. */
+/** One percent format per language, built once. */
+const percentFormats = new Map<string, Intl.NumberFormat>();
+function percentFormat(language: string) {
+  let format = percentFormats.get(language);
+  if (!format) {
+    format = new Intl.NumberFormat(language, { style: "percent" });
+    percentFormats.set(language, format);
+  }
+  return format;
+}
+
 export function useWallpaperName() {
   const { t } = useTranslation();
   return (w: Wallpaper, dm: boolean | null) =>
@@ -250,16 +262,15 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
   const savePhoto = async () => {
     const d = draft;
     if (!d || sending) return;
-    setSending(true);
-    try {
-      const url = d.file ? (await upload.mutateAsync(await shrinkPhoto(d.file, d.img))).url : d.url;
-      apply({ kind: "photo", url, dim: d.dim, x: d.x, y: d.y });
-      setDraft(null);
-    } catch (e) {
-      toast.show(errorText(t, e), "error");
-    } finally {
-      setSending(false);
-    }
+    await whileBusy(
+      setSending,
+      async () => {
+        const url = d.file ? (await upload.mutateAsync(await shrinkPhoto(d.file, d.img))).url : d.url;
+        apply({ kind: "photo", url, dim: d.dim, x: d.x, y: d.y });
+        setDraft(null);
+      },
+      (e) => toast.show(errorText(t, e), "error"),
+    );
   };
 
   const shown: Wallpaper = draft
@@ -272,7 +283,7 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
     { who: "me", text: t("settings.account.chat.sample.go"), time: "14:32" },
   ];
   const look = { style, tone, mine: agentGradient(hue ?? "sky")[1], names: !dm, faces: facesShown(style, dm) };
-  const percent = new Intl.NumberFormat(i18n.language, { style: "percent" });
+  const percent = percentFormat(i18n.language);
   const tile = (w: Wallpaper, onPick: () => void) => (
     <WallpaperTile
       key={`${w.kind}:${"color" in w ? w.color : ""}`}

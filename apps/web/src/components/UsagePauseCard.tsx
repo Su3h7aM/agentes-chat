@@ -20,6 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ButtonHTMLAttributes, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { attempt, whileBusy } from "@/components/busy";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { SeeUsageQueue } from "@/components/UsageQueue";
@@ -61,15 +62,17 @@ export function useDontRun(runId: string | null) {
   const run = async () => {
     if (!runId) return;
     setPending(true);
-    try {
-      await api.agents.cancelRun(org.id, runId);
-      toast.show(t("usageCard.canceled"));
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
-      void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
-    }
+    await attempt(
+      async () => {
+        await api.agents.cancelRun(org.id, runId);
+        toast.show(t("usageCard.canceled"));
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+      () => {
+        setPending(false);
+        void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
+      },
+    );
   };
   return { run, pending };
 }
@@ -180,16 +183,16 @@ export function AnswerAnywayButton({
       pending={pending}
       disabled={!may}
       title={t(may ? "usageCard.answerAnywayHint" : "usageCard.answerAnywayForbidden")}
-      onClick={async () => {
+      onClick={() => {
         setPending(true);
-        try {
-          await api.agents.continueRun(org.id, runId);
-        } catch (error) {
-          toast.show(errorText(t, error), "error");
-        } finally {
-          setPending(false);
-          void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
-        }
+        return attempt(
+          () => api.agents.continueRun(org.id, runId),
+          (error) => toast.show(errorText(t, error), "error"),
+          () => {
+            setPending(false);
+            void qc.invalidateQueries({ queryKey: keys.agentStatus(org.id) });
+          },
+        );
       }}
     >
       {t("usageCard.answerAnyway")}
@@ -230,16 +233,12 @@ export function UsagePauseCardView({ message, card }: { message: Message; card: 
   const may = mayContinueUsage(card, me.user.id, owns ? me.user.id : null, managesAgent(agent));
   const by = card.continuedByUserId;
   const time = card.continuedAt ? clockAt(i18n.language, card.continuedAt) : "";
-  const go = async () => {
-    setPending(true);
-    try {
-      await api.chat.answerNow(org.id, message.id);
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
-    }
-  };
+  const go = () =>
+    whileBusy(
+      setPending,
+      () => api.chat.answerNow(org.id, message.id),
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   if (card.state === "continued" && by)
     return (
       <RequestDone done label={title}>

@@ -103,11 +103,12 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
   const { t } = useTranslation();
   const { org } = useOrg();
   const { order, put } = useToolOrder(org.id, isPersonal(org));
-  const dragging = useRef<SidebarItem | null>(null);
+  const [dragging, setDragging] = useState<SidebarItem | null>(null);
   const [mark, setMark] = useState<{ id: SidebarItem; where: "before" | "after" } | null>(null);
-  const shown = order.filter((id) => items.includes(id));
+  const wanted = new Set(items);
+  const shown = order.filter((id) => wanted.has(id));
   const end = () => {
-    dragging.current = null;
+    setDragging(null);
     setMark(null);
   };
   return shown.map((id) => {
@@ -136,12 +137,12 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         put(moveShownTool(order, shown, id, step), e.currentTarget);
       },
       onDragStart: (e: DragEvent) => {
-        dragging.current = id;
+        setDragging(id);
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData(TOOL_DRAG, id);
       },
       onDragOver: (e: DragEvent) => {
-        const from = dragging.current;
+        const from = dragging;
         if (!from || from === id) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
@@ -150,7 +151,7 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         if (mark?.id !== id || mark.where !== where) setMark({ id, where });
       },
       onDrop: (e: DragEvent) => {
-        const from = dragging.current;
+        const from = dragging;
         const m = mark;
         end();
         if (!from || !m) return;

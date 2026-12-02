@@ -10,6 +10,7 @@ import { EventPillAction } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usd } from "@/components/AgentFields";
+import { whileBusy } from "@/components/busy";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -52,16 +53,12 @@ export function StretchCardView({ message, card }: { message: Message; card: Str
     return a && ownsAgentAs(a, me.user.id, dir.rolesOf(me.user.id)) ? me.user.id : a?.ownerUserId;
   };
   const may = mayContinueStretch(card, me.user.id, ownerOf, manages);
-  const go = async () => {
-    setPending(true);
-    try {
-      await api.chat.answerNow(org.id, message.id);
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
-    }
-  };
+  const go = () =>
+    whileBusy(
+      setPending,
+      () => api.chat.answerNow(org.id, message.id),
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   const text = stretchCardText(t, card, names, cost);
   if (continued) {
     return (

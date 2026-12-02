@@ -1,6 +1,6 @@
 import { type PurposeKind, SCENE_ACTIVITIES, SCENE_FACES } from "@agenteschat/client/lib/purpose-scene";
 import { playAgentReaction, prefersReducedMotion } from "@agenteschat/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /** The wake's step from one agent to the next (ADR 0162). */
 export const WAKE_STEP_MS = 70;
@@ -32,7 +32,8 @@ export interface PurposeLife {
 /** The wake's order: the agents with something they do, in their order, then the drawing's other agents. */
 function wakeOrderOf(kind: PurposeKind): number[] {
   const busy = SCENE_ACTIVITIES[kind].map((a) => a.agent);
-  const rest = SCENE_FACES[kind].flatMap((f, i) => ("look" in f && !busy.includes(i) ? [i] : []));
+  const doing = new Set(busy);
+  const rest = SCENE_FACES[kind].flatMap((f, i) => ("look" in f && !doing.has(i) ? [i] : []));
   return [...busy, ...rest];
 }
 
@@ -54,7 +55,9 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
     setWaking(chosen && !prefersReducedMotion());
   }
   const hotNow = useRef(hot);
-  hotNow.current = hot;
+  useLayoutEffect(() => {
+    hotNow.current = hot;
+  }, [hot]);
   const was = useRef(chosen);
   useEffect(() => {
     const before = was.current;
@@ -81,9 +84,9 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
       timers.push(setTimeout(() => setWaking(false), order.length * WAKE_STEP_MS + 500));
     }
     const busy = SCENE_ACTIVITIES[kind];
-    let n = 0;
+    const turn = { n: 0 };
     const loop = setInterval(() => {
-      if (hotNow.current === null) setWorking(busy[n++ % busy.length]?.agent ?? null);
+      if (hotNow.current === null) setWorking(busy[turn.n++ % busy.length]?.agent ?? null);
     }, WORK_EVERY_MS);
     return () => {
       for (const t of timers) clearTimeout(t);

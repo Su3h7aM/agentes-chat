@@ -5,7 +5,17 @@ import { stepPermissions } from "@agenteschat/client/lib/home";
 import { type AiChoice, mayConnectAi, type PlanChoice } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
-import { createContext, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { useOrg } from "@/components/org-context";
@@ -138,11 +148,13 @@ export function ConnectAiProvider({
   }, []);
   // A link that asks for it (the computer ready email's "Connect your AI"): open once, then drop it from the address.
   const [asked, clearAsked] = useOpenParam("connect");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
-  useEffect(() => {
-    if (asked !== "ai") return;
+  const openFromLink = useEffectEvent(() => {
     open({ ready: true });
     clearAsked(null);
+  });
+  // Once per link.
+  useEffect(() => {
+    if (asked === "ai") openFromLink();
   }, [asked]);
   const answer = useCallback(
     async (from: string) => {
@@ -153,7 +165,8 @@ export function ConnectAiProvider({
       } catch (error) {
         const missing = errorCode(error) === "ai.still_missing";
         setAnswered((a) => {
-          const { [from]: _pending, ...rest } = a;
+          const rest = { ...a };
+          delete rest[from];
           return missing ? { ...rest, [from]: "still_missing" } : rest;
         });
         if (!missing) toast.show(errorText(t, error), "error");
