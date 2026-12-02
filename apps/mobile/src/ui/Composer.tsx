@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -508,12 +509,11 @@ export function Composer({
   const [text, setText] = useState(() => (draftKey ? (DRAFTS.get(draftKey) ?? "") : ""));
   const tooLong = tooLongToSend(text);
   // Every change of the words is the draft too; an empty field leaves none behind.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the conversation the field belongs to
   useEffect(() => {
     if (!draftKey) return;
     if (text.trim()) DRAFTS.set(draftKey, text);
     else DRAFTS.delete(draftKey);
-  }, [text]);
+  }, [draftKey, text]);
   // A draft put back on opening counts too, and so does the screen's own reading changing (agents loaded later).
   useEffect(() => onText?.(text), [text, onText]);
   // The words as the keys left them, and where the caret and the selection are: read by what the next key, a pick or
@@ -544,14 +544,16 @@ export function Composer({
   };
 
   const prefillAt = prefill?.at;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), whatever the text
-  useEffect(() => {
-    if (!prefill) return;
+  const applyPrefill = useEffectEvent((at: number) => {
+    if (prefill?.at !== at) return;
     const handed = prefill.text;
     const current = textRef.current;
     const next = prefill.join ? joinDrafts(handed, current) : current.trim() ? current : handed;
     put(next);
     input.current?.focus();
+  });
+  useEffect(() => {
+    if (prefillAt !== undefined) applyPrefill(prefillAt);
   }, [prefillAt]);
   const insertAt = insert?.at;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (its time), whatever the text

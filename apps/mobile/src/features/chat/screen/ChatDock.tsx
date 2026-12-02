@@ -325,6 +325,7 @@ export function ChatDock({
         ) : member ? (
           <Animated.View style={capsuleRest}>
             <ChatComposer
+              key={threadId ? `${channelId}:${threadId}` : channelId}
               placeholder={placeholder}
               onSend={sendFromField}
               working={working}

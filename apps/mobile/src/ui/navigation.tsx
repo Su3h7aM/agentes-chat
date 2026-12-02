@@ -354,7 +354,6 @@ export function useConversationUnder(channelId: string, threadId: string | null)
   const navigation = useNavigation();
   const route = useRoute();
   const done = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as soon as it is a thread
   useEffect(() => {
     if (!threadId || done.current) return;
     done.current = true;
@@ -363,7 +362,7 @@ export function useConversationUnder(channelId: string, threadId: string | null)
     if (!routes) return;
     // No `stale: false`: the navigator gives the new route its key and keeps the others as they are.
     navigation.dispatch({ type: "RESET", payload: { index: state.index + 1, routes } });
-  }, [threadId]);
+  }, [threadId, channelId, navigation, route.key]);
 }
 
 /**
