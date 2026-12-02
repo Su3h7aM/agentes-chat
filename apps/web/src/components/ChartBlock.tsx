@@ -61,6 +61,8 @@ export const ChartAccent = createContext<AgentColor>("sky");
 export const ChartMessage = createContext<{ messageId: string; agentId: string } | null>(null);
 
 /** Charts already drawn once (by their data): one mounted again (its row drawn again) shouldn't grow in twice. */
+const EMPTY_POINTS: [number, number][] = [];
+
 const drawn = new Set<string>();
 const ChartStill = createContext(false);
 
@@ -486,7 +488,7 @@ function LineChart({
   const [length, setLength] = useState(0);
   const [tip, setTip] = useState<ChartTipAt>(null);
   const [cursor, setCursor] = useState<number | null>(null);
-  const first = points[0] ?? [];
+  const first = points[0] ?? EMPTY_POINTS;
   const at = cursor === null ? undefined : first[cursor];
   const peak = main.indexOf(Math.max(...main));
 

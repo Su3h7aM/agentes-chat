@@ -1,4 +1,5 @@
 import { type BrandLook, brandRandom } from "@agenteschat/client/lib/brand-look";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 type Rgb = [number, number, number];
@@ -13,26 +14,17 @@ const WHITE: Rgb = [255, 255, 255];
 const NIGHT: Rgb = [10, 10, 14];
 const BLUE: Rgb = [43, 116, 230];
 
-/** Marks drawn once per address: the file with a size, so every browser draws it (a bare viewBox has none). */
-const marks = new Map<string, Promise<HTMLImageElement | null>>();
-function loadMark(url: string) {
-  let p = marks.get(url);
-  if (!p) {
-    p = fetch(url)
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then(
-        (svg) =>
-          new Promise<HTMLImageElement | null>((done) => {
-            const img = new Image();
-            img.onload = () => done(img);
-            img.onerror = () => done(null);
-            img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace("<svg", '<svg width="256" height="256"'))}`;
-          }),
-      )
-      .catch(() => null);
-    marks.set(url, p);
-  }
-  return p;
+/** A bare viewBox has no size, so give the mark dimensions before drawing it. */
+async function loadMark(url: string, signal: AbortSignal): Promise<HTMLImageElement | null> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) return null;
+  const svg = await response.text();
+  return new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace("<svg", '<svg width="256" height="256"'))}`;
+  });
 }
 
 /** A one-color mark in `color`, at `size`. */
@@ -59,12 +51,17 @@ function readSurface(el: Element, token: string): Rgb {
   return [m[0] ?? 30, m[1] ?? 30, m[2] ?? 30];
 }
 
-async function paint(canvas: HTMLCanvasElement, look: BrandLook, template: "glow" | "pattern", surfaceToken: string) {
+function paint(
+  canvas: HTMLCanvasElement,
+  look: BrandLook,
+  template: "glow" | "pattern",
+  surfaceToken: string,
+  img: HTMLImageElement | null,
+) {
   const W = canvas.clientWidth;
   const H = canvas.clientHeight;
   const x = canvas.getContext("2d");
   if (!x || W === 0 || H === 0) return;
-  const img = look.mark ? await loadMark(look.mark) : null;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
@@ -185,15 +182,24 @@ export function BrandArt({
   className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const key = `${look.mark}|${look.colors.join()}|${template}|${surface}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the look's contents.
+  const { mark, own } = look;
+  const palette = look.colors.join(",");
+  const { data: img = null } = useQuery({
+    queryKey: ["brandArtMark", mark],
+    queryFn: ({ signal }) => (mark ? loadMark(mark, signal) : null),
+    enabled: Boolean(mark),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+    meta: { quiet: true },
+  });
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas?.getContext?.("2d")) return;
+    const colors = palette ? palette.split(",") : [];
     let frame = 0;
     const draw = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => void paint(canvas, look, template, surface));
+      frame = requestAnimationFrame(() => paint(canvas, { mark, own, colors }, template, surface, img));
     };
     draw();
     const sized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(draw);
@@ -205,7 +211,7 @@ export function BrandArt({
       sized?.disconnect();
       themed.disconnect();
     };
-  }, [key]);
+  }, [mark, own, palette, template, surface, img]);
   return (
     <span className={className ? `brand-art ${className}` : "brand-art"} aria-hidden="true">
       <canvas ref={ref} />

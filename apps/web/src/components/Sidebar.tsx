@@ -121,6 +121,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -2315,18 +2316,21 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
   };
   // The app's "Show QR code" for this server (Settings › Server on this {{device}}, ADR 0265).
   useEffect(() => {
-    if (takePhoneAsk()) setPhone(true);
-    return onPhoneAsk(() => {
-      takePhoneAsk();
-      setPhone(true);
-    });
+    const openPhone = () => {
+      if (takePhoneAsk()) setPhone(true);
+    };
+    const unsubscribe = onPhoneAsk(openPhone);
+    openPhone();
+    return unsubscribe;
   }, []);
   // Forgot password › Continue on this Mac (ADR 0158): signed in now, the new password it came for.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the account menu mounts
-  useEffect(() => {
+  const openPasswordRequest = useEffectEvent(() => {
     if (sessionStore.get(STORAGE_KEYS.newPasswordAsk) !== "1") return;
     sessionStore.remove(STORAGE_KEYS.newPasswordAsk);
     setAccount("password");
+  });
+  useEffect(() => {
+    openPasswordRequest();
   }, []);
   const handle = dir.memberById.get(me.user.id)?.handle;
   // How you appear to yourself, read as the members column reads it (hidden stays hidden), and your line.
@@ -2352,8 +2356,10 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       ? navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
       : navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } }));
   // A dialog opens once the menu is gone and focus is back on this row, so closing the dialog lands here too.
-  const [afterMenu, setAfterMenu] = useState<(() => void) | null>(null);
-  const openAfter = (open: () => void) => () => setAfterMenu(() => open);
+  const afterMenu = useRef<(() => void) | null>(null);
+  const openAfter = (open: () => void) => () => {
+    afterMenu.current = open;
+  };
   // How you appear, then what you're up to: the dialog, with your line in it when you wrote one (it shows on top).
   const statusChoices = (
     <>
@@ -2368,7 +2374,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         }))}
       />
       <MenuSeparator />
-      <MenuItem icon="message" onSelect={openAfter(() => setStatusOpen(true))}>
+      <MenuItem icon="message" onSelect={() => openAfter(() => setStatusOpen(true))}>
         {t("presence.placeholder")}
       </MenuItem>
     </>
@@ -2380,8 +2386,9 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         side={personal ? "bottom" : "top"}
         className="profile-menu"
         onClosed={() => {
-          afterMenu?.();
-          setAfterMenu(null);
+          const open = afterMenu.current;
+          afterMenu.current = null;
+          open?.();
         }}
         trigger={
           personal ? (
@@ -2421,7 +2428,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         }
       >
         <div className="profile-card__head profile-menu__head">
-          <MenuFace label={t("photo.change")} onSelect={openAfter(() => setPhoto(true))}>
+          <MenuFace label={t("photo.change")} onSelect={() => openAfter(() => setPhoto(true))}>
             <MyFace size="lg" presence={presence} presenceLabel={presenceWord} />
           </MenuFace>
           <span className="list-col">
@@ -2453,7 +2460,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             {statusChoices}
           </MenuSub>
         )}
-        <MenuItem icon="edit" onSelect={openAfter(() => setProfile(true))}>
+        <MenuItem icon="edit" onSelect={() => openAfter(() => setProfile(true))}>
           {t("shell.editProfile")}
         </MenuItem>
         {personal && (
