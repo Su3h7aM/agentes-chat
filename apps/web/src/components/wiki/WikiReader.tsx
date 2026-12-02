@@ -1,5 +1,5 @@
 import type { WikiAuthor, WikiPage as WikiPageData, WikiPageSummary, WikiVersion } from "@agenteschat/client";
-import { ApiError, keys, useRoles, useWikiAction, useWikiHistory, useWikiPage } from "@agenteschat/client";
+import { ApiError, keys, useWikiAction, useWikiHistory, useWikiPage } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon } from "@agenteschat/client/lib/files";
 import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
@@ -233,7 +233,6 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
 function useAccessLabel(p: WikiPageData) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const roles = useRoles(org.id);
   const dir = useDirectory(org.id);
   const list = (names: string[]) => {
     const shown = names.length > 3 ? [...names.slice(0, 2), t("wiki.access.more", { count: names.length - 2 })] : names;
@@ -242,7 +241,7 @@ function useAccessLabel(p: WikiPageData) {
   const known = (names: (string | undefined)[]) => names.filter((n): n is string => Boolean(n));
   const people = p.audience
     ? known([
-        ...p.audience.roleIds.map((id) => roles.data?.roles.find((r) => r.id === id)?.name),
+        ...p.audience.roleIds.map((id) => dir.roleById.get(id)?.name),
         ...p.audience.userIds.map((id) => dir.memberById.get(id)?.name),
       ])
     : null;
