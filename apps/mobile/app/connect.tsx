@@ -13,6 +13,7 @@ import { Button } from "@/ui/Button";
 import { haptics } from "@/ui/haptics";
 import { landOn } from "@/ui/navigation";
 import { Text } from "@/ui/Text";
+import { useToast } from "@/ui/Toast";
 
 /** How long the token's session gets to arrive before the screen says so (never a screen that waits forever). */
 const SIGN_IN_WAIT_MS = 15_000;
@@ -26,6 +27,7 @@ const SIGN_IN_WAIT_MS = 15_000;
  */
 export default function Connect() {
   const { t } = useTranslation();
+  const toast = useToast();
   const session = useSession();
   const params = useLocalSearchParams<{ server?: string; token?: string }>();
   const server = normalizeServer(typeof params.server === "string" ? params.server : "", { allowHttp: ALLOW_HTTP });
@@ -90,17 +92,26 @@ export default function Connect() {
   const plan = connectPlan(serverUrl(), { server: target, token }, signedInServers().includes(target));
 
   const confirm = async () => {
-    if (!check?.ok) return;
+    if (!check?.ok || busy) return;
     setBusy(true);
-    const ok = await connectToServer({ server: check.server, token });
-    if (token && ok) return setSigningIn(true);
-    if (token) {
+    let leaving = false;
+    try {
+      const ok = await connectToServer({ server: check.server, token });
+      if (token && !ok) {
+        haptics.warning();
+        setRefused(true);
+        return;
+      }
+      if (token) setSigningIn(true);
+      // Signed in there already: its workspaces; otherwise its sign-in.
+      else landOn(signedInServers().includes(check.server) ? "/" : "/sign-in");
+      leaving = true;
+    } catch {
       haptics.warning();
-      setBusy(false);
-      return setRefused(true);
+      toast({ title: t("mobile.app.failed"), icon: "x" });
+    } finally {
+      if (!leaving) setBusy(false);
     }
-    // Signed in there already: its workspaces; otherwise its sign-in.
-    landOn(signedInServers().includes(check.server) ? "/" : "/sign-in");
   };
 
   const problem = check && !check.ok ? t(problemText(check.problem, target), { host }) : null;

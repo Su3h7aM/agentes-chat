@@ -320,15 +320,22 @@ export function TeamServerPage() {
     if (!server) return setError(t("mobile.auth.server.invalid"));
     setBusy(true);
     setError(null);
-    const check = await checkServer(server);
-    if (!check.ok) {
+    try {
+      const check = await checkServer(server);
+      if (!check.ok) {
+        haptics.warning();
+        setError(t(problemText(check.problem, check.server), { host: serverHost(check.server) }));
+        return;
+      }
+      if (signedInServers().some((place) => serverOf(place) === check.server))
+        toast({ title: t("mobile.auth.server.now", { host: serverHost(check.server) }) });
+      await openWorkspace(check.server, null);
+    } catch {
       haptics.warning();
-      setError(t(problemText(check.problem, check.server), { host: serverHost(check.server) }));
-      return setBusy(false);
+      setError(t("mobile.app.failed"));
+    } finally {
+      setBusy(false);
     }
-    if (signedInServers().some((place) => serverOf(place) === check.server))
-      toast({ title: t("mobile.auth.server.now", { host: serverHost(check.server) }) });
-    await openWorkspace(check.server, null);
   };
 
   return (

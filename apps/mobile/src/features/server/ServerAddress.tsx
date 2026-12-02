@@ -39,25 +39,36 @@ export function ServerAddress({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const switchTo = async (server: string) => {
+  const run = async (work: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch {
+      haptics.warning();
+      setError(t("mobile.app.failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const switchTo = async (server: string) => {
     await connectToServer({ server });
     toast({ title: t("mobile.auth.server.now", { host: serverHost(server) }) });
     onDone();
   };
 
-  const submit = async () => {
+  const submit = () => {
     if (busy || !address.trim()) return;
     const server = normalizeServer(address, { allowHttp: ALLOW_HTTP });
     if (!server) return setError(t("mobile.auth.server.invalid"));
-    setBusy(true);
-    setError(null);
-    const check = await checkServer(server);
-    if (check.ok) return switchTo(check.server);
-    haptics.warning();
-    const host = serverHost(check.server);
-    setError(t(problemText(check.problem, check.server), { host }));
-    setBusy(false);
+    return run(async () => {
+      const check = await checkServer(server);
+      if (check.ok) return switchTo(check.server);
+      haptics.warning();
+      const host = serverHost(check.server);
+      setError(t(problemText(check.problem, check.server), { host }));
+    });
   };
 
   return (
@@ -69,7 +80,7 @@ export function ServerAddress({
         custom && !busy ? (
           <AuthLink
             label={t("mobile.auth.server.backTo", { host: serverHost(API_URL) })}
-            onPress={() => void switchTo(API_URL)}
+            onPress={() => void run(() => switchTo(API_URL))}
           />
         ) : null
       }
