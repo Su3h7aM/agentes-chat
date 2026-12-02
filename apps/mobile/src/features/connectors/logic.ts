@@ -101,22 +101,13 @@ export function shelfColumns<T>(items: readonly T[], rows = SHELF_ROWS): T[][] {
   return columns;
 }
 
-/**
- * The suggestions that can be connected here and aren't yet, in `SUGGESTED`'s order (three by default); a plugin
- * among them (`plugins`, who manages connectors gets them) while no agent has it yet.
- */
-export function suggestionsOf<P extends { id: string; on: ReadonlySet<string> }>(
-  catalog: ConnectorDef[],
-  items: ConnectedItem[],
-  count = 3,
-  plugins: readonly P[] = [],
-): (ConnectorDef | P)[] {
-  const out: (ConnectorDef | P)[] = [];
+/** The suggestions that can be connected here and aren't yet, in `SUGGESTED`'s order (three by default). */
+export function suggestionsOf(catalog: ConnectorDef[], items: ConnectedItem[], count = 3): ConnectorDef[] {
+  const out: ConnectorDef[] = [];
+  const byId = new Map(catalog.map((d) => [d.id, d]));
   for (const id of SUGGESTED) {
-    const plugin = plugins.find((p) => p.id === id);
-    const def = catalog.find((d) => d.id === id);
-    if (plugin && plugin.on.size === 0) out.push(plugin);
-    else if (def?.available && !connectionOf(def, items)) out.push(def);
+    const def = byId.get(id);
+    if (def?.available && !connectionOf(def, items)) out.push(def);
     if (out.length === count) break;
   }
   return out;

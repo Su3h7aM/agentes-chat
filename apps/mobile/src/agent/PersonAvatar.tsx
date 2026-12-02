@@ -1,7 +1,7 @@
 import { initialsOf } from "@agenteschat/tokens/names";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Text as RNText, StyleSheet } from "react-native";
 import type { PhotoSource } from "@/lib/photo";
 import { useTheme } from "@/ui/theme";
@@ -27,12 +27,10 @@ export function PersonAvatar({ name, size, photo, radius = size * 0.3 }: PersonA
   const dark = scheme === "dark";
   // The first of the web's initials: an emoji before the name gives way to it, and no character is cut in half.
   const initial = Array.from(initialsOf(name))[0] ?? "?";
-  const [failed, setFailed] = useState(false);
   const uri = photo?.uri;
-  // A new photo gets a new chance.
-  useEffect(() => {
-    if (uri) setFailed(false);
-  }, [uri]);
+  // The photo that failed to load: a new photo gets a new chance.
+  const [failedUri, setFailedUri] = useState<string | undefined>(undefined);
+  const failed = uri !== undefined && failedUri === uri;
   return (
     <LinearGradient
       colors={dark ? ["#3a3a37", "#2a2a28"] : ["#e9e9e5", "#d4d4cf"]}
@@ -63,7 +61,7 @@ export function PersonAvatar({ name, size, photo, radius = size * 0.3 }: PersonA
           recyclingKey={photo.uri}
           transition={0}
           contentFit="cover"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUri(uri)}
           style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
           accessibilityIgnoresInvertColors
         />
