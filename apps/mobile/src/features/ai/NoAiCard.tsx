@@ -21,7 +21,7 @@ import {
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
@@ -248,11 +248,11 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
       },
     );
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per card here
+  const startAnswer = useEffectEvent(() => start(false));
   useEffect(() => {
     if (state !== "answer" || !mayAnswer || replied !== false || started.current) return;
     started.current = true;
-    start(false);
+    startAnswer();
   }, [state, mayAnswer, replied]);
   const answering = !replied && answer !== null;
   // Not known yet: no moment of "Plano ativo" on a card an AI has long answered.

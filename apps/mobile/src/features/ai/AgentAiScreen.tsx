@@ -38,7 +38,7 @@ import { apiProviderOf, isAuto, providerLabel } from "@agenteschat/client/lib/pr
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { limitOffers, planState } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -249,12 +249,11 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
     adding.current = { before, left: current };
     openAgentAddAccount(agentId);
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the account it thinks with changes
-  useEffect(() => {
+  const accountChanged = useEffectEvent((account: NonNullable<typeof view>["account"]) => {
     const was = adding.current;
-    if (!was || !view || view.account === was.before.account) return;
+    if (!was || !view || account === was.before.account) return;
     adding.current = null;
-    const now = view.accounts.find((x) => x.id === view.account);
+    const now = view.accounts.find((x) => x.id === account);
     const said = now ? accountInLine(t, now) : "";
     setSwitched({
       line: t("agentPage.work.brain.v2.added", { ...g, account: said }),
@@ -265,7 +264,11 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
       others: [],
       missed: [],
     });
-  }, [view?.account]);
+  });
+  const savedAccount = view?.account;
+  useEffect(() => {
+    if (savedAccount !== undefined) accountChanged(savedAccount);
+  }, [savedAccount]);
   const refreshAgents = () => {
     for (const key of [keys.agents(orgId), keys.aiAccounts(orgId), keys.aiStatus(orgId)])
       void qc.invalidateQueries({ queryKey: key });

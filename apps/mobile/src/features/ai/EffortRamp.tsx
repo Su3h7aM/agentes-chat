@@ -113,12 +113,15 @@ function Ramp({ value, onChange, color, levels, kind, disabled = false }: RampPr
     pos.set(reduced ? to + 1 : withSpring(to + 1, FILL_SPRING));
   };
   // A choice from outside: a saved one, or one that failed and went back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `land` is the same but for `reduced`
-  useEffect(() => {
+  const [previousIndex, setPreviousIndex] = useState(index);
+  if (previousIndex !== index) {
+    setPreviousIndex(index);
     setShown(index);
+  }
+  useEffect(() => {
     step.set(index);
-    land(index);
-  }, [index, step]);
+    pos.set(reduced ? index + 1 : withSpring(index + 1, FILL_SPRING));
+  }, [index, pos, reduced, step]);
 
   const stepped = (to: number) => {
     setShown(to);
