@@ -356,6 +356,7 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
         // biome-ignore lint/a11y/useSemanticElements: see above
         <div
           className="spec-block__card"
+          // react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- a card holds parts (a stat, a note) that a button can't
           role="button"
           tabIndex={0}
           aria-pressed={p.selected}
