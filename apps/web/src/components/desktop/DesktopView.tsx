@@ -228,7 +228,7 @@ export function DesktopView({
     return () => clearTimeout(late);
   }, [connect, mode, screenMode]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `round` opens the screen again; react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `end`, in the cleanup, removes the listener and clears the timers
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new `round` opens the screen again
   useEffect(() => {
     const el = screenRef.current;
     if (!el) return;
@@ -387,6 +387,7 @@ export function DesktopView({
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
+      network?.removeEventListener("change", adjustEncoding);
       end();
     };
   }, [connect, round, org.id, agentId, seat, createSocket, refetch, copiedThere, preview]);
