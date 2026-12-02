@@ -58,49 +58,52 @@ const WIDTH: Record<ConnectStep, number> = {
 export function ConnectDialog({ start, onClose }: { start: ConnectStart | null; onClose: () => void }) {
   const { t } = useTranslation();
   const [step, setStep] = useState<ConnectStep>(start?.step ?? "choose");
+  const [previousStart, setPreviousStart] = useState(start);
   const [title, setTitle] = useState<ReactNode>(null);
   // Another computer whose system has no app build: its one line, on that system's tab.
   const [lineShell, setLineShell] = useState<"unix" | "windows" | undefined>(undefined);
-  useEffect(() => {
-    if (start) setStep(start.step);
-  }, [start]);
+  if (start !== previousStart) {
+    setPreviousStart(start);
+    setStep(start?.step ?? "choose");
+    setTitle(null);
+    setLineShell(undefined);
+  }
   const fromChooser = start?.step === "choose";
-  const back = fromChooser ? () => setStep("choose") : undefined;
+  const go = (next: ConnectStep) => {
+    setTitle(null);
+    setStep(next);
+  };
+  const back = fromChooser ? () => go("choose") : undefined;
   const flowProps = { onClose, onBack: back, setTitle };
   const toLine = (shell?: "unix" | "windows") => {
     setLineShell(shell);
-    setStep("link");
+    go("link");
   };
+  const heading =
+    step === "computer" ? t("devices.computer.title") : step === "iphone" ? t("devices.iphone.title") : title;
   return (
     <Dialog
       open={start !== null}
       onOpenChange={(o) => !o && onClose()}
-      title={step === "choose" ? t("devices.connect") : (title ?? t("devices.connect"))}
+      title={step === "choose" ? t("devices.connect") : (heading ?? t("devices.connect"))}
       leading={step === "choose" ? undefined : <FlowMark step={step} />}
       closeLabel={t("common.close")}
       width={WIDTH[step]}
     >
       {start !== null &&
         (step === "choose" ? (
-          <Chooser onPick={setStep} onClose={onClose} />
+          <Chooser onPick={go} onClose={onClose} />
         ) : step === "this" ? (
-          <LinkFlow
-            key={step}
-            kind="computer"
-            viaApp
-            onLine={toLine}
-            onServer={() => setStep("server")}
-            {...flowProps}
-          />
+          <LinkFlow key={step} kind="computer" viaApp onLine={toLine} onServer={() => go("server")} {...flowProps} />
         ) : step === "server" || step === "link" ? (
           // Its own instance per step: a line's system tab starts from where it came from.
           <LinkFlow key={step} kind={step === "server" ? "server" : "computer"} shell={lineShell} {...flowProps} />
         ) : step === "computer" ? (
           <ComputerFlow {...flowProps} onLine={toLine} />
         ) : step === "android" ? (
-          <AndroidFlow {...flowProps} hostId={start.hostId ?? null} onConnectComputer={() => setStep("choose")} />
+          <AndroidFlow {...flowProps} hostId={start.hostId ?? null} onConnectComputer={() => go("choose")} />
         ) : (
-          <IphoneFlow {...flowProps} hostId={start.hostId ?? null} onConnectComputer={() => setStep("choose")} />
+          <IphoneFlow {...flowProps} hostId={start.hostId ?? null} onConnectComputer={() => go("choose")} />
         ))}
     </Dialog>
   );
@@ -252,12 +255,7 @@ function Chooser({ onPick, onClose }: { onPick: (step: ConnectStep) => void; onC
  * Another computer: the desktop app on it, signed in as the person, asks before it connects, and the computer shows
  * up here as theirs by itself (the devices list, refreshed by the computer events). Or one line for its terminal.
  */
-function ComputerFlow({
-  onClose,
-  onBack,
-  setTitle,
-  onLine,
-}: FlowProps & { onLine: (shell?: "unix" | "windows") => void }) {
+function ComputerFlow({ onClose, onBack, onLine }: FlowProps & { onLine: (shell?: "unix" | "windows") => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const myId = useMe().data?.user.id;
@@ -266,7 +264,6 @@ function ComputerFlow({
   // From a list read now, not the cache: a computer that joined while nothing watched isn't the new one.
   if (!known && devices.data && !devices.isFetching) setKnown(new Set(devices.data.devices.map((d) => d.id)));
   const found = known ? newComputerOf(devices.data?.devices, known, myId) : undefined;
-  useEffect(() => setTitle(t("devices.computer.title")), [setTitle, t]);
   return (
     <>
       <DialogBody>

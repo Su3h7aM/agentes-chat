@@ -14,7 +14,7 @@ import {
   Locked,
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
@@ -39,11 +39,14 @@ export function RenameDeviceDialog({
   const { t } = useTranslation();
   const [value, setValue] = useState(name);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    setValue(name);
-    setError(null);
-  }, [open, name]);
+  const [previous, setPrevious] = useState({ open, name });
+  if (open !== previous.open || name !== previous.name) {
+    setPrevious({ open, name });
+    if (open) {
+      setValue(name);
+      setError(null);
+    }
+  }
   const clean = value.trim();
   return (
     <Dialog
@@ -56,7 +59,7 @@ export function RenameDeviceDialog({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!clean) return;
+          if (!clean || saving) return;
           try {
             await onSave(clean);
           } catch (err) {
@@ -169,7 +172,8 @@ export function JoinRequestForm({
   const deny = useDenyRequest(org.id);
   // Where computers lend their internet, this one will too, but a server box (ADR 0237).
   const lends = joinLends(useDevices(org.id).data, request.os);
-  const [name, setName] = useState(request.name);
+  const [draft, setDraft] = useState<{ id: string; value: string }>();
+  const name = draft?.id === request.id ? draft.value : request.name;
   const busy = approve.isPending || deny.isPending;
   const clean = name.trim();
   const join = () =>
@@ -200,7 +204,7 @@ export function JoinRequestForm({
             </span>
           </div>
           <Field label={t("devices.name")} id={`join-${request.id}-name`} example={t("devices.nameHelp")}>
-            <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+            <Input value={name} maxLength={80} onChange={(e) => setDraft({ id: request.id, value: e.target.value })} />
           </Field>
           {lends && (
             <p className="setup-line ac-iconline small muted">
@@ -228,10 +232,9 @@ export function JoinRequestForm({
 export function JoinRequestDialog({ request, onClose }: { request: DeviceJoinRequest | null; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const [joined, setJoined] = useState<{ machineId: string; name: string; request: DeviceJoinRequest } | null>(null);
-  useEffect(() => {
-    if (!request) setJoined(null);
-  }, [request]);
+  const [accepted, setJoined] = useState<{ machineId: string; name: string; request: DeviceJoinRequest } | null>(null);
+  if (accepted && request?.id !== accepted.request.id) setJoined(null);
+  const joined = request?.id === accepted?.request.id ? accepted : null;
   return (
     <Dialog
       open={request !== null}
