@@ -144,6 +144,19 @@ function inText(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest(".sl-el.is-editing .rt-editor, .sl-table__input");
 }
 
+/** Makes one undo step out of everything until `releaseUndoCapture`; returns the capture time to give back. */
+function holdUndoCapture(undo: LiveRoom["undo"]): number {
+  undo.stopCapturing();
+  const saved = undo.captureTimeout;
+  undo.captureTimeout = Number.MAX_SAFE_INTEGER;
+  return saved;
+}
+
+function releaseUndoCapture(undo: LiveRoom["undo"], saved: number): void {
+  undo.captureTimeout = saved;
+  undo.stopCapturing();
+}
+
 export function Stage(props: StageProps) {
   const { t } = useTranslation();
   const { room, deck, slide, theme, readOnly, selected, editing, peers, looks } = props;
@@ -170,16 +183,22 @@ export function Stage(props: StageProps) {
   const [marquee, setMarquee] = useState<Box | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [active, setActive] = useState(false);
+  /** A press on an element is going (it may become a drag): its handles wait. */
+  const [pressing, setPressing] = useState(false);
   const pending = useRef<{ id: string; patch: ElementPatch }[] | null>(null);
   const frame = useRef(0);
   const savedTimeout = useRef<number | null>(null);
   const latest = useRef(props);
-  latest.current = props;
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
 
   // ── Coordinates ────────────────────────────────────────────────────────────────────────────────────────────────
 
   const view = useRef({ scale, ox, oy });
-  view.current = { scale, ox, oy };
+  useLayoutEffect(() => {
+    view.current = { scale, ox, oy };
+  }, [scale, ox, oy]);
   const toSlide = useCallback((clientX: number, clientY: number): Point => {
     const rect = wrap.current?.getBoundingClientRect();
     const v = view.current;
@@ -208,17 +227,14 @@ export function Stage(props: StageProps) {
   );
   const beginStep = useCallback(() => {
     if (savedTimeout.current !== null) return;
-    room.undo.stopCapturing();
-    savedTimeout.current = room.undo.captureTimeout;
-    room.undo.captureTimeout = Number.MAX_SAFE_INTEGER;
+    savedTimeout.current = holdUndoCapture(room.undo);
     setActive(true);
   }, [room]);
   const endStep = useCallback(() => {
     flush();
     if (savedTimeout.current === null) return;
-    room.undo.captureTimeout = savedTimeout.current;
+    releaseUndoCapture(room.undo, savedTimeout.current);
     savedTimeout.current = null;
-    room.undo.stopCapturing();
     setActive(false);
   }, [room, flush]);
   useEffect(() => () => endStep(), [endStep]);
@@ -248,6 +264,7 @@ export function Stage(props: StageProps) {
 
   const startOn = (e: PointerEvent<HTMLDivElement>, g: Gesture) => {
     gesture.current = g;
+    setPressing(g.kind === "press");
     wrap.current?.setPointerCapture?.(e.pointerId);
   };
 
@@ -411,6 +428,7 @@ export function Stage(props: StageProps) {
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
     gesture.current = null;
+    setPressing(false);
     wrap.current?.releasePointerCapture?.(e.pointerId);
     setGuides([]);
     setMarquee(null);
@@ -425,6 +443,7 @@ export function Stage(props: StageProps) {
 
   const onPointerCancel = () => {
     gesture.current = null;
+    setPressing(false);
     setGuides([]);
     setMarquee(null);
     endStep();
@@ -643,7 +662,7 @@ export function Stage(props: StageProps) {
         {single && single.type === "line" && !readOnly && <LineHandles el={single} toScreen={toScreen} />}
         {single && single.type !== "line" && (
           <span className={cx("sl-sel", editing?.id === single.id && "is-editing")} style={place(single, single.rot)}>
-            {!readOnly && !(active && gesture.current?.kind === "press") && (
+            {!readOnly && !(active && pressing) && (
               <>
                 {handles(single.w * scale, single.h * scale, single.rot ?? 0)}
                 <span className="sl-rotate" data-handle="rotate" style={{ top: -ROTATE_GAP }} />
@@ -716,11 +735,13 @@ function TableCells({
   const { t } = useTranslation();
   const host = useRef<HTMLTableElement>(null);
   const latest = useRef(table);
-  latest.current = table;
   const [drafts, setDrafts] = useState<Map<string, string>>(() => new Map());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const draftsRef = useRef(drafts);
-  draftsRef.current = drafts;
+  useLayoutEffect(() => {
+    latest.current = table;
+    draftsRef.current = drafts;
+  });
 
   const commit = useCallback(() => {
     clearTimeout(timer.current);
