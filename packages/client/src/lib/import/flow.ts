@@ -13,7 +13,7 @@ import type {
 import { IMPORT_APP_CLIENTS } from "../app-clients";
 import { forbiddenText } from "../errors";
 import { formatBytes } from "../files";
-import { joinNames } from "../format";
+import { joinNames, numberFormat } from "../format";
 import { hiddenRepoOf, hiddenRepoText } from "../skills";
 import { type ComputerCard, computerChat } from "./computer";
 import {
@@ -340,7 +340,7 @@ export function importFailureText(
   if (hidden) return hiddenRepoText(t, hidden, mayConnect).text;
   if (cause instanceof ImportError && cause.limit) {
     const { kind, have, max, name } = cause.limit;
-    const size = (n: number) => (kind === "files" ? new Intl.NumberFormat(locale).format(n) : formatBytes(locale, n));
+    const size = (n: number) => (kind === "files" ? numberFormat(locale).format(n) : formatBytes(locale, n));
     return t(`onboarding.import.errors.limit.${kind}`, {
       have: size(have),
       max: size(max),

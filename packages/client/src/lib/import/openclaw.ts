@@ -142,10 +142,11 @@ export function parse(files: ImportFile[], d: Draft) {
   const main = entries.find((x) => x.e.default === true)?.id ?? "main";
   const dirs = workspaceDirs(files, config !== undefined);
   const taken = new Set<string>();
+  const dirSet = new Set(dirs);
   for (const { id, e } of entries) {
     const wanted = [baseName(str(e.workspace)), id === main ? "workspace" : `workspace-${id}`, id];
-    let dir = wanted.find((w) => w && dirs.includes(w) && !taken.has(w));
-    if (dir === undefined && id === main && dirs.includes("") && !taken.has("")) dir = "";
+    let dir = wanted.find((w) => w && dirSet.has(w) && !taken.has(w));
+    if (dir === undefined && id === main && dirSet.has("") && !taken.has("")) dir = "";
     if (dir !== undefined) taken.add(dir);
     workspaceAgent(id, e, dir ?? null, defaults, d);
   }
@@ -185,9 +186,13 @@ function workspaceAgent(
   const name = identity.name || str(configured.name) || str(entry.name) || id || "OpenClaw";
   // A workspace without a config is OpenClaw's single agent, `main`, unless it named itself.
   const key = id ?? (slug(identity.name ?? "") || "main");
-  for (const seed of ["BOOTSTRAP.md", "BOOT.md"]) {
-    const file = d.files.find((f) => f.name === path(seed));
-    if (file && !ownText(file.text)) d.used.add(file.name);
+  const seeds = new Set(["BOOTSTRAP.md", "BOOT.md"].map(path));
+  const seen = new Set<string>();
+  for (const file of d.files) {
+    // The first file with a name answers for it.
+    if (!seeds.has(file.name) || seen.has(file.name)) continue;
+    seen.add(file.name);
+    if (!ownText(file.text)) d.used.add(file.name);
   }
   const model = entry.model ?? defaults.model;
   d.agent({

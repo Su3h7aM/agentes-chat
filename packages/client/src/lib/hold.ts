@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /**
  * `value` as it was before `hold` turned true, for as long as it stays true. A create form holds what it checks the
@@ -7,6 +7,9 @@ import { useRef } from "react";
  */
 export function useHeldWhile<T>(value: T, hold: boolean): T {
   const held = useRef(value);
-  if (!hold) held.current = value;
-  return held.current;
+  // Written once the render commits (never during it): while `hold` is true, what the last committed render saw.
+  useLayoutEffect(() => {
+    if (!hold) held.current = value;
+  });
+  return hold ? held.current : value;
 }

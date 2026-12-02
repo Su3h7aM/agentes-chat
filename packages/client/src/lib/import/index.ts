@@ -352,8 +352,11 @@ function finish(d: Draft, app: ImportSource, files: ImportFile[]): ParsedPackage
     add(owner.agent, owner.path, f);
     own.add(f.name);
   }
+  // The first file with a name answers for it, as `find` did.
+  const byName = new Map<string, ImportFile>();
+  for (const file of files) if (!byName.has(file.name)) byName.set(file.name, file);
   for (const x of d.agentFiles) {
-    const f = files.find((file) => file.name === x.from);
+    const f = byName.get(x.from);
     if (f && agentKeys.has(x.agent)) add(x.agent, x.to, f);
     else if (!f) left("file", x.to);
   }

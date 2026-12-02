@@ -351,8 +351,12 @@ export async function giveBackLogin(
       ),
     ),
   );
+  // One agent each, nothing shared between them: they go back together.
   return async () => {
-    for (const b of before)
-      if (b) await agents.setBrain(orgId, b.id, { brain: b.brain, account: b.account, model: b.model });
+    await Promise.all(
+      before.map((b) =>
+        b ? agents.setBrain(orgId, b.id, { brain: b.brain, account: b.account, model: b.model }) : undefined,
+      ),
+    );
   };
 }

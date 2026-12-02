@@ -14,6 +14,7 @@ import { ownsAgentMe } from "./agent-owner";
 import { accountChoices, accountTitle, ownSignInReady, shownLabel } from "./ai-accounts";
 import { thinksWith } from "./brain";
 import { type EffortCatalog, effortLevelsFor, effortOf, isClaudeAlias, shownEffort } from "./brain-advanced";
+import { numberFormat } from "./format";
 import { namesComputers } from "./machines";
 import {
   kindOf,
@@ -93,11 +94,8 @@ export function modelDescription(t: TFunction, locale: string, model: Model) {
   const family = model.estimated ? undefined : claudeFamily(model);
   if (family) return t(`newAgent.modelDesc.${family}`);
   if (freeModel(model)) return t("newAgent.modelDesc.free");
-  const fmt = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(n);
-  return t(model.estimated ? "newAgent.modelDesc.estimated" : "newAgent.modelDesc.other", {
-    input: fmt(model.inputUsdPerMTok),
-    output: fmt(model.outputUsdPerMTok),
-  });
+  const fmt = (n: number) => numberFormat(locale, { maximumFractionDigits: 2 }).format(n);
+  return t("newAgent.modelDesc.other", { input: fmt(model.inputUsdPerMTok), output: fmt(model.outputUsdPerMTok) });
 }
 
 /** A plan's model line, as the agent's page and the new agent's step say it: what it's for, sold as, or costs. */

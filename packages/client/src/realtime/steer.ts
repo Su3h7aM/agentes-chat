@@ -287,7 +287,8 @@ function waitingIn(
   messageId: string,
   first: string[],
 ): (SteerState & { starts?: true }) | null {
-  const order = [...first.filter((id) => listed[id]), ...Object.keys(listed).filter((id) => !first.includes(id))];
+  const firstIds = new Set(first);
+  const order = [...first.filter((id) => listed[id]), ...Object.keys(listed).filter((id) => !firstIds.has(id))];
   for (const runId of order) {
     const a = listed[runId] as ListedRun;
     if (a.pending.includes(messageId)) {

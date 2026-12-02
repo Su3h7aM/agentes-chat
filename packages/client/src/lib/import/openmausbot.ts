@@ -253,12 +253,21 @@ function fromTeamFile(doc: Record<string, unknown>, file: ImportFile, d: Draft) 
   const defaults = obj(doc.defaults);
   const keys = new Map<string, string>();
   const scopes = new Map<string, Record<string, unknown> | null>();
+  // How many names hold each key now (a later bot of the same name takes its key over), for a free key's search.
+  const keyHolders = new Map<string, number>();
   for (const raw of list(doc.bots).map(obj)) {
     const bot = { ...defaults, ...raw };
     const name = str(bot.name);
     const base = slug(name) || "bot";
     let key = base;
-    for (let n = 2; [...keys.values()].includes(key); n++) key = `${base}-${n}`;
+    for (let n = 2; keyHolders.has(key); n++) key = `${base}-${n}`;
+    const replaced = keys.get(name.toLowerCase());
+    if (replaced !== undefined) {
+      const left = (keyHolders.get(replaced) ?? 1) - 1;
+      if (left > 0) keyHolders.set(replaced, left);
+      else keyHolders.delete(replaced);
+    }
+    keyHolders.set(key, (keyHolders.get(key) ?? 0) + 1);
     keys.set(name.toLowerCase(), key);
     const team = teamNamed(str(bot.team));
     const brief = team ? read(team.brief) : "";

@@ -60,7 +60,9 @@ export function audienceAdmits(agent: Agent, userId: string, roleIds?: readonly 
   if (mode !== "people") return mode === "everyone";
   const a = audienceOf(agent);
   if (!agent.audience || a.userIds.includes(userId)) return true;
-  return roleIds ? a.roleIds.some((id) => roleIds.includes(id)) : a.roleIds.length > 0;
+  if (!roleIds) return a.roleIds.length > 0;
+  const held = new Set(roleIds);
+  return a.roleIds.some((id) => held.has(id));
 }
 
 /** Its audience with `userId` let in; null when its people list wasn't sent (saving would drop them). */
@@ -420,8 +422,9 @@ export function setupPlanOpens(
   agentOf: (id: string) => Pick<Agent, "name" | "ownerUserId"> | undefined,
   ownerName: (userId: string) => string,
 ): { agent: string; owner: string }[] {
+  const asked = new Set(agentIds);
   return results.flatMap((r) => {
-    const a = r.opensPlan && agentIds.includes(r.agentId) ? agentOf(r.agentId) : undefined;
+    const a = r.opensPlan && asked.has(r.agentId) ? agentOf(r.agentId) : undefined;
     return a?.ownerUserId ? [{ agent: a.name, owner: ownerName(a.ownerUserId) }] : [];
   });
 }
@@ -452,9 +455,10 @@ export function audienceLines<P extends { userId: string }>(
       const p = person(id);
       return p ? [{ kind: "person" as const, person: p }] : [];
     });
+  const audienceRoles = new Set(a.roleIds);
   const picked =
     a.mode === "people"
-      ? sortRoles(roles.filter((r) => a.roleIds.includes(r.id) && r.id !== agent.ownerRoleId))
+      ? sortRoles(roles.filter((r) => audienceRoles.has(r.id) && r.id !== agent.ownerRoleId))
       : roles.filter((r) => r.id === agent.ownerRoleId);
   return [...picked.map((role) => ({ kind: "role" as const, role })), ...people];
 }
