@@ -121,7 +121,8 @@ function AgentScreen({
   const view = useAgentComputer(agent, { poll, runs: true });
   const surface: ComputerSurface | null = view.facts ? surfaceOf(view.facts) : null;
   // A live screen streams by itself; anything else (a page, a cover) is asked again now and then.
-  useEffect(() => setPoll(surface === "screen" ? false : 5_000), [surface]);
+  const nextPoll = surface === "screen" ? false : 5_000;
+  if (poll !== nextPoll) setPoll(nextPoll);
   // Gone (out of view, folded, the agent on another computer), it leaves full screen: back, it opens in its section.
   useEffect(() => () => setFull(false), [setFull]);
   const picture = useRef<KeptPicture | null>(null);

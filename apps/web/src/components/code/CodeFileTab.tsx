@@ -45,17 +45,17 @@ export function CodeFileTab({
   const editor = useRef<CodeEditorHandle>(null);
   const [dirty, setDirty] = useState(false);
   // What the editor started from: the file as first read, then as each save or reload left it.
-  const [base, setBase] = useState<{ rev: string; content: string } | null>(null);
   const data = file.data;
   const ok = data?.state === "ok";
+  const [base, setBase] = useState<{ rev: string; content: string } | null>(() =>
+    ok ? { rev: data.rev, content: data.content } : null,
+  );
+  if (ok && (!base || (!dirty && data.rev !== base.rev))) {
+    setBase({ rev: data.rev, content: data.content });
+  }
   useEffect(() => {
-    if (data?.state !== "ok") return;
-    if (!base) setBase({ rev: data.rev, content: data.content });
-    else if (data.rev !== base.rev && !dirty) {
-      editor.current?.reset(data.content);
-      setBase({ rev: data.rev, content: data.content });
-    }
-  }, [data, base, dirty]);
+    if (base) editor.current?.reset(base.content);
+  }, [base]);
   const moved = ok && base !== null && data.rev !== base.rev && dirty;
   const mark = (now: boolean) => {
     setDirty(now);
@@ -73,7 +73,6 @@ export function CodeFileTab({
       {
         onSuccess: (saved) => {
           setBase({ rev: saved.rev, content: saved.content });
-          editor.current?.reset(saved.content);
           then?.();
         },
         onError: (error) => {
