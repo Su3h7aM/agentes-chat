@@ -243,6 +243,7 @@ export function useRowsDrawIn(nav: RefObject<HTMLElement | null>) {
       pending.clear();
     };
   }, []);
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the timers are kept in `timers`, cleared by the effect above when the sidebar goes
   useEffect(() => {
     const root = nav.current;
     if (!root || prefersReducedMotion()) return;

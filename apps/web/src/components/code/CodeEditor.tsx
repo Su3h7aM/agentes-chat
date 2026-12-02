@@ -1,11 +1,13 @@
 import { indentWithTab } from "@codemirror/commands";
 import { LanguageDescription, syntaxHighlighting } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
+// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the whole editor is lazy-loaded by its tab (`CodeFileTab`)
 import { Compartment, EditorState, type Text } from "@codemirror/state";
+// react-doctor-disable-next-line react-doctor/prefer-dynamic-import -- the whole editor is lazy-loaded by its tab (`CodeFileTab`)
 import { EditorView, keymap } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 
 export interface CodeEditorHandle {
   /** What the editor holds, with the file's own line endings. */
@@ -59,7 +61,7 @@ export default function CodeEditor({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const base = useRef<Text | null>(null);
-  const locked = useRef(new Compartment());
+  const [locked] = useState(() => new Compartment());
   const latest = useRef({ onDirty, onSave });
   useLayoutEffect(() => {
     latest.current = { onDirty, onSave };
@@ -89,7 +91,7 @@ export default function CodeEditor({
           syntaxHighlighting(classHighlighter),
           look,
           language.of([]),
-          locked.current.of([]),
+          locked.of([]),
           ...(text.includes("\r\n") ? [EditorState.lineSeparator.of("\r\n")] : []),
           EditorView.contentAttributes.of({ "aria-label": label }),
           EditorView.updateListener.of((u) => {
@@ -113,15 +115,13 @@ export default function CodeEditor({
       view.current = null;
       made.destroy();
     };
-  }, [path, label]);
+  }, [path, label, locked]);
 
   useEffect(() => {
     view.current?.dispatch({
-      effects: locked.current.reconfigure(
-        readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [],
-      ),
+      effects: locked.reconfigure(readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
     });
-  }, [readOnly]);
+  }, [readOnly, locked]);
 
   useImperativeHandle(
     handle,

@@ -108,7 +108,7 @@ function BlockFrame({
   const frame = useRef<HTMLIFrameElement>(null);
   const [face, setFace] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
+  const [height, setHeight] = useState(() => keptOf(blockKey).height ?? 0);
   const onEventRef = useRef(onEvent);
   const sharedRef = useRef(shared);
   useLayoutEffect(() => {
@@ -221,12 +221,12 @@ export function LiveBlock({
   const { ref, near } = useNearScreen<HTMLDivElement>();
   const [draft, setDraft] = useState<Extract<BlockEvent, { type: "draft" }> | null>(null);
   const [broken, setBroken] = useState(false);
-  const [sent, setSent] = useState(keptOf(blockKey).sent ?? null);
-  const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
+  const [sent, setSent] = useState(() => keptOf(blockKey).sent ?? null);
+  const [height, setHeight] = useState(() => keptOf(blockKey).height ?? 0);
+  const [open, setOpen] = useState(() => keptOf(blockKey).open ?? false);
   const shown = useRef<HTMLDivElement>(null);
   const reveal = useReveal(shown, open);
-  const [run, setRun] = useState(big || (keptOf(blockKey).run ?? false));
+  const [run, setRun] = useState(() => big || (keptOf(blockKey).run ?? false));
   const changedAt = useRef(0);
   // Taller than the card: cut with a fade, "Ver mais" under it, which opens it whole for good.
   const tall = !big && height > INLINE_HEIGHT;

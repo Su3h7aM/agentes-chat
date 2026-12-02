@@ -86,7 +86,7 @@ export function RolePermissions({ role, data, people }: { role: OrgRole; data: O
   const [pending, setPending] = useState<Map<string, number>>(new Map());
   const [who, setWho] = useState<WhoCanState | null>(null);
   const [askAdmin, setAskAdmin] = useState(false);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef<Promise<void> | null>(null);
   const everyone = everyoneOf(data.roles);
   const base = isEveryone(role);
   const lock = roleLock(org, role) !== null;
@@ -99,7 +99,7 @@ export function RolePermissions({ role, data, people }: { role: OrgRole; data: O
 
   const save = (row: string, level: number) => {
     setPending((p) => new Map(p).set(row, level));
-    queue.current = queue.current.then(async () => {
+    queue.current = (queue.current ?? Promise.resolve()).then(async () => {
       const now = qc.getQueryData<OrgRoles>(keys.roles(org.id))?.roles.find((r) => r.id === role.id) ?? role;
       try {
         await update.mutateAsync({ roleId: role.id, patch: { permissions: withRow(now.permissions, row, level) } });

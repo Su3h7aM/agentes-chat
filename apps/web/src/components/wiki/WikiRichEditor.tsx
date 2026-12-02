@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { composes } from "@/lib/keys";
 import { markdownFromRich, pastedHtml, pastedText, richFromMarkdown, wikiLinkHtml } from "@/lib/wiki-rich";
 
 /** What the editor hands its page: the text as Markdown now (saving reads it), and the caret. */
@@ -393,6 +394,7 @@ export const WikiRichEditor = forwardRef<
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (composes(e.nativeEvent)) return;
     const mod = e.metaKey || e.ctrlKey;
     if (menu && count > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

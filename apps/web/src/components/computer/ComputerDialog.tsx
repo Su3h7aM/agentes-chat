@@ -55,7 +55,7 @@ import { SetupWait, useWaitReader } from "../WorkspaceComputer";
 import { CantShowCover, ScreenNotice, Stage } from "./covers";
 import { ComputerDock } from "./dock";
 import { type AgentComputerView, useAgentComputer } from "./facts";
-import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture } from "./head";
+import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture, keepPicture } from "./head";
 import { KeptRunningButton } from "./KeptRunning";
 import { markFrom, morph } from "./morph";
 import { type OpenComputerOptions, useOpenComputer } from "./open";
@@ -397,14 +397,11 @@ export function ComputerStage({
       ? liveSubLine(t, f, { name: agent.name, person, nowMs: now })
       : t("agentComputer.sub.watching");
   // A picture kept for a view that doesn't come (a cover took the stage) is for none that comes later.
-  const keptRef = slots.picture;
+  const kept = slots.picture;
   useLayoutEffect(() => {
     if (surface !== "screen" && surface !== "page") kept.current = null;
   }, [surface, kept]);
-  const picture = useDesktopPicture(org.id, agent.id, { enabled: view.ready && !view.forbidden, once: true });
-  const others = f?.handoff?.status === "active" && !mine;
-  const last = picture && !others && !view.forbidden ? `data:image/jpeg;base64,${picture.data}` : null;
-  const head: DialogHeadSlots = { ...slots, watching, last };
+  const head: DialogHeadSlots = { ...slots, watching };
   const refused = (err: unknown) =>
     slots.say((err as { status?: number }).status === 409 ? t("browser.card.busy") : t("browser.card.openFailed"));
   const help = () => waiting && actions.takeControl.mutate(waiting.id, { onError: refused });

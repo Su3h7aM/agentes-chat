@@ -91,6 +91,7 @@ export function SkillsPage({
   const [removing, setRemoving] = useState<Skill | null>(null);
   /** The repositories whose skills are open in the list. */
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  // react-doctor-disable-next-line react-doctor/no-effect-event-handler -- cleans the address once, after the page has read what the link carried
   useEffect(() => {
     if (install) {
       sessionStore.remove(STORAGE_KEYS.skillInstallFor);
