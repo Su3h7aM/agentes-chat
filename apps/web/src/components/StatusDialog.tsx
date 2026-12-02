@@ -23,7 +23,7 @@ import {
   RadioGroup,
   Select,
 } from "@agenteschat/ui";
-import { useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { StatusLine } from "@/components/Presence";
@@ -63,6 +63,7 @@ const draftOf = (mine: PersonPresence | null): Draft => ({
  */
 export function SetStatusDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
+  const field = useRef<HTMLInputElement>(null);
   const { me } = useOrg();
   const mine = usePersonPresence(me.user.id);
   const saveStatus = useSaveStatus();
@@ -77,10 +78,12 @@ export function SetStatusDialog({ open, onClose }: { open: boolean; onClose: () 
       title={t("presence.title")}
       closeLabel={t("common.close")}
       size="sm"
+      width={460}
+      initialFocus={field}
     >
       {/* Mounted while open, once your row is in: each opening starts from the status as it is (never from nothing,
           which would save over it). */}
-      {mine && <StatusForm mine={mine} onSave={save} onCancel={onClose} />}
+      {mine && <StatusForm mine={mine} field={field} onSave={save} onCancel={onClose} />}
     </Dialog>
   );
 }
@@ -104,10 +107,12 @@ export function useSaveStatus() {
 
 function StatusForm({
   mine,
+  field,
   onSave,
   onCancel,
 }: {
   mine: PersonPresence | null;
+  field: RefObject<HTMLInputElement | null>;
   onSave: (input: StatusInput) => void;
   onCancel: () => void;
 }) {
@@ -116,7 +121,6 @@ function StatusForm({
   const dir = useDirectory(org.id);
   const emojiLabels = useEmojiLabels();
   const id = useId().replace(/:/g, "");
-  const field = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(() => draftOf(mine));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const text = draft.text.trim();
@@ -187,11 +191,9 @@ function StatusForm({
               maxLength={100}
               placeholder={t("presence.placeholder")}
               aria-label={t("presence.placeholder")}
-              // biome-ignore lint/a11y/noAutofocus: the dialog opens to write the line
-              autoFocus
               onChange={(e) => set({ text: e.target.value })}
               onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                 e.preventDefault();
                 submit();
               }}

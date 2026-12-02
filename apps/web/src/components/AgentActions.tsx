@@ -18,7 +18,7 @@ import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
 import { cx, HOVERLESS, Icon, type IconName, Popover, useMatchMedia } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { useChannelActions } from "@/components/channel-actions";
@@ -109,7 +109,10 @@ function Receipts({ message, list }: { message: Message; list: AgentAction[] }) 
       </div>
     );
   }
-  const first = list.reduce((min, a) => (a.createdAt < min ? a.createdAt : min), list[0]?.createdAt ?? "");
+  const first = list.reduce(
+    (min, a) => (a.createdAt.localeCompare(min) < 0 ? a.createdAt : min),
+    list[0]?.createdAt ?? "",
+  );
   return (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div className="ag-rcg" role="group" aria-label={label}>
@@ -139,6 +142,7 @@ function Receipt({
   const { me } = useOrg();
   // A screen with no hover shows no tip: a tap on the words lists each change whole instead.
   const touch = useMatchMedia(HOVERLESS);
+  const wordsId = useId();
   const [listed, setListed] = useState(false);
   const a = row.actions[0] as AgentAction;
   // A routine's schedule from its rule, in the person's language (the server's words are English).
@@ -148,39 +152,18 @@ function Receipt({
   const struck = Boolean(a.undoneAt);
   const lines = receiptUnder(row, t, undoneBy);
   const under = [lines.files, lines.own, lines.undone].filter((line): line is string => line !== null);
-  const sentence = (
-    <span
-      className="ag-rc__sentence"
-      // A row of one change says it whole on screen: only a row of several has a tip, each of them whole.
-      title={touch || row.actions.length < 2 ? undefined : receiptTip(row, t, me.user.id, words)}
-      // On a screen with no hover the words are the list's button: reached with Tab, opened with Enter or Space.
-      {...(touch
-        ? {
-            role: "button",
-            tabIndex: 0,
-            onKeyDown: (e: KeyboardEvent) => {
-              // A link inside the words keeps its own Enter.
-              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-              e.preventDefault();
-              setListed(true);
-            },
-          }
-        : {})}
-    >
-      {receiptPieces(row, t, me.user.id, words).map((p, i) =>
-        p.opens ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one sentence, in order
-          <ReceiptTarget key={i} action={p.opens} {...(p.bold ? null : WORDS_LINK)}>
-            {p.text}
-          </ReceiptTarget>
-        ) : p.bold ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: same
-          <b key={i}>{p.text}</b>
-        ) : (
-          p.text
-        ),
-      )}
-    </span>
+  const wordsOfChange = receiptPieces(row, t, me.user.id, words).map((piece, index) =>
+    piece.opens ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one sentence, in order
+      <ReceiptTarget key={index} action={piece.opens} {...(piece.bold ? null : WORDS_LINK)}>
+        {piece.text}
+      </ReceiptTarget>
+    ) : piece.bold ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one sentence, in order
+      <b key={index}>{piece.text}</b>
+    ) : (
+      piece.text
+    ),
   );
   return (
     <div className={cx(single ? "ag-rc" : "ag-rcg__it", struck && "is-undone")}>
@@ -193,42 +176,50 @@ function Receipt({
       )}
       <span className="ag-rc__tx">
         {touch ? (
-          <Popover
-            label={label}
-            trigger={sentence}
-            side="top"
-            align="start"
-            className="ag-rcpop-card"
-            open={listed}
-            onOpenChange={setListed}
-          >
-            <div className="ac-popover__title">{label}</div>
-            {receiptLines(row, t, me.user.id, words).map((l) => (
-              // What a line opens (a task's dialog, the memory beside the conversation) takes the list's place.
-              // biome-ignore lint/a11y/useKeyWithClickEvents: the link inside is the keyboard's way, this only closes the list
-              // biome-ignore lint/a11y/noStaticElementInteractions: same
-              <div key={l.action.id} className="ac-popover__row ag-rcpop" onClick={() => setListed(false)}>
-                <ReceiptTarget
-                  action={l.action}
-                  className="ag-rcpop__words"
-                  plain
-                  cue={<Icon name="chevronRight" size={14} className="ag-rcpop__cue" />}
-                >
-                  <span className="ag-rcpop__text">{l.text}</span>
-                </ReceiptTarget>
-                {l.files && <span className="ag-rcpop__by">{l.files}</span>}
-              </div>
-            ))}
-            {[lines.own, lines.undone]
-              .flatMap((line) => (line ? [line] : []))
-              .map((line) => (
-                <div key={line} className="ac-popover__row ag-rcpop">
-                  <span className="ag-rcpop__by">{line}</span>
+          <span className="ag-rc__sentence ag-rc__sentence--touch">
+            <Popover
+              label={label}
+              trigger={<button type="button" className="ag-rc__list-trigger" aria-labelledby={wordsId} />}
+              side="top"
+              align="start"
+              className="ag-rcpop-card"
+              open={listed}
+              onOpenChange={setListed}
+            >
+              <div className="ac-popover__title">{label}</div>
+              {receiptLines(row, t, me.user.id, words).map((l) => (
+                <div key={l.action.id} className="ac-popover__row ag-rcpop">
+                  <ReceiptTarget
+                    action={l.action}
+                    className="ag-rcpop__words"
+                    plain
+                    onActivate={() => setListed(false)}
+                    cue={<Icon name="chevronRight" size={14} className="ag-rcpop__cue" />}
+                  >
+                    <span className="ag-rcpop__text">{l.text}</span>
+                  </ReceiptTarget>
+                  {l.files && <span className="ag-rcpop__by">{l.files}</span>}
                 </div>
               ))}
-          </Popover>
+              {[lines.own, lines.undone]
+                .flatMap((line) => (line ? [line] : []))
+                .map((line) => (
+                  <div key={line} className="ac-popover__row ag-rcpop">
+                    <span className="ag-rcpop__by">{line}</span>
+                  </div>
+                ))}
+            </Popover>
+            <span id={wordsId} className="ag-rc__list-words">
+              {wordsOfChange}
+            </span>
+          </span>
         ) : (
-          sentence
+          <span
+            className="ag-rc__sentence"
+            title={row.actions.length < 2 ? undefined : receiptTip(row, t, me.user.id, words)}
+          >
+            {wordsOfChange}
+          </span>
         )}
         {under.map((line) => (
           <span key={line} className="ag-rc__by">
@@ -284,6 +275,7 @@ function ReceiptTarget({
   children,
   className = "ag-rc__target",
   plain = false,
+  onActivate,
   cue,
 }: {
   action: AgentAction;
@@ -291,6 +283,7 @@ function ReceiptTarget({
   className?: string;
   /** With nothing to open, the words as they are (a change's whole sentence), not in bold. */
   plain?: boolean;
+  onActivate?: () => void;
   /** After the words, only when they open something (the list's chevron). */
   cue?: ReactNode;
 }) {
@@ -303,6 +296,10 @@ function ReceiptTarget({
   const openPanel = useOpenAgentPanel();
   const openThread = useChannelActions()?.openThread;
   const tg = a.target;
+  const activate = (e: MouseEvent<HTMLAnchorElement>, open?: () => void) => {
+    onActivate?.();
+    if (open) inPlaceClick(e, open);
+  };
   if (tg.type === "issue" && tg.number != null) {
     const number = tg.number;
     return (
@@ -310,7 +307,7 @@ function ReceiptTarget({
         to="/org/$orgId/issues/$number"
         params={{ orgId, number: String(number) }}
         className={className}
-        onClick={inPlace ? (e) => inPlaceClick(e, () => inPlace.issue(number)) : undefined}
+        onClick={(e) => activate(e, inPlace ? () => inPlace.issue(number) : undefined)}
       >
         {children}
         {cue}
@@ -319,7 +316,7 @@ function ReceiptTarget({
   }
   if (tg.type === "routine")
     return (
-      <DetailsLink item={{ kind: "routine", id: tg.id }} className={className}>
+      <DetailsLink item={{ kind: "routine", id: tg.id }} className={className} onClick={onActivate}>
         {children}
         {cue}
       </DetailsLink>
@@ -330,6 +327,7 @@ function ReceiptTarget({
         to="/org/$orgId/wiki/$slug"
         params={{ orgId, slug: tg.slug ?? String(a.params.slug) }}
         className={className}
+        onClick={onActivate}
       >
         {children}
         {cue}
@@ -337,7 +335,12 @@ function ReceiptTarget({
     );
   if (tg.type === "channel")
     return (
-      <Link to="/org/$orgId/c/$channelId" params={{ orgId, channelId: tg.id }} className={className}>
+      <Link
+        to="/org/$orgId/c/$channelId"
+        params={{ orgId, channelId: tg.id }}
+        className={className}
+        onClick={onActivate}
+      >
         {children}
         {cue}
       </Link>
@@ -348,7 +351,7 @@ function ReceiptTarget({
         to="/org/$orgId/threads/$threadId"
         params={{ orgId, threadId: tg.id }}
         className={className}
-        onClick={openThread ? (e) => inPlaceClick(e, () => openThread(tg.id)) : undefined}
+        onClick={(e) => activate(e, openThread ? () => openThread(tg.id) : undefined)}
       >
         {children}
         {cue}
@@ -362,6 +365,7 @@ function ReceiptTarget({
         params={{ orgId, section: "skills" }}
         search={{ skill: tg.id }}
         className={className}
+        onClick={onActivate}
       >
         {children}
         {cue}
@@ -374,9 +378,7 @@ function ReceiptTarget({
         params={{ orgId, agentId: a.agentId }}
         search={{ item: tg.id }}
         className={className}
-        onClick={
-          openPanel && !rightHand ? (e) => inPlaceClick(e, () => openPanel(a.agentId, "memory", tg.id)) : undefined
-        }
+        onClick={(e) => activate(e, openPanel && !rightHand ? () => openPanel(a.agentId, "memory", tg.id) : undefined)}
       >
         {children}
         {cue}

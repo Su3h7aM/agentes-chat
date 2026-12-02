@@ -298,10 +298,11 @@ describe("receipts under the agent's reply", () => {
     });
     await open(withActions([...issues.map(made), merged]));
     const rows = [...receipts().querySelectorAll<HTMLElement>(".ag-rcg__it")];
-    const words = rows[0]?.querySelector(".ag-rc__sentence") as HTMLElement;
+    const words = within(rows[0] as HTMLElement).getByRole("button");
     // No tip with no hover: the words are the list's button instead.
     expect(words.title).toBe("");
-    expect(words.getAttribute("role")).toBe("button");
+    expect(words.tagName).toBe("BUTTON");
+    expect(words.querySelector("a, button")).toBeNull();
     expect(words.tabIndex).toBe(0);
     await click(words);
     const list = screen().getByRole("dialog", { name: "Mudanças de Ada" });
@@ -316,14 +317,14 @@ describe("receipts under the agent's reply", () => {
     expect(screen().queryByRole("dialog", { name: "Mudanças de Ada" })).toBeNull();
     // Closed, the focus is back on the words that opened it.
     expect(document.activeElement).toBe(words);
-    // Enter opens it from the keys too.
-    await act(async () => fireEvent.keyDown(words, { key: "Enter" }));
+    // A native button receives a click with zero pointer count when activated from the keyboard.
+    await act(async () => fireEvent.click(words, { detail: 0 }));
     await settle(3);
     expect(screen().getByRole("dialog", { name: "Mudanças de Ada" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(3);
     // A change with nothing to open is said whole there too, as words.
-    await click(rows[1]?.querySelector(".ag-rc__sentence") as HTMLElement);
+    await click(within(rows[1] as HTMLElement).getByRole("button"));
     const merge = screen().getByRole("dialog", { name: "Mudanças de Ada" });
     expect(within(merge).queryAllByRole("link")).toHaveLength(0);
     expect(merge.textContent).toContain("Fiz o merge do PR #12 em acme/loja");

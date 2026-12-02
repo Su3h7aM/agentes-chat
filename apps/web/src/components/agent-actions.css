@@ -64,6 +64,27 @@
 .ag-rc__sentence {
   overflow-wrap: anywhere;
 }
+.ag-rc__sentence--touch {
+  position: relative;
+}
+.ag-rc__list-trigger {
+  position: absolute;
+  inset: 0;
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ag-rc__list-words {
+  position: relative;
+  pointer-events: none;
+}
+.ag-rc__list-words a {
+  pointer-events: auto;
+}
 .ag-rc__target {
   color: var(--ink);
   font-weight: 600;
