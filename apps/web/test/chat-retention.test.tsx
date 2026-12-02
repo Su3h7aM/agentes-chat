@@ -43,6 +43,42 @@ const open = async (api = createFakeApi(withHistory())) => {
 };
 
 describe("the older pages a channel keeps", () => {
+  test("an older jump response cannot replace the current message window", async () => {
+    const api = createFakeApi(withHistory());
+    const read = api.chat.messages.bind(api.chat);
+    const pending = new Map<string, () => void>();
+    api.chat.messages = async (...args: Parameters<typeof read>) => {
+      const target = args[2]?.around;
+      if (target) await new Promise<void>((resolve) => pending.set(target, resolve));
+      return read(...args);
+    };
+    const { router } = await open(api);
+    const jump = async (id: string) => {
+      await act(async () => {
+        await router.navigate({
+          to: "/org/$orgId/c/$channelId",
+          params: { orgId: ORG_ID, channelId: ENG_ID },
+          search: { m: id },
+        });
+      });
+      await settle(2);
+    };
+    const resolve = async (id: string) => {
+      const release = pending.get(id);
+      expect(release).toBeDefined();
+      await act(async () => release?.());
+      await settle(2);
+    };
+
+    await jump("hist-10");
+    await jump("hist-150");
+    await resolve("hist-150");
+    expect(screen().getByText("história 150").closest(".ac-msg")?.classList.contains("ac-msg--focus")).toBe(true);
+    await resolve("hist-10");
+    expect(screen().getByText("história 150")).toBeTruthy();
+    expect(screen().queryByText("história 10")).toBeNull();
+  });
+
   test("Linux desktop holds late resizes and does not restore a prepended page twice", async () => {
     const nativeObserver = globalThis.ResizeObserver;
     const supports = CSS.supports;
