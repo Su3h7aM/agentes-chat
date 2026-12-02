@@ -7,12 +7,15 @@
  * - `geometry`: `scripts/geometry/rules.js` on `scripts/geometry/fixture.html` (and each `--states` fragment) at 1280×800,
  *   in both engines: findings, a screenshot each, and a pixel diff.
  * - `app`: the built web app (`apps/web/dist`) served by an in-memory test server with a seeded workspace. Each engine
- *   opens a channel, its thread and a DM at a desktop and a phone size: load timings, landmark metrics, findings and a
- *   screenshot per screen. On the desktop, a long channel is scrolled up to its top and back (frame timing, and the
- *   visible-row jump per frame), and a streaming text stress runs 120 frames.
+ *   opens a channel, its thread and a DM at a desktop and a phone size: load timings, landmark metrics, formatting and
+ *   control probes, findings and a screenshot per screen. A screen is captured only once its landmark is on the page
+ *   and its fonts are painted; a page that ends somewhere else is an error. On the desktop, a long channel is scrolled
+ *   up to its top and back (frame timing, the visible-row jump per frame and its worst frames), and a streaming text
+ *   stress runs 120 frames.
  *
- * Writes `report.json`, `report.md` and the PNGs to `--out`. Every browser and driver is killed on exit, even on a
- * signal.
+ * Theme and `--desktop-linux` are set before the app's own scripts run (a `<script>` at the top of each HTML page):
+ * the app reads them at boot. Writes `report.json`, `report.md` and the PNGs to `--out`. Every browser and driver is
+ * killed on exit, even on a signal.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
@@ -21,11 +24,15 @@ import { type Finding, keyOf } from "../geometry/check";
 import {
   diffElementMetrics,
   diffGeometryFindings,
+  diffProbes,
   type FrameSummary,
+  formatJumpSample,
   formatReport,
+  type JumpSample,
   type LandmarkMetrics,
   type ParityResult,
   type PixelDiff,
+  type ProbeValue,
   pixelDiffExpression,
   type ReportRow,
   type ReportSection,
@@ -210,6 +217,97 @@ async function waitForInPage(selector: string, maxMs: number) {
   return false;
 }
 
+/** Resolves once the fonts are loaded and two frames are painted: the screen is what a person would see now. */
+async function paintedInPage() {
+  await document.fonts.ready;
+  await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))));
+  return true;
+}
+
+/**
+ * The gutter, scrollbars, `user-select` and formatting values the parity report compares. Each key reads as null where
+ * its element is not on the page, so a control one engine lacks is a mismatch and one neither has is skipped.
+ */
+function controlsInPage() {
+  const out: Record<string, number | string | null> = {};
+  out["html.gutter"] = document.documentElement.dataset.gutter ?? "unset";
+  // A list's scrollbar: its width, and where it starts (the list's content edge plus the left border, in viewport px).
+  for (const [name, selector] of [
+    ["sidebar", ".sidebar__scroll"],
+    ["messages", ".channel__messages"],
+  ] as const) {
+    const el = document.querySelector(selector);
+    if (!(el instanceof HTMLElement)) {
+      out[`${name}.scrollbarWidth`] = null;
+      out[`${name}.scrollbarLeft`] = null;
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+    const borderRight = parseFloat(cs.borderRightWidth) || 0;
+    out[`${name}.scrollbarWidth`] = Math.max(0, el.offsetWidth - el.clientWidth - borderLeft - borderRight);
+    out[`${name}.scrollbarLeft`] = el.getBoundingClientRect().left + borderLeft + el.clientWidth;
+  }
+  // Controls that are not text: a selection there is a difference between the engines' defaults.
+  for (const selector of [".titlebar", ".artifact-ln", ".agp-badge", ".file-summary", "summary"]) {
+    const el = document.querySelector(selector);
+    if (!el) {
+      out[`userSelect ${selector}`] = null;
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    out[`userSelect ${selector}`] = cs.userSelect || cs.webkitUserSelect || "";
+  }
+  // Formatting landmarks: type size, leading, weight and the box height of the element.
+  for (const [name, selector] of [
+    ["md h2", ".md h2"],
+    ["md p", ".md p"],
+    ["md code block", ".md__code"],
+    ["md table", ".md__table"],
+    ["button", ".ac-btn"],
+    ["input", "input:not([type=hidden]):not([type=checkbox]):not([type=file])"],
+    ["composer textarea", ".ac-composer textarea"],
+  ] as const) {
+    const el = document.querySelector(selector);
+    if (!(el instanceof HTMLElement)) {
+      out[`${name}.fontSize`] = null;
+      out[`${name}.lineHeight`] = null;
+      out[`${name}.fontWeight`] = null;
+      out[`${name}.height`] = null;
+      continue;
+    }
+    const cs = getComputedStyle(el);
+    const lineHeight = parseFloat(cs.lineHeight);
+    out[`${name}.fontSize`] = parseFloat(cs.fontSize);
+    out[`${name}.lineHeight`] = Number.isNaN(lineHeight) ? 0 : lineHeight;
+    out[`${name}.fontWeight`] = cs.fontWeight;
+    out[`${name}.height`] = el.getBoundingClientRect().height;
+  }
+  return out;
+}
+
+/**
+ * Runs before the app's own script in each HTML page the harness serves: the theme the app reads from its storage,
+ * and with `--desktop-linux` the desktop marker the app reads once at boot (`window.__agentesDesktop`, lib/desktop.ts).
+ * Set after the app has booted, neither reaches the app's first mount, so the page gets them first.
+ */
+function bootScript(options: Options) {
+  const lines = [`try { localStorage.setItem("agentes.theme", ${JSON.stringify(options.theme)}); } catch {}`];
+  if (options.desktopLinux) lines.push(`window.__agentesDesktop = { platform: "linux", renderer: "gpu" };`);
+  return lines.join("\n");
+}
+
+/** Puts `script` first in an HTML page's `<head>`. Other responses pass through unchanged. */
+async function withBootScript(response: Response | Promise<Response>, script: string): Promise<Response> {
+  const res = await response;
+  if (!res.headers.get("content-type")?.startsWith("text/html")) return res;
+  // `<head` followed by a space or `>` only: `<header>` in the body is not the head.
+  const html = (await res.text()).replace(/<head(\s[^>]*)?>/i, (open) => `${open}<script>${script}</script>`);
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  return new Response(html, { status: res.status, statusText: res.statusText, headers });
+}
+
 /** The page's own load timings. LCP is absent where the engine doesn't report it. */
 function loadMetricsInPage() {
   const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
@@ -264,7 +362,7 @@ function landmarksInPage(selectors: string[]) {
  * them. A browser that keeps the reader's place when older messages land above (scroll anchoring) moves nothing;
  * one that doesn't moves every row by the new height.
  */
-async function scrollInPage(step: number, frames: number) {
+async function scrollInPage(step: number, frames: number, jumpPx: number) {
   const list = document.querySelector(".channel__messages") as HTMLElement | null;
   if (!list) return { error: "no .channel__messages on the page" };
   const frame = () => new Promise<number>((ok) => requestAnimationFrame((t) => ok(t)));
@@ -282,6 +380,9 @@ async function scrollInPage(step: number, frames: number) {
   const messagesBefore = messages();
   const deltas: number[] = [];
   const jumps: number[] = [];
+  // The three frames where the visible rows moved most beyond the scroll, worst first.
+  const worstFrames: (JumpSample & { off: number })[] = [];
+  let frameIndex = 0;
   let prependFrames = 0;
   let lastCount = messagesBefore;
   let stamp: number | null = null;
@@ -297,12 +398,32 @@ async function scrollInPage(step: number, frames: number) {
       stamp = now;
       const rows = rowsNow();
       let worst = 0;
+      let worstRow: Element | null = null;
+      let worstMove = 0;
       for (const [row, top] of rows) {
         const before = previous.get(row);
         if (before === undefined) continue;
-        worst = Math.max(worst, Math.abs(top - before - expected));
+        const off = Math.abs(top - before - expected);
+        if (off > worst) {
+          worst = off;
+          worstRow = row;
+          worstMove = top - before;
+        }
       }
       if (previous.size > 0) jumps.push(worst);
+      if (worstRow && worst > jumpPx) {
+        worstFrames.push({
+          frame: frameIndex,
+          scrollTop: list.scrollTop,
+          deltaScroll: expected,
+          rowDelta: worstMove,
+          rowTextPreview: (worstRow.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60),
+          off: worst,
+        });
+        worstFrames.sort((a, b) => b.off - a.off);
+        worstFrames.length = Math.min(worstFrames.length, 3);
+      }
+      frameIndex += 1;
       previous = rows;
       const count = messages();
       if (count !== lastCount) {
@@ -327,6 +448,7 @@ async function scrollInPage(step: number, frames: number) {
   return {
     deltas,
     jumps,
+    jumpSamples: worstFrames.map(({ off, ...sample }) => sample),
     prependFrames,
     messagesBefore,
     messagesAfter: messages(),
@@ -420,12 +542,24 @@ interface AppScreen {
   fcpMs: number | null;
   lcpMs: number | null;
   landmarks: Record<string, LandmarkMetrics | null>;
+  /** The controls and formatting values `controlsInPage` read. */
+  probes: Record<string, ProbeValue>;
   findings: string[];
   screenshot: Buffer;
 }
 
+interface ScrollRun {
+  frames: FrameSummary;
+  jumpPx: number;
+  jumpFrames: number;
+  prependFrames: number;
+  reachedTop: boolean;
+  /** The worst frames of the run, worst first (at most three). */
+  jumpSamples: JumpSample[];
+}
+
 interface Bench {
-  scroll: { frames: FrameSummary; jumpPx: number; jumpFrames: number; prependFrames: number; reachedTop: boolean }[];
+  scroll: ScrollRun[];
   stream: FrameSummary[];
 }
 
@@ -463,16 +597,49 @@ function medianSummary(summaries: FrameSummary[]): FrameSummary {
 function summarizeBench(raw: {
   deltas: number[];
   jumps: number[];
+  jumpSamples: JumpSample[];
   prependFrames: number;
   reachedTop: boolean;
-}): Bench["scroll"][number] {
+}): ScrollRun {
   return {
     frames: summarizeFrames(raw.deltas),
     jumpPx: raw.jumps.length ? Math.max(...raw.jumps) : 0,
     jumpFrames: raw.jumps.filter((j) => j > JUMP_PX).length,
     prependFrames: raw.prependFrames,
     reachedTop: raw.reachedTop,
+    jumpSamples: raw.jumpSamples,
   };
+}
+
+/**
+ * Waits until a screen is the one asked for: its landmark is on the page, the app has settled, and the fonts and two
+ * frames are painted. A page that ends somewhere else (the app redirecting a channel to Home, say) is an error, never
+ * a screenshot of the wrong screen.
+ */
+async function reachScreen(driver: BrowserDriver, engine: Engine, label: string, landmark: string) {
+  const found = await driver.eval<boolean>(inPage(waitForInPage, landmark, 15_000));
+  if (!found) {
+    const at = await driver.eval<string>("location.pathname").catch(() => "unknown");
+    throw new Error(`${engine} ${label}: the page never showed ${landmark} (it ended at ${at})`);
+  }
+  await driver.eval(inPage(settleInPage, 800, 15_000));
+  await driver.eval(inPage(paintedInPage));
+}
+
+/**
+ * The boot-time settings reached the app: the theme it read from storage, and with `--desktop-linux` the desktop
+ * platform it read at mount. A page without them would be measured as the wrong app, so it is an error.
+ */
+async function checkBoot(driver: BrowserDriver, engine: Engine, options: Options) {
+  const boot = await driver.eval<{ theme: string | undefined; desktop: string | undefined }>(
+    "({ theme: document.documentElement.dataset.theme, desktop: document.documentElement.dataset.desktop })",
+  );
+  if (boot.theme !== options.theme) {
+    throw new Error(`${engine}: the page is in theme "${boot.theme}", not "${options.theme}"`);
+  }
+  if (options.desktopLinux && boot.desktop !== "linux") {
+    throw new Error(`${engine}: the page did not take the desktop platform (data-desktop is "${boot.desktop}")`);
+  }
 }
 
 interface Seeded {
@@ -521,21 +688,21 @@ async function runAppEngine(
       for (const screen of screens) {
         await driver.goto(screen.path);
         await settleNavigation(driver);
-        await driver.eval(inPage(waitForInPage, ".channel__messages", 15_000));
-        await driver.eval(`document.documentElement.dataset.theme = ${JSON.stringify(options.theme)}`);
-        if (options.desktopLinux) await driver.eval(`document.documentElement.dataset.desktop = "linux"`);
-        await driver.eval(inPage(settleInPage, 800, 15_000));
+        await reachScreen(driver, engine, `${size.name} ${screen.name}`, ".channel__messages");
         if (screen.thread) {
-          await driver.eval(
+          const opened = await driver.eval<boolean>(
             `(() => { const el = document.querySelector(".thread-line"); if (el) el.click(); return !!el; })()`,
           );
+          if (!opened) throw new Error(`${engine} ${size.name} ${screen.name}: no thread line to open`);
           await settleNavigation(driver);
-          await driver.eval(inPage(settleInPage, 800, 15_000));
+          await reachScreen(driver, engine, `${size.name} ${screen.name}`, ".thread-panel__chat");
         }
+        await checkBoot(driver, engine, options);
         const load = await driver.eval<{ loadMs: number | null; fcpMs: number | null; lcpMs: number | null }>(
           inPage(loadMetricsInPage),
         );
         const landmarks = await driver.eval<Record<string, LandmarkMetrics | null>>(inPage(landmarksInPage, LANDMARKS));
+        const probes = await driver.eval<Record<string, ProbeValue>>(inPage(controlsInPage));
         await injectRules(driver, rules);
         const findings = (await driver.eval<Finding[]>("window.geometry.detect()")).map((f) => keyOf(f, size.width));
         const screenshot = await driver.screenshot();
@@ -545,6 +712,7 @@ async function runAppEngine(
           screen: screen.name,
           ...load,
           landmarks,
+          probes,
           findings: findings.sort(),
           screenshot,
         });
@@ -561,8 +729,15 @@ async function runAppEngine(
       await driver.eval(inPage(waitForInPage, ".channel__messages .ac-msg", 15_000));
       await driver.eval(inPage(settleInPage, 800, 15_000));
       const raw = await driver.eval<
-        { error: string } | { deltas: number[]; jumps: number[]; prependFrames: number; reachedTop: boolean }
-      >(inPage(scrollInPage, SCROLL_STEP_PX, SCROLL_FRAMES));
+        | { error: string }
+        | {
+            deltas: number[];
+            jumps: number[];
+            jumpSamples: JumpSample[];
+            prependFrames: number;
+            reachedTop: boolean;
+          }
+      >(inPage(scrollInPage, SCROLL_STEP_PX, SCROLL_FRAMES, JUMP_PX));
       if ("error" in raw) throw new Error(`${engine} scroll: ${raw.error}`);
       scroll.push(summarizeBench(raw));
 
@@ -584,10 +759,11 @@ async function runApp(options: Options, screensDir: string): Promise<Record<stri
   const port = freePort();
   const origin = `http://localhost:${port}`;
   const t = await createTestServer({ webDir: WEB_DIST, signedBlobs: false, env: { PUBLIC_URL: origin } });
+  const boot = bootScript(options);
   const server = Bun.serve({
     port,
     hostname: "127.0.0.1",
-    fetch: (req, srv) => t.realtime.fetch(req, srv, (r) => t.app.fetch(r)),
+    fetch: (req, srv) => t.realtime.fetch(req, srv, (r) => withBootScript(t.app.fetch(r), boot)),
     websocket: t.realtime.websocket,
   });
   try {
@@ -737,12 +913,23 @@ function buildSections(
         return first?.length ? medianSummary(first.map((s) => s.frames)) : undefined;
       }),
     );
+    // The worst frames come from the run with the largest jump, so each line is one real frame a person would see.
+    const worstFrameNotes = options.engines.flatMap((e) => {
+      const runs = app[e]?.bench.scroll ?? [];
+      const worst = runs.reduce<ScrollRun | undefined>(
+        (best, s) => (!best || s.jumpPx > best.jumpPx ? s : best),
+        undefined,
+      );
+      const name = e === "chromium" ? "Chromium" : "WebKitGTK";
+      return (worst?.jumpSamples ?? []).map((sample) => `${name} worst ${formatJumpSample(sample)}`);
+    });
     sections.push({
       title: "Scrolling a long channel (desktop, median of runs)",
       rows: scrollRows,
       notes: [
         "Jump: a visible row that moved beyond what the scroll moved it, in px (the worst frame of the run).",
         "Dropped: frame gaps longer than 20 ms and 33 ms.",
+        ...worstFrameNotes,
       ],
     });
     sections.push({
@@ -753,7 +940,7 @@ function buildSections(
       }),
     });
     for (const { label, rows } of landmarkDiffs) {
-      sections.push({ title: `Landmarks ${label}`, rows });
+      sections.push({ title: `Landmarks and controls ${label}`, rows });
     }
   }
   if (diffs.length > 0) {
@@ -843,11 +1030,10 @@ async function main() {
         const a = at("chromium");
         const b = at("webkit");
         if (!a || !b) continue;
-        const rows = diffElementMetrics(a.landmarks, b.landmarks, TOLERANCE_PX).map((d) => ({
-          metric: d.metric,
-          chromium: d.chromium,
-          webkit: d.webkit,
-        }));
+        const rows: ReportRow[] = [
+          ...diffElementMetrics(a.landmarks, b.landmarks, TOLERANCE_PX),
+          ...diffProbes(a.probes, b.probes, TOLERANCE_PX),
+        ].map((d) => ({ metric: d.metric, chromium: d.chromium, webkit: d.webkit, match: d.match }));
         landmarkDiffs.push({ label: `${size.name} ${screen}`, rows });
       }
     }
@@ -870,6 +1056,7 @@ async function main() {
     `Runs: ${options.runs}`,
     `Theme: ${options.theme}; desktop linux: ${options.desktopLinux ? "yes" : "no"}`,
     "Scrollbars: Chromium runs with `--hide-scrollbars` off, as WebKitGTK has no switch for it.",
+    "Pointer: Chromium reports a fine pointer and hover, as a desktop browser does (`(hover: hover) and (pointer: fine)`).",
   ];
   if (singleEngine(options)) preamble.push("Single-engine run: no comparisons are made.");
   for (const note of Object.values(app ?? {}).flatMap((e) => e.unsized)) preamble.push(note);
