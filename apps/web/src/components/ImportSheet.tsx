@@ -33,12 +33,12 @@ import {
 } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { GuideExtras, GuideInstalls, GuideNotes, GuideWords } from "@/components/AiApps";
 import { HelpLink } from "@/components/HelpLink";
-import { useChoiceSheet } from "@/components/ImportChoice";
+import { type OneAgentSelection, useChoiceSheet } from "@/components/ImportChoice";
 import { ImportFailureNote } from "@/components/ImportFailure";
 import type { ImportFlowState } from "@/components/ImportFlow";
 import { useWhenChanged } from "@/components/when-changed";
@@ -106,18 +106,14 @@ export function useFocusOn<T extends HTMLElement>(
  * The export's other agents once the onboarding's one came (`OneAgentImport`): the app's name as the sheet said it
  * (the export's own name for a file), their names, and the export as read. Null with no others, or past `REST_BYTES`.
  */
-function restOf(
-  flow: ImportFlowState,
-  picked: { chosen: string; others: string[] } | null,
-  app: string,
-): FirstAgentRest | null {
+function restOf(flow: ImportFlowState, others: readonly string[], app: string): FirstAgentRest | null {
   const bundle = flow.planned?.bundle;
-  if (!bundle || !picked || picked.others.length === 0) return null;
+  if (!bundle || others.length === 0) return null;
   if (new Blob([JSON.stringify(bundle)]).size > REST_BYTES) return null;
   const nameOf = new Map(bundle.agents.map((a) => [a.key, a.name]));
   return {
     app: (app || bundle.source.name).slice(0, 60),
-    names: picked.others.map((key) => (nameOf.get(key) ?? key).slice(0, 80)),
+    names: others.map((key) => (nameOf.get(key) ?? key).slice(0, 80)),
     bundle,
   };
 }
@@ -202,22 +198,16 @@ export function ImportSheet({
   const [last, setLast] = useState<ImportSheetKind>("file");
   if (sheet && sheet !== last) setLast(sheet);
   const shown = sheet ?? last;
-  // The onboarding's agent and the others, as the first step picks them: what `onBrought` hands on once it came.
-  const picked = useRef<{ chosen: string; others: string[] } | null>(null);
   const apply = useMutation({
-    mutationFn: () => flow.apply(),
+    mutationFn: (selection?: OneAgentSelection) => flow.apply(undefined, selection?.pick),
     meta: { silent: true },
-    onSuccess: (items) => {
+    onSuccess: (items, selection) => {
       if (!one || items.length === 0) return;
-      one.onBrought(restOf(flow, picked.current, app));
+      one.onBrought(restOf(flow, selection?.others ?? [], app));
     },
   });
   // Choosing what comes, a step at a time, once there is a plan.
   const choice = useChoiceSheet({ flow, todos, apply, onClose, one: Boolean(one) });
-  const chosenOne = choice?.one ?? null;
-  useLayoutEffect(() => {
-    picked.current = chosenOne;
-  }, [chosenOne]);
   const card = shown === "file" ? null : shown;
   const { mcp, method, paths } = useImportMethod(flow, orgId, card, Boolean(one));
   const client = card ? mcpClient(card) : undefined;
