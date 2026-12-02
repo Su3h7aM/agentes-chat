@@ -62,7 +62,6 @@ import {
   type ReactNode,
   type RefObject,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -271,17 +270,24 @@ function CardShell({
   );
 }
 
-/** The clock of a time zone as `language` writes it; none for a zone the browser doesn't know. */
+/** One clock per language and time zone, built once; none for a zone the browser doesn't know. */
+const clocks = new Map<string, Intl.DateTimeFormat | null>();
 function clockIn(language: string, timezone: string | undefined) {
-  try {
-    return new Intl.DateTimeFormat(language, {
-      hour: clockHour(language),
-      minute: "2-digit",
-      ...(timezone ? { timeZone: timezone } : {}),
-    });
-  } catch {
-    return null;
+  const key = `${language}|${timezone ?? ""}`;
+  let clock = clocks.get(key);
+  if (clock === undefined) {
+    try {
+      clock = new Intl.DateTimeFormat(language, {
+        hour: clockHour(language),
+        minute: "2-digit",
+        ...(timezone ? { timeZone: timezone } : {}),
+      });
+    } catch {
+      clock = null;
+    }
+    clocks.set(key, clock);
   }
+  return clock;
 }
 
 /** "Mensagem para Caio": Enter opens the DM (made if new) with the text sent. */
@@ -395,9 +401,7 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
     setRoles.mutate({ userId, roleIds: next }, { onError: (e) => toast.show(errorText(t, e), "error") });
   // The person's own zone (the API falls back to the workspace's).
   const timezone = person?.timezone ?? member?.timezone ?? settings.data?.timezone;
-  const language = i18n.language;
-  const clock = useMemo(() => clockIn(language, timezone), [language, timezone]);
-  const localTime = clock ? clock.format(new Date()) : null;
+  const localTime = clockIn(i18n.language, timezone)?.format(new Date()) ?? null;
   return (
     <CardShell
       sky={<ProfileSky color="sky" person />}
