@@ -2,6 +2,7 @@ import { AGENT_ARROW, CURSOR_FLIP_AT, CURSOR_IDLE_MS, cursorTagLifts, glideMs } 
 import type { Peer, PeerUser } from "@agenteschat/live/awareness";
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef } from "react";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useLatest } from "./latest";
 import { PeerFace, peerWorking, usePeerLook } from "./peers";
 
 /**
@@ -38,8 +39,7 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
   /** Where it is now, in the editor's units (mid-glide too). */
   const now = useRef<CursorPoint | null>(null);
   const gliding = useRef(false);
-  const project = useRef(toScreen);
-  project.current = toScreen;
+  const project = useLatest(toScreen);
 
   const place = (p: CursorPoint) => {
     now.current = p;
@@ -70,10 +70,8 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
     const to = { x, y };
     node.classList.remove("is-idle", "is-quiet");
     edges(to);
-    const timers = [
-      setTimeout(() => node.classList.add("is-quiet"), CURSOR_TAG_MS),
-      setTimeout(() => node.classList.add("is-idle"), CURSOR_IDLE_MS),
-    ];
+    const quiet = setTimeout(() => node.classList.add("is-quiet"), CURSOR_TAG_MS);
+    const idle = setTimeout(() => node.classList.add("is-idle"), CURSOR_IDLE_MS);
     const from = now.current;
     let frame = 0;
     if (!from || reduced) {
@@ -98,7 +96,8 @@ export function PeerCursor({ user, at, toScreen = identity, working = false }: P
     return () => {
       cancelAnimationFrame(frame);
       gliding.current = false;
-      for (const id of timers) clearTimeout(id);
+      clearTimeout(quiet);
+      clearTimeout(idle);
     };
   }, [x, y, reduced]);
 

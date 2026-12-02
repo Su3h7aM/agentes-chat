@@ -163,7 +163,11 @@ function PdfPage({
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [near, setNear] = useState(n <= 2);
-  const [drag, setDrag] = useState<{ from: { x: number; y: number }; to: { x: number; y: number } } | null>(null);
+  const [drag, setDrag] = useState<{
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+    rect: DOMRect;
+  } | null>(null);
 
   // Read once it first comes near.
   useEffect(() => {
@@ -218,17 +222,16 @@ function PdfPage({
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (marks.tool !== "comment" || e.button !== 0) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ from: { x: e.clientX, y: e.clientY }, to: { x: e.clientX, y: e.clientY } });
+    const rect = e.currentTarget.getBoundingClientRect();
+    setDrag({ from: { x: e.clientX, y: e.clientY }, to: { x: e.clientX, y: e.clientY }, rect });
   };
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
-    const r = box.current?.getBoundingClientRect();
-    const mark = r ? markOf(drag.from, { x: e.clientX, y: e.clientY }, r) : null;
+    const mark = markOf(drag.from, { x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect());
     setDrag(null);
     if (mark && canvas.current) onMark(mark, n, canvas.current);
   };
-  const r = drag ? box.current?.getBoundingClientRect() : null;
-  const dragging = drag && r ? markOf(drag.from, drag.to, r) : null;
+  const dragging = drag ? markOf(drag.from, drag.to, drag.rect) : null;
   const draftHere = marks.draft && marks.draftPage === n ? marks.draft : null;
 
   return (
@@ -243,7 +246,10 @@ function PdfPage({
       role="group"
       aria-label={t("files.comments.page", { page: n })}
       onPointerDown={onPointerDown}
-      onPointerMove={(e) => drag && setDrag({ from: drag.from, to: { x: e.clientX, y: e.clientY } })}
+      onPointerMove={(e) =>
+        drag &&
+        setDrag({ from: drag.from, to: { x: e.clientX, y: e.clientY }, rect: e.currentTarget.getBoundingClientRect() })
+      }
       onPointerUp={onPointerUp}
       onPointerCancel={() => setDrag(null)}
     >
