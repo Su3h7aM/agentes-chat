@@ -183,11 +183,7 @@ export function AgentStep({
     if (agent) return agent;
     if (!name.trim() || !does.trim()) return null;
     setMaking(true);
-    try {
-      return await onCreate({ name: name.trim(), does: does.trim(), apps: [] });
-    } finally {
-      setMaking(false);
-    }
+    return onCreate({ name: name.trim(), does: does.trim(), apps: [] }).finally(() => setMaking(false));
   };
   const connect = async (app: AreaApp) => {
     if (!(await ensureAgent())) return;
