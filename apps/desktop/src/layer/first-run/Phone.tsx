@@ -46,27 +46,29 @@ export function Phone({ onDone }: { onDone: () => void }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the code again
   useEffect(() => {
     let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = () =>
-      void host.phoneLink().then(
-        (next) => {
-          if (!live) return;
-          setLink(next);
-          setFailed(false);
-          timer = setTimeout(ask, phoneLinkRefreshMs(next.expiresIn));
-        },
-        () => {
-          if (!live) return;
-          setLink(null);
-          setFailed(true);
-        },
-      );
-    ask();
+    void host.phoneLink().then(
+      (next) => {
+        if (!live) return;
+        setLink(next);
+        setFailed(false);
+      },
+      () => {
+        if (!live) return;
+        setLink(null);
+        setFailed(true);
+      },
+    );
     return () => {
       live = false;
-      clearTimeout(timer);
     };
   }, [host, round]);
+
+  // The code is asked for again before it expires.
+  useEffect(() => {
+    if (!link) return;
+    const timer = setTimeout(() => setRound((r) => r + 1), phoneLinkRefreshMs(link.expiresIn));
+    return () => clearTimeout(timer);
+  }, [link]);
 
   useEffect(() => {
     if (!copied) return;

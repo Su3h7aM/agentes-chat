@@ -13,7 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot } from "../../app";
 import { homeServer, serverName } from "../../control/server";
 import { type Home, orgName, pairedHomes } from "../../control/store";
-import { type UpdateCheck, useLocalServer, useUpdateCheck } from "../../hooks";
+import { type UpdateCheck, useLatest, useLocalServer, useUpdateCheck } from "../../hooks";
 import type { LayerSection, LayerState } from "../../host/types";
 import { type Essentials, useEssentials } from "../../ui/essentials";
 import { HeadActions, hintFor } from "../../ui/settings";
@@ -108,23 +108,34 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
 
   // Shown again, maybe on another section or row (the site's rows, the popover's menu).
   const firstShown = useRef(shownAt);
-  const again = useRef(() => {});
-  again.current = () => {
+  const again = useLatest(() => {
     setAsked({ section, focus });
     setPicked(null);
     void update.check();
     readCurrent();
     essentials.reread();
-  };
+  });
   useEffect(() => {
     if (shownAt === undefined || shownAt === firstShown.current) return;
     firstShown.current = shownAt;
     again.current();
-  }, [shownAt]);
+  }, [shownAt, again]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: again when the server here's address moves, or it leaves
   useEffect(readCurrent, [local.run, local.publicUrl]);
 
   // The asked row, brought into view once its section drew it. No ring: a ring is for keyboard focus alone.
+  // The row found is marked a moment.
+  const [marked, setMarked] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!marked) return;
+    marked.setAttribute("data-focused", "");
+    const unmark = setTimeout(() => marked.removeAttribute("data-focused"), 2000);
+    return () => {
+      clearTimeout(unmark);
+      marked.removeAttribute("data-focused");
+    };
+  }, [marked]);
+
   const askedFocus = picked ? undefined : asked.focus;
   const pageRef = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: again once another section drew its rows
@@ -144,6 +155,7 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
       if (!el) return;
       const center = () => el.scrollIntoView?.({ block: "center" });
       center();
+      setMarked(el);
       // Rows the host answers later (the server here, the workspaces, the versions) move it, above it or by changing
       // how far the page scrolls: it stays centred while the page settles, until the person scrolls, presses or types.
       if (!pageRef.current || typeof ResizeObserver === "undefined") return;

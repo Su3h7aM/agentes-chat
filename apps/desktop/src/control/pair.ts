@@ -81,7 +81,8 @@ export function nextOffer(
 ) {
   if (!before || !snap.loaded || snap.homes.some((h) => h.running && !h.status)) return null;
   const had = signedIn(before);
-  return unpairedWorkspaces(list, snap).find((t) => !had.has(targetKey(t)) && !offered.includes(targetKey(t))) ?? null;
+  const done = new Set(offered);
+  return unpairedWorkspaces(list, snap).find((t) => !had.has(targetKey(t)) && !done.has(targetKey(t))) ?? null;
 }
 
 /**

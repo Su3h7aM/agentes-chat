@@ -8,7 +8,7 @@
  * what is wrong with it, inline. The app never carries Tailscale itself.
  */
 import { Button, Field, Icon, Input, PixelSpinner, Radio, RadioGroup } from "@agenteschat/ui";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import {
@@ -20,6 +20,7 @@ import {
   tunnelTarget,
 } from "../control/local-server";
 import type { Platform } from "../control/platform";
+import { useLatest } from "../hooks";
 import { BrandFace, CommandCopy } from "./bits";
 import { ServerTile } from "./here";
 import { TAILSCALE_MARK } from "./tailscale-mark";
@@ -81,7 +82,9 @@ export function ReachWayPicker({
   const { t } = useTranslation();
   // The address typed so far stays when the person looks at Tailscale's row and comes back.
   const typed = useRef(value.kind === "address" ? value.url : "");
-  if (value.kind === "address") typed.current = value.url;
+  useLayoutEffect(() => {
+    if (value.kind === "address") typed.current = value.url;
+  }, [value]);
   const field = useRef<HTMLInputElement>(null);
   // Picked by the person (not how the screen opened): the field takes the keyboard.
   const picked = useRef(false);
@@ -170,15 +173,12 @@ function TailscalePart({
   const host = useHost();
   const [now, setNow] = useState<Tailnet | null>(tailnet);
   // The newest read, for the timer (which starts again only when Tailscale turns on or off, not at every read).
-  const latest = useRef(now);
-  latest.current = now;
+  const latest = useLatest(now);
   // Its download page was opened: the person is installing it.
   const [fetching, setFetching] = useState(false);
   // The newest callbacks, for the timer that reads it.
-  const ready = useRef(onReady);
-  ready.current = onReady;
-  const told = useRef(onTailnet);
-  told.current = onTailnet;
+  const ready = useLatest(onReady);
+  const told = useLatest(onTailnet);
   // A newer read from the screen around it wins over the picker's own.
   useEffect(() => {
     if (tailnet) setNow(tailnet);
@@ -207,7 +207,7 @@ function TailscalePart({
       live = false;
       clearInterval(timer);
     };
-  }, [host, on]);
+  }, [host, on, latest, ready, told]);
 
   if (!now)
     return (

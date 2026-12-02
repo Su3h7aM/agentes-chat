@@ -15,7 +15,7 @@ import {
   startCursor,
 } from "../../control/activity";
 import { orgName, pairedHomes } from "../../control/store";
-import { agentOf, useAppInfo } from "../../hooks";
+import { agentOf, useAppInfo, useLatest } from "../../hooks";
 import { desktopStrings, systemLocale } from "../../i18n";
 import { mountReportPanel } from "../../report/panel";
 import { computerReport } from "../../report/report";
@@ -49,23 +49,29 @@ export function Activity() {
       const gen = ++generation.current;
       setLoading(true);
       setReplacing(!append);
-      const ids = homesToFetch(from);
-      const pages: HomePage[] = await Promise.all(
-        ids.map(async (homeId) => {
-          try {
-            const res = await store.request(homeId, { type: "activity", before: from[homeId]?.before, limit: PAGE });
-            return { homeId, entries: res.entries, more: res.more };
-          } catch {
-            return { homeId, entries: [], more: false };
-          }
-        }),
-      );
-      if (gen !== generation.current) return;
-      const merged = mergePages(pages, from, PAGE);
-      setEntries((prev) => (append ? [...prev, ...merged.entries] : merged.entries));
-      setCursor(merged.cursor);
-      setLoading(false);
-      setReplacing(false);
+      try {
+        const ids = homesToFetch(from);
+        const pages: HomePage[] = await Promise.all(
+          ids.map(async (homeId) => {
+            try {
+              const res = await store.request(homeId, { type: "activity", before: from[homeId]?.before, limit: PAGE });
+              return { homeId, entries: res.entries, more: res.more };
+            } catch {
+              return { homeId, entries: [], more: false };
+            }
+          }),
+        );
+        if (gen !== generation.current) return;
+        const merged = mergePages(pages, from, PAGE);
+        setEntries((prev) => (append ? [...prev, ...merged.entries] : merged.entries));
+        setCursor(merged.cursor);
+      } finally {
+        // A newer page's load owns the flags now.
+        if (gen === generation.current) {
+          setLoading(false);
+          setReplacing(false);
+        }
+      }
     },
     [store],
   );
@@ -200,8 +206,7 @@ function ComputerReport({ homeId, onClose }: { homeId: string; onClose: () => vo
   const { i18n } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   // Live activity redraws the page: the panel stays as it is (with what was typed) until it closes.
-  const close = useRef(onClose);
-  close.current = onClose;
+  const close = useLatest(onClose);
   useEffect(() => {
     const el = host.current;
     if (!el || !info) return;
@@ -234,7 +239,7 @@ function ComputerReport({ homeId, onClose }: { homeId: string; onClose: () => vo
       live = false;
       unmount();
     };
-  }, [store, app, homeId, info, i18n.language]);
+  }, [store, app, homeId, info, i18n.language, close]);
   return <div className="dk-report-scrim" ref={host} />;
 }
 

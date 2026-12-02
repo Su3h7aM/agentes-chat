@@ -57,7 +57,16 @@ import { type Home, isIncompatible, isRefusedHome, orgName, pairedHomes } from "
 import { answerThisMac, type PrefsTab, whenHostHomeReady } from "../control/this-mac";
 import { isOnline, macStateOf, trayStateOf } from "../control/tray";
 import { AUTO_UPDATE_PREF, autoUpdateOn, installNight } from "../control/version";
-import { agentOf, readPref, useLocalServer, useOnShown, usePending, useUpdateCheck, writePref } from "../hooks";
+import {
+  agentOf,
+  readPref,
+  useLatest,
+  useLocalServer,
+  useOnShown,
+  usePending,
+  useUpdateCheck,
+  writePref,
+} from "../hooks";
 import type { BadgeCounts } from "../host/types";
 import { settingsRouteOf } from "../layer/routes";
 import { AgentFace, Banner, MenuRow, OrgTile } from "../ui/bits";
@@ -100,8 +109,7 @@ export function Popover() {
   const allPaused = pausedHomes.length === homes.length;
   const allOffline = homes.length > 0 && homes.every((h) => !isOnline(h));
   const jobs = homes.flatMap((h) => h.jobs);
-  const runningJobs = useRef(0);
-  runningJobs.current = jobs.length;
+  const runningJobs = useLatest(jobs.length);
   const requests = homes.flatMap((h) => h.requests.map((r) => ({ home: h, request: r })));
   const picks = homes.filter((h) => h.pick);
   const incompatible = snap.homes.some(isIncompatible);
@@ -111,8 +119,7 @@ export function Popover() {
   const [list, setList] = useState<ServerList>({ current: null, servers: [] });
   const [counts, setCounts] = useState<BadgeCounts>({ waiting: 0, unread: 0 });
   const local = useLocalServer();
-  const localRuns = useRef(false);
-  localRuns.current = local.run;
+  const localRuns = useLatest(local.run);
   const current = list.current;
   const readList = () =>
     void host
@@ -421,7 +428,7 @@ export function Popover() {
           void host.showWindow("popover").catch(() => {});
         }
       }),
-    [host, t],
+    [host, t, runningJobs, localRuns],
   );
 
   /** Asks first only while agents work here or agentes.chat runs here; otherwise quits at once, like any app. */
@@ -516,7 +523,9 @@ export function Popover() {
   };
   const resume = () => void run("resume", doResume);
   const reconnect = () => void run("reconnect", doReconnect);
-  pauseRef.current = (choice) => (choice === "resume" ? resume() : void doPause(choice));
+  useLayoutEffect(() => {
+    pauseRef.current = (choice) => (choice === "resume" ? resume() : void doPause(choice));
+  });
   const plusHour = async () => {
     if (!pause) return;
     const request = { type: "pause", until: extendPause(pause) } as const;
