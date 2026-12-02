@@ -3,7 +3,7 @@ import { ANSWER_POLL_MS } from "@agenteschat/client/lib/join-requests";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { signInOneTime } from "@/lib/auth";
@@ -42,6 +42,13 @@ export function AskWaiting({ asked }: { asked: Asked }) {
   const session = useSession();
   const gate = useOrgGate();
   const focused = useIsFocused();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const started = useRef(false);
   const opened = useRef(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -77,16 +84,17 @@ export function AskWaiting({ asked }: { asked: Asked }) {
   const got = claim.data;
 
   /** Approved: "Aprovado" for a moment while the one-time sign-in goes through, then the session. */
-  const enter = async (orgId: string, signIn: string) => {
+  const enter = useEffectEvent(async (orgId: string, signIn: string) => {
     if (started.current) return;
     started.current = true;
     const [ok] = await Promise.all([signInOneTime(signIn), pause(ENTER_MOMENT_MS)]);
+    if (!mounted.current) return;
     if (!ok) return setAnswer({ state: "signIn", orgId });
     rememberSignIn("email");
     void writeValue(LAST_EMAIL, asked.email);
     setSignedIn(true);
     await session.refresh().catch(() => {});
-  };
+  });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: each answer once; signing in starts on the first
   useEffect(() => {
@@ -117,6 +125,7 @@ export function AskWaiting({ asked }: { asked: Asked }) {
     if (!arrived || !orgId || opened.current) return;
     opened.current = true;
     void qc.invalidateQueries({ queryKey: keys.me }).then(() => {
+      if (!mounted.current) return;
       gate.choose(orgId);
       void arriveIn(api, orgId);
     });
