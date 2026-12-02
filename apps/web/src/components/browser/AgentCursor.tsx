@@ -62,6 +62,10 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     if (!pointer) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let frame = 0;
+    const later = (run: () => void, ms: number) => {
+      const id = setTimeout(run, ms);
+      timers.push(id);
+    };
     const cleanup = () => {
       cancelAnimationFrame(frame);
       for (const id of timers) clearTimeout(id);
@@ -80,16 +84,16 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     const arrived = () => {
       place(to);
       const ring = (delay: number) =>
-        timers.push(setTimeout(() => setRings((r) => [...r, { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]), delay));
+        later(() => setRings((r) => [...r, { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]), delay);
       if (pointer.act === "click" || pointer.act === "double") {
         ring(0);
         setLook((l) => ({ ...l, press: true }));
-        timers.push(setTimeout(() => setLook((l) => ({ ...l, press: false })), 140));
+        later(() => setLook((l) => ({ ...l, press: false })), 140);
       }
       if (pointer.act === "double") ring(150);
       // While the keys go in only the avatar stays, off the field's text.
       if (pointer.act === "type") setLook((l) => ({ ...l, quiet: true }));
-      timers.push(setTimeout(() => setLook((l) => ({ ...l, idle: true })), CURSOR_IDLE_MS));
+      later(() => setLook((l) => ({ ...l, idle: true })), CURSOR_IDLE_MS);
     };
     const ms = glideMs(Math.hypot(to.x - from.x, (to.y - from.y) * ratio));
     if (reduced) arrived();
