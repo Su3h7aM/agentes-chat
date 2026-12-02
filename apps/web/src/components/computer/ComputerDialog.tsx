@@ -213,30 +213,13 @@ export function ComputerDialog({
   const view = useAgentComputer(agent, { poll: open ? poll : false, runs: true, wake: true });
   const surface = view.facts ? surfaceOf(view.facts) : null;
   useEffect(() => setPoll(surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS), [surface]);
-  // The head's slots in the window, the dock's in full screen: each view says its line and actions in one of them.
-  const [headSub, setHeadSub] = useState<HTMLElement | null>(null);
-  const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
-  const [dockSub, setDockSub] = useState<HTMLElement | null>(null);
-  const [dockActs, setDockActs] = useState<HTMLElement | null>(null);
-  const [foot, setFoot] = useState<HTMLElement | null>(null);
-  const [full, setFullNow] = useState(Boolean(start?.full));
-  const from = start?.from ?? null;
-  const setFull = useCallback(
-    (next: boolean) => {
-      if (next) morph("open", () => setFullNow(true));
-      // Grown out of a card: back into it, the dialog gone and the person's control where it was.
-      else if (from?.isConnected)
-        morph("shrink", onClose, {
-          before: () => markFrom(from, "behind"),
-          after: () => markFrom(from, "frame"),
-          done: () => markFrom(from, null),
-        });
-      else morph("close", () => setFullNow(false));
-    },
-    [from, onClose],
-  );
-  const [dismissAsk, setDismissAsk] = useState<(() => void) | null>(null);
-  const setAsk = useCallback((dismiss: (() => void) | null) => setDismissAsk(() => dismiss), []);
+  const [sub, setSub] = useState<HTMLElement | null>(null);
+  const [acts, setActs] = useState<HTMLElement | null>(null);
+  const [full, setFull] = useState(false);
+  const dismissAsk = useRef<(() => void) | null>(null);
+  const setAsk = useCallback((dismiss: (() => void) | null) => {
+    dismissAsk.current = dismiss;
+  }, []);
   const picture = useRef<KeptPicture | null>(null);
   // Its shared place says so wherever the dialog names whose computer it is.
   const name = useSeat(agent.id) ? t("rightHand.sharedName", { name: agent.name }) : agent.name;
@@ -301,7 +284,10 @@ export function ComputerDialog({
         } else if (full) {
           e.preventDefault();
           setFull(false);
-        }
+        } else if (dismissAsk.current) {
+          e.preventDefault();
+          dismissAsk.current();
+        } else if (mine) e.preventDefault();
       }}
     >
       <SkyStrip className="cmp-strip" color={color} muted={mine} moving={working && !mine} />
