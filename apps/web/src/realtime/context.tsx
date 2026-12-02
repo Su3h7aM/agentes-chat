@@ -119,10 +119,12 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -614,25 +616,47 @@ export function RealtimeProvider({
   const api = useApi();
   const toast = useToast();
   const { t, i18n } = useTranslation();
-  const streams = useMemo(() => createStreamsStore(), []);
+  const { connection, streams } = useMemo(
+    () => ({
+      streams: createStreamsStore(),
+      connection: new RealtimeConnection({
+        url: realtimeUrl(window.location, orgId),
+        createSocket,
+        // A background tab's lost socket comes back slowly (`checkAlive` on showing times it again): the old tabs a
+        // restart dropped don't all dial at once, and they still get their notifications within a minute.
+        hidden: () => document.visibilityState === "hidden",
+        // Spread out in a browser; in React's act() environment (tests), like the frames, at once: catch-ups, and
+        // reconnects within half a second.
+        ...(batchFrames() ? {} : { catchUpSpreadMs: 0, backoffMs: [500] }),
+      }),
+    }),
+    [orgId, createSocket],
+  );
   // Questions agents asked that are still out, as the server lists them with the active runs.
   useEffect(() => consultSeeds.subscribe(streams.reconcileConsults), [streams]);
-  const [connection, setConnection] = useState<RealtimeConnection | null>(null);
-  // Latest `t` without reconnecting when the language changes.
-  const tRef = useLatest(t);
+  const showDesktopNotice = useEffectEvent(
+    (orgId: string, event: Parameters<typeof desktopNotice>[2], agentName: (id: string) => string | undefined) => {
+      const notice = desktopNotice(t, orgId, event, agentName);
+      if (notice)
+        void thisMac
+          .notify(
+            notice.title,
+            notice.body,
+            notice.path,
+            notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
+          )
+          .catch(() => {});
+    },
+  );
+  const showDroppedVoice = useEffectEvent((dropped: VoiceDroppedEvent) => {
+    toast.show(t(dropped.reason === "silent" ? "voice.notUnderstood" : "voice.refused"), "error");
+  });
+  const showBudget = useEffectEvent((event: BudgetEvent, agentName: string) => {
+    toast.show(budgetAlert(t, i18n.language, event, agentName), "error");
+  });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one socket per org; toast and language are read live
   useEffect(() => {
-    const conn = new RealtimeConnection({
-      url: realtimeUrl(window.location, orgId),
-      createSocket,
-      // A background tab's lost socket comes back slowly (`checkAlive` on showing times it again): the old tabs a
-      // restart dropped don't all dial at once, and they still get their notifications within a minute.
-      hidden: () => document.visibilityState === "hidden",
-      // Spread out in a browser; in React's act() environment (tests), like the frames, at once: catch-ups, and
-      // reconnects within half a second.
-      ...(batchFrames() ? {} : { catchUpSpreadMs: 0, backoffMs: [500] }),
-    });
+    const conn = connection;
     // A reconnect is often a deploy: is this tab still on the app the server serves?
     const offReconnect = conn.onReconnect(() => {
       void checkAppVersion();
@@ -708,16 +732,7 @@ export function RealtimeProvider({
         inDesktopApp()
       ) {
         const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
-        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName);
-        if (notice)
-          void thisMac
-            .notify(
-              notice.title,
-              notice.body,
-              notice.path,
-              notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
-            )
-            .catch(() => {});
+        showDesktopNotice(orgId, event.notification, agentName);
       }
       // A mission waits for me (a decision, a review, an approval): the lists and the sidebar's count.
       if (event.type.startsWith("mission.") && "missionId" in event && typeof event.missionId === "string") {
@@ -753,12 +768,12 @@ export function RealtimeProvider({
       if (event.type === "voice.dropped" && "clientId" in event) {
         const dropped = event as VoiceDroppedEvent;
         dropLocalVoice(qc, orgId, dropped.channelId, dropped.clientId);
-        toast.show(tRef.current(dropped.reason === "silent" ? "voice.notUnderstood" : "voice.refused"), "error");
+        showDroppedVoice(dropped);
       }
       if ((event.type === "budget.warning" || event.type === "budget.exhausted") && "agentId" in event) {
         const budgetEvent = event as BudgetEvent;
         const agent = qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === budgetEvent.agentId);
-        toast.show(budgetAlert(tRef.current, i18n.language, budgetEvent, agent?.name ?? ""), "error");
+        showBudget(budgetEvent, agent?.name ?? "");
         void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, budgetEvent.agentId) });
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
@@ -768,7 +783,6 @@ export function RealtimeProvider({
       if (code === "membership_revoked") void qc.invalidateQueries({ queryKey: keys.me });
     });
     conn.start();
-    setConnection(conn);
     // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
     // reconnect still waiting dials within the first step).
     const wake = () => {
@@ -787,9 +801,8 @@ export function RealtimeProvider({
       offUser();
       offError();
       conn.stop();
-      setConnection(null);
     };
-  }, [orgId, createSocket, qc]);
+  }, [connection, orgId, qc, streams]);
 
   // Resync what the server never confirmed instead of spinning forever. Paused while the tab is hidden
   // (the resync on return to a visible tab in `useChannelRealtime` covers the gap).
@@ -817,7 +830,7 @@ export function RealtimeProvider({
   // What I sent while the connection was down (or the server restarting) goes out once it's back, whatever page
   // is open. One the server then refuses is said here, since its conversation may not be on screen.
   useSendWaiting(orgId, connection, (error) =>
-    toast.show(knownErrorText(tRef.current, error) ?? tRef.current("channel.sendFailed"), "error"),
+    toast.show(knownErrorText(t, error) ?? t("channel.sendFailed"), "error"),
   );
 
   // Stable across the layout's re-renders (every navigation): only a new socket changes it.
@@ -844,8 +857,9 @@ export async function reconcileChannelRuns(
   channelId: string,
   runIds?: string[],
 ): Promise<boolean> {
+  const wanted = runIds && new Set(runIds);
   const live = runsInChannel(store.get().streams, channelId).filter(
-    (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
+    (r) => !r.provisional && r.status !== "failed" && (!wanted || wanted.has(r.runId)),
   );
   const askedAt = Date.now();
   const active = await api.agents.activeRuns(orgId, channelId).catch(() => undefined);
@@ -864,7 +878,8 @@ export async function reconcileChannelRuns(
         active,
       );
     else store.reconcile(channelId, active, askedAt);
-    return live.some((r) => !active.some((a) => a.runId === r.runId));
+    const activeIds = new Set(active.map((run) => run.runId));
+    return live.some((r) => !activeIds.has(r.runId));
   }
   // No endpoint yet: ask about each live run.
   let dropped = false;
@@ -1178,6 +1193,18 @@ function shallowEqual(a: unknown, b: unknown): boolean {
   return ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && Object.is(ra[k], rb[k]));
 }
 
+function liveSnapshot<T>(store: StreamsStore, select: (state: LiveState) => T, isEqual: (a: T, b: T) => boolean) {
+  let previous: { state: LiveState; value: T } | undefined;
+  return () => {
+    const state = store.get();
+    if (previous?.state === state) return previous.value;
+    const next = select(state);
+    const value = previous && isEqual(previous.value, next) ? previous.value : next;
+    previous = { state, value };
+    return value;
+  };
+}
+
 /**
  * Subscribes to a slice of the live store; re-renders only when that slice
  * changes (`isEqual`), so a streaming delta re-renders the streaming row, not
@@ -1188,45 +1215,20 @@ function shallowEqual(a: unknown, b: unknown): boolean {
  */
 export function useLive<T>(
   select: (state: LiveState) => T,
-  isEqual: (a: T, b: T) => boolean = Object.is,
+  isEqual: (a: T, b: T) => boolean = shallowEqual,
   topics?: LiveTopic[],
 ): T {
   // Outside the org shell (a lone component in a test, the gallery): a quiet, empty store.
   const store = useContext(RealtimeContext)?.streams ?? quietStore();
-  const selectRef = useLatest(select);
-  const [value, setValue] = useState(() => select(store.get()));
-  const valueRef = useRef(value);
   // A new array each render would resubscribe: subscribe by its joined key.
   const topicKey = topics?.join("\0");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the selector and isEqual are read through refs
-  useEffect(() => {
-    const check = () => {
-      const next = selectRef.current(store.get());
-      if (!isEqual(valueRef.current, next)) {
-        valueRef.current = next;
-        setValue(() => next);
-      }
-    };
-    check();
-    const unsubscribe = store.subscribe(
-      check,
-      topicKey === undefined ? undefined : topicKey.length === 0 ? [] : topicKey.split("\0"),
-    );
-    return () => {
-      unsubscribe();
-    };
-  }, [store, topicKey, selectRef]);
-  // The selector may read the component's own state (which runs a channel shows): a render checks again.
-  // A selector that builds a new list or object each call (`runsInChannel`) would set it on every render
-  // and never stop: one with the same items counts as unchanged here.
-  useEffect(() => {
-    const next = selectRef.current(store.get());
-    if (!isEqual(valueRef.current, next) && !shallowEqual(valueRef.current, next)) {
-      valueRef.current = next;
-      setValue(() => next);
-    }
-  });
-  return value;
+  const subscribe = useCallback(
+    (check: () => void) =>
+      store.subscribe(check, topicKey === undefined ? undefined : topicKey ? topicKey.split("\0") : []),
+    [store, topicKey],
+  );
+  const getSnapshot = useMemo(() => liveSnapshot(store, select, isEqual), [store, select, isEqual]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 export function useStreams<T>(
@@ -1310,6 +1312,11 @@ const EMPTY_LIVE: BrowserLiveState = {
 export function useBrowserLive(agentId: string, enabled = true, maxFps?: number) {
   const { connection } = useRealtime();
   const [state, setState] = useState<BrowserLiveState>(EMPTY_LIVE);
+  const [watch, setWatch] = useState({ connection, agentId, enabled });
+  if (watch.connection !== connection || watch.agentId !== agentId || watch.enabled !== enabled) {
+    setWatch({ connection, agentId, enabled });
+    setState(EMPTY_LIVE);
+  }
   const liveRef = useRef<ReturnType<typeof createBrowserLiveConnection> | null>(null);
   // Where the page's selection goes after the person's copy keys (`nextCopy`).
   const copies = useRef<CopySlot["current"]>(null);
@@ -1320,7 +1327,6 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number)
   }, [maxFps]);
   useEffect(() => {
     if (!connection || !enabled) return;
-    setState(EMPTY_LIVE);
     const live = createBrowserLiveConnection({
       send: (frame) => connection.sendBrowserFrame(frame),
       // Shared per socket: the card, the bar and the full view of one agent are one watch.
@@ -1381,8 +1387,17 @@ export function useDesktopPointer(agentId: string, enabled = true) {
   const { connection } = useRealtime();
   const shared = useSeat(agentId) !== undefined;
   const [pointer, setPointer] = useState<BrowserLiveState["pointer"]>(null);
-  useEffect(() => {
+  const [watch, setWatch] = useState({ connection, agentId, enabled, shared });
+  if (
+    watch.connection !== connection ||
+    watch.agentId !== agentId ||
+    watch.enabled !== enabled ||
+    watch.shared !== shared
+  ) {
+    setWatch({ connection, agentId, enabled, shared });
     setPointer(null);
+  }
+  useEffect(() => {
     if (!connection || !enabled) return;
     return connection.onUserEvent((event) => {
       const to = desktopPointerOf(event, agentId, shared);
@@ -1397,11 +1412,7 @@ export const useRealtimeConnection = () => useRealtime().connection;
 
 export function useConnectionStatus(): ConnectionStatus {
   const { connection } = useRealtime();
-  const [status, setStatus] = useState<ConnectionStatus>(connection?.status ?? "idle");
-  useEffect(() => {
-    if (!connection) return;
-    setStatus(connection.status);
-    return connection.onStatus(setStatus);
-  }, [connection]);
-  return status;
+  const subscribe = useCallback((check: () => void) => connection?.onStatus(check) ?? (() => {}), [connection]);
+  const getSnapshot = () => connection?.status ?? "idle";
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

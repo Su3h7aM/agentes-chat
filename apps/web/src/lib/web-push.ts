@@ -423,8 +423,7 @@ export async function sweepStalePushes(api: ApiClient): Promise<void> {
     const worker = await pushWorker();
     if (!worker) return;
     const batches = staleBatches(await askShownTags(worker));
-    const stale: string[] = [];
-    for (const batch of batches) stale.push(...(await api.push.stale(batch)));
+    const stale = (await Promise.all(batches.map((batch) => api.push.stale(batch)))).flat();
     const tags = [...new Set(stale.filter(isNotificationTag))];
     if (tags.length > 0) worker.postMessage({ type: PUSH_CLEAR_MESSAGE, tags });
   } catch {

@@ -1,7 +1,7 @@
 /** The ghost of a panel that just closed, while it plays its exit; a panel opening in the same commit takes it away. */
 let leaving: (() => void) | null = null;
 /** What that ghost is a copy of. */
-let leftFrom: readonly Element[] = [];
+let leftFrom: ReadonlySet<Element> = new Set();
 
 /**
  * Plays an element's exit after React removed it: a lifeless copy (inert, no handlers) takes its place where it was
@@ -42,7 +42,7 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
   };
   if (moving.length === 0) return done();
   leaving = done;
-  leftFrom = live;
+  leftFrom = new Set(live);
   // The longest exit is --dur-base (180ms); a hidden copy (a phone's scrim) never fires animationend.
   setTimeout(done, 400);
   queueMicrotask(() => {
@@ -57,7 +57,7 @@ export function leaveAnimated(nodes: (Element | null | undefined)[]) {
  */
 export function takeOverLeaving(nodes: (Element | null | undefined)[] = []): boolean {
   if (!leaving) return false;
-  const self = nodes.some((n) => n && leftFrom.includes(n));
+  const self = nodes.some((n) => n && leftFrom.has(n));
   leaving();
   return !self;
 }

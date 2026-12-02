@@ -32,7 +32,12 @@ function returnCode(
  * (`/?mail=failed`). Takes only its own parameters out of the address.
  */
 export function showReturnNotices(t: TFunction, show: ToastStore["show"], location: Location = window.location) {
-  const url = new URL(location.href);
+  let url: URL;
+  try {
+    url = new URL(location.href);
+  } catch {
+    return;
+  }
   showNoticesIn(t, show, url);
   const next = url.pathname + url.search + url.hash;
   if (next !== location.pathname + location.search + location.hash) window.history.replaceState(null, "", next);

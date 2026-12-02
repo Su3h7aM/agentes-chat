@@ -1,5 +1,5 @@
 import type { ApiRule, ProposedRoutine } from "@agenteschat/client";
-import { clockHour, formatWallTime, joinNames, toYmd } from "@agenteschat/client/lib/format";
+import { clockHour, dateFormat, formatWallTime, joinNames, toYmd } from "@agenteschat/client/lib/format";
 import { timezoneName } from "@agenteschat/client/lib/routines";
 import type { RecurrenceLabels } from "@agenteschat/ui";
 import {
@@ -165,23 +165,16 @@ export function ruleSentence(
 
 /** The next occurrences, formatted ("seg, 20 out · 09:00"), in the rule's zone. */
 export function upcomingLabels(locale: string, rule: RecurrenceRule, from = new Date(), n = 3) {
-  return nextOccurrences(rule, from, n).map((d) => {
-    const date = new Intl.DateTimeFormat(locale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: rule.timezone,
-    })
-      .format(d)
-      .replace(/\./g, "")
-      .replace(/ de /g, " ");
-    const time = new Intl.DateTimeFormat(locale, {
-      hour: clockHour(locale),
-      minute: "2-digit",
-      timeZone: rule.timezone,
-    }).format(d);
-    return `${date} · ${time}`;
+  const occurrences = nextOccurrences(rule, from, n);
+  if (occurrences.length === 0) return [];
+  const date = dateFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: rule.timezone,
   });
+  const time = dateFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone: rule.timezone });
+  return occurrences.map((d) => `${date.format(d).replace(/\./g, "").replace(/ de /g, " ")} · ${time.format(d)}`);
 }
 
 // ── The backend's rule ⇄ the picker's ───────────────────────────────────────
