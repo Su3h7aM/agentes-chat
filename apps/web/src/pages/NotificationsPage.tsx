@@ -1572,7 +1572,9 @@ export function NotificationsPage({
 
   // J/K (and arrows) move, E done, R reply, Enter opens, Escape closes the composer; Atalhos' rows press the same keys.
   const keyState = useRef({ items, cur, replying, handlers });
-  keyState.current = { items, cur, replying, handlers };
+  useLayoutEffect(() => {
+    keyState.current = { items, cur, replying, handlers };
+  });
   /** A key on `here` (or the current item); false when it means nothing there. */
   const pressKey = useCallback((key: string, here: HTMLElement | null, newTab = false) => {
     const { items: all, cur: current, handlers: h } = keyState.current;

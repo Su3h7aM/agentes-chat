@@ -57,7 +57,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
@@ -156,7 +156,9 @@ export function AgentPage(props: AgentPageProps) {
   // Only the full profile edits, so only it asks before closing; every other view here closes on the request.
   const full = Boolean(agent && !dir.loading && seesDetails(agent));
   const closeRef = useRef(props.onClose);
-  closeRef.current = full ? undefined : props.onClose;
+  useLayoutEffect(() => {
+    closeRef.current = full ? undefined : props.onClose;
+  });
   useEffect(() => {
     if (props.closeRequest) closeRef.current?.();
   }, [props.closeRequest]);
@@ -687,7 +689,9 @@ function AgentProfile({
 
   // ⌘/Ctrl+S saves.
   const keyboard = useRef({ save, dirty });
-  keyboard.current = { save, dirty };
+  useLayoutEffect(() => {
+    keyboard.current = { save, dirty };
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {
@@ -703,7 +707,9 @@ function AgentProfile({
   /* ---------- Leaving with unsaved changes ---------- */
 
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+  });
   const blocker = useBlocker({
     // In a conversation's panel the page is the URL's `?agent=` (`useAgentPanel`): Back to the conversation leaves it too.
     shouldBlockFn: ({ current, next }) =>
@@ -718,7 +724,9 @@ function AgentProfile({
   const [closing, setClosing] = useState(false);
   const close = onClose && (() => (dirtyRef.current ? setClosing(true) : onClose()));
   const closeRef = useRef(close);
-  closeRef.current = close;
+  useLayoutEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     if (closeRequest) closeRef.current?.();
   }, [closeRequest]);
