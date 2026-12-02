@@ -26,6 +26,11 @@ interface AgentCursorProps {
   pointer: CountedPointer | null;
 }
 
+/** A timer whose id goes in `timers`, for the effect's cleanup to clear. */
+function schedule(timers: ReturnType<typeof setTimeout>[], run: () => void, ms: number) {
+  timers.push(setTimeout(run, ms));
+}
+
 /**
  * The agent's cursor over the picture of its page (ADR 0040 §7.2): a pixel arrow in the agent's color carrying
  * its avatar and name, going to each point the computer says as the gesture starts, dimmed where it rests after a
@@ -62,10 +67,7 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     if (!pointer) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let frame = 0;
-    const later = (run: () => void, ms: number) => {
-      const id = setTimeout(run, ms);
-      timers.push(id);
-    };
+    const later = (run: () => void, ms: number) => schedule(timers, run, ms);
     const cleanup = () => {
       cancelAnimationFrame(frame);
       for (const id of timers) clearTimeout(id);
