@@ -59,8 +59,9 @@ import {
   type FileTalk,
   FileTalkContext,
   LiveAskContext,
+  liveReveal,
   selectionKey,
-  takeRevealOnOpen,
+  useRevealOnOpen,
 } from "./talk";
 import { useLiveRoomWeb, useLiveVersionRoom } from "./useLiveRoomWeb";
 import { SaveVersionDialog, VersionsPanel } from "./VersionsPanel";
@@ -148,7 +149,8 @@ export function LiveFilePage({
   const [versionsOpen, setVersionsOpen] = useState(() => Boolean(search.v));
   const [saveOpen, setSaveOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
-  const [followId, setFollowId] = useState<number | null>(null);
+  const [followed, setFollowed] = useState<{ id: number; name: string } | null>(null);
+  const [departed, setDeparted] = useState<{ id: number; name: string } | null>(null);
   const save = useSaveLiveVersion(org.id, fileId);
   const restore = useRestoreLiveVersion(org.id, fileId);
   const share = useFileShare();
@@ -190,24 +192,29 @@ export function LiveFilePage({
   }, [live.room, t, toast]);
 
   // Whom the person follows: their presence says so, and the island shows while they are here.
-  const following = followId === null ? null : (peers.find((p) => p.clientId === followId) ?? null);
-  const followedName = useRef<string | null>(null);
+  const followId = followed?.id ?? null;
+  const following = followed ? (peers.find((p) => p.clientId === followId) ?? null) : null;
   const followingName = following ? looks(following.user).name : null;
-  useEffect(() => {
-    if (followingName) followedName.current = followingName;
-  }, [followingName]);
+  if (followed && !following && live.status === "live") {
+    setFollowed(null);
+    setDeparted(followed);
+  } else if (followed && followingName && followingName !== followed.name) {
+    setFollowed({ id: followed.id, name: followingName });
+  }
   useEffect(() => {
     live.room?.setLocal({ following: followId ?? undefined });
   }, [live.room, followId]);
+  const reportDeparture = useEffectEvent((name: string) => toast.show(t("live.shell.presence.left", { name }), "info"));
   useEffect(() => {
-    if (followId === null || following || live.status !== "live") return;
-    // They left the file.
-    if (followedName.current) toast.show(t("live.shell.presence.left", { name: followedName.current }), "info");
-    followedName.current = null;
-    setFollowId(null);
-  }, [followId, following, live.status, toast, t]);
-  const follow = useCallback((peer: Peer | null) => setFollowId(peer ? peer.clientId : null), []);
-  const stopFollowing = useCallback(() => setFollowId(null), []);
+    if (departed) reportDeparture(departed.name);
+  }, [departed]);
+  const follow = useCallback(
+    (peer: Peer | null) => {
+      setFollowed(peer ? { id: peer.clientId, name: looks(peer.user).name } : null);
+    },
+    [looks],
+  );
+  const stopFollowing = useCallback(() => setFollowed(null), []);
 
   const readOnlyNow = live.loaded && live.mode === "view";
   const previewing = search.v !== undefined;
@@ -226,7 +233,7 @@ export function LiveFilePage({
         return;
       }
       if (e.key === "?" && !e.metaKey && !e.ctrlKey && !typingInField(e.target)) {
-        if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+        if (document.querySelector('dialog[open], [role="dialog"], [role="menu"]')) return;
         e.preventDefault();
         setKeysOpen(true);
       }
@@ -276,9 +283,12 @@ export function LiveFilePage({
   useFileTalkLive(fileId, artifact?.conversation?.channelId ?? at?.channelId);
   // A link or a notice named one of its messages: the conversation opens there, even after it was closed.
   const showTalk = column.show;
+  const openLinkedMessage = useEffectEvent(() => {
+    if (!column.open) column.toggle();
+  });
   useEffect(() => {
-    if (search.m) showTalk();
-  }, [search.m, showTalk]);
+    if (linkedMessage) openLinkedMessage();
+  }, [linkedMessage]);
 
   // What the person selected, as the quote over the composer: until they drop it (or a message carries it), and never
   // the cell a spreadsheet simply opens on.
@@ -306,12 +316,10 @@ export function LiveFilePage({
   const about = previewing ? null : asked ? asked.selection : selection && selected !== dropped ? selection : null;
   const [prefill, setPrefill] = useState<{ text: string; key: number } | null>(null);
   const [quoted, setQuoted] = useState<{ text: string; key: number } | null>(null);
-  const [reveal, setReveal] = useState<LiveReveal | null>(null);
+  const [localReveal, setReveal] = useState<LiveReveal | null>(null);
   // A message's line elsewhere opened this file at part of it.
-  useEffect(() => {
-    const waiting = takeRevealOnOpen(fileId);
-    if (waiting) setReveal({ selection: waiting, key: Date.now() });
-  }, [fileId]);
+  const linkedReveal = useRevealOnOpen(fileId);
+  const reveal = linkedReveal && linkedReveal.key > (localReveal?.key ?? 0) ? linkedReveal : localReveal;
 
   /** "Pedir ao Atlas", "Variações": the conversation opens with the agent's @ and the words, about the selection. */
   const ask = useCallback(
@@ -365,7 +373,7 @@ export function LiveFilePage({
             tookPrefill: () => setPrefill(null),
             quoted,
             tookQuote: () => setQuoted(null),
-            reveal: (part) => setReveal({ selection: part, key: Date.now() }),
+            reveal: (part) => setReveal(liveReveal(part)),
           }
         : null,
     [artifact, kind, at?.rootId, about, selected, prefill, quoted],

@@ -13,7 +13,7 @@ import {
   SkeletonGroup,
   SkeletonRow,
 } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { useOrg } from "@/components/org-context";
@@ -160,11 +160,7 @@ export function SaveVersionDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (open) setName("");
-  }, [open]);
   return (
     <Dialog
       open={open}
@@ -176,21 +172,16 @@ export function SaveVersionDialog({
       initialFocus={field}
     >
       <form
+        key={open ? "open" : "closed"}
         className="ac-form"
         onSubmit={(e) => {
           e.preventDefault();
-          onSave(name.trim());
+          onSave(field.current?.value.trim() ?? "");
         }}
       >
         <DialogBody>
           <Field label={t("live.shell.versions.name")} id="lf-version-name">
-            <Input
-              ref={field}
-              value={name}
-              maxLength={500}
-              placeholder={t("live.shell.versions.namePlaceholder")}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <Input ref={field} maxLength={500} placeholder={t("live.shell.versions.namePlaceholder")} />
           </Field>
         </DialogBody>
         <DialogFooter>

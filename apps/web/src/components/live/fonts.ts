@@ -72,9 +72,9 @@ export function loadFontRef(ref: FontRef | undefined, assetUrl: ((assetId: strin
 export function useLiveFonts(refs: readonly (FontRef | undefined)[]): void {
   const assetUrl = useContext(FontAssetUrl);
   const key = refs.filter(Boolean).join("|");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `refs` as a value
   useEffect(() => {
-    for (const ref of refs) loadFontRef(ref, assetUrl);
+    if (!key) return;
+    for (const ref of key.split("|")) loadFontRef(ref, assetUrl);
   }, [key, assetUrl]);
 }
 
