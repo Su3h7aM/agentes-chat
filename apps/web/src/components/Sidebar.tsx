@@ -345,10 +345,8 @@ export const Sidebar = memo(function Sidebar() {
     (id) => personal || id !== "waiting",
   );
   const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
-  // Routines lives inside Calendar. Keep a direct shortcut when the person pinned it.
-  const inMore = toolOrder.filter((id) => id !== "routines" && !listed.includes(id));
-  const viewingRoutines = useRouterState({ select: (s) => s.location.pathname.endsWith("/routines") });
-  const calendarActive = viewingRoutines && !listed.includes("routines");
+  const inList = new Set(listed);
+  const inMore = toolOrder.filter((id) => !inList.has(id));
   const countOf = (id: SidebarItem) =>
     id === "waiting" && waitingOnMe > 0 ? (
       <CountBadge aria-label={t("notifications.summaryWaiting", { count: waitingOnMe })}>
@@ -1155,13 +1153,12 @@ function useSidebarSections(userId: string, orgId: string) {
   const [saved, setSaved] = useState(() => ({ key, closed: new Set(storedStrings(key)) }));
   // The sidebar stays mounted when the workspace changes: that one's own state.
   if (saved.key !== key) setSaved({ key, closed: new Set(storedStrings(key)) });
-  const change = (edit: (closed: Set<string>) => void) =>
-    setSaved((prev) => {
-      const closed = new Set(prev.closed);
-      edit(closed);
-      storage.set(prev.key, JSON.stringify([...closed]));
-      return { key: prev.key, closed };
-    });
+  const change = (edit: (closed: Set<string>) => void) => {
+    const closed = new Set(saved.closed);
+    edit(closed);
+    storage.set(saved.key, JSON.stringify([...closed]));
+    setSaved({ key: saved.key, closed });
+  };
   const openIn = (closed: Set<string>, id: SectionId, byDefault: boolean) =>
     closed.has(id) ? false : closed.has(`+${id}`) || byDefault;
   const toggle = (id: SectionId, byDefault = true) =>
@@ -1352,6 +1349,8 @@ function useListDrag(
   };
 }
 
+/** When this page loaded: the time shown for a server whose offline moment is unknown. */
+const LOADED_AT = Date.now();
 const SECTION_KEY = "section:";
 /** Canais' own key among the drop marks: the channels in no section. */
 const LOOSE = "loose";
@@ -1382,10 +1381,9 @@ function useChannelSections({
   const setView = useSetSidebarView(orgId);
   const personal = isPersonal(org);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait under one row, not in the list.
-  const openAdminChannelId = useRouterState({
-    select: (s) => all.find((c) => c.seenAsAdmin && s.location.pathname.endsWith(`/c/${c.id}`))?.id ?? null,
-  });
-  const channels = all.filter((c) => !c.seenAsAdmin || c.id === openAdminChannelId);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const channels = all.filter((c) => !c.seenAsAdmin || path.endsWith(`/c/${c.id}`));
+  const shownChannels = new Set(channels);
   // New since the list loaded (a team's, someone else's): their rows open their room as they land.
   const arrived = useArrived(
     channels.map((c) => c.id),
@@ -1417,10 +1415,10 @@ function useChannelSections({
   };
 
   // ── Dragging ──
-  const drag = useRef<string | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
   const [mark, setMark] = useState<DropMark>(null);
   const endDrag = () => {
-    drag.current = null;
+    setDrag(null);
     setMark(null);
   };
   const over = (e: DragEvent, key: string, where: "before" | "after" | "into") => {
@@ -1434,20 +1432,20 @@ function useChannelSections({
     if (mark) setMark(null);
   };
   const overChannel = (e: DragEvent, c: Channel) => {
-    const id = drag.current;
+    const id = drag;
     if (!id || personal) return;
     if (id === c.id) return still(e);
     // Onto a channel in none: a new section of both. Onto one in a section: its place there.
     over(e, `channel:${c.id}`, sectionOf(c.id) ? half(e) : "into");
   };
   const into = (e: DragEvent, sectionId: string | null) => {
-    const id = drag.current;
+    const id = drag;
     if (!id || personal) return;
     if (sectionOf(id) === sectionId) return still(e);
     over(e, sectionId ? `${SECTION_KEY}${sectionId}` : LOOSE, "into");
   };
   const drop = (e: DragEvent) => {
-    const id = drag.current;
+    const id = drag;
     const m = mark;
     endDrag();
     if (!id || !m) return;
@@ -1527,7 +1525,7 @@ function useChannelSections({
               save((now) => moveChannelBy(now, c.id, step));
             },
             onDragStart: (e: DragEvent) => {
-              drag.current = c.id;
+              setDrag(c.id);
               e.dataTransfer.effectAllowed = "move";
               // Firefox starts a drag only with some data set. Not text, or a text field it's dropped on types the id.
               e.dataTransfer.setData("application/x-agentes-channel", c.id);
@@ -1643,7 +1641,7 @@ function useChannelSections({
 
   return {
     channels,
-    others: all.filter((c) => !channels.includes(c)),
+    others: all.filter((c) => !shownChannels.has(c)),
     looseRows,
     row,
     loose: zone(null),
@@ -1690,7 +1688,7 @@ function SectionNameField({ name, onDone }: { name: string; onDone: (name: strin
       maxLength={SIDEBAR_SECTION_NAME_MAX}
       aria-label={t("sidebarSections.nameLabel")}
       onKeyDown={(e) => {
-        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) finish(e.currentTarget.value);
         else if (e.key === "Escape") {
           e.stopPropagation();
           finish(null);
@@ -2465,10 +2463,8 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       ? navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
       : navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } }));
   // A dialog opens once the menu is gone and focus is back on this row, so closing the dialog lands here too.
-  const afterMenu = useRef<(() => void) | null>(null);
-  const openAfter = (open: () => void) => () => {
-    afterMenu.current = open;
-  };
+  const [afterMenu, setAfterMenu] = useState<(() => void) | null>(null);
+  const openAfter = (open: () => void) => () => setAfterMenu(() => open);
   // How you appear, then what you're up to: the dialog, with your line in it when you wrote one (it shows on top).
   const statusChoices = (
     <>
@@ -2497,8 +2493,8 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         align={compact && !personal ? "end" : "start"}
         className="profile-menu"
         onClosed={() => {
-          afterMenu.current?.();
-          afterMenu.current = null;
+          afterMenu?.();
+          setAfterMenu(null);
         }}
         trigger={
           personal ? (
@@ -2913,8 +2909,8 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
       {t("shell.addAccount")}
     </MenuOverlayItem>
   );
-  let key = 0;
-  const next = () => String(++key);
+  const count = { key: 0 };
+  const next = () => String(++count.key);
   return (
     <>
       <MenuOverlayGroup label={t("shell.workspaceMenuOf", { name: org.name })}>
@@ -2968,7 +2964,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
                         {g.thisComputer
                           ? t("shell.serverStopped")
                           : t("shell.serverOffline", {
-                              time: formatTime(i18n.language, new Date(g.offlineSince ?? Date.now()).toISOString()),
+                              time: formatTime(i18n.language, new Date(g.offlineSince ?? LOADED_AT).toISOString()),
                             })}
                       </em>
                     ) : g.state === "signedOut" ? (
