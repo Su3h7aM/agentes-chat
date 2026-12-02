@@ -95,10 +95,9 @@ export function WidgetPanel({
         onDone={() => setNaming(null)}
       />
     ) : widget?.canEdit ? (
-      // biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: a pointer shortcut; the pencil is the keyboard way
-      <span className="wd__title" onClick={startNaming}>
+      <button type="button" className="wd__title" tabIndex={-1} onClick={startNaming}>
         {shown}
-      </span>
+      </button>
     ) : (
       shown
     );

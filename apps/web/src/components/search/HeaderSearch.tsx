@@ -7,14 +7,13 @@ import {
 } from "@agenteschat/client/lib/search-filters";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { SearchBox } from "@/components/search/SearchBox";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
-import { useModalSheet } from "@/hooks/useModalSheet";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 
 /** Writes a ref the workspace search owns (kept out of the component so the compiler sees a plain call). */
@@ -68,12 +67,15 @@ export function HeaderSearch({
   const place = ws?.placeOf(channelId);
   // On arriving in a channel, an empty search (or one only scoped to another place) is scoped here; a removed chip
   // stays removed while the person stays.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per channel, not on every edit of the search.
-  useEffect(() => {
+  const scopeSearch = useEffectEvent(() => {
     if (!ws || !place || ws.input.trim()) return;
     const only = ws.chips.length === 1 ? ws.chips[0] : undefined;
     if (ws.chips.length === 0 || (only?.op === "in" && only.place.id !== place.id)) ws.setChips([{ op: "in", place }]);
-  }, [place?.id]);
+  });
+  const placeId = place?.id;
+  useEffect(() => {
+    if (placeId) scopeSearch();
+  }, [placeId]);
   // A DM's search always holds to it, whatever was searched before or picked from the recent ones; results brought
   // here by "Ir para" keep their own scope until they close, or the next hit would be gone.
   const carried = ws?.carry.current?.channelId === channelId;
@@ -87,22 +89,16 @@ export function HeaderSearch({
   const holds =
     Boolean(ws?.input.trim()) || shownChips.some((c) => !(c.op === "in" && c.place.id === place?.id)) || searching;
   const field = open || holds;
-  // Its results can close, or its words go, while the focus is elsewhere: no blur is left to close it then.
-  useEffect(() => {
-    if (holds) setOpen(true);
-    else if (!input.current?.closest(".search-box")?.contains(document.activeElement)) setOpen(false);
-  }, [holds]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs as the field or its icon replaces the other.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const to = focusNext.current;
-    if (!to) return;
+    if (!to || (to === "field") !== field) return;
     focusNext.current = null;
     (to === "field" ? input : icon).current?.focus();
   }, [field]);
   if (!ws) return null;
-  const close = (refocus: boolean) => {
+  const close = () => {
     if (holds) return;
-    if (refocus) focusNext.current = "icon";
+    focusNext.current = "icon";
     setOpen(false);
   };
   const submit = () => {
@@ -116,7 +112,7 @@ export function HeaderSearch({
       compact
       className="channel__search"
       inputRef={sheetBox ? undefined : input}
-      autoFocus={sheetBox}
+      autoFocus={false}
       // A personal workspace's name ("Personal") says nothing here: its own words, without it (ADR 0159).
       placeholder={
         dm
@@ -139,7 +135,7 @@ export function HeaderSearch({
       }
       onPickRecent={ws.pickRecent}
       onClearRecent={() => ws.saveRecent([])}
-      {...(sheetBox ? {} : { onEscape: () => close(true), onLeave: () => close(false) })}
+      {...(sheetBox ? {} : { onEscape: close, onFocus: () => setOpen(true), onLeave: () => setOpen(false) })}
     />
   );
   const label = t("searchPage.label");
@@ -169,16 +165,31 @@ export function HeaderSearch({
 /** The phone's search over the whole screen: a dialog, Esc or Back closes it (a menu open in it closes first). */
 function SearchSheet({ label, onClose, box }: { label: string; onClose: () => void; box: ReactNode }) {
   const { t } = useTranslation();
-  const sheet = useRef<HTMLElement>(null);
-  useModalSheet(sheet);
+  const sheet = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = sheet.current;
+    if (!dialog) return;
+    const opener = document.activeElement;
+    dialog.showModal();
+    dialog.querySelector<HTMLInputElement>(".search-box__input")?.focus({ preventScroll: true });
+    return () => {
+      const focused = document.activeElement;
+      dialog.close();
+      if ((focused === document.body || dialog.contains(focused)) && opener instanceof HTMLElement) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, []);
   return (
-    <section
+    <dialog
       ref={sheet}
       className="search-sheet"
-      role="dialog"
       aria-modal="true"
-      tabIndex={-1}
       aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
@@ -189,6 +200,6 @@ function SearchSheet({ label, onClose, box }: { label: string; onClose: () => vo
         <Button variant="ghost" iconOnly icon="chevronLeft" aria-label={t("common.back")} onClick={onClose} />
         {box}
       </header>
-    </section>
+    </dialog>
   );
 }

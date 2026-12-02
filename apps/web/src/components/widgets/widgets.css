@@ -39,6 +39,12 @@
 }
 /* Its title renamed in place: a soft plate under the pointer; the pencil among the head's actions, shown on hover. */
 .wd__title {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   margin: 0 -6px;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
