@@ -55,6 +55,7 @@ import {
 import { useConversationLook, useConversationWallpaper } from "../look";
 import { useMentionMembers } from "../MentionPicker";
 import { rememberTurn, turnItems, turnRuns, turnSignature } from "../turn";
+import { useChatSnapshot } from "./hooks";
 
 /** A run's messages this recent are asked whether a take over still holds the agent's browser. */
 const HELD_RECENT_MS = 12 * 60 * 60_000;
@@ -93,12 +94,13 @@ export function useChatData({
   // A conversation the loaded lists don't have yet (opened a moment ago, or reached by a link): they load
   // again once, so the header gets its name.
   const unlisted = channels.isSuccess && dms.isSuccess && !channel && !dm;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once each time the conversation goes missing
+  const refetchChannels = channels.refetch;
+  const refetchDms = dms.refetch;
   useEffect(() => {
-    if (!unlisted) return;
-    void channels.refetch();
-    void dms.refetch();
-  }, [unlisted]);
+    if (!unlisted || !channelId) return;
+    void refetchChannels();
+    void refetchDms();
+  }, [unlisted, channelId, refetchChannels, refetchDms]);
   const isThread = Boolean(threadId);
   const thread = useThreadInfo(orgId, threadId);
   const missionQ = useThreadMission(orgId, threadId);
@@ -225,8 +227,7 @@ export function useChatData({
   // New only when who replies under which message changes: the runs change with every step of every agent here, and the
   // list's rows are drawn again with this map.
   const replyingKey = replyingKeyOf(replyingNow);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `replyingKey` stands for the map
-  const replying = useMemo(() => replyingNow, [replyingKey]);
+  const replying = useChatSnapshot(replyingKey, replyingNow);
 
   // "Parar" in the working line (as on the web): who manages the agent (the server's `canManage`), its owner, or who
   // started it.
@@ -276,8 +277,7 @@ export function useChatData({
   // so it is new only when that changes.
   const makingNow = runs.filter((r) => r.status !== "failed" && makingImage(r));
   const makingKey = makingNow.map((r) => `${r.runId}:${r.agentId}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `makingKey` stands for the runs making a picture
-  const making = useMemo(() => makingNow, [makingKey]);
+  const making = useChatSnapshot(makingKey, makingNow);
   // A take over held here after its run's live row went (the run paused for the person, or ended): the
   // same card stays, at the end, until the browser is handed back. Its runs: recent ones of this
   // conversation, the ones taken over here (or heard of in its events), and the live ones.
@@ -306,17 +306,16 @@ export function useChatData({
     drawnAgents: new Set(browsing.map((r) => r.agentId)),
   });
   const heldKey = heldNow.map((h) => `${h.id}:${h.runId}:${h.controllerUserId ?? ""}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the rows change only when what is held changes
-  const held = useMemo(() => heldNow, [heldKey]);
+  const held = useChatSnapshot(heldKey, heldNow);
   // Every agent at work here draws nothing in the conversation while it works: the line above the composer says who
   // works, on what and for how long, and its reply shows whole once posted, with the work it did (kept here, so the
   // reply shows it at once, `recentTurn`). A run in its browser has its browser card instead.
   const atWork = useMemo(() => turnRuns(runs, new Set(browsing.map((r) => r.runId))), [runs, browsing]);
   const workKey = useMemo(() => atWork.map((r) => `${r.runId}:${turnSignature(turnItems(r))}`).join("|"), [atWork]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `workKey` stands for the runs' work
+  const work = useChatSnapshot(workKey, atWork);
   useEffect(() => {
-    for (const run of atWork) rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
-  }, [workKey]);
+    for (const run of work) rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
+  }, [work]);
 
   // ── Older pages (channel view) ──
   // The row above the oldest message shows a page loading and, when one didn't come, the way to ask again (`OlderRow`):

@@ -231,13 +231,11 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
 /** Puts the request in the store while it waits on the person; takes it out when it doesn't (or unmounts). */
 function Report({ id, ask }: { id: string; ask: PendingAsk | null }) {
   const store = useAskStore();
-  const key = ask ? `${ask.kind}|${ask.agentId}|${ask.what}|${ask.messageId}|${ask.order}` : "";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the request's fields
   useEffect(() => {
     if (!store) return;
     if (ask) store.put(ask);
     else store.drop(id);
-  }, [store, id, key]);
+  }, [store, id, ask]);
   useEffect(() => () => store?.drop(id), [store, id]);
   return null;
 }

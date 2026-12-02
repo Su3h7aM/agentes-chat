@@ -144,7 +144,7 @@ describe("the conversation's rows", () => {
       "const browsing = useMemo(() => sameItems(browsingRef.current, browsingRuns(runs)), [runs]);",
     );
     expect(chat).toContain(`const makingKey = makingNow.map((r) => \`\${r.runId}:\${r.agentId}\`).join(" ");`);
-    expect(chat).toContain("const making = useMemo(() => makingNow, [makingKey]);");
+    expect(chat).toContain("const making = useChatSnapshot(makingKey, makingNow);");
     const messages = between(chat, "const messageRows = useMemo<Row[]>(() => {", "const liveRows");
     expect(messages).not.toContain("browsing");
     expect(messages).not.toContain("waits");
@@ -156,7 +156,7 @@ describe("the conversation's rows", () => {
     expect(chat).toContain("const relays = useMemo(() => relaysNow, [relaysKey]);");
     expect(chat).toContain("[browsing, held, making, waits],");
     expect(chat).toContain('() => messageRows.flatMap((r) => (r.kind === "message" ? [r.message] : [])),');
-    expect(chat).toContain("return keepSameRows(shownRef.current, next);");
+    expect(src("features/chat/screen/useChatRows.ts")).toContain("shownRef.current = keepSameRows(shownRef.current, next);");
   });
 
   test("a new row rises in on the strong ease-out", () => {

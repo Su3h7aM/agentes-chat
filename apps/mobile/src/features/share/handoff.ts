@@ -25,10 +25,11 @@ export function handShare(handoff: Omit<ShareHandoff, "at">): void {
 }
 
 /** The conversation sent it: nobody sends it again. */
-export function takeShareHandoff(at: number): void {
-  if (pending?.at !== at) return;
+export function takeShareHandoff(handoff: ShareHandoff): boolean {
+  if (pending !== handoff) return false;
   pending = null;
   changed();
+  return true;
 }
 
 const subscribe = (listener: () => void) => {

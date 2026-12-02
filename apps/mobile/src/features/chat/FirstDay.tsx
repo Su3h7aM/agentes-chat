@@ -3,7 +3,7 @@ import { firstName } from "@agenteschat/client/lib/format";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { WALLPAPER_LIFT } from "@agenteschat/ui/sky/wallpaper";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, {
@@ -116,8 +116,7 @@ export function FirstDay({
   const start1 = useSharedValue(arrives ? 0 : 1);
   const start2 = useSharedValue(arrives ? 0 : 1);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the arrival plays once, on mount
-  useEffect(() => {
+  const playArrival = useEffectEvent(() => {
     if (!arrives) return;
     ARRIVED.add(agent.id);
     const starts = [start0, start1, start2];
@@ -138,7 +137,8 @@ export function FirstDay({
       playSound("reply");
     }, WAKE_MS);
     return () => clearTimeout(wake);
-  }, []);
+  });
+  useEffect(() => playArrival(), []);
 
   const wordsIn = useRise(shown, WORDS_RISE, plays);
   const startIn = [

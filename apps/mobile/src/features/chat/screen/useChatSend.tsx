@@ -39,7 +39,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { Linking } from "react-native";
 import { reportError } from "@/lib/error-reports";
@@ -55,7 +55,7 @@ import { chatHref } from "../../links/logic";
 import { LiveQuoteBar } from "../../live-files/talk/AboutLine";
 import { dropTalkAbout, useTalkAbout } from "../../live-files/talk/store";
 import { RemindSheet } from "../../reminders/RemindSheet";
-import { takeShareHandoff, useShareHandoff } from "../../share/handoff";
+import { type ShareHandoff, takeShareHandoff, useShareHandoff } from "../../share/handoff";
 import { suggestAgent } from "../../share/suggestions";
 import type { useDirectory } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
@@ -184,8 +184,10 @@ export function useChatSend({
       // A message to an agent: it comes up among the share sheet's suggestions (ADR 0213).
       const agent = dmAgentId ? dir.agents.find((a) => a.id === dmAgentId) : undefined;
       if (agent) suggestAgent(orgId, { id: agent.id, name: agent.name, look: agentLook(agent) });
-      const steered = Array.isArray(message.meta?.steeredRunIds) ? (message.meta.steeredRunIds as string[]) : [];
-      if (live.runs.some((r) => !r.provisional && steered.includes(r.runId))) live.forget(message.id, false);
+      const steered = new Set(
+        Array.isArray(message.meta?.steeredRunIds) ? (message.meta.steeredRunIds as string[]) : [],
+      );
+      if (live.runs.some((r) => !r.provisional && steered.has(r.runId))) live.forget(message.id, false);
     },
     // Why, in words: the failed row under it says the same and keeps the text. Not sent, nothing answers it yet.
     onFailed: (error, { clientId, waits }) => {
@@ -745,10 +747,7 @@ export function useChatSend({
   // sending, so the photos show in the strip while they upload and the agent starts reading as soon as it lands.
   const shareIn = useShareHandoff(channelId);
   const shareReady = Boolean(meId) && (Boolean(dm) || Boolean(channel));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sent once per handoff (`at`), when the conversation is known
-  useEffect(() => {
-    if (!shareIn || !shareReady) return;
-    takeShareHandoff(shareIn.at);
+  const sendShared = useEffectEvent((shareIn: ShareHandoff) => {
     if (shareIn.files.length > 0) {
       const files = shareIn.files.map(
         (f, i): PendingFile => ({ ...f, id: `${shareIn.at}-${i}-${f.uri}`, state: "sending" }),
@@ -758,7 +757,10 @@ export function useChatSend({
       sendText(shareIn.text);
       toEnd();
     }
-  }, [shareIn?.at, shareReady]);
+  });
+  useEffect(() => {
+    if (shareIn && shareReady && takeShareHandoff(shareIn)) sendShared(shareIn);
+  }, [shareIn, shareReady]);
   const pickedAsset = (a: ImagePicker.ImagePickerAsset) => ({
     uri: a.uri,
     name: a.fileName ?? (a.type === "video" ? "video.mp4" : "photo.jpg"),

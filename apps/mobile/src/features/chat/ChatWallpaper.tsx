@@ -253,11 +253,11 @@ function useWallpaperPicture(
   const W = Math.round(width);
   const H = Math.round(height);
   // The sky as drawn now: the crowd and "auto" draw `sky`, which follows the workspace's accent.
-  const key = `${wallpaperKey(wallpaper)}|${bands.join(",")}|${drawnKey("sky")}|${W}x${H}|${dark ? 1 : 0}|${strength}|${tile ? 1 : 0}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the key holds everything the picture is painted from
+  const sky = drawnKey("sky");
   return useMemo(() => {
     if (W <= 0 || H <= 0 || wallpaper.kind === "none") return null;
     if (wallpaper.kind === "photo" && !photo) return null;
+    const key = `${wallpaperKey(wallpaper)}|${bands.join(",")}|${sky}|${W}x${H}|${dark ? 1 : 0}|${strength}|${tile ? 1 : 0}`;
     const cached = photo ? undefined : pictures.get(key);
     if (cached) return cached;
     const picture = createPicture(
@@ -266,7 +266,7 @@ function useWallpaperPicture(
     );
     if (!photo) remember(pictures, key, picture, 48);
     return picture;
-  }, [key, photo]);
+  }, [W, H, wallpaper, dark, strength, tile, bands, sky, photo]);
 }
 
 export interface ChatWallpaperProps {

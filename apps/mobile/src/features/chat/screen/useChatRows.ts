@@ -20,13 +20,14 @@ import { handedReportsShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { talkFolds } from "@agenteschat/client/lib/talk-line";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { markRowId, receiptMessageId } from "../agent-receipts";
 import { buildRows, inTimeOrder, keepSameRows, sameItems } from "../logic";
 import { timesOnPull } from "../look";
 import type { Unseen } from "../scroll";
 import { movedOnKey, stoppedRunsKey, stoppedRunsOf } from "../stopped-runs";
+import { useChatSnapshot } from "./hooks";
 import { DIVIDER_KEY, isQuietLine, type Row, withLiveRows } from "./rows";
 import type { ChatData } from "./useChatData";
 
@@ -100,8 +101,7 @@ export function useChatRows({
     return conversationWaits(isThread ? list : list.filter((m) => !m.threadId), live.receipts, (id) => ids.has(id));
   }, [isThread, list, live.receipts, liveRunIds]);
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
-  const waits = useMemo(() => waitsNow, [waitsKey]);
+  const waits = useChatSnapshot(waitsKey, waitsNow);
   // A thread's first line: in a DM, with whom (its channel name is internal, "dm-…"); in a channel, where. Its words and
   // its count, not the lists' objects: the DM and channel lists are read again with each message, and the rows were
   // all built again with them.
@@ -274,13 +274,8 @@ export function useChatRows({
   const rowsComplete =
     openedOnPhone || ((isThread || !readable || channelThreads.isFetched) && consultations.isFetched);
   const rowsCompleteRef = useRef(rowsComplete);
-  useLayoutEffect(() => {
-    rowsCompleteRef.current = rowsComplete;
-  }, [rowsComplete]);
-  const foldsNow = useMemo(
-    () => consultNoticeFolds(shownMessages, consultList, liveTurns, "first"),
-    [shownMessages, consultList, liveTurns],
-  );
+  rowsCompleteRef.current = rowsComplete;
+  const foldsNow = relaysNow.folds;
   // The rows redraw when a notice's fold changes, not on every message (the folds are rebuilt on each).
   const foldsKey = [...foldsNow].map(([id, f]) => `${id}:${f.fold === "line" ? f.messageId : f.fold}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `foldsKey` stands for the folds
@@ -339,11 +334,12 @@ export function useShownRows({ rows, unseen, focused }: { rows: Row[]; unseen: U
   // person scrolls moved every message under it.
   const [placedDivider, setPlacedDivider] = useState<string | null>(null);
   const dividerKey = placedDivider ?? unseen.firstKey;
-  if (placedDivider !== null) {
+  useEffect(() => {
+    if (unseen.firstKey && !placedDivider) setPlacedDivider(unseen.firstKey);
+  }, [unseen.firstKey, placedDivider]);
+  useEffect(() => {
     if (!focused) setPlacedDivider(null);
-  } else if (focused && unseen.firstKey) {
-    setPlacedDivider(unseen.firstKey);
-  }
+  }, [focused]);
   // Each row object as it was when nothing in it changed (`keepSameRows`): the list redraws the rows that did.
   const shownRef = useRef<readonly Row[]>([]);
   const shownRows = useMemo(() => {
@@ -355,11 +351,9 @@ export function useShownRows({ rows, unseen, focused }: { rows: Row[]; unseen: U
       if (isQuietLine(r)) return isQuietLine(above) ? { ...r, afterLine: true } : r;
       return r.grouped && (above?.kind !== "message" || isQuietLine(above)) ? { ...r, newTurn: true } : r;
     });
-    return keepSameRows(shownRef.current, next);
+    shownRef.current = keepSameRows(shownRef.current, next);
+    return shownRef.current;
   }, [rows, dividerKey]);
-  useLayoutEffect(() => {
-    shownRef.current = shownRows;
-  }, [shownRows]);
   return { shownRows, setPlacedDivider };
 }
 
