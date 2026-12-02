@@ -3,7 +3,15 @@ import { joinable } from "@agenteschat/client/lib/channel-access";
 import { channelCardFacts, resolveChannelRef } from "@agenteschat/client/lib/channel-refs";
 import { Button, Chip, Icon, movesByKeys, Popover, useHoverCard } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useRestoreChannel } from "@/components/entity-menus";
 import { useOrg } from "@/components/org-context";
@@ -28,13 +36,17 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
   const [focused, setFocused] = useState(false);
   const open = card.open || (focused ? "hover" : false);
   const body = useRef<HTMLDivElement>(null);
-  const [intoCard, setIntoCard] = useState(false);
+  const intoCard = useRef(false);
+  const focusCard = useCallback(
+    () => (body.current?.querySelector<HTMLElement>("button") ?? body.current)?.focus(),
+    [],
+  );
   // The card may already be open from the focus (without taking it): move in once it shows.
-  useEffect(() => {
-    if (!intoCard || open !== "press") return;
-    setIntoCard(false);
-    (body.current?.querySelector<HTMLElement>("button") ?? body.current)?.focus();
-  });
+  useLayoutEffect(() => {
+    if (!intoCard.current || open !== "press") return;
+    intoCard.current = false;
+    focusCard();
+  }, [focusCard, open]);
   if (!ref || (!ref.known && !lookup.data)) return <>{text}</>;
   const shown = ref.known?.name ?? lookup.data?.name ?? name;
   const archived = !ref.known && lookup.data?.archived === true;
@@ -81,11 +93,15 @@ export function ChannelRef({ name, text, refs }: { name: string; text: string; r
               void navigate({ to: "/org/$orgId/c/$channelId", params: { orgId: org.id, channelId: ref.id } });
             }}
             onKeyDown={(e: KeyboardEvent) => {
-              if (e.key !== "ArrowDown" && e.key !== " ") return;
+              if (e.nativeEvent.isComposing || (e.key !== "ArrowDown" && e.key !== " ")) return;
               e.preventDefault();
+              if (open === "press") {
+                focusCard();
+                return;
+              }
+              intoCard.current = true;
               setFocused(false);
               card.onOpenChange(true);
-              setIntoCard(true);
             }}
             {...focus}
           >

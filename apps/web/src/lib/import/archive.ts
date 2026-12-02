@@ -69,14 +69,21 @@ export async function readImportFiles(
   if (items.length === 1 && only && ARCHIVE_PATH.test(only.path)) return readArchive(only.blob, only.path);
   const { wants, peeks } = budget();
   const read: Read = { files: [], junk: [] };
-  for (const { path, blob } of items) {
-    if (JUNK.test(path)) read.junk.push(path);
-    else if (wants(path, blob.size)) {
-      read.files.push({ name: path, text: await blob.text(), size: blob.size, read: async () => blob });
-    } else {
-      const peek = peeks(path, blob.size) ? peekOf(new Uint8Array(await blob.arrayBuffer())) : "";
-      read.files.push({ name: path, text: "", size: blob.size, read: async () => blob, ...(peek ? { peek } : {}) });
-    }
+  const batchSize = 8;
+  for (let i = 0; i < items.length; i += batchSize) {
+    const files = await Promise.all(
+      items.slice(i, i + batchSize).map(async ({ path, blob }) => {
+        if (JUNK.test(path)) {
+          read.junk.push(path);
+          return null;
+        }
+        const file = { name: path, size: blob.size, read: async () => blob };
+        if (wants(path, blob.size)) return { ...file, text: await blob.text() };
+        const peek = peeks(path, blob.size) ? peekOf(new Uint8Array(await blob.arrayBuffer())) : "";
+        return { ...file, text: "", ...(peek ? { peek } : {}) };
+      }),
+    );
+    for (const file of files) if (file) read.files.push(file);
   }
   // A dropped folder: every path starts with its name.
   return unwrap(read, true);

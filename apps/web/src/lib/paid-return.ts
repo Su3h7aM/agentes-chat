@@ -71,6 +71,7 @@ export function usePaidMoment(orgId: string, standing: OrgStanding | undefined, 
   const due = mine === null && !seen && pending !== null && active;
   // Still where the return landed (the address has it): the moment in full. Decided as it comes, then kept.
   const form: PaidForm = inAddress && !busy ? "dialog" : "card";
+  if (due) setShown({ orgId, moment: pending, form });
   const pendingJson = pending && JSON.stringify(pending);
   useEffect(() => {
     if (pendingJson === null) return;
@@ -83,9 +84,8 @@ export function usePaidMoment(orgId: string, standing: OrgStanding | undefined, 
     // Shown lately in this browser (another tab): used up. Else kept for the tab until the moment is on screen.
     if (seen) sessionStore.remove(pendingKey);
     else sessionStore.set(pendingKey, pendingJson);
-    if (due) setShown({ orgId, moment: JSON.parse(pendingJson) as PaidReturn, form });
     if (inAddress) void navigate({ to: ".", replace: true, search: withoutPaid as never });
-  }, [active, due, form, inAddress, navigate, orgId, pendingJson, pendingKey, seen]);
+  }, [active, inAddress, navigate, orgId, pendingJson, pendingKey, seen]);
   const done = useCallback(() => setShown(null), []);
   const onScreen = useCallback(() => {
     storage.set(shownKey, String(Date.now()));

@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { type RefObject, useCallback, useEffectEvent, useLayoutEffect, useState } from "react";
 
 /**
  * Which of `steps` forms of a one-line text fits its box, the longest first: it steps down before paint while the
@@ -9,10 +9,15 @@ export function useFitStep(ref: RefObject<HTMLElement | null>, steps: number, ke
   const [state, setState] = useState({ key, step: 0 });
   if (state.key !== key) setState({ key, step: 0 });
   const step = state.key === key ? state.step : 0;
-  useLayoutEffect(() => {
+  const measure = useCallback(() => {
     const box = ref.current;
     const el = part && box ? box.querySelector(part) : box;
     if (el && step < steps - 1 && el.scrollWidth > el.clientWidth + 0.5) setState({ key, step: step + 1 });
+  }, [key, part, ref, step, steps]);
+  useLayoutEffect(measure, [measure]);
+  const remeasure = useEffectEvent(() => {
+    if (step === 0) measure();
+    else setState((s) => ({ ...s, step: 0 }));
   });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -21,7 +26,7 @@ export function useFitStep(ref: RefObject<HTMLElement | null>, steps: number, ke
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      setState((s) => ({ ...s, step: 0 }));
+      remeasure();
     });
     observer.observe(el);
     return () => observer.disconnect();
