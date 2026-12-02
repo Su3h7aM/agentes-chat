@@ -10,7 +10,7 @@ export default function InviteRoute() {
   const { token } = params;
   // A malformed link reads like an expired one (the screen offers the way back).
   return isInviteToken(token) ? (
-    <InviteScreen token={token} mail={invitationMailProof(params[INVITATION_MAIL_PARAM])} />
+    <InviteScreen key={token} token={token} mail={invitationMailProof(params[INVITATION_MAIL_PARAM])} />
   ) : (
     <ResetPasswordScreen token={null} />
   );

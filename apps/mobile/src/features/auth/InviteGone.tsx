@@ -3,7 +3,7 @@ import { knownErrorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { sendsEmail } from "@agenteschat/client/lib/join-requests";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { firstName } from "@/features/shared/logic";
 import { useOrgGate } from "@/providers/org";
@@ -46,6 +46,13 @@ export function InviteGone({ token }: { token: string }) {
   const emails = sendsEmail(useAuthConfig().data);
   const state = useQuery(invitationStateQuery(api, token));
   const [asked, setAsked] = useState(false);
+  const request = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      request.current = null;
+    },
+    [],
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,16 +89,23 @@ export function InviteGone({ token }: { token: string }) {
 
   const by = dead.invitedBy ? firstName(dead.invitedBy) : null;
   const askNew = async () => {
+    if (request.current !== null) return;
+    const submit = Symbol();
+    request.current = submit;
     setPending(true);
     setError(null);
     try {
       await api.invites.requestNew(token);
-      setAsked(true);
+      if (request.current === submit) setAsked(true);
     } catch (e) {
+      if (request.current !== submit) return;
       // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
       setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
     } finally {
-      setPending(false);
+      if (request.current === submit) {
+        request.current = null;
+        setPending(false);
+      }
     }
   };
   const lead = !emails

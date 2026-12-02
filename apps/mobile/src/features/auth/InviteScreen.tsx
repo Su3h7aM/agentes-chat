@@ -259,6 +259,13 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const askRequest = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      askRequest.current = null;
+    },
+    [],
+  );
   // The code that proved the account's address (for 30 minutes).
   const [proof, setProof] = useState<string | null>(null);
   const emailField = useRef<ComponentRef<typeof AuthField>>(null);
@@ -280,7 +287,9 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
   };
 
   const ask = async () => {
-    if (!ready || asking) return;
+    if (!ready || askRequest.current !== null) return;
+    const submit = Symbol();
+    askRequest.current = submit;
     setAsking(true);
     setError(null);
     try {
@@ -289,10 +298,12 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(proofNeeded && proof ? { code: proof } : {}),
       });
+      if (askRequest.current !== submit) return;
       haptics.success();
       setSent(result);
       if (user) await refresh();
     } catch (e) {
+      if (askRequest.current !== submit) return;
       haptics.warning();
       // The proof ran out (30 minutes) or was used: Verify again.
       if (errorCode(e)?.startsWith("join.code_")) setProof(null);
@@ -300,7 +311,10 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
       // A link turned off, or an answer already given, then shows as its own state.
       void refresh();
     } finally {
-      setAsking(false);
+      if (askRequest.current === submit) {
+        askRequest.current = null;
+        setAsking(false);
+      }
     }
   };
 

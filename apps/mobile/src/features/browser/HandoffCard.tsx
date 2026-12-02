@@ -10,7 +10,7 @@ import {
   useDesktopStatus,
 } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -213,27 +213,28 @@ function HandoffAsk({
   };
   // A push or the inbox opened this request: it takes the control once (first one wins), when it is the person's.
   const claimed = useRef<string | null>(null);
+  const { id, status } = h;
+  const activeHandoff = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    activeHandoff.current = id;
+    return () => {
+      activeHandoff.current = null;
+    };
+  }, [id]);
   const claimControl = useEffectEvent((id: string, opensScreen: boolean) => {
     const { agentId, seat } = h;
     void actions.takeControl(id).then(
       () => {
-        if (opensScreen && claimed.current === id) openComputer(agentId, seat);
+        if (opensScreen && activeHandoff.current === id) openComputer(agentId, seat);
       },
       () => {},
     );
   });
-  const { id, status } = h;
   useEffect(() => {
     if (!claim || !mine || claimed.current === id || status !== "pending") return;
     claimed.current = id;
     claimControl(id, opensScreen);
   }, [claim, opensScreen, mine, id, status]);
-  useEffect(
-    () => () => {
-      if (claimed.current === id) claimed.current = null;
-    },
-    [id],
-  );
 
   const notNow = useNotNow(h, () => asks?.settle(h.id));
 

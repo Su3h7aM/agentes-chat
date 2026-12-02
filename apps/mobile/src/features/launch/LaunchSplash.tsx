@@ -94,11 +94,13 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   const [counted, setCounted] = useState(reduced);
   const [late, setLate] = useState(false);
   const count = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firstFrame = useRef<number | null>(null);
   useEffect(() => {
     const why = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
     return () => {
       clearTimeout(why);
-      if (count.current) clearTimeout(count.current);
+      if (firstFrame.current !== null) cancelAnimationFrame(firstFrame.current);
+      if (count.current !== null) clearTimeout(count.current);
     };
   }, []);
   // Once it finds you it goes, whatever happens next.
@@ -159,10 +161,11 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   const onLayout = () => {
     if (shownOnce.current) return;
     shownOnce.current = true;
-    requestAnimationFrame(() => {
+    firstFrame.current = requestAnimationFrame(() => {
+      firstFrame.current = null;
       markFirstFrame();
       onShown();
-      count.current = setTimeout(() => setCounted(true), LAUNCH.counting * 1000);
+      if (!reduced) count.current = setTimeout(() => setCounted(true), LAUNCH.counting * 1000);
     });
   };
 
