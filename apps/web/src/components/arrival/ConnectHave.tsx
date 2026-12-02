@@ -381,11 +381,11 @@ export function HaveList({
 
   /** By owner: the person's, the workspace's keys, each other owner's; in `all`, those at their limit last. */
   const groups = () => {
-    const out: { key: string; label: string; rows: HaveItem[] }[] = [];
+    const out = new Map<string, { key: string; label: string; rows: HaveItem[] }>();
     const into = (key: string, label: string, i: HaveItem) => {
-      const group = out.find((g) => g.key === key);
+      const group = out.get(key);
       if (group) group.rows.push(i);
-      else out.push({ key, label, rows: [i] });
+      else out.set(key, { key, label, rows: [i] });
     };
     const open = all ? list.filter((i) => !limited(i)) : list;
     if (byAi) {
@@ -406,16 +406,22 @@ export function HaveList({
     </p>
   );
   const shownGroups = groups();
+  const notesByGroup = new Map<string, (typeof notes)[number][]>();
+  for (const note of notes) {
+    const grouped = notesByGroup.get(note.key);
+    if (grouped) grouped.push(note);
+    else notesByGroup.set(note.key, [note]);
+  }
   const grouped = (
     <>
-      {shownGroups.map((g) => (
+      {Array.from(shownGroups.values(), (g) => (
         <Fragment key={g.key}>
           <p className="arrival-opts__label">{g.label}</p>
           {g.rows.map((i) => row(i, g.key === "limit" || (byAi && !i.about)))}
-          {notes.filter((n) => n.key === g.key).map(note)}
+          {notesByGroup.get(g.key)?.map(note)}
         </Fragment>
       ))}
-      {notes.filter((n) => !shownGroups.some((g) => g.key === n.key)).map(note)}
+      {notes.filter((n) => !shownGroups.has(n.key)).map(note)}
     </>
   );
   const top = pinned && pinned.items.length > 0 && !all && (

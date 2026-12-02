@@ -344,11 +344,12 @@ function SectorSupervisor({
   const { t } = useTranslation();
   const look = useTeamLookups(groups);
   const setReportsTo = useSetReportsTo();
+  const agentById = new Map(team.agents.map((agent) => [agent.id, agent]));
   const now = sectorSupervisor(group, team.agents);
   const apply = (supervisorId: string | null) => {
     const changes = sectorLineChanges(group, team.agents, supervisorId, now?.supervisor.id);
     if (changes.length === 0) return;
-    const name = supervisorId ? (team.agents.find((a) => a.id === supervisorId)?.name ?? "") : "";
+    const name = supervisorId ? (agentById.get(supervisorId)?.name ?? "") : "";
     setReportsTo(
       changes,
       supervisorId
@@ -357,7 +358,7 @@ function SectorSupervisor({
     );
   };
   const off = now?.off.length ?? 0;
-  const mine = group.agentIds.flatMap((id) => team.agents.find((a) => a.id === id) ?? []);
+  const mine = group.agentIds.flatMap((id) => agentById.get(id) ?? []);
   const picks = arranges && mine.every((a) => managesAgent(a));
   const applies = arranges && !!now && managesAgent(now.supervisor) && now.off.every((a) => managesAgent(a));
   // What a department's agents may go under: agents I manage, the one they go under now kept so the picker names it.

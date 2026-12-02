@@ -62,10 +62,26 @@ export function TeamMap({ team }: { team: Team }) {
   const setReportsTo = useSetReportsTo();
   // Who answers for the agents shown: a person, or a role as `role:<id>` (ADR 0085, addendum of 2026-11-21).
   const ownerKey = (a: TeamAgent) => ownerValueOf(a, "");
-  const owners = [...new Set(columns.flatMap((c) => c.agents.map(ownerKey)).filter(Boolean))].filter((key) => {
+  const columnsByOwner = new Map<string, typeof columns>();
+  for (const column of columns) {
+    for (const key of new Set(column.agents.map(ownerKey).filter(Boolean))) {
+      const owned = columnsByOwner.get(key);
+      if (owned) owned.push(column);
+      else columnsByOwner.set(key, [column]);
+    }
+  }
+  const owners = [...columnsByOwner.keys()].filter((key) => {
     const roleId = roleOfOwnerValue(key);
     return roleId ? look.dir.roleById.has(roleId) : look.members.has(key);
   });
+  const agentById = new Map(team.agents.map((agent) => [agent.id, agent]));
+  const reportsBySupervisor = new Map<string, TeamAgent[]>();
+  for (const agent of team.agents) {
+    if (!agent.reportsToAgentId) continue;
+    const reports = reportsBySupervisor.get(agent.reportsToAgentId);
+    if (reports) reports.push(agent);
+    else reportsBySupervisor.set(agent.reportsToAgentId, [agent]);
+  }
   const waiting = new Map<string, number>();
   for (const approval of approvals) {
     if (approval.status === "pending") waiting.set(approval.agentId, (waiting.get(approval.agentId) ?? 0) + 1);
@@ -91,7 +107,8 @@ export function TeamMap({ team }: { team: Team }) {
   // Its line changes only for who manages the agent dragged (`setReportsTo`, ADR 0085 addendum of 2026-11-17). While
   // they drag it, the band also offers every agent it may report to: the first supervisor is made here too, not only
   // on the Organograma.
-  const links = !!dragging && managesAgent(team.agents.find((a) => a.id === dragging.agentId));
+  const dragged = dragging ? agentById.get(dragging.agentId) : undefined;
+  const links = managesAgent(dragged);
   const band =
     dragging && links
       ? [
@@ -122,8 +139,7 @@ export function TeamMap({ team }: { team: Team }) {
       if (!p) continue;
       const x0 = p.left + p.width / 2 - base.left;
       const y0 = p.bottom - base.top;
-      for (const c of columns) {
-        if (!c.agents.some((a) => ownerKey(a) === id)) continue;
+      for (const c of columnsByOwner.get(id) ?? []) {
         const col = rect(`[data-map-col="${c.channelId ?? NO_CHANNEL}"]`);
         if (!col) continue;
         const x1 = col.left + col.width / 2 - base.left;
@@ -141,8 +157,7 @@ export function TeamMap({ team }: { team: Team }) {
       if (!p) continue;
       const x0 = p.left + p.width / 2 - base.left;
       const y0 = p.bottom - base.top;
-      for (const a of team.agents) {
-        if (a.reportsToAgentId !== s.id) continue;
+      for (const a of reportsBySupervisor.get(s.id) ?? []) {
         const card = rect(`[data-map-agent="${a.id}"]`);
         if (!card) continue;
         const x1 = card.left + card.width / 2 - base.left;
@@ -208,8 +223,8 @@ export function TeamMap({ team }: { team: Team }) {
     const takes = () =>
       !!dragging &&
       links &&
-      team.agents.find((a) => a.id === dragging.agentId)?.reportsToAgentId !== supId &&
-      team.agents.find((a) => a.id === supId)?.canManage === true &&
+      dragged?.reportsToAgentId !== supId &&
+      agentById.get(supId)?.canManage === true &&
       mayReportTo(team.agents, dragging.agentId, supId);
     const key = `sup:${supId}`;
     return {
@@ -238,7 +253,7 @@ export function TeamMap({ team }: { team: Team }) {
     const { agentId, from } = dragging;
     setDragging(null);
     setOver(null);
-    const agent = team.agents.find((a) => a.id === agentId);
+    const agent = agentById.get(agentId);
     if (!agent || agent.channelIds?.includes(to)) return;
     const toName = look.channelById.get(to)?.name ?? "";
     const fromName = from ? (look.channelById.get(from)?.name ?? "") : "";
@@ -312,7 +327,8 @@ export function TeamMap({ team }: { team: Team }) {
     );
   }
   // Channels with no agent yet: chips under the columns, to drop an agent on.
-  const others = look.channelOrder.filter((id) => !columns.some((c) => c.channelId === id));
+  const usedChannels = new Set(columns.map((column) => column.channelId));
+  const others = look.channelOrder.filter((id) => !usedChannels.has(id));
   const seen = new Set<string>();
   return (
     <section className="team-map" aria-label={t("team.view.map")}>
