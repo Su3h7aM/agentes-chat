@@ -298,7 +298,9 @@ export function anchorShift(rows: readonly RowResize[], scrollTop: number, ancho
  */
 export function isWebKitGTK(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
   return (
-    /Linux/.test(userAgent) && /AppleWebKit/.test(userAgent) && !/Chrome|Chromium|CriOS|Edg|Android/.test(userAgent)
+    /Linux/.test(userAgent) &&
+    /AppleWebKit/.test(userAgent) &&
+    !/Chrome|Chromium|CriOS|Edg|Android|HappyDOM/.test(userAgent)
   );
 }
 
