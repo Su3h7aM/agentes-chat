@@ -235,7 +235,7 @@ export function useWifiPairing(orgId: string, machineId: string | null, active: 
   const [source, setSource] = useState({ orgId, machineId, active });
   if (source.orgId !== orgId || source.machineId !== machineId || source.active !== active) {
     setSource({ orgId, machineId, active });
-    setTries(tries + 1);
+    setTries((n) => n + 1);
   }
   const [way, setWay] = useState<"qr" | "code">("qr");
   const qr = useQuery({

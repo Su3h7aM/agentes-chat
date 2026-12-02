@@ -3,9 +3,9 @@ import { ApiError, type PageTarget } from "@agenteschat/client";
 import type { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isBlankPage, openRefusalKey, refusalGetsChrome, shownAddress } from "@agenteschat/client/lib/sites";
 import { Button, Icon, Locked } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { finallyDo } from "../ai/settle";
 import { SiteIcon } from "./SiteIcon";
 
 const NAV = [
@@ -55,29 +55,35 @@ export function AddressBar({
   const [error, setError] = useState<string | null>(null);
   const [getChrome, setGetChrome] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const blurOnUnlock = useRef(false);
   const errorId = useId();
   useEffect(() => {
     if (focus && !readOnly) input.current?.focus();
   }, [focus, readOnly]);
+  useLayoutEffect(() => {
+    if (busy || !blurOnUnlock.current) return;
+    blurOnUnlock.current = false;
+    // Locked restores focus in its own layout effect before the address bar releases it.
+    input.current?.blur();
+  }, [busy]);
   const run = async (to: PageTarget) => {
     if (busy || readOnly) return;
     setBusy(true);
     setError(null);
-    let opened = false;
     try {
-      await onOpen(to);
-      opened = true;
-      setDraft(null);
+      await finallyDo(
+        async () => {
+          await onOpen(to);
+          blurOnUnlock.current = true;
+          setDraft(null);
+        },
+        () => setBusy(false),
+      );
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(t(openRefusalKey(code, cloud), { ...grammar, computer }));
       setGetChrome(refusalGetsChrome(code));
-    } finally {
-      // Unlock before blurring: `Locked` can restore focus to the input.
-      if (opened) flushSync(() => setBusy(false));
-      else setBusy(false);
     }
-    if (opened) input.current?.blur();
   };
   return (
     <form

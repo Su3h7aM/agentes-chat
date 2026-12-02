@@ -626,113 +626,113 @@ export function NewAgentDialog({
     burst(hero, next.color);
   };
 
+  const createFromDraft = async () => {
+    const what = draft.what.trim();
+    // How it works, as written on the card; from scratch with nothing there, what it does.
+    const instructions = draft.instructions.trim() || what;
+    // Its checklist suggests its starting point's apps not connected yet (a proposal's: the ones it said it needs),
+    // then the card's (ADR 0164).
+    const later = Object.entries(
+      reviewing ? laterApps(proposed) : starterApps({ role, starter: starter?.id ?? null }),
+    ).filter(([id]) => !connectedApps.has(id) && !draft.apps[id]);
+    const setupApps = Object.fromEntries([...later, ...Object.entries(draft.apps)].slice(0, SETUP_APPS_MAX));
+    const agent = await create.mutateAsync({
+      name,
+      handle,
+      role: roleName,
+      instructions,
+      ...brain.input,
+      // Its checklist suggests what its card said (ADR 0164).
+      setup: {
+        role,
+        ...(starter ? { starter: starter.id } : {}),
+        ...(what ? { hello: what } : {}),
+        apps: setupApps,
+      },
+      ownerUserId: me.user.id,
+      // A personal workspace's agent answers only its owner (ADR 0159); a team's, everyone.
+      audience: { mode: personal ? "owner" : "everyone", userIds: [], roleIds: [], consultable: true },
+      appearance: draft.look,
+      // Made from a proposal: its card is marked created (ADR 0081).
+      ...(reviewing && review ? { proposal: review.messageId } : {}),
+    });
+    // The rest one part at a time: what fails is said, and it still ends on the new agent.
+    const failures: unknown[] = [];
+    await savePart(failures, () => brain.apply(agent.id));
+    // A proposal's channels as the card shows them (only where I may put an agent), and the one its routine reports in
+    // while the routine stays.
+    const joinIds = reviewing
+      ? [
+          ...new Set([
+            ...inChannels.map((c) => c.id),
+            ...(draft.routine && proposed.routine?.reportsIn ? [proposed.routine.reportsIn] : []),
+          ]),
+        ]
+      : joins.map((c) => c.id);
+    if (joinIds.length > 0)
+      await savePart(failures, () =>
+        api.agents.setChannels(
+          org.id,
+          agent.id,
+          joinIds.map((channelId) => ({ channelId })),
+        ),
+      );
+    // The connected apps at the card's levels; one taken off the card goes to none.
+    if (managesAgents) {
+      const chosen: Record<string, Level> = {};
+      for (const item of items) {
+        if (!item.def || item.custom) continue;
+        chosen[`connector:${item.id}`] = draft.apps[item.def.id] ?? "none";
+      }
+      if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
+    }
+    // A proposal's mailboxes of mine at the card's levels, with the default rules (every send asks).
+    const mailResults = await Promise.allSettled(
+      Object.entries(draft.mail ?? {}).map(([accountId, level]) =>
+        api.mail.setAgent(org.id, agent.id, accountId, {
+          level: toMailLevel(level),
+          canDelete: false,
+          policy: defaultPolicy(),
+        }),
+      ),
+    );
+    for (const result of mailResults) if (result.status === "rejected") failures.push(result.reason);
+    const skills = library.data ?? [];
+    if (skills.length > 0)
+      await savePart(failures, () =>
+        api.skills.setForAgent(
+          org.id,
+          agent.id,
+          skills.map((s) => ({ skillId: s.id, enabled: chosenSkillIds.has(s.id) })),
+        ),
+      );
+    // Its AI was set after it was made: what the workspace knew of who can think is from before it existed.
+    void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
+    if (failures.length > 0)
+      toast.show(t("newAgent.partly", { ...agentGrammar(name), reason: failureText(t, failures[0]) }), "error");
+    if (reviewing && review) {
+      // The routine it came with, now that the agent is where it reports; the card says when it is made.
+      if (draft.routine && proposed.routine)
+        void api.agents
+          .proposalRoutine(org.id, review.messageId)
+          .catch((error) => toast.show(t("newAgent.routineNotMade", { reason: failureText(t, error) }), "error"));
+      // "Create and try it": its first task waits in the composer of the chat that opens, unsent.
+      if (task.trim()) setDraftFor(`agent:${agent.id}`, task.trim());
+    }
+    const from = hero?.getBoundingClientRect();
+    onCreated(from && !prefersReducedMotion() ? { agentId: agent.id, look: draft.look, from } : null);
+    void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
+  };
+
   const submit = async () => {
     if (!ready || busy) {
       if (!name) nameInput.current?.focus();
       return;
     }
     setBusy(true);
-    try {
-      const what = draft.what.trim();
-      // How it works, as written on the card; from scratch with nothing there, what it does.
-      const instructions = draft.instructions.trim() || what;
-      // Its checklist suggests its starting point's apps not connected yet (a proposal's: the ones it said it needs),
-      // then the card's (ADR 0164).
-      const later = Object.entries(
-        reviewing ? laterApps(proposed) : starterApps({ role, starter: starter?.id ?? null }),
-      ).filter(([id]) => !connectedApps.has(id) && !draft.apps[id]);
-      const setupApps = Object.fromEntries([...later, ...Object.entries(draft.apps)].slice(0, SETUP_APPS_MAX));
-      const agent = await create.mutateAsync({
-        name,
-        handle,
-        role: roleName,
-        instructions,
-        ...brain.input,
-        // Its checklist suggests what its card said (ADR 0164).
-        setup: {
-          role,
-          ...(starter ? { starter: starter.id } : {}),
-          ...(what ? { hello: what } : {}),
-          apps: setupApps,
-        },
-        ownerUserId: me.user.id,
-        // A personal workspace's agent answers only its owner (ADR 0159); a team's, everyone.
-        audience: { mode: personal ? "owner" : "everyone", userIds: [], roleIds: [], consultable: true },
-        appearance: draft.look,
-        // Made from a proposal: its card is marked created (ADR 0081).
-        ...(reviewing && review ? { proposal: review.messageId } : {}),
-      });
-      // The rest one part at a time: what fails is said, and it still ends on the new agent.
-      const failures: unknown[] = [];
-      await savePart(failures, () => brain.apply(agent.id));
-      // A proposal's channels as the card shows them (only where I may put an agent), and the one its routine reports in
-      // while the routine stays.
-      const joinIds = reviewing
-        ? [
-            ...new Set([
-              ...inChannels.map((c) => c.id),
-              ...(draft.routine && proposed.routine?.reportsIn ? [proposed.routine.reportsIn] : []),
-            ]),
-          ]
-        : joins.map((c) => c.id);
-      if (joinIds.length > 0)
-        await savePart(failures, () =>
-          api.agents.setChannels(
-            org.id,
-            agent.id,
-            joinIds.map((channelId) => ({ channelId })),
-          ),
-        );
-      // The connected apps at the card's levels; one taken off the card goes to none.
-      if (managesAgents) {
-        const chosen: Record<string, Level> = {};
-        for (const item of items) {
-          if (!item.def || item.custom) continue;
-          chosen[`connector:${item.id}`] = draft.apps[item.def.id] ?? "none";
-        }
-        if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
-      }
-      // A proposal's mailboxes of mine at the card's levels, with the default rules (every send asks).
-      const mailResults = await Promise.allSettled(
-        Object.entries(draft.mail ?? {}).map(([accountId, level]) =>
-          api.mail.setAgent(org.id, agent.id, accountId, {
-            level: toMailLevel(level),
-            canDelete: false,
-            policy: defaultPolicy(),
-          }),
-        ),
-      );
-      for (const result of mailResults) if (result.status === "rejected") failures.push(result.reason);
-      const skills = library.data ?? [];
-      if (skills.length > 0)
-        await savePart(failures, () =>
-          api.skills.setForAgent(
-            org.id,
-            agent.id,
-            skills.map((s) => ({ skillId: s.id, enabled: chosenSkillIds.has(s.id) })),
-          ),
-        );
-      // Its AI was set after it was made: what the workspace knew of who can think is from before it existed.
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
-      if (failures.length > 0)
-        toast.show(t("newAgent.partly", { ...agentGrammar(name), reason: failureText(t, failures[0]) }), "error");
-      if (reviewing && review) {
-        // The routine it came with, now that the agent is where it reports; the card says when it is made.
-        if (draft.routine && proposed.routine)
-          void api.agents
-            .proposalRoutine(org.id, review.messageId)
-            .catch((error) => toast.show(t("newAgent.routineNotMade", { reason: failureText(t, error) }), "error"));
-        // "Create and try it": its first task waits in the composer of the chat that opens, unsent.
-        if (task.trim()) setDraftFor(`agent:${agent.id}`, task.trim());
-      }
-      const from = hero?.getBoundingClientRect();
-      onCreated(from && !prefersReducedMotion() ? { agentId: agent.id, look: draft.look, from } : null);
-      void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
-    } catch (error) {
-      toast.show(t("newAgentCard.failed", { reason: failureText(t, error) }), "error");
-    } finally {
-      setBusy(false);
-    }
+    await createFromDraft()
+      .catch((error: unknown) => toast.show(t("newAgentCard.failed", { reason: failureText(t, error) }), "error"))
+      .finally(() => setBusy(false));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {

@@ -338,7 +338,9 @@ export function SearchBox({
       <div
         className="search-box__field"
         onPointerDown={(e) => {
-          if (e.target === e.currentTarget) focusInput();
+          if (e.target !== e.currentTarget || e.button !== 0) return;
+          e.preventDefault();
+          focusInput();
         }}
       >
         <Icon name="search" size={16} className="search-box__icon" />

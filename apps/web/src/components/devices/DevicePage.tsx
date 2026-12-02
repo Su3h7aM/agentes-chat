@@ -300,7 +300,10 @@ const TOOL_MARK: Record<string, string> = {
   adb: "android",
   xcode: "apple",
 };
-const TOOL_ORDER = ["java", "androidSdk", "adb", "git", "xcode", "node", "maestro", "scrcpy"];
+const TOOL_ORDER = new Map(
+  ["java", "androidSdk", "adb", "git", "xcode", "node", "maestro", "scrcpy"].map((key, i) => [key, i]),
+);
+const PATH_SEPARATOR = /[/\\]/;
 
 /** The toolchains a computer reports, as chips with their official marks ("JDK 21", "Git 2.47"). */
 function Toolchains({ tools }: { tools: Record<string, string> }) {
@@ -309,17 +312,17 @@ function Toolchains({ tools }: { tools: Record<string, string> }) {
   // The Apple Account that signs the iPhone helper is no tool: the iPhone guide shows it.
   const found = Object.keys(tools)
     .filter((k) => k !== "appleTeam")
-    .sort((a, b) => TOOL_ORDER.indexOf(a) - TOOL_ORDER.indexOf(b));
+    .sort((a, b) => (TOOL_ORDER.get(a) ?? -1) - (TOOL_ORDER.get(b) ?? -1));
   return (
     <span className="dv-tools">
       {found.map((k) => {
         const version = tools[k] ?? "";
         // The SDK reports its folder, not a version.
-        const shown = /[/\\]/.test(version) ? "" : version;
+        const shown = PATH_SEPARATOR.test(version) ? "" : version;
         const mark = TOOL_MARK[k];
         return (
           <Chip key={k} lead={mark ? <ProviderLogo id={mark} size="xs" /> : undefined}>
-            {say(`devices.tools.${TOOL_ORDER.includes(k) ? k : "other"}`, { version: shown, name: k }).trim()}
+            {say(`devices.tools.${TOOL_ORDER.has(k) ? k : "other"}`, { version: shown, name: k }).trim()}
           </Chip>
         );
       })}

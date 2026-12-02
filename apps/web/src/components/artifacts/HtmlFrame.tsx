@@ -49,9 +49,12 @@ type Load = "blob" | "data" | "failed";
 /** How a page gets into its frame: a blob URL, a data URL where that is refused, and `failed` if neither started. */
 export function usePageUrl(page: string, ready: boolean) {
   const [attempt, setAttempt] = useState<{ page: string; load: Load }>(() => ({ page, load: "blob" }));
-  if (attempt.page !== page) setAttempt({ page, load: "blob" });
-  const load = attempt.load === "blob" && typeof URL.createObjectURL !== "function" ? "data" : attempt.load;
   const [blobUrl, setBlobUrl] = useState<{ page: string; url: string }>();
+  if (attempt.page !== page) {
+    setAttempt({ page, load: "blob" });
+    setBlobUrl(undefined);
+  }
+  const load = attempt.load === "blob" && typeof URL.createObjectURL !== "function" ? "data" : attempt.load;
 
   useEffect(() => {
     if (load !== "blob" || !page) return;

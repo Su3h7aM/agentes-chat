@@ -62,6 +62,7 @@ import {
   Segmented,
   Select,
   SettingsPath,
+  useNow,
 } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -212,13 +213,7 @@ function CableSteps({ host, stage }: { host: ComputerDevice; stage: AndroidStage
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
   const steps = androidSteps(stage, ticked, asked?.at === stage.kind ? asked.step : null);
   const waiting = stage.kind === "looking" && steps.now === "plug";
-  const [slow, setSlow] = useState(false);
-  if (!waiting && slow) setSlow(false);
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => setSlow(true), ANDROID_SLOW_MS);
-    return () => clearTimeout(timer);
-  }, [waiting]);
+
   const linux = computerKind(host.os) === "linux";
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
@@ -279,39 +274,45 @@ function CableSteps({ host, stage }: { host: ComputerDevice; stage: AndroidStage
           ) : (
             <DriverLinks />
           )
-        ) : slow && waiting ? (
-          <section className="dv-slow" aria-labelledby="dv-slow-title">
-            <p className="dv-slow__title" id="dv-slow-title">
-              {t("devices.android.slow")}
-            </p>
-            {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics under list-style: none */}
-            <ul className="dv-slow__list" role="list">
-              {androidNotShowing(host.os).map((item) => (
-                <li key={item}>
-                  {t(`devices.android.help.${item}`)}
-                  {item === "usbDebugging" && (
-                    <>
-                      {" "}
-                      <button
-                        type="button"
-                        className="ac-link"
-                        onClick={() => setAsked({ step: "usbDebugging", at: stage.kind })}
-                      >
-                        {t("devices.android.help.seeStep")}
-                      </button>
-                    </>
-                  )}
-                  {item === "driver" && <DriverLinks />}
-                </li>
-              ))}
-            </ul>
-          </section>
+        ) : waiting ? (
+          <AndroidCableHelp os={host.os} onShowDebugging={() => setAsked({ step: "usbDebugging", at: stage.kind })} />
         ) : null}
       </Step>
       <Step {...fold("allow")} title={t("devices.android.allow")} text={t("devices.android.allowText")}>
         <UsbPrompt />
       </Step>
     </ol>
+  );
+}
+
+function AndroidCableHelp({ os, onShowDebugging }: { os: string; onShowDebugging: () => void }) {
+  const { t } = useTranslation();
+  const [since] = useState(() => Date.now());
+  const now = useNow((at) => (at - since < ANDROID_SLOW_MS ? 1000 : false));
+  if (now - since < ANDROID_SLOW_MS) return null;
+  return (
+    <section className="dv-slow" aria-labelledby="dv-slow-title">
+      <p className="dv-slow__title" id="dv-slow-title">
+        {t("devices.android.slow")}
+      </p>
+      {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics under list-style: none */}
+      <ul className="dv-slow__list" role="list">
+        {androidNotShowing(os).map((item) => (
+          <li key={item}>
+            {t(`devices.android.help.${item}`)}
+            {item === "usbDebugging" && (
+              <>
+                {" "}
+                <button type="button" className="ac-link" onClick={onShowDebugging}>
+                  {t("devices.android.help.seeStep")}
+                </button>
+              </>
+            )}
+            {item === "driver" && <DriverLinks />}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -407,12 +408,15 @@ function WifiSteps({ pair, host, mac }: { pair: WifiPair; host: ComputerDevice; 
   );
 }
 
+const PAIRING_ADDRESS = /^\S+:\d{1,5}$/;
+const PAIRING_CODE = /^\d{6}$/;
+
 /** The six digits and the address Pair device with pairing code shows, typed here; kept after a failure. */
 function CodeForm({ pair, locked }: { pair: WifiPair; locked: boolean }) {
   const { t } = useTranslation();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
-  const ready = /^\S+:\d{1,5}$/.test(address.trim()) && /^\d{6}$/.test(code);
+  const ready = PAIRING_ADDRESS.test(address.trim()) && PAIRING_CODE.test(code);
   return (
     <Locked when={locked}>
       <form

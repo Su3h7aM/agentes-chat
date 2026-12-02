@@ -65,14 +65,16 @@ describe("a workspace's decision models in Settings › AI and usage", () => {
 
     await click(radio("OpenRouter"));
     expect(decision().textContent).toContain("Não há chave da OpenRouter neste workspace.");
-    expect(within(decision()).getByRole("link", { name: "Chaves de provedor" }).getAttribute("href")).toBe("#sec-keys");
+    expect(within(decision()).getByRole("link", { name: "Contas" }).getAttribute("href")).toBe("#sec-ai-accounts");
+    expect(document.getElementById("sec-ai-accounts")).toBeTruthy();
     expect(within(decision()).queryByLabelText("Chave de API")).toBeNull();
     expect(within(decision()).queryByLabelText("Endereço")).toBeNull();
     expect(within(decision()).queryByText("Criar endpoint System One")).toBeNull();
 
     await click(radio("Personalizado"));
     expect(decision().textContent).toContain("Não há endpoint personalizado neste workspace.");
-    expect(within(decision()).getByRole("link", { name: "Chaves de provedor" }).getAttribute("href")).toBe("#sec-keys");
+    expect(within(decision()).getByRole("link", { name: "Contas" }).getAttribute("href")).toBe("#sec-ai-accounts");
+    expect(document.getElementById("sec-ai-accounts")).toBeTruthy();
   });
 
   test("OpenRouter reuses its live key, offers known models and Other, and saves through the probe", async () => {
