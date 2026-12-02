@@ -291,6 +291,15 @@ html:not([data-pointer]) .routines-horizon__label:focus-visible {
   cursor: pointer;
   border-radius: 4px;
 }
+.routine-row__title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.routine-row :is(button, a, [role="switch"]):not(.routine-row__title) {
+  position: relative;
+  z-index: 1;
+}
 html:not([data-pointer]) .routine-row__title:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
