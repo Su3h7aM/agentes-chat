@@ -50,6 +50,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { objectUrls } from "@/components/artifacts/FileView";
 import { fileSaver } from "@/components/artifacts/fileSaver";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
@@ -238,8 +239,8 @@ async function naturalSize(file: File): Promise<{ w: number; h: number }> {
     // Some types (an animated GIF in some browsers) only read through an <img>.
   }
   const fallback = { w: 512, h: 512 };
-  if (typeof URL.createObjectURL !== "function") return fallback;
-  const url = URL.createObjectURL(file);
+  const url = objectUrls.create(file);
+  if (!url) return fallback;
   try {
     return await new Promise((resolve) => {
       const img = new Image();
@@ -255,7 +256,7 @@ async function naturalSize(file: File): Promise<{ w: number; h: number }> {
       img.src = url;
     });
   } finally {
-    URL.revokeObjectURL(url);
+    objectUrls.revoke(url);
   }
 }
 
