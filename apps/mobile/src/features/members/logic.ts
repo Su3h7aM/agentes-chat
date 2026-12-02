@@ -179,7 +179,8 @@ export function invitationRoles(
   roles: readonly OrgRole[],
 ) {
   if (invitation.role === "owner") return t("roles.owner");
-  const names = roles.filter((r) => (invitation.roleIds ?? []).includes(r.id)).map((r) => r.name);
+  const given = new Set(invitation.roleIds ?? []);
+  const names = roles.filter((r) => given.has(r.id)).map((r) => r.name);
   return names.length > 0 ? names.join(", ") : t("roles.member");
 }
 
@@ -243,7 +244,8 @@ export const sentWords = (emails: boolean) =>
  * longer there) and "Ajuda a cuidar daqui" for its helper role; any other cargo still by its name.
  */
 export function cargoWords(t: TFunction, roles: readonly OrgRole[], roleIds: readonly string[], personal: boolean) {
-  const picked = sortRoles(roles.filter((r) => roleIds.includes(r.id)));
+  const wanted = new Set(roleIds);
+  const picked = sortRoles(roles.filter((r) => wanted.has(r.id)));
   if (picked.length === 0) return personal ? t("members.dialog.role.uses") : t("roles.member");
   return joinNames(
     picked.map((r) => {
@@ -280,15 +282,19 @@ export function draftFrom(
   const own = inviteStart(roles, roleIds, NO_START, NO_START);
   const channelIds = given.channelIds ?? [];
   const agentIds = given.agentIds ?? [];
+  const ownChannels = new Set(own.channelIds);
+  const ownAgents = new Set(own.agentIds);
+  const askedChannels = new Set(channelIds);
+  const askedAgents = new Set(agentIds);
   return {
     roleIds,
     added: {
-      channelIds: channelIds.filter((id) => !own.channelIds.includes(id)),
-      agentIds: agentIds.filter((id) => !own.agentIds.includes(id)),
+      channelIds: channelIds.filter((id) => !ownChannels.has(id)),
+      agentIds: agentIds.filter((id) => !ownAgents.has(id)),
     },
     removed: {
-      channelIds: own.channelIds.filter((id) => !channelIds.includes(id)),
-      agentIds: own.agentIds.filter((id) => !agentIds.includes(id)),
+      channelIds: own.channelIds.filter((id) => !askedChannels.has(id)),
+      agentIds: own.agentIds.filter((id) => !askedAgents.has(id)),
     },
   };
 }
@@ -380,7 +386,8 @@ export function givesLine(
   },
   given: { roleIds?: readonly string[]; channelIds?: readonly string[]; agentIds?: readonly string[] },
 ): string[] {
-  const roles = sortRoles(known.roles.filter((r) => (given.roleIds ?? []).includes(r.id))).map((r) => r.name);
+  const givenIds = new Set(given.roleIds ?? []);
+  const roles = sortRoles(known.roles.filter((r) => givenIds.has(r.id))).map((r) => r.name);
   const channels = (given.channelIds ?? []).flatMap((id) => {
     const c = known.channels.find((x) => x.id === id);
     return c ? [`#${c.name}`] : [];
@@ -450,7 +457,8 @@ export function cargoPicks(
 
 /** "Do cargo Suporte", "Dos cargos Suporte e Financeiro": the group of what the picked cargos bring. */
 export function fromCargosTitle(t: TFunction, roles: readonly OrgRole[], roleIds: readonly string[]) {
-  const names = sortRoles(roles.filter((r) => roleIds.includes(r.id))).map((r) => r.name);
+  const wanted = new Set(roleIds);
+  const names = sortRoles(roles.filter((r) => wanted.has(r.id))).map((r) => r.name);
   return t("invites.groupRole", { count: names.length, roles: joinNames(names, t) });
 }
 
@@ -503,8 +511,9 @@ export function channelPicks(
           : undefined;
     return { channel: c, on: general || on.includes(c.id), fixed: general, ...(sub ? { sub } : {}) };
   };
-  const mine = offered.filter((c) => own.includes(c.id));
-  const rest = offered.filter((c) => !own.includes(c.id));
+  const ownIds = new Set(own);
+  const mine = offered.filter((c) => ownIds.has(c.id));
+  const rest = offered.filter((c) => !ownIds.has(c.id));
   return [
     ...(mine.length ? [{ title: fromCargosTitle(t, roles, draft.roleIds), picks: mine.map(pick) }] : []),
     ...channelGroups(rest, args.sectors).map((g) => ({ title: g.name, picks: g.channels.map(pick) })),
@@ -546,7 +555,8 @@ export function agentPicks(
   const { roles, draft, viewer } = args;
   const own = inviteStart(roles, draft.roleIds, NO_START, NO_START).agentIds;
   const on = startOf(roles, draft).agentIds;
-  const picked = sortRoles(roles.filter((r) => draft.roleIds.includes(r.id)));
+  const draftRoles = new Set(draft.roleIds);
+  const picked = sortRoles(roles.filter((r) => draftRoles.has(r.id)));
   const pick = (a: Agent): AgentPick => {
     const owners = args.mailboxOwners(a.id);
     const kind = inviteAgentCase(a, viewer, own, owners ?? []);
@@ -581,12 +591,13 @@ export function agentPicks(
       ...(opens && !isOn ? { opens } : {}),
     };
   };
+  const ownIds = new Set(own);
   const listed = args.agents
     .filter((a) => agentMatches(a, args.query ?? ""))
     .sort((a, b) => a.name.localeCompare(b.name));
   return {
-    fromCargo: listed.filter((a) => own.includes(a.id)).map(pick),
-    others: listed.filter((a) => !own.includes(a.id)).map(pick),
+    fromCargo: listed.filter((a) => ownIds.has(a.id)).map(pick),
+    others: listed.filter((a) => !ownIds.has(a.id)).map(pick),
   };
 }
 
@@ -611,7 +622,8 @@ export function agentLines(
   const everyone = everyoneOf(args.roles);
   // Every workspace has Todos: none means the cargos are still loading, and nothing is said yet.
   if (!everyone) return { off: false, lines: [] };
-  const picked = sortRoles(args.roles.filter((r) => args.roleIds.includes(r.id)));
+  const wanted = new Set(args.roleIds);
+  const picked = sortRoles(args.roles.filter((r) => wanted.has(r.id)));
   const talks = [everyone, ...picked].some((r) => grants(r.permissions).has("talk_to_agents"));
   if (!talks) return { off: true, lines: [t("invites.noTalk")] };
   const admin = picked.find((r) => r.permissions.includes("administrator"));
