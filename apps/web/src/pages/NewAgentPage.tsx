@@ -302,7 +302,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   // Navigation
   const [index, setIndex] = useState(was?.index ?? 0);
   const [reached, setReached] = useState(was?.reached ?? 0);
-  const [tried, setTried] = useState<Set<NewAgentStep>>(new Set());
+  const [tried, setTried] = useState<Set<NewAgentStep>>(() => new Set());
   const [created, setCreated] = useState<Created | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   // Bringing agents from another app, in place of the role cards (the same flow as Configurações → Importar).
@@ -322,7 +322,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   const [roleText, setRoleText] = useState(was?.roleText ?? "");
   const [name, setName] = useState(was?.name ?? "");
   const [handle, setHandle] = useState(was?.handle ?? "");
-  const [handleTouched, setHandleTouched] = useState(was?.handleTouched ?? false);
+  const handleTouched = useRef(was?.handleTouched ?? false);
   const [look, setLook] = useState<Required<AgentAppearance>>(was?.look ?? BLANK_LOOK);
   const [instructions, setInstructions] = useState(was?.instructions ?? "");
   const instructionsLimit = useTextLimit(FIELD_LIMITS.instructions);
@@ -414,27 +414,20 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   // "Levar a autonomia" off: the last setup's AI with the default Autonomia.
   const [withAutonomy, setWithAutonomy] = useState(was?.withAutonomy ?? true);
   const startsReady = lastSetup.isFetched && models.isFetched && credentials.isFetched && platform.isFetched;
-  const started = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when what it starts with is known
-  useEffect(() => {
-    if (started.current || !startsReady || aiPicked) return;
-    started.current = true;
-    startWith(startOf(me.user.id));
-  }, [startsReady]);
+  const [started, setStarted] = useState(false);
+  if (!started && startsReady) {
+    setStarted(true);
+    if (!aiPicked) startWith(startOf(owner));
+  }
 
   // Defaults once the data arrives: the skills on for new agents, the levels.
-  useEffect(() => {
-    if (library.data && skillIds === null)
-      setSkillIds(new Set(library.data.filter((s) => s.defaultForNewAgents).map((s) => s.id)));
-  }, [library.data, skillIds]);
-  useEffect(() => {
-    if (!managesAgents) return;
-    setLevels((prev) => {
-      const missing = connectedList.filter((i) => prev[i.id] === undefined);
-      if (missing.length === 0) return prev;
-      return { ...prev, ...presetLevels(role ?? "custom", missing, personal) };
-    });
-  }, [connectedList, role, managesAgents, personal]);
+  if (library.data && skillIds === null) {
+    setSkillIds(new Set(library.data.filter((s) => s.defaultForNewAgents).map((s) => s.id)));
+  }
+  const missingLevels = managesAgents ? connectedList.filter((i) => levels[i.id] === undefined) : [];
+  if (missingLevels.length > 0) {
+    setLevels({ ...levels, ...presetLevels(role ?? "custom", missingLevels, personal) });
+  }
 
   // Before a sign-in on another site may reload the app.
   const keepForReturn = () => {
@@ -446,7 +439,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
       roleText,
       name,
       handle,
-      handleTouched,
+      handleTouched: handleTouched.current,
       look,
       instructions,
       levels,
@@ -512,13 +505,21 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     (connectAfter || (!aiPicked && plan === null && connectPlan === null && startOf(me.user.id) === null)
       ? planAccountOption(brainOptions)
       : undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once an account shows up, after what it starts with
-  useEffect(() => {
-    const p = ownPlan?.pick;
-    if (!startsReady || !started.current || !p || !("accountId" in p) || !p.accountId) return;
-    setModel(AUTO);
-    setPlan({ kind: p.kind, machineId: p.machineId, accountId: p.accountId, label: p.account, model: AUTO });
-  }, [ownPlan?.value, startsReady]);
+  const [appliedPlan, setAppliedPlan] = useState<string>();
+  const planPick = ownPlan?.pick;
+  if (started && ownPlan?.value !== appliedPlan) {
+    setAppliedPlan(ownPlan?.value);
+    if (planPick && "accountId" in planPick && planPick.accountId) {
+      setModel(AUTO);
+      setPlan({
+        kind: planPick.kind,
+        machineId: planPick.machineId,
+        accountId: planPick.accountId,
+        label: planPick.account,
+        model: AUTO,
+      });
+    }
+  }
   const check: DraftCheck = {
     role,
     name,
@@ -784,7 +785,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     setRole(null);
     setName("");
     setHandle("");
-    setHandleTouched(false);
+    handleTouched.current = false;
     setLook(BLANK_LOOK);
     setInstructions("");
     setLevels(presetLevels("custom", connectedList, personal));
@@ -850,7 +851,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     setRoleText("");
     setName(agentName);
     setHandle(handleForName(agentName));
-    setHandleTouched(false);
+    handleTouched.current = false;
     setLook({ ...preset.look });
     setInstructions(t(`newAgent.roles.${id}.instructions`));
     if (managesAgents) setLevels(presetLevels(id, connectedList, personal));
@@ -872,7 +873,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     setRoleText(t(`teamTemplates.agents.${s.id}.role`));
     setName(s.name);
     setHandle(handleForName(s.name));
-    setHandleTouched(false);
+    handleTouched.current = false;
     setLook({ ...s.look });
     setInstructions(t(`teamTemplates.agents.${s.id}.line`));
     if (managesAgents) setLevels(presetLevels("custom", connectedList, personal));
@@ -883,7 +884,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
   const changeName = (value: string) => {
     const had = Boolean(name.trim());
     setName(value);
-    if (!handleTouched) setHandle(handleForName(value));
+    if (!handleTouched.current) setHandle(handleForName(value));
     if (!had && value.trim()) mood.react("happy", 1200);
     else mood.onTyping();
   };
@@ -1185,7 +1186,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
                 spellCheck={false}
                 placeholder={t("newAgent.handlePlaceholder")}
                 onChange={(e) => {
-                  setHandleTouched(true);
+                  handleTouched.current = true;
                   setHandle(cleanHandle(e.target.value));
                   mood.onTyping();
                 }}

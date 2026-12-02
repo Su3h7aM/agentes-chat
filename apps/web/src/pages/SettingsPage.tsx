@@ -228,9 +228,11 @@ function Settings({
   // A section of Advanced opened by its address (⌘K, a card, a notice) shows in the list in that same render (the
   // strip centres its key then), and the list stays open after leaving it.
   const advanced = opened || inAdvanced;
-  useEffect(() => {
+  const [previousAdvanced, setPreviousAdvanced] = useState(inAdvanced);
+  if (inAdvanced !== previousAdvanced) {
+    setPreviousAdvanced(inAdvanced);
     if (inAdvanced) setOpened(true);
-  }, [inAdvanced]);
+  }
   const strip = useRef<HTMLDivElement>(null);
   const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
   useCentreCurrent(strip, marked);
@@ -898,11 +900,14 @@ function KeysGroup() {
         </List>
       )}
       {live.some((c) => c.provider === "openrouter") && <AutoModelsRow />}
-      <KeyDialog
-        mode={dialog?.type === "add" ? "add" : dialog?.type === "rotate" ? "rotate" : null}
-        cred={dialog && dialog.type !== "add" ? dialog.cred : undefined}
-        onClose={() => setDialog(null)}
-      />
+      {(dialog?.type === "add" || dialog?.type === "rotate") && (
+        <KeyDialog
+          key={dialog.type === "rotate" ? `rotate:${dialog.cred.id}` : "add"}
+          mode={dialog.type}
+          cred={dialog.type === "rotate" ? dialog.cred : undefined}
+          onClose={() => setDialog(null)}
+        />
+      )}
       <Dialog
         open={dialog?.type === "models"}
         onOpenChange={(o) => !o && setDialog(null)}
@@ -985,26 +990,15 @@ function KeysGroup() {
   );
 }
 
-/**
- * Adds or rotates a key. The Connect dialog (`ConnectAi`) opens it to add one with the provider it
- * guessed, or the key a person pasted in the chat, and hears when it was saved (`onAdded`).
- */
-export function KeyDialog({
+/** Adds or rotates a workspace credential. */
+function KeyDialog({
   mode,
   cred,
   onClose,
-  provider: suggested,
-  apiKey: pasted,
-  title,
-  onAdded,
 }: {
-  mode: "add" | "rotate" | null;
+  mode: "add" | "rotate";
   cred: Credential | undefined;
   onClose: () => void;
-  provider?: string;
-  apiKey?: string;
-  title?: string;
-  onAdded?: (cred: Credential) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -1022,21 +1016,12 @@ export function KeyDialog({
   };
   const [label, setLabel] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [provider, setProvider] = useState<ProviderId>("anthropic");
+  const [pickedProvider, setProvider] = useState<ProviderId>();
+  const provider = pickedProvider ?? providerGuess(undefined, cred?.provider);
   // "Outro provedor" (ADR 0146): its own form instead of a key's.
   const [custom, setCustom] = useState(false);
   const [workspaceId, setWorkspaceId] = useState("");
   const [touched, setTouched] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the form each time it opens
-  useEffect(() => {
-    setLabel("");
-    setApiKey(pasted ?? "");
-    setWorkspaceId("");
-    setProvider(providerGuess(pasted, suggested ?? cred?.provider));
-    setCustom(mode === "add" && suggested === CUSTOM_PROVIDER);
-    setTouched(false);
-    setRefused(null);
-  }, [mode, cred]);
   // An endpoint's key (ADR 0146) has no published format: the server's 8-character floor is the whole check.
   const endpointKey = cred?.provider === CUSTOM_PROVIDER;
   const valid = endpointKey ? apiKey.trim().length >= 8 : keyLooksValid(provider, apiKey);
@@ -1063,27 +1048,15 @@ export function KeyDialog({
   );
   return (
     <Dialog
-      open={mode !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
-      title={
-        mode === "rotate"
-          ? t("settings.rotateTitle", { label: cred?.label ?? "" })
-          : (title ?? t("settings.addKeyTitle"))
-      }
+      title={mode === "rotate" ? t("settings.rotateTitle", { label: cred?.label ?? "" }) : t("settings.addKeyTitle")}
       description={mode === "rotate" ? t("settings.rotateHelp") : undefined}
       closeLabel={t("common.close")}
       size="sm"
     >
       {custom && mode === "add" ? (
-        <EndpointForm
-          orgId={org.id}
-          lead={providerSelect}
-          onCancel={onClose}
-          onDone={(saved) => {
-            onAdded?.(saved);
-            onClose();
-          }}
-        />
+        <EndpointForm orgId={org.id} lead={providerSelect} onCancel={onClose} onDone={onClose} />
       ) : (
         <form
           onSubmit={(e) => {
@@ -1116,7 +1089,6 @@ export function KeyDialog({
                   onSuccess: (saved) => {
                     if (saved.reused) toast.show(t("settings.keyResaved"));
                     unchecked(saved);
-                    onAdded?.(saved);
                     onClose();
                   },
                 },
@@ -1270,10 +1242,13 @@ function DefaultBudgetCard() {
   const toast = useToast();
   const editable = can(org, "configure");
   const saved = settings.data?.defaultAgentBudgetUsd;
-  const [value, setValue] = useState("");
-  useEffect(() => {
-    if (saved !== undefined) setValue(amountText(i18n.language, saved));
-  }, [saved, i18n.language]);
+  const [draft, setValue] = useState<string>();
+  const [previousSaved, setPreviousSaved] = useState(saved);
+  if (previousSaved !== saved) {
+    setPreviousSaved(saved);
+    setValue(undefined);
+  }
+  const value = draft ?? (saved === undefined ? "" : amountText(i18n.language, saved));
   const amount = parseAmount(value);
   const invalid = value.trim() !== "" && !(amount > 0);
   const dirty = saved !== undefined && amount > 0 && amount !== saved;
