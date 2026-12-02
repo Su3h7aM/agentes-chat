@@ -158,10 +158,12 @@ export function MemberOnboardingPage({ orgId, returned = null }: { orgId: string
     go().catch(() => setLeaving(false));
   };
   const toWorkspace = () => leave(() => navigate({ to: "/org/$orgId", params: { orgId }, search: arrival }));
-  const toAgent = (agentId = agent?.id) =>
-    agentId
+  const toAgent = (given?: string) => {
+    const agentId = given ?? agent?.id;
+    return agentId
       ? leave(() => navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId, agentId }, search: arrival }))
       : toWorkspace();
+  };
   // Whether the workspace has an AI that answers for the agent: the AI step only when it doesn't.
   const thinks =
     agent !== undefined && status.data !== undefined

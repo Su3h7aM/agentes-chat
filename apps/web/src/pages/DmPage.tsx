@@ -213,7 +213,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         createdAt: "",
       }}
       chrome={{
-        header,
+        header: dmHeader,
         composerTarget: name,
         ...(rightHand && agent
           ? {
