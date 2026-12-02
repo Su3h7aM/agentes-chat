@@ -1,8 +1,8 @@
 import { useMuteChannel } from "@agenteschat/client";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, type ListRenderItemInfo, StyleSheet } from "react-native";
+import { FlatList, type ListRenderItemInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { RefreshControl, SkeletonList } from "@/ui";
 import { NavBarScrim, router, useScrolledBar } from "@/ui/navigation";
@@ -59,6 +59,7 @@ function ConversationList() {
   const { t } = useTranslation();
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const footer = useMemo(() => <View style={{ height: insets.bottom + 24 }} />, [insets.bottom]);
   // On a large screen the rows keep to the readable column (ADR 0212), as `ReadableColumn` keeps a scroll view's.
   const side = useReadableSide();
   // In a pane (ADR 0212) the bar is the pane's: no navigator's bar to tone.
@@ -120,7 +121,8 @@ function ConversationList() {
           windowSize={ROW_WINDOW}
           contentInsetAdjustmentBehavior="automatic"
           style={[styles.screen, { backgroundColor: c.bg }]}
-          contentContainerStyle={{ paddingHorizontal: side, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ paddingHorizontal: side }}
+          ListFooterComponent={footer}
           {...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {})}
           refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
           ListEmptyComponent={
