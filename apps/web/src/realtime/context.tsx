@@ -113,9 +113,20 @@ import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { playAgentReaction } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useLatest } from "@/hooks/useLatest";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, inDesktopApp, thisMac } from "@/lib/desktop";
 import { feedIsland, island } from "@/lib/island";
@@ -608,8 +619,7 @@ export function RealtimeProvider({
   useEffect(() => consultSeeds.subscribe(streams.reconcileConsults), [streams]);
   const [connection, setConnection] = useState<RealtimeConnection | null>(null);
   // Latest `t` without reconnecting when the language changes.
-  const tRef = useRef(t);
-  tRef.current = t;
+  const tRef = useLatest(t);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: one socket per org; toast and language are read live
   useEffect(() => {
@@ -997,7 +1007,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     let hiddenAt: number | null = null;
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
-        hiddenAt ??= Date.now();
+        if (hiddenAt === null) hiddenAt = Date.now();
         return;
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
@@ -1148,12 +1158,11 @@ export function useIssueRealtime(orgId: string, issue: { id: string; channelId: 
 /** Each live event of a channel while mounted and `enabled` (the handler is read through a ref). */
 export function useChannelEvents(channelId: string, enabled: boolean, onEvent: (event: ChannelEvent) => void) {
   const { connection } = useRealtime();
-  const handler = useRef(onEvent);
-  handler.current = onEvent;
+  const handler = useLatest(onEvent);
   useEffect(() => {
     if (!connection || !enabled) return;
     return connection.subscribe(channelId, (event) => handler.current(event));
-  }, [connection, enabled, channelId]);
+  }, [connection, enabled, channelId, handler]);
 }
 
 /** Same items in the same order (lists), or the same keys with the same values (plain objects). */
@@ -1184,8 +1193,7 @@ export function useLive<T>(
 ): T {
   // Outside the org shell (a lone component in a test, the gallery): a quiet, empty store.
   const store = useContext(RealtimeContext)?.streams ?? quietStore();
-  const selectRef = useRef(select);
-  selectRef.current = select;
+  const selectRef = useLatest(select);
   const [value, setValue] = useState(() => select(store.get()));
   const valueRef = useRef(value);
   // A new array each render would resubscribe: subscribe by its joined key.
@@ -1200,11 +1208,14 @@ export function useLive<T>(
       }
     };
     check();
-    return store.subscribe(
+    const unsubscribe = store.subscribe(
       check,
       topicKey === undefined ? undefined : topicKey.length === 0 ? [] : topicKey.split("\0"),
     );
-  }, [store, topicKey]);
+    return () => {
+      unsubscribe();
+    };
+  }, [store, topicKey, selectRef]);
   // The selector may read the component's own state (which runs a channel shows): a render checks again.
   // A selector that builds a new list or object each call (`runsInChannel`) would set it on every render
   // and never stop: one with the same items counts as unchanged here.
@@ -1304,7 +1315,9 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number)
   const copies = useRef<CopySlot["current"]>(null);
   // The rate when the watch starts; a change later goes through `setMaxFps`.
   const fps = useRef(maxFps);
-  fps.current = maxFps;
+  useLayoutEffect(() => {
+    fps.current = maxFps;
+  }, [maxFps]);
   useEffect(() => {
     if (!connection || !enabled) return;
     setState(EMPTY_LIVE);

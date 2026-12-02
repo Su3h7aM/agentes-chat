@@ -15,6 +15,7 @@ import type { FakeLiveServer } from "@agenteschat/client/live/testing";
 import { addShape, canvasPreview, initLiveDoc, readShapes, type ShapeView } from "@agenteschat/live";
 import type { Peer, PeerUser } from "@agenteschat/live/awareness";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import * as Y from "yjs";
 import { Canvas, CanvasMini } from "@/components/live/canvas";
 import type { LiveReveal, LiveSelection } from "@/components/live/editor";
@@ -67,8 +68,10 @@ function Harness({
   reveal?: LiveReveal | null;
 }) {
   const live = useLiveRoom(ORG_ID, file.id, { socketFactory, baseUrl: "https://app.example.com", me: ME });
+  useLayoutEffect(() => {
+    if (live.room && live.loaded) onRoom?.(live.room);
+  }, [live.room, live.loaded, onRoom]);
   if (!live.room || !live.loaded) return null;
-  onRoom?.(live.room);
   return (
     <Canvas
       room={live.room}
