@@ -255,9 +255,20 @@ function Apps() {
   // The team's installed plugins are a group of their own, as the web's Settings › Apps has them.
   const installed = !personal && manages ? (installs.data ?? []) : [];
   const connectedCount = items.length + rowMail.length;
-  // What the store offers on this side, said on the way to it: what isn't connected yet and opens here, and plugins.
-  const offered = useMemo(
-    () => galleryTiles(list, items).filter((x) => x.opens && !x.connected).length + plugins.length,
+  const mailHeading = `${t("connectors.personal.mailTitle")} · ${mailboxes.length}`;
+  const connectedHeading = `${t("mobile.connectors.connected")} · ${connectedCount}`;
+  const words = useStoreWords();
+  const { name } = words;
+  const searching = q.trim().length > 0;
+  // What can be connected (not yet connected, open here): what isn't open yet isn't listed, a dead row teaches nothing.
+  // A plugin stays on its shelf once an agent has it: it goes on another agent too (the check says it is on one).
+  const offered: StoreDef[] = useMemo(
+    () => [
+      ...galleryTiles(list, items)
+        .filter((x) => x.opens && !x.connected)
+        .map((x) => x.def),
+      ...plugins,
+    ],
     [list, items, plugins],
   );
   const toStore = () => openStore(personal, true);
@@ -293,6 +304,31 @@ function Apps() {
     if (def) void connectNow.run({ def, personal: theirs });
     else openAddressScreen({ url: mcp || undefined, personal: theirs });
   });
+  // Back from a sign-in that finished on the link route (`?connected=<id>`): the confirmation, as the web shows
+  // for the connection that just came in (admins; anyone else had the toast).
+  const returned = useRef<string | null>(null);
+  const returnedItem =
+    !frozen && connected && connections.data && servers.data && catalog.data
+      ? everything.find((i) => i.id === connected && connectionActs(i, me, manages).change)
+      : undefined;
+  const [personalReturn, setPersonalReturn] = useState<string | null>(null);
+  if (returnedItem?.ownerUserId && returnedItem.id !== personalReturn) {
+    setPersonalReturn(returnedItem.id);
+    setPicked("personal");
+  }
+  useEffect(() => {
+    const item = returnedItem;
+    if (!item || returned.current === item.id) return;
+    returned.current = item.id;
+    sheet.open(
+      item.def ? (
+        <ConnectSheet def={item.def} item={item} start="done" personal={Boolean(item.ownerUserId)} />
+      ) : (
+        <ServerSheet item={item} start="done" />
+      ),
+    );
+  }, [returnedItem, sheet]);
+  const shelfTitle = (shelf: Shelf<StoreDef>) => t(`connectors.category.${shelf.key}`);
   const catalogFailed = catalog.isError && !catalog.data;
   const loading = catalog.isLoading || connections.isLoading || servers.isLoading;
   const empty = connectedCount === 0 && installed.length === 0 && !(personal && mailboxes.length > 0);
@@ -355,7 +391,7 @@ function Apps() {
               under them as the group's footer, in the header's column. */}
           {personal && mailboxes.length > 0 ? (
             <View style={styles.group}>
-              <GroupedHeader>{`${t("connectors.personal.mailTitle")} · ${mailboxes.length}`}</GroupedHeader>
+              <GroupedHeader>{mailHeading}</GroupedHeader>
               <GroupedList>{mailboxes.map(mailRow)}</GroupedList>
               <GroupedFooter>{t("connectors.personal.mailNote")}</GroupedFooter>
             </View>
@@ -554,9 +590,10 @@ function OthersPersonal({
     holders(ids)
       .map((a) => a.name)
       .join(", ");
+  const heading = `${t("connectors.personal.others")} · ${items.length + mailboxes.length}`;
   return (
     <>
-      <GroupedHeader>{`${t("connectors.personal.others")} · ${items.length + mailboxes.length}`}</GroupedHeader>
+      <GroupedHeader>{heading}</GroupedHeader>
       <View style={styles.others}>
         <GroupedList>
           {mailboxes.map((m) => {

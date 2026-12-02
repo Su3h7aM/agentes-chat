@@ -146,19 +146,16 @@ describe("connectors gallery", () => {
     expect(shelfColumns([])).toEqual([]);
   });
 
-  test("Apps: what is connected a grouped list; the app store: the catalog in shelves of rows that open the service", () => {
-    // Apps and the app store (ADR 0016, addendum of 2026-12-13): the catalog left Apps for the store, read together.
-    const [gallery = "", store = ""] = ["ConnectorsScreen.tsx", "AppStoreScreen.tsx"].map((file) =>
-      readFileSync(join(import.meta.dir, "../../src/features/connectors", file), "utf8"),
-    );
-    expect(gallery).toMatch(/\{`\$\{t\("mobile\.connectors\.connected"\)\} · \$\{connectedCount\}`\}/);
-    expect(gallery).not.toContain("catalogShelves(");
-    expect(store).toContain("const shelves = useMemo(() => catalogShelves(offered), [offered]);");
-    // The suggested services are featured cards at the store's top: those that open here, six at most, each opening
-    // its page (no button of their own).
-    expect(store).toContain("return suggestionsOf(list, items, FEATURED * 2, plugins)");
-    expect(store).toContain(".filter((d) => opens.has(d.id))");
-    expect(store).toMatch(/<FeaturedCards\s+defs=\{featured\}[\s\S]*?onOpen=\{open\}/);
+  test("the gallery: what is connected a grouped list, the catalog in shelves of rows that open the service", () => {
+    const gallery = readFileSync(join(import.meta.dir, "../../src/features/connectors/ConnectorsScreen.tsx"), "utf8");
+    expect(gallery).toContain('const connectedHeading = `${t("mobile.connectors.connected")} · ${connectedCount}`;');
+    expect(gallery).toContain("<GroupedHeader>{connectedHeading}</GroupedHeader>");
+    expect(gallery).toContain("const shelves = useMemo(() => catalogShelves(offered), [offered]);");
+    // The suggested services are featured cards above what is connected: those that open here, six at most, each
+    // opening its page (no button of their own).
+    expect(gallery).toContain("return suggestionsOf(list, items, FEATURED * 2, plugins)");
+    expect(gallery).toContain(".filter((d) => opens.has(d.id))");
+    expect(gallery).toMatch(/<FeaturedCards\s+defs=\{featured\}[\s\S]*?onOpen=\{open\}/);
     const cards = readFileSync(join(import.meta.dir, "../../src/features/connectors/FeaturedCards.tsx"), "utf8");
     expect(cards).toContain("snapToInterval={card + GAP}");
     // Each card on its brand's art, as the web's features: the brand's light, its mark huge behind.

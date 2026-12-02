@@ -38,8 +38,10 @@ function Form({ board }: { board: Dashboard }) {
   const toast = useToast();
   const failed = useFailed();
   const update = useUpdateDashboard(useOrgId());
-  const [title, setTitle] = useState(board.title);
-  const [about, setAbout] = useState(board.about);
+  const [draftTitle, setTitle] = useState<string | null>(null);
+  const [draftAbout, setAbout] = useState<string | null>(null);
+  const title = draftTitle ?? board.title;
+  const about = draftAbout ?? board.about;
   const changed = title.trim() !== board.title || about.trim() !== board.about;
   const leave = useUnsavedGuard(changed);
   const ready = title.trim().length > 0 && !update.isPending;

@@ -27,7 +27,7 @@ import {
 } from "./logic";
 import { AudienceFields, MissingScreen } from "./parts";
 
-const NO_ROLES: Parameters<typeof accessPerson>[1] = [];
+const NO_ROLES: NonNullable<ReturnType<typeof useRoles>["data"]>["roles"] = [];
 
 /**
  * Share a dashboard, pushed (ADR 0135): who sees it (the whole workspace, some roles, only you), who edits it (whoever

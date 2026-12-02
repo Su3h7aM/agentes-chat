@@ -85,7 +85,8 @@ function AudienceForm({
   const dir = useDirectory();
   const meId = useMeId();
   const roles = useRoles(orgId);
-  const [audience, setAudience] = useState<DeviceAudience>(saved);
+  const [draft, setAudience] = useState<DeviceAudience | null>(null);
+  const audience = draft ?? saved;
   const save = useDeviceMutation<DeviceAudience>((api, org, a) =>
     phone
       ? api.devices.updatePhone(org, deviceId, { audience: a })
@@ -105,11 +106,15 @@ function AudienceForm({
   const changed = JSON.stringify(audience) !== JSON.stringify(saved);
   const pick = (mode: DeviceAudience["mode"]) => {
     tapHaptic();
-    setAudience((a) => ({ ...a, mode }));
+    setAudience((a) => ({ ...(a ?? saved), mode }));
   };
   const flip = (kind: "userIds" | "roleIds", id: string) => {
     tapHaptic();
-    setAudience((a) => ({ ...a, [kind]: a[kind].includes(id) ? a[kind].filter((x) => x !== id) : [...a[kind], id] }));
+    setAudience((draft) => {
+      const current = draft ?? saved;
+      const ids = current[kind];
+      return { ...current, [kind]: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] };
+    });
   };
   const submit = () =>
     save.mutate(audience.mode === "people" ? audience : { mode: audience.mode, userIds: [], roleIds: [] }, {

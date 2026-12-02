@@ -125,7 +125,7 @@ export function SetupStepScreen({
     case "who":
       return <WhoStep agent={agent} />;
     default:
-      return <HowStep agent={agent} />;
+      return <HowStep key={agent.id} agent={agent} />;
   }
 }
 
@@ -646,8 +646,10 @@ function HowStep({ agent }: { agent: Agent }) {
   const seesBudget = onApi && manages && agent.monthlyBudgetUsd !== undefined;
   // Its owner: the person, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const picksModel = onApi && (manages || owns(agent));
-  const [instructions, setInstructions] = useState(agent.instructions);
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const [draftInstructions, setInstructions] = useState<string | null>(null);
+  const [draftBudget, setBudget] = useState<string | null>(null);
+  const instructions = draftInstructions ?? agent.instructions;
+  const budget = draftBudget ?? (agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const typed = budget.trim().replace(",", ".");
   const amount = typed === "" ? null : Number(typed);
   const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);

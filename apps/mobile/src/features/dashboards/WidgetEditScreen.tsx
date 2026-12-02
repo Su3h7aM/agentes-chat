@@ -75,7 +75,8 @@ function TitleForm({ widget: w, title: screenTitle }: { widget: WidgetDetail; ti
   const toast = useToast();
   const failed = useFailed();
   const update = useUpdateWidget(useOrgId());
-  const [title, setTitle] = useState(w.title);
+  const [draftTitle, setTitle] = useState<string | null>(null);
+  const title = draftTitle ?? w.title;
   const next = title.trim();
   const leave = useUnsavedGuard(next !== w.title);
   const ready = next.length > 0 && !update.isPending;
@@ -122,8 +123,10 @@ function AlertForm({ widget: w, title }: { widget: WidgetDetail; title: string }
   const toast = useToast();
   const failed = useFailed();
   const update = useUpdateWidget(useOrgId());
-  const [on, setOn] = useState(w.alert.enabled);
-  const [condition, setCondition] = useState(w.alert.condition);
+  const [draftOn, setOn] = useState<boolean | null>(null);
+  const [draftCondition, setCondition] = useState<string | null>(null);
+  const on = draftOn ?? w.alert.enabled;
+  const condition = draftCondition ?? w.alert.condition;
   const next = { enabled: on, condition: on ? condition.trim() : "" };
   const changed = next.enabled !== w.alert.enabled || next.condition !== w.alert.condition.trim();
   const leave = useUnsavedGuard(changed);
