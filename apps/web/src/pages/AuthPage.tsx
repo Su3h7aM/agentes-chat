@@ -385,8 +385,7 @@ export function AuthPage({
       human.check,
       (token) => auth.signIn({ email: email.trim(), password }, token),
       options?.pass,
-    );
-    setPending(false);
+    ).finally(() => setPending(false));
     if (!result.ok) {
       setWrong(result.status === 401);
       // Checked by code: a refused origin is a 403 too, and its own words tell an admin what to fix.
@@ -405,8 +404,7 @@ export function AuthPage({
       (token) =>
         auth.signUp({ name: name.trim(), email: email.trim(), password, ...(access ? { access } : {}) }, token),
       options?.pass,
-    );
-    setPending(false);
+    ).finally(() => setPending(false));
     if (!result.ok) {
       // The bot check's 403 and an early-access link for another address say so by their codes: only another 403
       // means sign-up is closed.
@@ -446,8 +444,7 @@ export function AuthPage({
           token,
         ),
       options?.pass,
-    );
-    setPending(false);
+    ).finally(() => setPending(false));
     if (!result.ok) {
       setError(authErrorText(t, result));
       return;

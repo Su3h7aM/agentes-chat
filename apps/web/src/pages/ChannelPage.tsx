@@ -2761,12 +2761,12 @@ function ChannelView({
     previousLastKey.current = lastKey;
     const keysBefore = previousKeys.current;
     previousKeys.current = new Set(timeline.map((i) => i.key));
-    const blocks = previousSlots.current.split(" ");
-    const shown = slotsKey.split(" ");
-    const newBlock = shown.some((k) => k && !blocks.includes(k));
+    const blocks = new Set(previousSlots.current.split(" "));
+    const shown = new Set(slotsKey.split(" "));
+    const newBlock = [...shown].some((k) => k && !blocks.has(k));
     // Runs whose block just went: each one's message can sit above rows that came after it (`PLACE_KEPT_MS`).
     const gone = new Set(
-      [...ledger.keys].flatMap(([runId, key]) => (blocks.includes(key) && !shown.includes(key) ? [runId] : [])),
+      [...ledger.keys].flatMap(([runId, key]) => (blocks.has(key) && !shown.has(key) ? [runId] : [])),
     );
     previousSlots.current = slotsKey;
     if (scroller.current) measureFar(scroller.current);
@@ -3456,7 +3456,8 @@ function ChannelView({
   );
   const pillOn = unseenFrom !== null || unseenRun;
   const pillWriting = pillOn && writingAgents ? writingAgents.split(" ") : [];
-  const pillAuthors = unseenSummary.authors.filter((a) => !(a.type === "agent" && pillWriting.includes(a.id ?? "")));
+  const pillWritingSet = new Set(pillWriting);
+  const pillAuthors = unseenSummary.authors.filter((a) => !(a.type === "agent" && pillWritingSet.has(a.id ?? "")));
   const pillText = pillParts(
     t,
     unseenSummary.count,
@@ -7278,7 +7279,7 @@ function ChannelDetails({
                     }}
                     onBlur={saveName}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
                     }}
                     autoComplete="off"
                   />
@@ -7290,7 +7291,7 @@ function ChannelDetails({
                   onChange={(e) => setTopic(e.target.value)}
                   onBlur={saveTopic}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
                   }}
                   placeholder={t("channel.topicPlaceholder")}
                   maxLength={250}
@@ -7477,7 +7478,7 @@ function AddMembersDialog({
   }, [open]);
   const add = useMutation({
     mutationFn: async () => {
-      for (const key of selected) await api.chat.addMember(org.id, channel.id, memberOf(key));
+      await Promise.all([...selected].map((key) => api.chat.addMember(org.id, channel.id, memberOf(key))));
     },
     onSuccess: () => {
       onAdded();

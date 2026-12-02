@@ -107,7 +107,8 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [giving, setGiving] = useState(false);
   const [mail, setMail] = useState<{ lost: RoleMailLoss[]; answer: (yes: boolean) => void } | null>(null);
   const giveRoles = (m: Person, roleIds: string[]) => {
-    const added = roleIds.filter((id) => !(m.roleIds ?? []).includes(id));
+    const had = new Set(m.roleIds);
+    const added = roleIds.filter((id) => !had.has(id));
     setGiving(true);
     return Promise.all(added.map((id) => api.roles.mailLoss(org.id, id, [m.userId])))
       .then(async (lists) => {
@@ -125,10 +126,11 @@ export function MembersPage({ embedded = false }: { embedded?: boolean } = {}) {
   // The filter's values: `owner`, or a role's id.
   const people = useMemo(
     () =>
-      allPeople.filter(
-        (m) =>
-          roles.length === 0 || roles.some((r) => (r === "owner" ? m.role === "owner" : (m.roleIds ?? []).includes(r))),
-      ),
+      allPeople.filter((m) => {
+        if (roles.length === 0) return true;
+        const held = new Set(m.roleIds);
+        return roles.some((r) => (r === "owner" ? m.role === "owner" : held.has(r)));
+      }),
     [allPeople, roles],
   );
   const { virtual, virtualRows, connectList } = useVirtualList({

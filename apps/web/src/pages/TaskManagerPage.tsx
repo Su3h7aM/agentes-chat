@@ -251,7 +251,8 @@ export function TaskManagerPage({
   const working = summary.working + (hidden?.working ?? 0);
   const heading = card ? t("taskManager.agentTasks", { name: nameOf(card) }) : t("taskManager.now");
   const barRunIds = card ? stoppableOf(card) : [];
-  const barHelpers = helpersOf(all.filter((task) => barRunIds.includes(task.runId)));
+  const barRuns = new Set(barRunIds);
+  const barHelpers = helpersOf(all.filter((task) => barRuns.has(task.runId)));
   const stopTool =
     selTask?.canStop && !stopping.has(selTask.runId) && selTask.helpers ? (
       stopChain(

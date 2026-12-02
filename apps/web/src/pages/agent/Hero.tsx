@@ -70,7 +70,8 @@ export function AgentHero({
   const live = useLiveRun(agent.id);
   const busy = Boolean(live && live.status !== "waiting_approval");
   const name = draft.name.trim() || agent.name;
-  const channelNames = (detail.data?.channels ?? []).filter((c) => saved.channels?.includes(c.id) ?? true);
+  const savedChannels = saved.channels && new Set(saved.channels);
+  const channelNames = (detail.data?.channels ?? []).filter((c) => savedChannels?.has(c.id) ?? true);
   const home = channelNames[0];
   const g = agentGrammar(agent.name);
   const face = useRef<HTMLSpanElement>(null);

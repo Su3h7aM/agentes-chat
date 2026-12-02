@@ -186,6 +186,17 @@ import { useToast } from "@/lib/toast";
 import "./issues.css";
 import "./routines.css";
 
+const WEEKDAY_FORMATS = new Map<string, Intl.DateTimeFormat>();
+/** A short weekday name. A formatter per language, made once. */
+function weekdayShort(language: string, d: Date): string {
+  let format = WEEKDAY_FORMATS.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { weekday: "short" });
+    WEEKDAY_FORMATS.set(language, format);
+  }
+  return format.format(d);
+}
+
 export const ROUTINE_EVENTS: RoutineEvent[] = [
   "sentry.issue_created",
   "github.pr_opened",
@@ -1178,9 +1189,7 @@ function RoutineHorizon({
       day: midnight,
       // Every 6 hours stays where 3-hourly labels would run into each other (a phone).
       minor: d.getHours() % 6 !== 0,
-      label: midnight
-        ? new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d).replace(/\./g, "")
-        : formatTime(i18n.language, d.toISOString()),
+      label: midnight ? weekdayShort(i18n.language, d).replace(/\./g, "") : formatTime(i18n.language, d.toISOString()),
     });
   }
   const nowAt = pos(now);
@@ -1790,7 +1799,7 @@ function RoutineWeek({ routine: r, runs, now }: { routine: Routine; runs: Routin
     });
     return {
       key: toYmd(start),
-      label: new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(start).replace(/\./g, ""),
+      label: weekdayShort(i18n.language, start).replace(/\./g, ""),
       cells: cells.slice(0, WEEK_CELLS),
     };
   });
@@ -2644,7 +2653,7 @@ function RoutineDialog({
   const savedZone = zoneOf(routine);
   const wasUtc = editing && routine !== undefined && !isEventDriven(routine) && isUtc(savedZone);
   const [agentId, setAgentId] = useState(routine?.agentId ?? "");
-  const [target, setTarget] = useState(targetChoice(routine?.target));
+  const [target, setTarget] = useState(() => targetChoice(routine?.target));
   const [prompt, setPrompt] = useState(routine?.prompt ?? "");
   const promptLimit = useTextLimit(FIELD_LIMITS.routinePrompt);
   const [name, setName] = useState(routine?.name ?? "");
@@ -2673,7 +2682,7 @@ function RoutineDialog({
   // "Quando chegar um email" shows where the organization has mailboxes (or the routine already uses one).
   const hasMail = kind === "email" || (mailboxes.data?.length ?? 0) > 0;
   // What the person typed, in any language: the server reads it (never the browser) and fills the picker.
-  const [phrase, setPhrase] = useState(phraseOf(routine));
+  const [phrase, setPhrase] = useState(() => phraseOf(routine));
   const [event, setEvent] = useState<RoutineEvent>(
     routine?.trigger.type === "event" ? routine.trigger.event : "sentry.issue_created",
   );
@@ -2865,9 +2874,8 @@ function RoutineDialog({
     if (routine) {
       const all = changes(routine);
       // A part sends only its own fields (a prompt stored with spaces around it is not a change of "Quando").
-      const patch: RoutinePatch = part
-        ? Object.fromEntries(Object.entries(all).filter(([k]) => PART_FIELDS[part].includes(k as keyof RoutinePatch)))
-        : all;
+      const owned = part ? new Set<string>(PART_FIELDS[part]) : null;
+      const patch: RoutinePatch = owned ? Object.fromEntries(Object.entries(all).filter(([k]) => owned.has(k))) : all;
       if (Object.keys(patch).length === 0) {
         onClose();
         return;

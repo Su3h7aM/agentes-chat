@@ -253,6 +253,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
   const [pick, setPick] = useState(chosen);
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
+  const picked = new Set(pick);
   const shown = mergeChoices(listing.data, saved.repos ? repoListOf(saved.repos) : []).filter(
     (name) => !query || name.toLowerCase().includes(query),
   );
@@ -287,7 +288,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
               <label key={name} htmlFor={id(name)} className="scope-row">
                 <Checkbox
                   id={id(name)}
-                  checked={pick.includes(name)}
+                  checked={picked.has(name)}
                   onCheckedChange={(on) => setPick((p) => (on ? [...p, name] : p.filter((r) => r !== name)))}
                 />
                 <Icon name="repo" size={16} />

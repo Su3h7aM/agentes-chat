@@ -75,13 +75,15 @@ export function IssueFilters({
     ...others.map((a) => ({ key: actorKey(a), label: actors.name(a), actor: a })),
     { key: NO_ACTOR, label: t("issues.noAssignee"), actor: null },
   ];
+  const assigneeSet = new Set(view.assignees);
+  const labelSet = new Set(view.labels);
   const items = (
     <>
       <MenuHeading>{t("issues.assigneeFilter")}</MenuHeading>
       {who.map((o) => (
         <MenuCheckboxItem
           key={o.key}
-          checked={view.assignees.includes(o.key)}
+          checked={assigneeSet.has(o.key)}
           onCheckedChange={() => onChange({ assignees: toggled(view.assignees, o.key) })}
           leading={
             o.actor ? <ActorAvatar actor={o.actor} name={o.label} size="xs" /> : <Icon name="person" size={16} />
@@ -109,7 +111,7 @@ export function IssueFilters({
           {labels.map((l) => (
             <MenuCheckboxItem
               key={l}
-              checked={view.labels.includes(l)}
+              checked={labelSet.has(l)}
               onCheckedChange={() => onChange({ labels: toggled(view.labels, l) })}
             >
               {l}

@@ -133,6 +133,17 @@ import {
   settingsShort,
 } from "./settings-sections";
 
+const AMOUNT_FORMATS = new Map<string, Intl.NumberFormat>();
+/** An amount as a field shows it. A formatter per language, made once. */
+function amountText(language: string, amount: number): string {
+  let format = AMOUNT_FORMATS.get(language);
+  if (!format) {
+    format = new Intl.NumberFormat(language);
+    AMOUNT_FORMATS.set(language, format);
+  }
+  return format.format(amount);
+}
+
 /**
  * Settings: a left sub-nav and one section per URL (`/settings/connectors`, …).
  * Members only see what they can open.
@@ -1261,7 +1272,7 @@ function DefaultBudgetCard() {
   const saved = settings.data?.defaultAgentBudgetUsd;
   const [value, setValue] = useState("");
   useEffect(() => {
-    if (saved !== undefined) setValue(new Intl.NumberFormat(i18n.language).format(saved));
+    if (saved !== undefined) setValue(amountText(i18n.language, saved));
   }, [saved, i18n.language]);
   const amount = parseAmount(value);
   const invalid = value.trim() !== "" && !(amount > 0);
