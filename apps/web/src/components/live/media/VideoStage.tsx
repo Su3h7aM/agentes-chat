@@ -62,8 +62,8 @@ export function VideoStage({
     to: { x: number; y: number };
     rect: DOMRect;
   } | null>(null);
-  /** Lets go of the metadata listener on the video it was put on, when the video changes or goes. */
-  const unsized = useRef<(() => void) | null>(null);
+  /** The player's video element, once it has one. */
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -76,31 +76,27 @@ export function VideoStage({
     return () => ro.disconnect();
   }, []);
 
-  const onVideo = useCallback(
-    (el: HTMLVideoElement | null) => {
-      unsized.current?.();
-      unsized.current = null;
-      video.current = el;
-      if (el) {
-        const sized = () => el.videoWidth && el.videoHeight && setRatio(el.videoWidth / el.videoHeight);
-        sized();
-        el.addEventListener("loadedmetadata", sized);
-        unsized.current = () => el.removeEventListener("loadedmetadata", sized);
-      }
-      onHandle?.(
-        el
-          ? {
-              seek: (s) => {
-                el.currentTime = Math.max(0, Number.isFinite(el.duration) ? Math.min(el.duration, s) : s);
-              },
-              pause: () => el.pause(),
-              now: () => el.currentTime,
-            }
-          : null,
-      );
-    },
-    [onHandle],
-  );
+  // The listener on the video and the handle the page gets go when the video changes or goes.
+  useEffect(() => {
+    const el = videoEl;
+    video.current = el;
+    if (!el) return;
+    const sized = () => el.videoWidth && el.videoHeight && setRatio(el.videoWidth / el.videoHeight);
+    sized();
+    el.addEventListener("loadedmetadata", sized);
+    onHandle?.({
+      seek: (s) => {
+        el.currentTime = Math.max(0, Number.isFinite(el.duration) ? Math.min(el.duration, s) : s);
+      },
+      pause: () => el.pause(),
+      now: () => el.currentTime,
+    });
+    return () => {
+      el.removeEventListener("loadedmetadata", sized);
+      video.current = null;
+      onHandle?.(null);
+    };
+  }, [videoEl, onHandle]);
   const onTime = useCallback((s: number, d: number) => {
     setTime(s);
     if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -196,7 +192,7 @@ export function VideoStage({
           variant="viewer"
           labels={labels}
           onTime={onTime}
-          onVideo={onVideo}
+          onVideo={setVideoEl}
           marks={markers}
           // A comment's pictures are this video's frame: drawn from another origin, they couldn't be read back.
           crossOrigin="anonymous"

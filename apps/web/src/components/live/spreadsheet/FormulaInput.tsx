@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   forwardRef,
   type ReactNode,
+  type RefObject,
   type TextareaHTMLAttributes,
   useLayoutEffect,
   useRef,
@@ -117,7 +118,8 @@ export function FormulaAssist({
   problem,
   label,
 }: {
-  anchor: HTMLElement | null;
+  /** The field it hangs under, as a ref: read once it is there (null: nothing to hang from). */
+  anchor: RefObject<HTMLElement | null> | null;
   options: readonly FnOption[];
   highlight: number;
   /** A function's one-line description, if there is one. */
@@ -130,14 +132,15 @@ export function FormulaAssist({
   const [at, setAt] = useState<{ x: number; y: number; w: number } | null>(null);
   const shown = !!anchor && (options.length > 0 || !!signature || !!problem);
   useLayoutEffect(() => {
-    if (!shown || !anchor) {
+    const field = anchor?.current;
+    if (!shown || !field) {
       setAt(null);
       return;
     }
     // Follows the field each frame: the cell's editor moves when the grid scrolls under it.
     let id = 0;
     const place = () => {
-      const r = anchor.getBoundingClientRect();
+      const r = field.getBoundingClientRect();
       setAt((prev) =>
         prev && prev.x === r.left && prev.y === r.bottom && prev.w === r.width
           ? prev

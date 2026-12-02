@@ -1,6 +1,6 @@
 import { EmptyState } from "@agenteschat/ui";
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
-import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { pdfJs } from "@/lib/pdf";
 import { DraftMark } from "./DraftMark";
@@ -124,10 +124,7 @@ export function PdfStage({
                 .filter((p) => p.selection.page === n)
                 .map((p) => (p.selection.mark ? p : { ...p, selection: { ...p.selection, mark: PAGE_CORNER } }))}
               onMark={onMark}
-              place={(el) => {
-                if (el) pages.current.set(n, el);
-                else pages.current.delete(n);
-              }}
+              pages={pages}
             />
           ))}
       </div>
@@ -147,7 +144,7 @@ function PdfPage({
   marks,
   pins,
   onMark,
-  place,
+  pages,
 }: {
   doc: PDFDocumentProxy;
   n: number;
@@ -156,7 +153,8 @@ function PdfPage({
   marks: StageMarks;
   pins: MediaPin[];
   onMark: (mark: Mark, page: number, canvas: HTMLCanvasElement) => void;
-  place: (el: HTMLDivElement | null) => void;
+  /** Every page's box by number, kept as they mount and unmount. */
+  pages: RefObject<Map<number, HTMLDivElement>>;
 }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement | null>(null);
@@ -239,7 +237,8 @@ function PdfPage({
     <div
       ref={(el) => {
         box.current = el;
-        place(el);
+        if (el) pages.current.set(n, el);
+        else pages.current.delete(n);
       }}
       className="mf-page"
       style={{ width, height }}
