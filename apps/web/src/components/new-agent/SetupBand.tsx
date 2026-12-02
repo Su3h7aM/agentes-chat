@@ -12,7 +12,7 @@ import {
   prefersReducedMotion,
   useScrollEdges,
 } from "@agenteschat/ui";
-import { type CSSProperties, useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -20,6 +20,8 @@ import { agentCoverOptions, facePool } from "@/components/Sky";
 import { useAgentThinks } from "@/hooks/useAgentThinks";
 import "./new-agent-card.css";
 
+/** The clock the sky's animation reads (called from its frames, never while rendering). */
+const now = () => performance.now();
 /** How long its sky takes to go from night to day once it can think. */
 const DAWN_MS = 1600;
 /** A few pixel stars, the same every time. */
@@ -54,37 +56,48 @@ export function SetupBand({
   const { t } = useTranslation();
   const catalog = useCatalog();
   const mark = useAgentThinks(agent)?.mark ?? null;
-  const host = useRef<HTMLDivElement>(null);
-  const face = useRef<HTMLSpanElement>(null);
+  // The band and its agent as elements (not refs): the sky's callbacks read them once they are on the page.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const [face, setFace] = useState<HTMLSpanElement | null>(null);
   const path = useRef<HTMLSpanElement>(null);
   const color = (agent.appearance?.color ?? "sky") as AgentColor;
   // Night until it can think; a dawn when it starts to while the band is in sight (never one on first load).
-  const seen = useRef<boolean | null>(null);
-  const dawnAt = useRef<number | null>(null);
-  const lit = useRef<Set<string>>(new Set());
-  const fresh = useRef<Set<string>>(new Set());
-  if (ready && seen.current === null) {
-    seen.current = thinks;
-    lit.current = new Set(apps.filter((a) => a.granted).map((a) => a.id));
-  }
-  if (ready && seen.current === false && thinks && dawnAt.current === null) dawnAt.current = performance.now();
-  fresh.current = new Set(apps.filter((a) => a.granted && !lit.current.has(a.id)).map((a) => a.id));
-  const reactKey = `band:${agent.id}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once it starts to think (the dawn), its hop
+  const [thoughtAtStart, setThoughtAtStart] = useState<boolean | null>(null);
+  if (ready && thoughtAtStart === null) setThoughtAtStart(thinks);
+  const dawning = ready && thoughtAtStart === false && thinks;
+  const [dawnAt, setDawnAt] = useState<number | null>(null);
   useEffect(() => {
-    if (dawnAt.current !== null && !prefersReducedMotion()) {
-      const timer = setTimeout(() => playAgentReaction(reactKey, "up"), DAWN_MS / 2);
-      return () => clearTimeout(timer);
+    if (dawning && dawnAt === null) setDawnAt(performance.now());
+  }, [dawning, dawnAt]);
+  // The apps granted since the band was first read light up with an arrival; the ones already granted just are.
+  const grantedKey = apps
+    .filter((a) => a.granted)
+    .map((a) => a.id)
+    .join("\n");
+  const lit = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    if (!ready) return;
+    const granted = grantedKey ? grantedKey.split("\n") : [];
+    if (lit.current === null) {
+      lit.current = new Set(granted);
+      return;
     }
-  }, [reactKey, thinks]);
+    const seen = lit.current;
+    const added = granted.filter((id) => !seen.has(id));
+    for (const id of added) seen.add(id);
+    if (added.length) setFresh(new Set(added));
+  }, [ready, grantedKey]);
+  const reactKey = `band:${agent.id}`;
   useEffect(() => {
-    for (const id of fresh.current) lit.current.add(id);
-  });
+    if (!dawning || prefersReducedMotion()) return;
+    const timer = setTimeout(() => playAgentReaction(reactKey, "up"), DAWN_MS / 2);
+    return () => clearTimeout(timer);
+  }, [reactKey, dawning]);
   const night = () => {
-    if (thinks && dawnAt.current === null) return 0;
     if (!thinks) return 1;
-    if (prefersReducedMotion()) return 0;
-    return Math.max(0, 1 - (performance.now() - (dawnAt.current ?? 0)) / DAWN_MS);
+    if (!dawning || prefersReducedMotion()) return 0;
+    return Math.max(0, 1 - (now() - (dawnAt ?? now())) / DAWN_MS);
   };
   // On a phone too narrow for every slot, the path scrolls sideways and fades where more is past its edge.
   useScrollEdges(path, [apps.length, needsAi], "x");
@@ -109,7 +122,7 @@ export function SetupBand({
   return (
     <div
       className="nac-band"
-      ref={host}
+      ref={setHost}
       // Not `data-day`: that marks the conversation's day dividers, which its floating date reads as a date.
       data-lit={thinks || undefined}
       style={{ "--trail": thinks ? gradientOf(color)[1] : "#fff" } as CSSProperties}
@@ -121,8 +134,8 @@ export function SetupBand({
           night,
           // The top of the chat's setup card, whose face is the raised surface.
           surface: "--surface-raised",
-          clear: () => [face.current, ...Array.from(host.current?.querySelectorAll(".nac-band__slot") ?? [])],
-          pool: facePool(host, () => [face.current]),
+          clear: () => [face, ...Array.from(host?.querySelectorAll(".nac-band__slot") ?? [])],
+          pool: facePool({ current: host }, () => [face]),
         })}
       />
       <span className="nac-band__stars" aria-hidden="true">
@@ -133,7 +146,7 @@ export function SetupBand({
           />
         ))}
       </span>
-      <span className="nac-band__agent" ref={face}>
+      <span className="nac-band__agent" ref={setFace}>
         <AgentAvatar
           agentId={agent.id}
           name={agent.name}
@@ -156,9 +169,7 @@ export function SetupBand({
             <span
               className="nac-band__trail"
               data-lit={s.done || undefined}
-              data-fresh={
-                (s.done && (s.key === "ai" ? dawnAt.current !== null : fresh.current.has(s.key))) || undefined
-              }
+              data-fresh={(s.done && (s.key === "ai" ? dawning : fresh.has(s.key))) || undefined}
             >
               {[0, 1, 2, 3, 4, 5].map((i) => (
                 <i key={i} />
