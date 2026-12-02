@@ -2,6 +2,7 @@ import { type LiveAsset, useUploadAsset } from "@agenteschat/client";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { settleConcurrently } from "@/lib/settle-concurrently";
 import { useToast } from "@/ui";
 import { uploadPart } from "../../files/upload-part";
 import { useErrorToast } from "../../shared/hooks";
@@ -28,22 +29,25 @@ export function usePhotoPick(orgId: string, fileId: string) {
         orderedSelection: true,
       });
       if (res.canceled || res.assets.length === 0) return [];
-      setBusy(res.assets.length);
-      const done: LiveAsset[] = [];
-      let lastError: unknown = null;
-      for (const a of res.assets) {
+      setBusy((n) => n + res.assets.length);
+      // Each upload reads a complete photo into memory, so keep at most two in flight per pick.
+      const results = await settleConcurrently(res.assets, 2, async (asset) => {
+        const file = { uri: asset.uri, name: asset.fileName ?? "photo.jpg", type: asset.mimeType ?? "image/jpeg" };
         try {
-          const file = { uri: a.uri, name: a.fileName ?? "photo.jpg", type: a.mimeType ?? "image/jpeg" };
-          done.push(await mutateAsync(uploadPart(file)));
-        } catch (error) {
-          lastError = error;
+          return await mutateAsync(uploadPart(file));
         } finally {
-          setBusy((n) => Math.max(0, n - 1));
+          setBusy((n) => n - 1);
         }
+      });
+      const done: LiveAsset[] = [];
+      let lastFailure: PromiseRejectedResult | undefined;
+      for (const result of results) {
+        if (result.status === "fulfilled") done.push(result.value);
+        else lastFailure = result;
       }
-      if (lastError !== null) {
+      if (lastFailure) {
         if (done.length > 0) toast({ title: t("live.canvas.errors.someImagesLeft"), icon: "x" });
-        else failed(lastError);
+        else failed(lastFailure.reason);
       }
       return done;
     },

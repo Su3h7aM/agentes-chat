@@ -252,10 +252,9 @@ function FlowScreen({
   // From the create-agent step: for the agent being made, never one I have.
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
   const mine = ask.forNew === "1" ? [] : dir.agents.filter((a) => ownsAgentMe(a, meId) || isRightHand(a));
-  const named = ask.agentId ? [ask.agentId] : null;
-  const agents = (
-    named ? dir.agents.filter((a) => ask.forNew !== "1" && named.includes(a.id) && connectsPlanFor(a, meId)) : mine
-  ).map((a) => ({ id: a.id, name: a.name }));
+  const named = ask.agentId ? dir.agentById.get(ask.agentId) : undefined;
+  const targets = ask.agentId ? (named && ask.forNew !== "1" && connectsPlanFor(named, meId) ? [named] : []) : mine;
+  const agents = targets.map((a) => ({ id: a.id, name: a.name }));
   // The agents connected on any page of this flow think with it before the AI status says so.
   const hasAi = (id: string) => flow.linked.includes(id) || (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
   // Settings' Sign in again: that login, on the plan's page it opened on.

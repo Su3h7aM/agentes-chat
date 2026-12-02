@@ -59,6 +59,7 @@ import { Platform, ScrollView, StyleSheet, TextInput, type TextInputInstance, Vi
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSequence, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { settleConcurrently } from "@/lib/settle-concurrently";
 import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
@@ -999,16 +1000,15 @@ function ReviewStep({ d }: StepProps) {
         );
       }
       // My own mailboxes at the level chosen here (every send asks), then its routine, now that it is where it reports.
-      for (const [accountId, level] of Object.entries(mailLevels)) {
-        if (level === "none") continue;
-        await savePart(failures, () =>
-          api.mail.setAgent(orgId, agent.id, accountId, {
-            level: toMailLevel(level),
-            canDelete: false,
-            policy: defaultPolicy(),
-          }),
-        );
-      }
+      const mailboxLevels = Object.entries(mailLevels).filter(([, level]) => level !== "none");
+      const mail = await settleConcurrently(mailboxLevels, 4, ([accountId, level]) =>
+        api.mail.setAgent(orgId, agent.id, accountId, {
+          level: toMailLevel(level),
+          canDelete: false,
+          policy: defaultPolicy(),
+        }),
+      );
+      for (const result of mail) if (result.status === "rejected") failures.push(result.reason);
       if (from && proposed?.routine && withRoutine)
         await savePart(failures, () => api.agents.proposalRoutine(orgId, from.messageId));
       if (failures.length > 0) toast({ title: t("mobile.newAgent.partly"), icon: "x" });
