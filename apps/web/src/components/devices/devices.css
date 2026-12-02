@@ -60,6 +60,12 @@ html:not([data-pointer]) .dv-status-tip:focus-visible {
   height: 96px;
 }
 
+.dv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 /* ---------- Device row (on .ac-list__row) -------------------------------------------
    portrait · name over kind · status pill over its detail · owner over who can use it · ⋯
    Every column's first line is one 22 box, so the second lines share a baseline. The columns start where two lines

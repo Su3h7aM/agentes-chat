@@ -59,7 +59,6 @@ import {
   Disclosure,
   EmptyState,
   Icon,
-  List,
   Menu,
   MenuItem,
   MenuSeparator,
@@ -87,6 +86,7 @@ import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { WifiIphoneOffer } from "./ConnectPhone";
 import {
+  DeviceList,
   DeviceRemoveDialog,
   DeviceRenameDialog,
   DeviceRowView,
@@ -672,8 +672,8 @@ function ComputerPage({ machineId }: { machineId: string }) {
       </Card>
       {d.phones.length > 0 ? (
         <Card aria-labelledby="dv-pc-phones">
-          <CardHeader id="dv-pc-phones" title={t("devices.phonesHere")} />
-          <List className="dv-list" role="list" aria-label={t("devices.phonesHere")}>
+          <CardHeader id="dv-pc-phones" icon="phone" title={t("devices.phonesHere")} />
+          <DeviceList label={t("devices.phonesHere")}>
             {d.phones.map((p) => (
               <DeviceRowView
                 key={p.id}
@@ -684,7 +684,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
                 onRemove={setRemoving}
               />
             ))}
-          </List>
+          </DeviceList>
           <WifiIphoneOffer host={d} />
         </Card>
       ) : (

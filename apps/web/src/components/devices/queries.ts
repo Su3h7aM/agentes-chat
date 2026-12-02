@@ -10,7 +10,7 @@ import { keys, useApi, useWifiPairState } from "@agenteschat/client";
 import { LINK_POLL_MS, linkPhase, linkPolls } from "@agenteschat/client/lib/devices";
 import { type CacheEdit, edit, optimistic } from "@agenteschat/client/lib/optimistic";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 /**
  * The devices list (`GET /devices`) and what changes it. `devices.changed` refetches it (its key sits under
@@ -232,6 +232,11 @@ export function useLinkState(orgId: string, link: { id: string; expiresAt: strin
 export function useWifiPairing(orgId: string, machineId: string | null, active: boolean) {
   const api = useApi();
   const [tries, setTries] = useState(0);
+  const [source, setSource] = useState({ orgId, machineId, active });
+  if (source.orgId !== orgId || source.machineId !== machineId || source.active !== active) {
+    setSource({ orgId, machineId, active });
+    setTries(tries + 1);
+  }
   const [way, setWay] = useState<"qr" | "code">("qr");
   const qr = useQuery({
     queryKey: ["wifi-pair", orgId, machineId, tries],
@@ -244,18 +249,11 @@ export function useWifiPairing(orgId: string, machineId: string | null, active: 
     meta: { quiet: true },
   });
   const code = useMutation({
-    mutationFn: ({ on, ...input }: { on: string; address: string; code: string }) =>
-      api.devices.startWifiPairing(orgId, on, input),
+    mutationFn: ({ on, address, code }: { on: string; address: string; code: string; attempt: number }) =>
+      api.devices.startWifiPairing(orgId, on, { address, code }),
     meta: { silent: true },
   });
-  const { reset } = code;
-  useEffect(() => {
-    if (active) return;
-    setTries((n) => n + 1);
-    reset();
-  }, [active, reset]);
-  // A code sent to the computer picked before isn't this one's.
-  const sent = code.variables?.on === machineId;
+  const sent = active && code.variables?.on === machineId && code.variables.attempt === tries;
   const pairing = useWifiPairState(
     orgId,
     machineId,
@@ -267,7 +265,7 @@ export function useWifiPairing(orgId: string, machineId: string | null, active: 
     starting: way === "qr" ? qr.isFetching : sent && code.isPending,
     error: (way === "qr" ? qr.error : sent ? code.error : null) ?? null,
     pairWithCode: (input: { address: string; code: string }) => {
-      if (machineId) code.mutate({ ...input, on: machineId });
+      if (active && machineId) code.mutate({ ...input, on: machineId, attempt: tries });
     },
     /** A new QR (the code way's form stays, with what was typed). */
     retry: () => setTries((n) => n + 1),

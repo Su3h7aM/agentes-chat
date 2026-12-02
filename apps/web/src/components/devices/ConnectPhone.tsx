@@ -62,7 +62,6 @@ import {
   Segmented,
   Select,
   SettingsPath,
-  useNow,
 } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -213,12 +212,13 @@ function CableSteps({ host, stage }: { host: ComputerDevice; stage: AndroidStage
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
   const steps = androidSteps(stage, ticked, asked?.at === stage.kind ? asked.step : null);
   const waiting = stage.kind === "looking" && steps.now === "plug";
-  const [since, setSince] = useState<number | null>(null);
+  const [slow, setSlow] = useState(false);
+  if (!waiting && slow) setSlow(false);
   useEffect(() => {
-    setSince(waiting ? Date.now() : null);
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), ANDROID_SLOW_MS);
+    return () => clearTimeout(timer);
   }, [waiting]);
-  const now = useNow(waiting ? 1000 : false);
-  const slow = waiting && since !== null && now - since >= ANDROID_SLOW_MS;
   const linux = computerKind(host.os) === "linux";
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
@@ -911,7 +911,6 @@ function DevModeHelp({ mac, open }: { mac: ComputerDevice; open: boolean }) {
 export function IphoneFlow({
   onClose,
   onBack,
-  setTitle,
   hostId,
   onConnectComputer,
 }: FlowProps & { hostId: string | null; onConnectComputer: () => void }) {
@@ -961,7 +960,6 @@ export function IphoneFlow({
   );
   const [plugged, setPlugged] = useState(false);
   const looking = at === "connected" && !phone;
-  useEffect(() => setTitle(t("devices.iphone.title")), [setTitle, t]);
   const macName = mac?.name ?? "";
   const sdk = mac?.toolchains.xcodeSdk;
   /** The line a fix under way, done, missed or failed says. */

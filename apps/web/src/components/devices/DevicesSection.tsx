@@ -23,7 +23,6 @@ import {
   Card,
   ComputerPortrait,
   EmptyState,
-  List,
   MenuItem,
   MenuSeparator,
   MoreMenu,
@@ -36,7 +35,7 @@ import {
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentComputersCard } from "@/components/AgentComputer";
 import { AgentProxyCard } from "@/components/computer/AgentProxy";
@@ -128,17 +127,17 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
         />
       </Toolbar>
       {(devices.data?.requests.length ?? 0) > 0 && (
-        <List className="dv-list" role="list" aria-label={t("devices.request.list")}>
+        <DeviceList label={t("devices.request.list")}>
           {devices.data?.requests.map((r) => (
             <JoinRow key={r.id} request={r} onLetJoin={() => setJoining(r)} />
           ))}
-        </List>
+        </DeviceList>
       )}
       {devices.isLoading && <LoadingList count={4} trailing />}
       {devices.isError && !devices.data && <ErrorState error={devices.error} onRetry={() => void devices.refetch()} />}
       {devices.isSuccess &&
         (rows.length > 0 ? (
-          <List className="dv-list" role="list" aria-label={t("settings.section.devices")}>
+          <DeviceList label={t("settings.section.devices")}>
             {rows.map((row) => (
               <DeviceRowView
                 key={`${row.kind}-${row.device.id}`}
@@ -148,7 +147,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
                 onRemove={(target) => setRemoving(target)}
               />
             ))}
-          </List>
+          </DeviceList>
         ) : (
           <EmptyState
             size="panel"
@@ -209,6 +208,19 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   );
 }
 
+export function DeviceList({ label, children }: { label: string; children: ReactNode }) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <ul className={settled ? "ac-list ac-list--settled dv-list" : "ac-list dv-list"} aria-label={label}>
+      {children}
+    </ul>
+  );
+}
+
 /** A computer that ran a connect link: its facts, and Let it join or Deny (for the link's maker and admins). */
 function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJoin: () => void }) {
   const { t } = useTranslation();
@@ -216,8 +228,7 @@ function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJ
   const toast = useToast();
   const deny = useDenyRequest(org.id);
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a grid row of the kit's list (a div), named for screen readers
-    <div className="ac-list__row dv-row dv-row--ask" role="listitem">
+    <li className="ac-list__row dv-row dv-row--ask">
       <span className="dv-pic">
         <ComputerPortrait kind={computerKind(r.os)} state="online" />
       </span>
@@ -242,7 +253,7 @@ function JoinRow({ request: r, onLetJoin }: { request: DeviceJoinRequest; onLetJ
           {t("devices.request.letJoin")}
         </Button>
       </span>
-    </div>
+    </li>
   );
 }
 
@@ -286,8 +297,7 @@ export function DeviceRowView({
   const managed = row.kind === "computer" && row.device.machineKind === "managed";
   const powers = row.kind === "phone" ? powerChoice(row.device) : null;
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a grid row of the kit's list (a div), named for screen readers
-    <div
+    <li
       className={
         row.kind === "computer"
           ? "ac-list__row dv-row"
@@ -295,7 +305,6 @@ export function DeviceRowView({
             ? "ac-list__row dv-row dv-row--phone dv-row--child"
             : "ac-list__row dv-row dv-row--phone"
       }
-      role="listitem"
     >
       <DevicePortrait device={d} />
       <span className="dv-row__main">
@@ -415,7 +424,7 @@ export function DeviceRowView({
           </MoreMenu>
         )}
       </span>
-    </div>
+    </li>
   );
 }
 
