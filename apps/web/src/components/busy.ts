@@ -28,6 +28,11 @@ export async function afterwards<T>(work: () => Promise<T>, finish: () => void):
   }
 }
 
+export function requireSuccessfulWrites(settled: readonly PromiseSettledResult<unknown>[]): void {
+  const failure = settled.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+}
+
 /**
  * Runs `work` with a busy flag up around it: the flag always comes down, and a failure goes to `onError` instead of
  * being thrown.

@@ -1,6 +1,6 @@
 import type { BundleRoutine, ImportItemKind, ImportItemResult, ImportSkipReason } from "@agenteschat/client";
 import { formatBytes } from "@agenteschat/client/lib/files";
-import { joinNames, toYmd } from "@agenteschat/client/lib/format";
+import { dateFormat, joinNames, toYmd } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { cronRule } from "@agenteschat/client/lib/routine-view";
 import {
@@ -142,7 +142,7 @@ export function useChoiceSheet({
       const date = new Date(trigger.at);
       return Number.isNaN(date.getTime())
         ? trigger.at
-        : new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(date);
+        : dateFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(date);
     }
     const today = toYmd(new Date());
     if ("rule" in trigger) return ruleSentence(t, lang, fromApiRule(trigger.rule, today), new Date(), false);

@@ -523,6 +523,7 @@ function LineChart({
           ),
     [width, h, spec.series, main, bleed],
   );
+
   const ink = chartInk(color, dark);
   const slices = chartSlices(color, dark);
   const path = useRef<SVGPathElement>(null);

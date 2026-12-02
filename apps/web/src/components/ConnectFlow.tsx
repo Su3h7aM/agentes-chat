@@ -1164,6 +1164,25 @@ function OwnClient({
 }
 
 /**
+ * Header names as a person says a list ("X-API-Key e X-Tenant"), each one as code: a name is one word of up to 64
+ * characters, which breaks wherever its line ends.
+ */
+export function HeaderNames({ names }: { names: string[] }) {
+  const { i18n } = useTranslation();
+  const language = i18n.language;
+  const formatter = useMemo(() => new Intl.ListFormat(language), [language]);
+  return formatter.formatToParts(names).map((part, i) =>
+    part.type === "element" ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while it shows
+      <code key={i}>{part.value}</code>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
+      <Fragment key={i}>{part.value}</Fragment>
+    ),
+  );
+}
+
+/**
  * The request headers of a server by address: a name and a value per row, the value typed as a secret. On Reconectar
  * the saved ones come first, by name: "Remover" sends none of them any more, and typing a row replaces them all, which
  * their line then says. Saved ones that couldn't be read (`unreadable`) are no longer said to stay: that refusal takes
@@ -1663,15 +1682,19 @@ function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () =>
         const level = picked(a.id);
         return level !== "custom" && level !== current(a.id);
       });
-      for (const a of changed) {
-        const saved = await saveLevels(api, org.id, a.id, { [resourceId]: picked(a.id) as Level });
-        qc.setQueryData(keys.agentAccess(org.id, a.id), saved);
-      }
-      return changed.length;
+      const settled = await Promise.allSettled(
+        changed.map(async (agent) => {
+          const saved = await saveLevels(api, org.id, agent.id, { [resourceId]: picked(agent.id) as Level });
+          qc.setQueryData(keys.agentAccess(org.id, agent.id), saved);
+        }),
+      );
+      requireSuccessfulWrites(settled);
     },
-    onSuccess: () => {
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.access(org.id) });
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
+    },
+    onSuccess: () => {
       const count = list.filter((a) => picked(a.id) !== "none").length;
       toast.show(t("connectFlow.saved", { count, name: itemName(t, item) }));
       onClose();

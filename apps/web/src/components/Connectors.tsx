@@ -38,6 +38,7 @@ import { choiceOf, mailboxName, newestAccount } from "@agenteschat/client/lib/ma
 import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { formatList } from "@agenteschat/i18n/format";
 import {
   Button,
   codeAndBold,
@@ -305,10 +306,13 @@ export function ConnectorsSection({
   const mayAdd = admin || personal;
   const agentList = agents.data ?? [];
   const access = useAgentsAccess(agentList, everything.length > 0);
-  const using = (item: ConnectedItem) =>
-    ownerScopeOf(item, me.user.id) === "others"
-      ? agentList.filter((a) => item.agentIds.includes(a.id))
-      : agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
+  const using = (item: ConnectedItem) => {
+    if (ownerScopeOf(item, me.user.id) === "others") {
+      const assigned = new Set(item.agentIds);
+      return agentList.filter((a) => assigned.has(a.id));
+    }
+    return agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
+  };
 
   // Back from OAuth: as connecting ends (the routine, one notice with Ajustar).
   useConnectorReturn({ connected, outcome, review, onFlow: setFlow, onPersonal: () => setPicked("personal") });
@@ -321,11 +325,30 @@ export function ConnectorsSection({
   useFocusHome("conn-sec", ["connected-others", "sec-conn"]);
 
   // Who uses a connection, in words: the agents by name while they are few, else how many of the team.
-  const whoText = (list: Agent[]) => whoUsesText(t, i18n.language, list, agentList.length);
-  const faces = (list: Agent[]) => <AgentFaces list={list} />;
-  // `main`: the line's button is the page's way out (Reconnect, where the sign-in ended), so it takes the main look.
-  const act = (label: string, name: string, run: () => void, main = false) => (
-    <Button size="sm" variant={main ? "primary" : undefined} aria-label={name} onClick={run}>
+  const whoText = (list: Agent[]) =>
+    list.length === 0
+      ? t("connectors.usedByNone")
+      : list.length === agentList.length
+        ? t("connectors.store.whoEvery", { count: list.length })
+        : list.length <= 3
+          ? t("connectors.store.whoSome", {
+              names: formatList(
+                i18n.language,
+                list.map((a) => a.name),
+              ),
+              count: agentList.length - list.length,
+            })
+          : t("connectors.usedBy", { count: list.length, total: agentList.length });
+  const faces = (list: Agent[]) =>
+    list.length > 0 && (
+      <AvatarStack>
+        {list.slice(0, 3).map((a) => (
+          <AgentAvatar key={a.id} agentId={a.id} name={a.name} size="xs" />
+        ))}
+      </AvatarStack>
+    );
+  const act = (label: string, name: string, run: () => void) => (
+    <Button size="sm" aria-label={name} onClick={run}>
       {label}
     </Button>
   );
