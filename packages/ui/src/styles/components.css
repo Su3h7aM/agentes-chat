@@ -14057,6 +14057,73 @@ html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
   border-top: 1px solid var(--line);
 }
 
+/* Effort (EffortPixels.tsx): label and meaning on one line, the pixel ramp, the names. */
+.ac-effort {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  outline: none;
+}
+/* The name, and what the step means at the line's end; when both don't fit, the meaning takes the line under it. */
+.ac-effort__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--faint);
+}
+/* Beside the name it ends the line (space-between); under it, it starts on the name's edge. */
+.ac-effort__hint {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ac-effort__ramp {
+  display: block;
+  width: 100%;
+  height: 30px;
+  cursor: grab;
+  touch-action: none;
+}
+.ac-effort__ramp:active {
+  cursor: grabbing;
+}
+html:not([data-pointer]) .ac-effort__ramp:focus-visible {
+  border-radius: 4px;
+  box-shadow: var(--field-ring);
+}
+.ac-effort__names {
+  display: grid;
+  margin-top: -4px;
+}
+.ac-effort__names button {
+  padding: 2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--faint);
+  text-align: center;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.ac-effort__names button:hover {
+  color: var(--ink2);
+}
+.ac-effort__names button[data-on] {
+  color: var(--ink);
+}
+.ac-effort--off {
+  opacity: 0.5;
+}
+.ac-effort--off .ac-effort__ramp,
+.ac-effort--off .ac-effort__names button {
+  cursor: default;
+}
 /* Tiles (layout="tiles"): two per row, the icon on the title's line. */
 .ac-optlist--tiles {
   display: grid;

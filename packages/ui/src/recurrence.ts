@@ -100,9 +100,10 @@ function matches(rule: RecurrenceRule, d: Date, start: Date): boolean {
       if (rule.byWeekday?.length && rule.bySetPos) {
         const last = lastDayOfMonth(d);
         const candidates: number[] = [];
+        const weekdays = new Set(rule.byWeekday);
         for (let n = 1; n <= last; n++) {
           const c = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), n));
-          if (rule.byWeekday.includes(weekdayOf(c))) candidates.push(n);
+          if (weekdays.has(weekdayOf(c))) candidates.push(n);
         }
         const pick = rule.bySetPos > 0 ? candidates[rule.bySetPos - 1] : candidates[candidates.length + rule.bySetPos];
         return pick === d.getUTCDate();

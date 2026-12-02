@@ -5,11 +5,13 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { useNearScreen } from "../hooks/useNearScreen";
 import { Icon } from "../icons/Icon";
 import { claimPlayback, type PlaybackState, playbackOf, releasePlayback, seatTile, takeOver } from "./media-playback";
@@ -219,11 +221,12 @@ export function VideoPlayer({
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastTouch = useRef(false);
   const playButton = useRef<HTMLButtonElement>(null);
+  const resumeRequest = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [waiting, setWaiting] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [time, setTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const timing = useRef({ time: 0, duration: 0 });
+  const [{ time, duration }, setTiming] = useState({ time: 0, duration: 0 });
   const [buffered, setBuffered] = useState(0);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
@@ -241,53 +244,71 @@ export function VideoPlayer({
     },
     [onVideo],
   );
-  // Whoever follows it hears where it is (the comments' marks, a frame to take). A block body: whatever the callback
-  // returns must never reach React as the effect's clean-up.
+  const timeListener = useRef(onTime);
+  useLayoutEffect(() => {
+    timeListener.current = onTime;
+  }, [onTime]);
+  const updateTiming = useCallback((nextTime?: number, nextDuration?: number) => {
+    const before = timing.current;
+    const time = nextTime ?? before.time;
+    const duration = nextDuration ?? before.duration;
+    if (Object.is(before.time, time) && Object.is(before.duration, duration)) return;
+    const next = { time, duration };
+    timing.current = next;
+    setTiming(next);
+    timeListener.current?.(time, duration);
+  }, []);
+  const reportInitialTiming = useEffectEvent(() => onTime?.(timing.current.time, timing.current.duration));
   useEffect(() => {
-    onTime?.(time, duration);
-  }, [onTime, time, duration]);
-  useEffect(
-    () => () => {
+    const el = video.current;
+    reportInitialTiming();
+    return () => {
       cancelAnimationFrame(frame.current);
       clearTimeout(hideTimer.current);
-      video.current?.pause();
+      resumeRequest.current?.abort();
+      el?.pause();
       releasePlayback(pause);
-    },
-    [pause],
-  );
+    };
+  }, [pause]);
   /**
    * Goes on from another player's moment. Browsers may refuse to start it with sound outside a click: then it plays
    * muted; refused even so, it waits at that moment with its play button focused.
    */
-  const resume = useCallback((state: PlaybackState) => {
-    const v = video.current;
-    if (!v) return;
-    const go = () => {
-      v.currentTime = Math.min(state.time, Number.isFinite(v.duration) ? v.duration : state.time);
-      v.playbackRate = state.speed;
-      setSpeed(state.speed);
-      v.volume = state.volume;
-      v.muted = state.muted;
-      setTime(v.currentTime);
-      if (!state.playing) {
-        setPhase(v.ended ? "ended" : "paused");
-        return;
-      }
-      const refused = (e: unknown) => (e as Error | undefined)?.name === "NotAllowedError";
-      v.play().catch((e) => {
-        if (!refused(e)) return;
-        v.muted = true;
-        return v.play().catch((again) => {
-          if (!refused(again)) return;
-          v.muted = state.muted;
-          setPhase("paused");
-          requestAnimationFrame(() => playButton.current?.focus());
+  const resume = useCallback(
+    (state: PlaybackState) => {
+      const v = video.current;
+      if (!v) return;
+      resumeRequest.current?.abort();
+      const request = new AbortController();
+      resumeRequest.current = request;
+      const go = () => {
+        v.currentTime = Math.min(state.time, Number.isFinite(v.duration) ? v.duration : state.time);
+        v.playbackRate = state.speed;
+        setSpeed(state.speed);
+        v.volume = state.volume;
+        v.muted = state.muted;
+        updateTiming(v.currentTime);
+        if (!state.playing) {
+          setPhase(v.ended ? "ended" : "paused");
+          return;
+        }
+        const refused = (e: unknown) => (e as Error | undefined)?.name === "NotAllowedError";
+        v.play().catch((e) => {
+          if (request.signal.aborted || !refused(e)) return;
+          v.muted = true;
+          return v.play().catch((again) => {
+            if (request.signal.aborted || !refused(again)) return;
+            v.muted = state.muted;
+            setPhase("paused");
+            requestAnimationFrame(() => playButton.current?.focus());
+          });
         });
-      });
-    };
-    if (v.readyState >= 1) go();
-    else v.addEventListener("loadedmetadata", go, { once: true });
-  }, []);
+      };
+      if (v.readyState >= 1) go();
+      else v.addEventListener("loadedmetadata", go, { once: true, signal: request.signal });
+    },
+    [updateTiming],
+  );
   // Before paint: the tile stops as the viewer shows up.
   useLayoutEffect(() => {
     const el = video.current;
@@ -315,9 +336,9 @@ export function VideoPlayer({
   const tick = useCallback(() => {
     const v = video.current;
     if (!v) return;
-    setTime(v.currentTime);
+    updateTiming(v.currentTime);
     frame.current = requestAnimationFrame(tick);
-  }, []);
+  }, [updateTiming]);
 
   const toggle = () => {
     const v = video.current;
@@ -330,7 +351,7 @@ export function VideoPlayer({
     const v = video.current;
     if (!v || !Number.isFinite(v.duration)) return;
     v.currentTime = Math.max(0, Math.min(v.duration, seconds));
-    setTime(v.currentTime);
+    updateTiming(v.currentTime);
     if (phase === "idle" || phase === "ended") setPhase("paused");
   };
   const toggleFull = () => {
@@ -349,7 +370,7 @@ export function VideoPlayer({
   };
 
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || composes(e.nativeEvent)) return;
     if ((e.target as HTMLElement).closest(".ac-video__rail")) return;
     const k = e.key.toLowerCase();
     if (k === " " || k === "k") {
@@ -382,9 +403,11 @@ export function VideoPlayer({
   const silent = muted || volume === 0;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: the keys belong to the player's focusable controls inside it
+    // biome-ignore lint/a11y/useSemanticElements: groups the player's shortcuts without a form fieldset
     <div
       ref={root}
+      role="group"
+      aria-label={name}
       className={cx("ac-video", `ac-video--${variant}`, className)}
       data-phase={phase}
       data-hide={(hidden && phase === "playing") || undefined}
@@ -413,8 +436,10 @@ export function VideoPlayer({
         crossOrigin={crossOrigin}
         preload={near ? "metadata" : "none"}
         playsInline
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
-        onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => updateTiming(undefined, e.currentTarget.duration)}
+        onDurationChange={(e) => {
+          if (Number.isFinite(e.currentTarget.duration)) updateTiming(undefined, e.currentTarget.duration);
+        }}
         onPlay={() => {
           claimPlayback(pause);
           setPhase("playing");
@@ -425,7 +450,7 @@ export function VideoPlayer({
         onPause={(e) => {
           cancelAnimationFrame(frame.current);
           releasePlayback(pause);
-          setTime(e.currentTarget.currentTime);
+          updateTiming(e.currentTarget.currentTime);
           setPhase(e.currentTarget.ended ? "ended" : "paused");
           setHidden(false);
         }}
@@ -436,7 +461,7 @@ export function VideoPlayer({
         onWaiting={() => setWaiting(true)}
         onPlaying={() => setWaiting(false)}
         onCanPlay={() => setWaiting(false)}
-        onSeeked={(e) => setTime(e.currentTarget.currentTime)}
+        onSeeked={(e) => updateTiming(e.currentTarget.currentTime)}
         onProgress={(e) => {
           const v = e.currentTarget;
           let end = 0;

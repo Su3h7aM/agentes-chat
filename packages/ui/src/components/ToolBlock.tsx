@@ -319,15 +319,12 @@ function Line({
 }) {
   const [open, setOpen] = useState(line.defaultOpen === true);
   // Open while it runs (its code), it folds when the call ends; a click opens it again.
-  const running = useRef(line.state === "run");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the call ending folds it, not a new callback
-  useEffect(() => {
-    if (running.current && line.state !== "run" && open) {
-      setOpen(false);
-      onToggle?.(false);
-    }
-    running.current = line.state === "run";
-  }, [line.state]);
+  const running = line.state === "run";
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (!running) setOpen(false);
+  }
   const id = useId();
   const opens = Boolean(line.detail);
   const body = (

@@ -78,9 +78,8 @@ export function FilterChip({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
-  // Its rows whole where the window holds them, as `Menu`'s: on the other side, else over the trigger.
-  const fit = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-filter__list" });
-  const selected = options.filter((o) => value.includes(o.value));
+  const selectedValues = new Set(value);
+  const selected = options.filter((o) => selectedValues.has(o.value));
   const active = selected.length > 0;
   const text = !active
     ? label
@@ -93,10 +92,10 @@ export function FilterChip({
   }, [options, query]);
   const toggle = (o: FilterOption) => {
     if (multiple) {
-      onChange(value.includes(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]);
+      onChange(selectedValues.has(o.value) ? value.filter((v) => v !== o.value) : [...value, o.value]);
       return;
     }
-    onChange(value.includes(o.value) ? [] : [o.value]);
+    onChange(selectedValues.has(o.value) ? [] : [o.value]);
     setOpen(false);
   };
   // ↑/↓ between the options.
@@ -176,7 +175,7 @@ export function FilterChip({
               {shown.map((o) => {
                 const heading = o.group && o.group !== lastGroup ? o.group : null;
                 lastGroup = o.group;
-                const on = value.includes(o.value);
+                const on = selectedValues.has(o.value);
                 return (
                   <div key={o.value} className="ac-filter__item">
                     {heading && (
