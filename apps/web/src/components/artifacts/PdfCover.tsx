@@ -10,6 +10,10 @@ import { pdfJs } from "@/lib/pdf";
  * drawn (a password, a damaged file).
  */
 export function PdfCover({ src, label, fallback }: { src: string; label: string; fallback: ReactNode }) {
+  return <PdfCoverImage key={src} src={src} label={label} fallback={fallback} />;
+}
+
+function PdfCoverImage({ src, label, fallback }: { src: string; label: string; fallback: ReactNode }) {
   const box = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const near = useNearScreen(box);
@@ -21,13 +25,13 @@ export function PdfCover({ src, label, fallback }: { src: string; label: string;
     let gone = false;
     let doc: PDFDocumentLoadingTask | null = null;
     let task: RenderTask | null = null;
-    setDrawn(false);
-    setFailed(false);
     void (async () => {
       const lib = await pdfJs.load();
       if (gone) return;
       doc = lib.getDocument({ url: src, disableAutoFetch: true, disableStream: true });
-      const page = await (await doc.promise).getPage(1);
+      const document = await doc.promise;
+      if (gone || !canvas.current) return;
+      const page = await document.getPage(1);
       const c = canvas.current;
       if (gone || !c) return;
       const base = page.getViewport({ scale: 1 });
@@ -40,12 +44,20 @@ export function PdfCover({ src, label, fallback }: { src: string; label: string;
       await task.promise;
       if (gone) return;
       setDrawn(true);
-      void doc.destroy();
-    })().catch(() => !gone && setFailed(true));
+    })()
+      .catch(() => !gone && setFailed(true))
+      .finally(() => {
+        const loading = doc;
+        doc = null;
+        task = null;
+        void loading?.destroy().catch(() => undefined);
+      });
     return () => {
       gone = true;
       task?.cancel();
-      void doc?.destroy();
+      const loading = doc;
+      doc = null;
+      void loading?.destroy().catch(() => undefined);
     };
   }, [near, src]);
 

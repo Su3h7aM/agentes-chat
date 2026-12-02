@@ -41,7 +41,9 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
   const dark = useDarkTheme();
   const key = `${dark ? "dark" : "light"}\n${source}`;
   const drawable = mermaidDrawable(source);
-  const [last, setLast] = useState<Drawing | null | undefined>(() => drawn.get(key));
+  const cached = drawn.get(key);
+  const [last, setLast] = useState<Drawing | null | undefined>(cached);
+  if (cached !== undefined && last !== cached) setLast(cached);
   const [pressed, setPressed] = useState(false);
   const wanted = asked || pressed;
   const [held, setHeld] = useState(false);
@@ -51,11 +53,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
     // returns: a block that mounts with its drawing already made still waits on the first edit.
     const wait = typed.current === undefined || typed.current === key ? 0 : 300;
     typed.current = key;
-    if (!drawable) return;
-    if (drawn.has(key)) {
-      setLast(drawn.get(key));
-      return;
-    }
+    if (!drawable || drawn.has(key)) return;
     let live = true;
     const timer = setTimeout(() => {
       queue = queue.then(async () => {
@@ -66,9 +64,13 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
           setLast(drawn.get(key));
           return;
         }
-        if (!wanted && !(await runsApart())) {
-          if (live) setHeld(true);
-          return;
+        if (!wanted) {
+          const apart = await runsApart().catch(() => false);
+          if (!live) return;
+          if (!apart) {
+            setHeld(true);
+            return;
+          }
         }
         let drawing: Drawing | null;
         try {
@@ -77,12 +79,6 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
           drawing = null;
         }
         drawn.set(key, drawing);
-        // ponytail: the last 100, oldest out first; move a hit to the end (least recently used) if pages ever show
-        // more diagrams than that.
-        for (const old of drawn.keys()) {
-          if (drawn.size <= 100) break;
-          drawn.delete(old);
-        }
         if (live) setLast(drawing);
       });
     }, wait);
@@ -93,7 +89,7 @@ function useMermaid(source: string, asked = false): { drawing: Drawing | null | 
   }, [key, source, dark, drawable, wanted]);
   if (!drawable) return { drawing: null };
   if (held && !wanted) return { drawing: undefined, draw: () => setPressed(true) };
-  return { drawing: drawn.has(key) ? drawn.get(key) : last };
+  return { drawing: cached === undefined ? last : cached };
 }
 
 /**
