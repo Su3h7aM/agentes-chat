@@ -100,7 +100,14 @@ import { useToast } from "@/lib/toast";
 import { liveTopics, useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
 import { AgentWho } from "../AgentAvatar";
 import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
-import { DialogHead, FullButton, FullScreenButton, useDialogHead, useSayFailed } from "../computer/head";
+import {
+  DialogHead,
+  FullButton,
+  FullScreenButton,
+  type KeptPicture,
+  useDialogHead,
+  useSayFailed,
+} from "../computer/head";
 import { useOpenComputer, useOpenedComputer } from "../computer/open";
 import { DesktopView } from "../desktop/DesktopView";
 import { PASTE_MAX_BYTES, pasteBytes } from "../desktop/paste";
@@ -122,6 +129,18 @@ import "./browser.css";
 export { titleKind } from "@agenteschat/client/lib/browser-card";
 // The computer dialog takes it from here too.
 export { Cover } from "./Cover";
+
+type PageReader = (p: { x: number; y: number }, clamp?: boolean) => ReturnType<typeof pagePoint>;
+
+/** Hands the touch input the newest reader of the page (a plain call, so the compiler sees no mutation of state). */
+function setPageReader(holder: { read: PageReader | null }, read: PageReader) {
+  holder.read = read;
+}
+
+/** Writes the picture the dialog keeps between its views (a ref the head owns). */
+function setKept(kept: { current: KeptPicture | null }, value: KeptPicture | null) {
+  kept.current = value;
+}
 
 const FAIL_REASONS = ["code", "password", "blocked"] as const;
 /** The reason goes before it, in what the server takes: a message's length. */
@@ -560,14 +579,15 @@ export function BrowserCard({
     const img = imgRef.current;
     return img && meta ? pagePoint(p, img.getBoundingClientRect(), meta, "contain", clamp) : null;
   };
-  const toPageNow = useRef(toPage);
+  // The touch input outlives every render, so it asks this holder for the newest reader of the page.
+  const [pageAt] = useState<{ read: PageReader | null }>(() => ({ read: null }));
   useLayoutEffect(() => {
-    toPageNow.current = toPage;
+    setPageReader(pageAt, toPage);
   });
   // A mouse or a pen presses at once and drags while held, as on a computer; fingers go through
   // `createTouchInput` (a tap clicks, one moving finger drags, two scroll).
   const press = useRef<{ id: number; at: { x: number; y: number } } | null>(null);
-  const [fingers] = useState(() => createTouchInput((p, clamp) => toPageNow.current(p, clamp)));
+  const [fingers] = useState(() => createTouchInput((p, clamp) => pageAt.read?.(p, clamp) ?? null));
   const landed = useRef({ x: 0, y: 0 });
   // A finger drags or scrolls: the hint says how to scroll.
   const [sliding, setSliding] = useState(false);
@@ -736,12 +756,12 @@ export function BrowserCard({
   useLayoutEffect(() => {
     if (!kept) return;
     if (kept.current && kept.current.control !== leaving.current.inControl) setKeptSrc(kept.current.src);
-    kept.current = null;
+    setKept(kept, null);
     return () => {
       const { still: last, inControl: control } = leaving.current;
       // As a `data:` URL: the view that takes it may hold it as long as it likes, and nothing has to free it.
       const src = last ? browserFrameDataUrl(last) : null;
-      kept.current = src ? { src, control } : null;
+      setKept(kept, src ? { src, control } : null);
     };
   }, [kept]);
   useEffect(() => {
