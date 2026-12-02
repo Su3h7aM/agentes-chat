@@ -3,7 +3,7 @@ import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { linkSite, type TableCellRead, tableColumnKinds } from "@agenteschat/client/lib/table";
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Linking,
@@ -90,13 +90,15 @@ export function Spans({
                 {s.text}
               </RNText>
             );
-          case "code":
+          case "code": {
+            // A text inside a text takes no padding. Use a thin space at each side of the code.
+            const code = `\u2009${s.text}\u2009`;
             return (
-              // On the plate, a thin space of room at each side: a text inside a text takes no padding.
               <RNText key={key} style={[styles.inlineCode, codeSize, { backgroundColor: c.plate, color: c.ink2 }]}>
-                {`\u2009${s.text}\u2009`}
+                {code}
               </RNText>
             );
+          }
           case "link": {
             // A message or a file here: its pill, opening it in the app.
             const message = parseMessageLink(s.href, [serverUrl()]);
@@ -293,10 +295,11 @@ export function Table({
   const [frame, onFrame] = useKeptWidth(`table-frame:${content}`);
   // Full screen: the room under the bar, which the header and the rows' own scroller share.
   const [tall, setTall] = useState(0);
-  const widths = tableColumnWidths(header, rows, { ...measured.before, ...drawn }, fontScale);
-  const fitted = fitTableColumns(widths, kinds, frame, fontScale);
-  // The content's width said outright (not left to layout), so the box always knows how far it scrolls.
-  const total = fitted.widths.reduce((sum, w) => sum + w, 0);
+  const { fitted, total } = useMemo(() => {
+    const widths = tableColumnWidths(header, rows, { ...measured.before, ...drawn }, fontScale);
+    const fitted = fitTableColumns(widths, kinds, frame, fontScale);
+    return { fitted, total: fitted.widths.reduce((sum, w) => sum + w, 0) };
+  }, [header, rows, measured.before, drawn, fontScale, kinds, frame]);
   const scrolls = fitted.scrolls && frame > 0;
   // The columns standing still while the rest pass under them: the first, and the one after a count ("#").
   const standing = scrolls ? (kinds[0] === "index" && header.length > 2 ? 2 : 1) : 0;
@@ -336,49 +339,59 @@ export function Table({
   }));
   // In a conversation the cells follow the person's Tamanho do texto, as the words around the table do.
   const sized = useRowLook().text;
-  const textStyle = (col: number, head: boolean) => [
-    styles.cellText,
-    sized ? chatCellOf(variantStyle(head ? "label" : "subhead"), sized) : null,
-    { textAlign: align[col] ?? "left" },
-  ];
-  const words = (inline: Inline[], col: number, head: boolean) => {
-    const site = head || kinds[col] !== "link" ? null : siteCellOf(inline);
-    if (site) return <SiteCell site={site} style={textStyle(col, false)} />;
-    return (
-      <Text
-        variant={head ? "label" : "subhead"}
-        tone={head || kinds[col] === "index" ? "faint" : "ink"}
-        style={textStyle(col, head)}
-        maxFontSizeMultiplier={sized ? CHAT_TEXT_MAX_SCALE : undefined}
-      >
-        <Spans inline={inline} />
-      </Text>
-    );
-  };
-  const cellStyle = (col: number) => [styles.cell, kinds[col] === "index" && styles.count];
-  const cell = (inline: Inline[], col: number, head: boolean) =>
-    col < standing ? (
-      <Animated.View
-        key={col}
-        style={[cellStyle(col), styles.standing, { width: fitted.widths[col], backgroundColor: fill }, stand]}
-      >
-        {words(inline, col, head)}
-      </Animated.View>
-    ) : (
-      <View key={col} style={[cellStyle(col), { width: fitted.widths[col] }]}>
-        {words(inline, col, head)}
-      </View>
-    );
+  const words = useCallback(
+    (inline: Inline[], col: number, head: boolean) => {
+      const style = [
+        styles.cellText,
+        sized ? chatCellOf(variantStyle(head ? "label" : "subhead"), sized) : null,
+        { textAlign: align[col] ?? "left" },
+      ];
+      const site = head || kinds[col] !== "link" ? null : siteCellOf(inline);
+      if (site) return <SiteCell site={site} style={style} />;
+      return (
+        <Text
+          variant={head ? "label" : "subhead"}
+          tone={head || kinds[col] === "index" ? "faint" : "ink"}
+          style={style}
+          maxFontSizeMultiplier={sized ? CHAT_TEXT_MAX_SCALE : undefined}
+        >
+          <Spans inline={inline} />
+        </Text>
+      );
+    },
+    [align, kinds, sized],
+  );
+  const cellStyle = useCallback((col: number) => [styles.cell, kinds[col] === "index" && styles.count], [kinds]);
+  const cell = useCallback(
+    (inline: Inline[], col: number, head: boolean) =>
+      col < standing ? (
+        <Animated.View
+          key={col}
+          style={[cellStyle(col), styles.standing, { width: fitted.widths[col], backgroundColor: fill }, stand]}
+        >
+          {words(inline, col, head)}
+        </Animated.View>
+      ) : (
+        <View key={col} style={[cellStyle(col), { width: fitted.widths[col] }]}>
+          {words(inline, col, head)}
+        </View>
+      ),
+    [cellStyle, fill, fitted.widths, stand, standing, words],
+  );
   const headRow = (
     <View style={[styles.tr, styles.head, { borderBottomColor: edge }]}>
       {header.map((h, col) => cell(h, col, true))}
     </View>
   );
-  const row = (r: Inline[][], j: number) => (
-    <View key={j} style={[styles.tr, j > 0 && styles.trLine, { borderTopColor: c.line }]}>
-      {header.map((_, col) => cell(r[col] ?? [], col, false))}
-    </View>
+  const row = useCallback(
+    (r: Inline[][], j: number) => (
+      <View key={j} style={[styles.tr, j > 0 && styles.trLine, { borderTopColor: c.line }]}>
+        {header.map((_, col) => cell(r[col] ?? [], col, false))}
+      </View>
+    ),
+    [c.line, cell, header],
   );
+  const renderRow = useCallback(({ item, index }: { item: Inline[][]; index: number }) => row(item, index), [row]);
   const fadeOut = scrolls ? (
     <Animated.View pointerEvents="none" style={[styles.fade, fade]}>
       <LinearGradient
@@ -457,7 +470,7 @@ export function Table({
               <FlatList
                 data={rows}
                 keyExtractor={(_, j) => String(j)}
-                renderItem={({ item, index }) => row(item, index)}
+                renderItem={renderRow}
                 extraData={fitted.widths}
                 contentContainerStyle={{ paddingBottom: bottom }}
                 style={styles.fill}

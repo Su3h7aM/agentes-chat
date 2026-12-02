@@ -24,7 +24,7 @@ import { type SheetDetent, TrueSheet } from "@lodev09/react-native-true-sheet";
 import { useQueryClient } from "@tanstack/react-query";
 import { memo, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { FlatList, type ListRenderItem, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authClient } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
@@ -567,6 +567,8 @@ function useZoneOptions(value: string | null, orgZone: string | null, people: st
 /** A zone of the list, or the header of its group ("Sugeridos", "Todos"). */
 type ZoneItem = ZoneOption | { header: string };
 
+const zoneGroupEdge = (row: ZoneItem | undefined) => row === undefined || "header" in row;
+
 /**
  * The zones sheet's height: the whole screen however many zones the search leaves, so it never jumps at a keystroke or
  * collapses when nothing matches (its list is virtual: it has no height of its own to take).
@@ -669,11 +671,24 @@ function ZoneSheetRows({
     pickRef.current = onPick;
   }, [onPick]);
   const pick = useCallback((zone: string) => pickRef.current(zone), []);
-  // A group starts after a header (or the top) and ends before the next one (or the end).
-  const edge = (i: number) => {
-    const row = rows[i];
-    return row === undefined || "header" in row;
-  };
+  const renderZone = useCallback<ListRenderItem<ZoneItem>>(
+    ({ item, index }) =>
+      "header" in item ? (
+        // The sheet's rhythm between a header and its group, and before the next header.
+        <View style={index === 0 ? styles.zoneHeadFirst : styles.zoneHead}>
+          <GroupedHeader>{item.header}</GroupedHeader>
+        </View>
+      ) : (
+        <ZoneRow
+          option={item}
+          checked={item.zone === value}
+          first={zoneGroupEdge(rows[index - 1])}
+          last={zoneGroupEdge(rows[index + 1])}
+          onPick={pick}
+        />
+      ),
+    [rows, value, pick],
+  );
   return (
     <FlatList
       ref={listRef}
@@ -687,22 +702,7 @@ function ZoneSheetRows({
       initialNumToRender={20}
       contentContainerStyle={styles.zoneSheetList}
       ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
-      renderItem={({ item, index }) =>
-        "header" in item ? (
-          // The sheet's rhythm between a header and its group, and before the next header.
-          <View style={index === 0 ? styles.zoneHeadFirst : styles.zoneHead}>
-            <GroupedHeader>{item.header}</GroupedHeader>
-          </View>
-        ) : (
-          <ZoneRow
-            option={item}
-            checked={item.zone === value}
-            first={edge(index - 1)}
-            last={edge(index + 1)}
-            onPick={pick}
-          />
-        )
-      }
+      renderItem={renderZone}
     />
   );
 }
@@ -725,20 +725,33 @@ function ZonePicker({
   const [query, setQuery] = useState("");
   const options = useZoneOptions(value, orgZone, people);
   const q = query.trim();
-  const rows: (ZoneOption | { header: string })[] = q
-    ? filterZones([...options.suggested, ...options.rest], q)
-    : [
-        { header: t("mobile.me.zone.suggested") },
-        ...options.suggested,
-        { header: t("mobile.me.zone.all") },
-        ...options.rest,
-      ];
-  // A group starts after a header (or the top) and ends before the next one (or the end).
-  const edge = (i: number) => {
-    const row = rows[i];
-    return row === undefined || "header" in row;
-  };
-
+  const rows = useMemo<ZoneItem[]>(
+    () =>
+      q
+        ? filterZones([...options.suggested, ...options.rest], q)
+        : [
+            { header: t("mobile.me.zone.suggested") },
+            ...options.suggested,
+            { header: t("mobile.me.zone.all") },
+            ...options.rest,
+          ],
+    [q, options, t],
+  );
+  const renderZone = useCallback<ListRenderItem<ZoneItem>>(
+    ({ item, index }) =>
+      "header" in item ? (
+        <GroupedHeader>{item.header}</GroupedHeader>
+      ) : (
+        <ZoneRow
+          option={item}
+          checked={item.zone === value}
+          first={zoneGroupEdge(rows[index - 1])}
+          last={zoneGroupEdge(rows[index + 1])}
+          onPick={onPick}
+        />
+      ),
+    [rows, value, onPick],
+  );
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader title={title} solid={false} grouped />
@@ -769,19 +782,7 @@ function ZonePicker({
           </>
         }
         ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
-        renderItem={({ item, index }) =>
-          "header" in item ? (
-            <GroupedHeader>{item.header}</GroupedHeader>
-          ) : (
-            <ZoneRow
-              option={item}
-              checked={item.zone === value}
-              first={edge(index - 1)}
-              last={edge(index + 1)}
-              onPick={onPick}
-            />
-          )
-        }
+        renderItem={renderZone}
       />
     </View>
   );
