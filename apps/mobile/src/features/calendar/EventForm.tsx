@@ -144,13 +144,13 @@ export function EventForm({ event, day }: { event: CalendarEvent | null; day: Da
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   // All-day events carry their days (`startDate`/`endDate`, the end inclusive), as the web's form.
   const [startDay, setStartDay] = useState(event?.allDay && event.startDate ? event.startDate : toYmd(start0));
-  const [startTime, setStartTime] = useState(hm(start0));
+  const [startTime, setStartTime] = useState(() => hm(start0));
   const [endDay, setEndDay] = useState(
     event?.allDay && event.endDate
       ? event.endDate
       : toYmd(event?.allDay ? new Date(end0.getTime() - 86_400_000) : end0),
   );
-  const [endTime, setEndTime] = useState(hm(end0));
+  const [endTime, setEndTime] = useState(() => hm(end0));
   const zone = event?.timezone || myZone;
   const [rule, setRule] = useState<RecurrenceRule>(() =>
     event?.rule

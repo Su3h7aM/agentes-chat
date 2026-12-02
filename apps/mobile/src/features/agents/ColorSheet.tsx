@@ -56,7 +56,7 @@ export function ColorSheet({
   const c = useColors();
   // The color as last let go of, or typed: what the field, the screen reader and Done read.
   const [hsv, setHsv] = useState<[number, number, number]>(() => hexToHsv(pickerStart(value)));
-  const [text, setText] = useState<string>(hsvToHex(...hsv));
+  const [text, setText] = useState<string>(() => hsvToHex(...hsv));
   const [h, s, v] = hsv;
   const hex = hsvToHex(h, s, v);
   // The same color under the finger, on the UI thread.

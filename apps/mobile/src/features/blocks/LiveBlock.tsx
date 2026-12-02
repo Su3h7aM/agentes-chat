@@ -93,7 +93,7 @@ function BlockWebView({
   const { scheme } = useTheme();
   const web = useRef<WebView<object>>(null);
   const [life, setLife] = useState(0);
-  const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
+  const [height, setHeight] = useState(() => keptOf(blockKey).height ?? 0);
   // Until the page says it started, a spinner over it: a blank box reads as broken.
   const [ready, setReady] = useState(false);
   const c = useColors();
@@ -212,10 +212,10 @@ export function LiveBlock({
   const shared = useSharedBlock(orgId, id, version);
   const { fromPage, draw } = shared;
   const [draft, setDraft] = useState<Extract<BlockEvent, { type: "draft" }> | null>(null);
-  const [sent, setSent] = useState(keptOf(blockKey).sent ?? null);
-  const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
-  const [run, setRun] = useState(screen || (keptOf(blockKey).run ?? false));
+  const [sent, setSent] = useState(() => keptOf(blockKey).sent ?? null);
+  const [height, setHeight] = useState(() => keptOf(blockKey).height ?? 0);
+  const [open, setOpen] = useState(() => keptOf(blockKey).open ?? false);
+  const [run, setRun] = useState(() => screen || (keptOf(blockKey).run ?? false));
   const changedAt = useRef(0);
   const draftText = useRef<string | undefined>(undefined);
   // Taller than the card: cut with a fade, "Ver mais" under it, which opens it whole for good.
