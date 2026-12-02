@@ -119,10 +119,10 @@ export function ViewerComments({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dragging, setDragging] = useState<Mark | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [pageNow, setPageNow] = useState(1);
-  const [pageCount, setPageCount] = useState(0);
+  const [pdfPosition, setPdfPosition] = useState<{ src: string; page: number; count: number } | null>(null);
   const [prefill, setPrefill] = useState<{ text: string; key: number } | null>(null);
   const video = useRef<VideoHandle | null>(null);
+  const jumpFrame = useRef(0);
   // The viewer's body the conversation is a column of: its handle sets the column's width there.
   const panelRef = useRef<HTMLElement>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
@@ -163,6 +163,8 @@ export function ViewerComments({
     return () => panel.removeEventListener("click", leaveForLink, true);
   }, [open]);
 
+  useEffect(() => () => cancelAnimationFrame(jumpFrame.current), []);
+
   /** A pin was pressed: the conversation opens at its message, and a video goes to its moment. */
   const openPin = useCallback(
     (messageId: string) => {
@@ -171,7 +173,8 @@ export function ViewerComments({
       if (pin?.selection.time !== undefined) video.current?.seek(pin.selection.time);
       onOpen(true);
       setJump(undefined);
-      requestAnimationFrame(() => setJump(messageId));
+      cancelAnimationFrame(jumpFrame.current);
+      jumpFrame.current = requestAnimationFrame(() => setJump(messageId));
     },
     [pins, onOpen],
   );
@@ -198,6 +201,7 @@ export function ViewerComments({
     (part: LiveSelection) => {
       const pin = pinFor(part);
       if (pin) {
+        cancelAnimationFrame(jumpFrame.current);
         setFocusId(pin.message.id);
         setJump(pin.message.id);
       }
@@ -216,6 +220,7 @@ export function ViewerComments({
     }
   }
   const openPendingReveal = useEffectEvent((part: LiveSelection) => {
+    cancelAnimationFrame(jumpFrame.current);
     onOpen(true);
     seek(part);
   });
@@ -396,6 +401,7 @@ export function ViewerComments({
       </div>
     );
   } else if (content) {
+    const position = pdfPosition?.src === fileUrl ? pdfPosition : null;
     const step = (dir: 1 | -1) =>
       setZoom((z) => {
         const i = PDF_STEPS.findIndex((s) => s >= z - 1e-6);
@@ -407,8 +413,12 @@ export function ViewerComments({
           src={fileUrl}
           zoom={zoom}
           marks={marks}
-          onPages={setPageCount}
-          onPage={setPageNow}
+          onPages={(count) => setPdfPosition({ src: fileUrl, page: 1, count })}
+          onPage={(page) =>
+            setPdfPosition((previous) =>
+              previous?.src === fileUrl && previous.page !== page ? { ...previous, page } : previous,
+            )
+          }
           onMark={(mark, page, canvas) =>
             void comment(mark, { source: canvas, width: canvas.width, height: canvas.height }, { page })
           }
@@ -418,9 +428,9 @@ export function ViewerComments({
           tools={
             <>
               {tools}
-              {pageCount > 0 && (
+              {position && (
                 <span className="mf-pages-now tabular">
-                  {t("files.comments.pageOf", { page: pageNow, count: pageCount })}
+                  {t("files.comments.pageOf", { page: position.page, count: position.count })}
                 </span>
               )}
               <Button
