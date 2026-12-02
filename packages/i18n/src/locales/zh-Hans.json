@@ -11364,6 +11364,7 @@
     "add": {
       "paste": "粘贴",
       "pasteFailed": "浏览器不允许粘贴。请使用 Ctrl+V（Mac 上为 ⌘V）。",
+      "linkCopyFailed": "浏览器不允许复制链接。请在此处选中它，然后用 Ctrl+C（Mac 上为 ⌘C）复制：",
       "titleKey": "连接 {{plan}}",
       "keyStep": "创建你的套餐密钥",
       "openKeys": "打开 {{site}}",

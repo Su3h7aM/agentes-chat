@@ -950,10 +950,12 @@ function CanvasEditor({
         }
       }
     } catch {
-      // The browser keeps its clipboard to itself: what was copied here comes instead.
+      // The browser keeps its clipboard to itself (WebKit refuses a read the menu asked for): what was copied here
+      // comes instead, else the keys whose paste event it does allow.
+      if (!memoryClip) return void toast.show(t("live.sheet.pasteKeys", { keys: isApple() ? "⌘V" : "Ctrl+V" }), "info");
     }
     if (memoryClip) await pasteShapes(memoryClip);
-  }, [pasteShapes, placeFiles, createAt, pasteAt, viewCenter, t]);
+  }, [pasteShapes, placeFiles, createAt, pasteAt, viewCenter, t, toast]);
 
   const copySelection = useCallback(
     (data?: DataTransfer | null) => {

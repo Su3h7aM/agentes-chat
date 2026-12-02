@@ -15,7 +15,7 @@ import { buildTimeline } from "@agenteschat/client/lib/timeline";
 import { AvatarStack, Button, cx, DayDivider, Dialog, DialogFooter, Icon, Segmented } from "@agenteschat/ui";
 import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { anchorsScroll } from "@/chat/anchor";
+import { needsManualAnchor } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
@@ -211,7 +211,7 @@ export function ConsultationDialog({
         <section
           className="channel__messages consult-dialog__list"
           // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
-          data-manual-anchor={anchorsScroll() ? undefined : ""}
+          data-manual-anchor={needsManualAnchor() ? "" : undefined}
           aria-label={label}
         >
           {query.isLoading && <LoadingConversation />}

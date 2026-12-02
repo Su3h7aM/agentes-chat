@@ -11307,6 +11307,7 @@
     "add": {
       "paste": "붙여넣기",
       "pasteFailed": "브라우저가 붙여넣기를 허용하지 않았어요. Ctrl+V(Mac에서는 ⌘V)를 사용하세요.",
+      "linkCopyFailed": "브라우저가 링크 복사를 허용하지 않았습니다. 여기서 선택하고 Ctrl+C(Mac에서는 ⌘C)로 복사하세요:",
       "titleKey": "{{plan}} 연결",
       "keyStep": "요금제 키 만들기",
       "openKeys": "{{site}} 열기",

@@ -11369,6 +11369,7 @@
     "add": {
       "paste": "Tempel",
       "pasteFailed": "Browser tidak mengizinkan kami menempel. Gunakan Ctrl+V (⌘V di Mac).",
+      "linkCopyFailed": "Browser tidak mengizinkan kami menyalin tautan. Pilih di sini lalu salin dengan Ctrl+C (⌘C di Mac):",
       "titleKey": "Hubungkan {{plan}}",
       "keyStep": "Buat kunci paketmu",
       "openKeys": "Buka {{site}}",

@@ -273,6 +273,7 @@ import {
   anchorShift,
   anchorsScroll,
   listMover,
+  needsManualAnchor,
   type RestoredAnchor,
   type RowResize,
   restoreAnchorPosition,
@@ -1547,7 +1548,7 @@ function ChannelView({
   const gapRef = useRef(gap);
   gapRef.current = gap;
   const [newerLoading, setNewerLoading] = useState(false);
-  const manualAnchor = desktopPlatform() === "linux" || !anchorsScroll();
+  const manualAnchor = needsManualAnchor();
   const restoredAnchor = useRef<RestoredAnchor | null>(null);
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
@@ -2299,6 +2300,16 @@ function ChannelView({
       const { added, removed } = drawAhead(el, Math.max(DRAW_AHEAD, el.clientHeight), drawn.rows, {
         lockHeights: true,
       });
+      // Reads before the `scrollTop` write below: the new rows' heights come from the one layout the anchor's
+      // restore reads too (WebKitGTK would lay out again for reads after the write). Scrolling changes no height.
+      if (heights) {
+        for (const row of added) {
+          if (row instanceof HTMLElement) {
+            heights.set(row, row.offsetHeight);
+            measuredRows.add(row);
+          }
+        }
+      }
       if ((added.length > 0 || removed.length > 0) && anchor && heights) {
         const beforeTop = el.scrollTop;
         const restored = restoreAnchorPosition(el, anchor);
@@ -2308,14 +2319,6 @@ function ChannelView({
           markProgrammaticWrite();
           drawn.top = el.scrollTop;
           anchorEdge = el.scrollTop;
-        }
-      }
-      if (heights) {
-        for (const row of added) {
-          if (row instanceof HTMLElement) {
-            heights.set(row, row.offsetHeight);
-            measuredRows.add(row);
-          }
         }
       }
     };

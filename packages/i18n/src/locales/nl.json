@@ -11850,6 +11850,7 @@
     "add": {
       "paste": "Plakken",
       "pasteFailed": "De browser liet ons niet plakken. Gebruik Ctrl+V (⌘V op een Mac).",
+      "linkCopyFailed": "De browser liet ons de link niet kopiëren. Selecteer hem hier en kopieer met Ctrl+C (⌘C op een Mac):",
       "titleKey": "{{plan}} koppelen",
       "keyStep": "Maak de sleutel van je abonnement aan",
       "openKeys": "{{site}} openen",

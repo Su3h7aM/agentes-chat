@@ -12546,6 +12546,7 @@ export const en = {
     add: {
       paste: "Paste",
       pasteFailed: "The browser didn't let us paste. Use Ctrl+V (⌘V on a Mac).",
+      linkCopyFailed: "The browser didn't let us copy the link. Select it here and copy it with Ctrl+C (⌘C on a Mac):",
       titleKey: "Connect {{plan}}",
       keyStep: "Create your plan's key",
       openKeys: "Open {{site}}",

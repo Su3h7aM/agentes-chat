@@ -12266,6 +12266,7 @@
     "add": {
       "paste": "Incolla",
       "pasteFailed": "Il browser non ci ha permesso di incollare. Usa Ctrl+V (⌘V su Mac).",
+      "linkCopyFailed": "Il browser non ci ha permesso di copiare il link. Selezionalo qui e copialo con Ctrl+C (⌘C su Mac):",
       "titleKey": "Collega {{plan}}",
       "keyStep": "Crea la chiave del tuo piano",
       "openKeys": "Apri {{site}}",

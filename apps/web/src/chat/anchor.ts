@@ -8,6 +8,8 @@
  * ran, too late for `anchorShift` to hold that frame.
  */
 
+import { desktopPlatform } from "@/lib/desktop";
+
 /** A row whose height changed: its top now, in the list's content (0 = the content's top), and its height before and now. */
 export interface RowResize {
   top: number;
@@ -289,6 +291,19 @@ export function anchorShift(rows: readonly RowResize[], scrollTop: number, ancho
   }
   return shift;
 }
+
+/**
+ * True on WebKitGTK (Linux WebKit outside Chrome), whatever window it runs in. It reports `overflow-anchor` support,
+ * but its anchoring drifts as `content-visibility: auto` rows grow, so it is treated as having none.
+ */
+export function isWebKitGTK(userAgent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return (
+    /Linux/.test(userAgent) && /AppleWebKit/.test(userAgent) && !/Chrome|Chromium|CriOS|Edg|Android/.test(userAgent)
+  );
+}
+
+/** The list must hold its own place: the desktop app on Linux, WebKitGTK anywhere, or no native scroll anchoring. */
+export const needsManualAnchor = () => desktopPlatform() === "linux" || isWebKitGTK() || !anchorsScroll();
 
 /** The browser keeps the list's place itself (scroll anchoring). */
 export const anchorsScroll = () =>
