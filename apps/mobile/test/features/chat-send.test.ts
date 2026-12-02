@@ -41,7 +41,7 @@ describe("typing in the composer", () => {
     expect(box).toContain("const floating = formatBar ?? picker;");
     expect(box).toMatch(/const picker = useMemo\([\s\S]*?\[shownToken, mention, pick\]/);
     // The formatting bar floats with the picker: words selected no longer push the field up under the finger.
-    expect(between(box, "return (", "<View style={styles.row}>")).not.toContain("formatting ?");
+    expect(between(box, "return (\n    <View>", "<View style={styles.row}>")).not.toContain("formatting ?");
   });
 
   test("the send button's 36 takes the field's 48 to the finger, held or tapped", () => {
