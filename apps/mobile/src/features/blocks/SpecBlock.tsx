@@ -11,7 +11,7 @@ import {
 } from "@agenteschat/ui/blocks/spec";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -630,20 +630,19 @@ function Result({ label, text, change }: { label: string; text: string; change: 
   const reduced = useReducedMotion();
   const y = useSharedValue(0);
   const fade = useSharedValue(1);
-  const first = useRef(true);
   const drawnAt = change?.drawn ? change.at : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new draw is a new `at`
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (!drawnAt) return;
+  const seenAt = useRef(drawnAt);
+  const animateDraw = useEffectEvent(() => {
     if (change?.by === meId) haptics.success();
     if (reduced) return;
     // In from above on the app's ease-out, no bounce: nothing was thrown.
     y.value = withSequence(withTiming(-28, { duration: 0 }), withTiming(0, { duration: 260, easing: motion.easeOut }));
     fade.value = withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: 260, easing: motion.easeOut }));
+  });
+  useEffect(() => {
+    if (seenAt.current === drawnAt) return;
+    seenAt.current = drawnAt;
+    if (drawnAt) animateDraw();
   }, [drawnAt]);
   const rolled = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: fade.value }));
   return (

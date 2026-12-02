@@ -248,8 +248,7 @@ function LightboxView({
     },
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opened once, from the tile it opened at
-  useEffect(() => {
+  const openFromTile = useEffectEvent(() => {
     scheduleOnUI(
       startOpening,
       refs[open.index] ?? null,
@@ -260,6 +259,9 @@ function LightboxView({
       closing,
       animated,
     );
+  });
+  useEffect(() => {
+    openFromTile();
   }, []);
   const requestClose = useCallback(() => {
     scheduleOnUI(startClosing, refs[index] ?? null, hostRef, tileBoxes, index, openProgress, closing, animated);

@@ -3,7 +3,7 @@ import { type BlockEvent, blockEvent, blockPage, DRAFT_SETTLE_MS } from "@agente
 import { chartRamp } from "@agenteschat/ui/sky/chart";
 import { randomUUID } from "expo-crypto";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -103,25 +103,26 @@ function BlockWebView({
     sharedRef.current = shared;
   }, [shared]);
 
-  // Built once per block: a new theme is sent to it, and a rebuild would lose what the person set.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above; `life`: a page the system ended comes back
-  const page = useMemo(
-    () =>
-      blockPage(html, {
-        theme,
-        ramp: chartRamp(color),
-        locale: i18n.language,
-        labels: {
-          send: t("mobile.blocks.send"),
-          more: t("mobile.blocks.more"),
-          thousand: t("mobile.blocks.thousand"),
-        },
-        state: sharedRef.current?.state,
-        who: sharedRef.current?.who,
-        font: SYSTEM_FONT,
-      }),
-    [html, blockKey, life],
-  );
+  // Replacing the HTML reloads the WebView and discards its local state. Live changes are sent over the bridge.
+  const buildPage = () =>
+    blockPage(html, {
+      theme,
+      ramp: chartRamp(color),
+      locale: i18n.language,
+      labels: {
+        send: t("mobile.blocks.send"),
+        more: t("mobile.blocks.more"),
+        thousand: t("mobile.blocks.thousand"),
+      },
+      state: shared?.state,
+      who: shared?.who,
+      font: SYSTEM_FONT,
+    });
+  const [page, setPage] = useState(() => ({ html, blockKey, document: buildPage() }));
+  if (page.html !== html || page.blockKey !== blockKey) {
+    setPage({ html, blockKey, document: buildPage() });
+    setReady(false);
+  }
 
   useEffect(() => {
     web.current?.injectJavaScript(themeScript(theme));
@@ -135,6 +136,7 @@ function BlockWebView({
 
   const restart = () => {
     setReady(false);
+    setPage({ html, blockKey, document: buildPage() });
     setLife((n) => n + 1);
   };
   return (
@@ -142,7 +144,7 @@ function BlockWebView({
       <WebView
         key={life}
         ref={web}
-        source={{ html: page }}
+        source={{ html: page.document }}
         {...ISOLATED_WEB_VIEW}
         scrollEnabled={scrolls}
         nestedScrollEnabled={false}

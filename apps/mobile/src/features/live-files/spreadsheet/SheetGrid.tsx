@@ -1,6 +1,6 @@
 import { colName } from "@agenteschat/live/spreadsheet";
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, PixelRatio, Text as RNText, StyleSheet, type TextStyle, View } from "react-native";
 import {
@@ -191,16 +191,16 @@ export const SheetGrid = memo(function SheetGrid({
   );
 
   // Brought into view: the cell being typed into, the block someone followed is on.
-  const revealN = reveal?.n ?? 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per request (`n`), the block as it was asked.
-  useEffect(() => {
-    if (!reveal) return;
-    const at = revealCamera(camera(), reveal.box, frame.value, axes.value);
+  const revealGridBox = useEffectEvent((box: GridBox) => {
+    const at = revealCamera(camera(), box, frame.get(), axes.get());
     cancelAnimation(x);
     cancelAnimation(y);
-    x.value = at.x;
-    y.value = at.y;
-  }, [revealN]);
+    x.set(at.x);
+    y.set(at.y);
+  });
+  useEffect(() => {
+    if (reveal) revealGridBox(reveal.box);
+  }, [reveal]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout;
