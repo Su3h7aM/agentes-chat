@@ -43,7 +43,11 @@ export function MissionFilesPanel({
   const files = useMissionFiles(org.id, missionId);
   const mission = useMission(org.id, missionId);
   const [showDiff, setShowDiff] = useState(Boolean(diffOpen));
-  useEffect(() => setShowDiff(Boolean(diffOpen)), [diffOpen]);
+  const [diffWas, setDiffWas] = useState(diffOpen);
+  if (diffOpen !== diffWas) {
+    setDiffWas(diffOpen);
+    setShowDiff(Boolean(diffOpen));
+  }
   const file = files.data?.files.find((f) => f.name === tab);
   const edit = files.data?.editedOnMachine.find((e) => e.name === tab);
   const dir = useDirectory(org.id);

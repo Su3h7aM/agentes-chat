@@ -573,9 +573,11 @@ export function StopAllConfirm({
   const dir = useDirectory(org.id);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const [reason, setReason] = useState("");
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) setReason("");
-  }, [open]);
+  }
   const count = runIds.length + helpers;
   const title = helpers
     ? t("taskManager.confirm.chainTitle", { count: helpers, name })
