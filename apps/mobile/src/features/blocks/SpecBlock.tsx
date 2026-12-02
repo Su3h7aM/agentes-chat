@@ -96,8 +96,8 @@ export function SpecBlock({
     () => (compiled ? viewBlock(compiled, values.state, words) : null),
     [compiled, values.state, words],
   );
-  const [sent, setSent] = useState<Sent | null>(keptOf(blockKey).sent ?? null);
-  const [open, setOpen] = useState(keptOf(blockKey).open ?? false);
+  const [sent, setSent] = useState<Sent | null>(() => keptOf(blockKey).sent ?? null);
+  const [open, setOpen] = useState(() => keptOf(blockKey).open ?? false);
   // How tall its parts are whole, kept across the list's unmounts (`kept-sizes.ts`): a block coming back is cut from
   // its first frame. Never measured yet, it shows no taller than the card, a point past it (`PAST_RULE`): a tall one
   // drew whole for a frame and then shrank, moving every row under it as the person scrolled. Its own for each version,

@@ -62,7 +62,7 @@ function DimSlider({ dim }: { dim: SharedValue<number> }) {
   const c = useColors();
   const width = useSharedValue(0);
   const [measured, setMeasured] = useState(false);
-  const [step, setStep] = useState(Math.round(DEFAULT_PHOTO_DIM * DIM_STEPS));
+  const [step, setStep] = useState(() => Math.round(DEFAULT_PHOTO_DIM * DIM_STEPS));
   useAnimatedReaction(
     () => Math.round(dim.get() * DIM_STEPS),
     (now, before) => {
