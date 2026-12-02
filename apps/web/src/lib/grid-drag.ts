@@ -6,7 +6,6 @@ import {
   type RefObject,
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
 } from "react";
 
@@ -226,16 +225,34 @@ function fly(ghost: HTMLElement, to: DOMRect | undefined, ms: number, done: () =
   window.setTimeout(finish, ms + 250);
 }
 
-interface EngineContext<T extends GridItem> {
-  root: RefObject<HTMLDivElement | null>;
-  options: () => GridDragOptions<T>;
-  move: () => Move | null;
-  setMove: (next: Move | null | ((m: Move | null) => Move | null)) => void;
+interface EngineHost<T extends GridItem> {
+  /** The options of the first render; later ones come through `sync`. */
+  options: GridDragOptions<T>;
+  /** React's own setter: the engine keeps the move it last set, known at once, before React renders it. */
+  setMove: (move: Move | null) => void;
   say: (text: string) => void;
 }
 
-/** Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. */
-function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
+/**
+ * Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. It owns the
+ * grid's element (`root`), the latest options (`sync`, after each commit) and the move it last set, so the hook reads
+ * no ref while rendering.
+ */
+function createEngine<T extends GridItem>(host: EngineHost<T>) {
+  const root: RefObject<HTMLDivElement | null> = { current: null };
+  let options = host.options;
+  let moveNow: Move | null = null;
+  const ctx = {
+    root,
+    options: () => options,
+    move: () => moveNow,
+    // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
+    setMove: (next: Move | null | ((m: Move | null) => Move | null)) => {
+      moveNow = typeof next === "function" ? next(moveNow) : next;
+      host.setMove(moveNow);
+    },
+    say: host.say,
+  };
   let press: Press | null = null;
   let gesture: Gesture | null = null;
   /** Where the cells were before a change, to slide them from there once a render shows it (`key` is the last one). */
@@ -260,7 +277,9 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
     const m = ctx.move();
     const ids = items().map((i) => i.id);
     if (m?.kind !== "held") return ids;
-    return [...m.order.filter((id) => ids.includes(id)), ...ids.filter((id) => !m.order.includes(id))];
+    const known = new Set(ids);
+    const placed = new Set(m.order);
+    return [...m.order.filter((id) => known.has(id)), ...ids.filter((id) => !placed.has(id))];
   };
   const slots = () =>
     [...(ctx.root.current?.querySelectorAll<HTMLElement>("[data-slot]") ?? [])].filter((el) => !el.hidden);
@@ -526,6 +545,11 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
   }
 
   return {
+    root,
+    /** The options of the render just committed. */
+    sync(next: GridDragOptions<T>) {
+      options = next;
+    },
     remember,
 
     pointerDown(e: ReactPointerEvent<HTMLElement>, item: T) {
@@ -738,7 +762,8 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
       // A move waits in its order until the data has it.
       if (move?.kind === "held") {
         const ids = items().map((i) => i.id);
-        if (ids.join(",") === move.order.filter((id) => ids.includes(id)).join(","))
+        const known = new Set(ids);
+        if (ids.join(",") === move.order.filter((id) => known.has(id)).join(","))
           ctx.setMove((m) => (m === move ? null : m));
       }
     },
@@ -760,35 +785,19 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
  * (`grip`), the line a screen reader hears (`live`), and `animateNext` before a change of the page's own.
  */
 export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
-  const root = useRef<HTMLDivElement>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [live, setLive] = useState("");
-  const moveRef = useRef(move);
-  moveRef.current = move;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
-  const [engine] = useState(() =>
-    createEngine<T>({
-      root,
-      options: () => optionsRef.current,
-      move: () => moveRef.current,
-      // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
-      setMove: (next) => {
-        const value = typeof next === "function" ? next(moveRef.current) : next;
-        moveRef.current = value;
-        setMove(value);
-      },
-      say: setLive,
-    }),
-  );
+  const [engine] = useState(() => createEngine<T>({ options, setMove, say: setLive }));
+  const { root } = engine;
+  useLayoutEffect(() => engine.sync(options));
   const { enabled, items } = options;
   useEffect(() => (enabled ? engine.attach() : undefined), [engine, enabled]);
 
   const byId = new Map(items.map((i) => [i.id, i]));
-  const ordered = (ids: readonly string[]) => [
-    ...ids.flatMap((id) => byId.get(id) ?? []),
-    ...items.filter((i) => !ids.includes(i.id)),
-  ];
+  const ordered = (ids: readonly string[]) => {
+    const placed = new Set(ids);
+    return [...ids.flatMap((id) => byId.get(id) ?? []), ...items.filter((i) => !placed.has(i.id))];
+  };
   const entries: GridEntry<T>[] = (() => {
     const m = move;
     const card = (item: T, state?: "hidden" | "landing" | "picked"): GridEntry<T> => ({ kind: "item", item, state });

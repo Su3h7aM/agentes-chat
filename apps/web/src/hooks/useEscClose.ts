@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { holdsText } from "@/lib/keys";
 
 /** What takes Esc before any panel. */
@@ -30,8 +30,7 @@ const open: object[] = [];
 export function useEscClose(close: (() => void) | undefined) {
   // Read on the first render, before a field inside takes the focus.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  const latest = useRef(close);
-  latest.current = close;
+  const closeNow = useEffectEvent(() => close?.());
   const active = Boolean(close);
   useEffect(() => {
     if (!active) return;
@@ -42,7 +41,7 @@ export function useEscClose(close: (() => void) | undefined) {
       if (e.key !== "Escape" || e.defaultPrevented || open.at(-1) !== me || nearerEsc(e)) return;
       e.preventDefault();
       escaped = true;
-      latest.current?.();
+      closeNow();
     };
     window.addEventListener("keydown", onKey, true);
     return () => {
