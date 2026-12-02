@@ -577,6 +577,7 @@ function FreeSections({
   // A personal workspace's free agents are its person's, not a team (ADR 0159).
   const { org } = useOrg();
   const { collapsed, toggle } = useCollapsedSections<string>(STORED.agentGroupsCollapsed, null);
+  const closedGroups = new Set(collapsed);
   const sectorMenu = useSectorMenu();
   const manages = can(org, "manage_agents");
   let shown = before;
@@ -602,7 +603,7 @@ function FreeSections({
           <CollapsibleSection
             key={group.id}
             title={group.name}
-            collapsed={collapsed.includes(group.id)}
+            collapsed={closedGroups.has(group.id)}
             onToggle={() => toggle(group.id)}
             {...(manages
               ? { menu: { label: t("agentGroups.options", { name: group.name }), onPress: () => sectorMenu(group) } }

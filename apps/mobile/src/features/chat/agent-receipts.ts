@@ -236,11 +236,13 @@ export function receiptRows(
 ): { agentId: string; phase: ReceiptRowPhase }[] {
   const view = receiptView(receipt);
   const phases = new Map<string, ReceiptPhase>(receipt?.agents ?? []);
+  const reacted = new Set(reactedBy);
+  const referenced = new Set(view.referenced);
   return view.seen.map((agentId) => {
     const phase = phases.get(agentId) ?? "seen";
     // A reaction was its answer, whatever its run's state says.
-    if (reactedBy.includes(agentId)) return { agentId, phase: "reacted" };
-    if (phase === "seen" && view.referenced.includes(agentId)) return { agentId, phase: "referenced" };
+    if (reacted.has(agentId)) return { agentId, phase: "reacted" };
+    if (phase === "seen" && referenced.has(agentId)) return { agentId, phase: "referenced" };
     return { agentId, phase };
   });
 }

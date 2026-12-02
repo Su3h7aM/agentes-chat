@@ -301,8 +301,6 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       onAlways={() => approveAlways(a)}
     />
   );
-  // A run's or the card's decision, in one row: on a run, its ⋯ with "Aprovar sempre" on its first request that offers
-  // it, and "Mudar quando perguntar".
   const decide = (list: Approval[], label: string, run: boolean) => (
     <GroupDecision
       list={list}

@@ -276,6 +276,8 @@ function Home() {
   const { collapsed, toggle } = useCollapsedSections();
   // Setores' sections collapse on their own (keyed by sector), remembered apart from the home's.
   const sectorsFold = useCollapsedSections<string>(STORED.homeSectorsCollapsed, null);
+  const closedSectors = new Set(sectorsFold.collapsed);
+  const recentExpanded = !collapsed.includes("recent");
   const ownSections = useSidebarView(orgId).sections;
   // The widgets' section is memoized: its toggle stays one function.
   const toggleWidgets = useCallback(() => toggle("widgets"), [toggle]);
@@ -465,7 +467,7 @@ function Home() {
       view === "sectors" ? (
         <Fragment key="recent">
           {sectors.map((section) => {
-            const closed = sectorsFold.collapsed.includes(section.key);
+            const closed = closedSectors.has(section.key);
             const rowOf = (r: ConversationRow, i: number, kept = false) => (
               <LandRow
                 key={r.key}
@@ -516,7 +518,7 @@ function Home() {
         <CollapsibleSection
           key="recent"
           title={t("mobile.chats.recent")}
-          collapsed={collapsed.includes("recent")}
+          collapsed={!recentExpanded}
           onToggle={() => toggle("recent")}
           hold={holdFor(null, t("mobile.chats.recent"))}
         >
@@ -540,7 +542,7 @@ function Home() {
                   row={r}
                   facts={factsOf(r, agentStates.get(r.key))}
                   divider={i > 0}
-                  live={!collapsed.includes("recent") && live++ < LIVE_ROWS}
+                  live={recentExpanded && live++ < LIVE_ROWS}
                   pinLabel={menus.pinLabelOf(r)}
                   onHold={menus.openRowMenu}
                   holdLabel={holdLabel}
@@ -607,13 +609,14 @@ function Home() {
                   tapped meanwhile still opens or closes it. */}
               <CollapsibleSection
                 title={t("mobile.chats.recent")}
-                collapsed={collapsed.includes("recent")}
+                collapsed={!recentExpanded}
                 onToggle={() => toggle("recent")}
               >
                 <SkeletonList rows={6} />
               </CollapsibleSection>
             </SkeletonOver>
           ) : null}
+          +++++++ ywxnrqnv 95f69a97 "perf(mobile): stabilize virtualized list row renderers" (rebased revision)
           {list.loading ? null : layout.order.filter((part) => shows(layout, part)).map((part) => parts[part])}
         </View>
       )}

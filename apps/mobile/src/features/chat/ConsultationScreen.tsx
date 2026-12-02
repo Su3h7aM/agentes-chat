@@ -103,11 +103,11 @@ function Consultation({
   const insets = useSafeAreaInsets();
   const several = Boolean(group && group.length > 1);
   const listed = useConsultations(orgId, channelId, several && Boolean(channelId));
-  const items = useMemo(
-    () => (several ? (listed.data ?? []).filter((x) => group?.includes(x.id)) : []),
-    [several, group, listed.data],
-  );
-  // Several agents asking one ("Theo and Iris ⇄ Atlas"): one choice per asker, the agent they asked naming the screen.
+  const items = useMemo(() => {
+    if (!several) return [];
+    const memberIds = new Set(group);
+    return (listed.data ?? []).filter((x) => memberIds.has(x.id));
+  }, [several, group, listed.data]);
   const pivot = consultPivot(items);
   const choices = consultChoices(items, Date.now(), pivot).filter((ch) => openableConsultation(ch.opens));
   const [pick, setPick] = useState(opened);
@@ -243,17 +243,20 @@ function Consultation({
             <Segmented
               value={picked.agentId}
               onChange={(agentId) => setPick(choices.find((ch) => ch.agentId === agentId)?.opens ?? pick)}
-              items={choices.map((ch) => ({
-                key: ch.agentId,
-                label: (
-                  <>
-                    {nameOf(ch.agentId)}{" "}
-                    <Text variant="footnote" tone="faint">
-                      {t(consultChoiceKey(ch.state, ch.item))}
-                    </Text>
-                  </>
-                ),
-              }))}
+              items={choices.map((ch) => {
+                const name = `${nameOf(ch.agentId)} `;
+                return {
+                  key: ch.agentId,
+                  label: (
+                    <>
+                      {name}
+                      <Text variant="footnote" tone="faint">
+                        {t(consultChoiceKey(ch.state, ch.item))}
+                      </Text>
+                    </>
+                  ),
+                };
+              })}
             />
           </ScrollView>
         ) : null}

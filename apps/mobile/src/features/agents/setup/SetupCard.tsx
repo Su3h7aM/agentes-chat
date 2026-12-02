@@ -216,7 +216,8 @@ export function AgentSetupCard({ agent, channelId }: { agent: Agent; channelId: 
   const suggested = suggestedLevels(role);
   const suggestedApps = connectors.filter((r) => r.connector && suggested[r.connector]);
   const placeable = visible.list.filter((ch) => addsAgentsTo(ch, meId, org));
-  const firstChannel = placeable.find((ch) => suggestedChannels(role, placeable).includes(ch.id));
+  const suggestedChannelIds = new Set(suggestedChannels(role, placeable));
+  const firstChannel = placeable.find((ch) => suggestedChannelIds.has(ch.id));
   const audience = audienceOf(agent);
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const ownerIsMe = Boolean(meId && agent.ownerUserId === meId);

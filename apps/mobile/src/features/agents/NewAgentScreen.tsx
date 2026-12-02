@@ -286,8 +286,9 @@ function useMyChannels(from: AgentProposal | null) {
   const proposed = from?.params.draft;
   return useMemo(() => {
     const dmIds = new Set((dms.data ?? []).map((dm) => dm.channelId));
+    const proposedChannels = new Set(proposed?.channelIds);
     return (channels.data ?? []).filter(
-      (ch) => (ch.isMember || proposed?.channelIds.includes(ch.id)) && !dmIds.has(ch.id) && addsAgentsTo(ch, meId, org),
+      (ch) => (ch.isMember || proposedChannels.has(ch.id)) && !dmIds.has(ch.id) && addsAgentsTo(ch, meId, org),
     );
   }, [channels.data, dms.data, proposed, meId, org]);
 }
@@ -614,6 +615,18 @@ function CardBody({ d }: { d: NewAgentDraft }) {
       const rest: [string, Level][] = Object.entries(now.apps ?? startApps).filter(([key]) => key !== id);
       return { apps: Object.fromEntries(level === null ? rest : [...rest, [id, level] as [string, Level]]) };
     });
+  // Revisar lists what a proposal asked for at any level, so a change can be taken back.
+  const listedApps = proposed
+    ? items.filter((i) => i.id in proposedLevels || (levels[i.id] ?? "none") !== "none")
+    : granted;
+  const taken = useMemo(
+    () => takenHandles([...dir.agentById.values()], [...dir.memberById.values()]),
+    [dir.agentById, dir.memberById],
+  );
+  const shownName = name.trim() || t("newAgent.previewName");
+  const g = agentGrammar(name.trim() || t("newAgent.defaultName"));
+  const roleName = role && role !== "custom" ? t(`newAgent.roles.${role}.name`) : roleText.trim();
+  // A level is chosen among the three in the app's picker, as everywhere else on the phone, never cycled by taps.
   const chooseLevel = (title: string, current: string, choose: (level: Level) => void) =>
     void pickLevel(t, title, current).then((level) => {
       if (level) choose(level);

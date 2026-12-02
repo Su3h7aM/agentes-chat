@@ -101,8 +101,9 @@ export function AgentSetupScreen({
   // "Levar a autonomia" off: the others keep their own.
   const [withAutonomy, setWithAutonomy] = useState(true);
   const view = brain.data && !withAutonomy ? { ...brain.data, autonomy: undefined } : brain.data;
+  const selectedAgents = new Set(agentIds);
   const others = agentIds
-    ? dir.agents.filter((a) => agentIds.includes(a.id))
+    ? dir.agents.filter((a) => selectedAgents.has(a.id))
     : dir.agents.filter((a) => a.id !== agentId);
   const bulk = useAgentsBulk(orgId);
   const bulkToast = useBulkToast();

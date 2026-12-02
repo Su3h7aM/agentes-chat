@@ -79,13 +79,14 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
   // The list as the last save sends it, while it is on its way (each save sends the whole list): a switch flips on
   // the tap, and a refused save goes back to what is saved.
   const list = (save.isPending ? save.variables : undefined) ?? merge.data ?? [];
+  const enabledRepos = new Set(list);
   const choices = mergeChoices(listing.data, reach.data ?? []);
   const shown = choices.filter((repo) => !q.trim() || matchesWords(repo, q));
   const toggle = (repo: string) => {
     if (flipping.has(repo)) return;
     setFlipping((now) => new Set(now).add(repo));
     void save
-      .mutateAsync(list.includes(repo) ? list.filter((r) => r !== repo) : [...list, repo])
+      .mutateAsync(enabledRepos.has(repo) ? list.filter((r) => r !== repo) : [...list, repo])
       .catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }))
       .finally(() =>
         setFlipping((now) => {
@@ -135,7 +136,7 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
                 key={repo}
                 icon="code"
                 label={repo}
-                toggle={list.includes(repo)}
+                toggle={enabledRepos.has(repo)}
                 onPress={() => toggle(repo)}
               />
             ))}
