@@ -455,7 +455,8 @@ function PeopleTable({ agents, groups }: { agents: TeamAgent[]; groups: AgentGro
           {people.map((m) => {
             // The agents they answer for, themselves or through a role they hold (ADR 0085, addendum of 2026-11-21).
             const mine = agents.filter((a) => ownsAgentAs(a, m.userId, m.roleIds ?? []));
-            const held = roles.filter((r) => m.roleIds?.includes(r.id));
+            const heldIds = new Set(m.roleIds);
+            const held = roles.filter((r) => heldIds.has(r.id));
             const leads = groups.filter((g) => g.leadUserId === m.userId || g.backupUserId === m.userId);
             return (
               <tr key={m.userId} className="team-table__row">

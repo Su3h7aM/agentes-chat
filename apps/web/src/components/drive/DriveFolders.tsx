@@ -2,7 +2,7 @@ import { type Artifact, type DriveFolder, keys, useApi, useDriveArrange, useDriv
 import {
   DRIVE_DRAG_TYPE,
   type DriveDrag,
-  folderAndInside,
+  folderChildren,
   folderOutline,
   parseDriveDrag,
 } from "@agenteschat/client/lib/drive";
@@ -177,7 +177,16 @@ function MoveDialog({
       setQ("");
     }
   }
-  const blocked = new Set((drag?.folders ?? []).flatMap((id) => [...folderAndInside(folders, id)]));
+  const blocked = new Set<string>();
+  if (drag?.folders.length) {
+    const children = folderChildren(folders);
+    const pending = [...drag.folders];
+    for (const id of pending) {
+      if (blocked.has(id)) continue;
+      blocked.add(id);
+      for (const child of children.get(id) ?? []) pending.push(child.id);
+    }
+  }
   const needle = q.trim().toLocaleLowerCase();
   const outline = folderOutline(folders).filter(({ folder }) => !blocked.has(folder.id));
   const shown = needle ? outline.filter(({ folder }) => folder.name.toLocaleLowerCase().includes(needle)) : outline;
@@ -278,7 +287,14 @@ export function useFolderActions() {
   /** Moves files and folders into `target`; a folder into itself or its own is left where it is. */
   const move = async (drag: DriveDrag, target: string | null) => {
     try {
-      const folderMoves = drag.folders.filter((id) => !(target && folderAndInside(all, id).has(target)));
+      const ancestors = new Set<string>();
+      if (target && drag.folders.length) {
+        const parentById = new Map(all.map((folder) => [folder.id, folder.parentId]));
+        for (let id: string | null = target; id && !ancestors.has(id); id = parentById.get(id) ?? null) {
+          ancestors.add(id);
+        }
+      }
+      const folderMoves = drag.folders.filter((id) => !ancestors.has(id));
       if (drag.files.length > 0) await arrange.move.mutateAsync({ ids: drag.files, folderId: target });
       // react-doctor-disable-next-line react-doctor/async-await-in-loop -- one after another on purpose: the first refusal stops the rest
       for (const id of folderMoves) await arrange.updateFolder.mutateAsync({ id, parentId: target });
