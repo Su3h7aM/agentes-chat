@@ -175,6 +175,7 @@ export function TeamPlanBody({
 }) {
   const { t, i18n } = useTranslation();
   const routines = teamRoutines(plan);
+  const newChannels = new Set(plan.newChannels);
   const channelOf = (a: TeamAgentDraft) => (personal ? "" : a.channel);
   return (
     <div className="tp-body">
@@ -193,7 +194,7 @@ export function TeamPlanBody({
                 <span className="tp-pill">
                   <Icon name="channel" size={14} />
                   <span>{a.channel}</span>
-                  {plan.newChannels.includes(a.channel) && <b className="tp-pill__new">{t("teamPlan.card.new")}</b>}
+                  {newChannels.has(a.channel) && <b className="tp-pill__new">{t("teamPlan.card.new")}</b>}
                 </span>
               )}
               {onAdjust && (

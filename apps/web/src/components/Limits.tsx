@@ -2,6 +2,7 @@ import { keys, useAuthConfig, useWorkspaceLimits } from "@agenteschat/client";
 import { planLine } from "@agenteschat/client/lib/billing";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
+import { numberFormat } from "@agenteschat/client/lib/format";
 import {
   membersFull,
   membersFullText,
@@ -177,7 +178,7 @@ export function BillingMeters() {
             used: Math.min(connectors.usedUsd, connectors.limitUsd),
             limit: connectors.limitUsd,
             value: t("billing.shareUsed", {
-              share: new Intl.NumberFormat(i18n.language, { style: "percent" }).format(
+              share: numberFormat(i18n.language, { style: "percent" }).format(
                 Math.min(1, connectors.usedUsd / connectors.limitUsd),
               ),
             }),

@@ -48,6 +48,7 @@ import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
 import { connectorBrand } from "@agenteschat/client/lib/scopes";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { formatList } from "@agenteschat/i18n/format";
 import {
   AvatarStack,
   Button,
@@ -310,10 +311,13 @@ export function ConnectorsSection({
   const mayAdd = admin || personal;
   const agentList = agents.data ?? [];
   const access = useAgentsAccess(agentList, everything.length > 0);
-  const using = (item: ConnectedItem) =>
-    ownerScopeOf(item, me.user.id) === "others"
-      ? agentList.filter((a) => item.agentIds.includes(a.id))
-      : agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
+  const using = (item: ConnectedItem) => {
+    if (ownerScopeOf(item, me.user.id) === "others") {
+      const assigned = new Set(item.agentIds);
+      return agentList.filter((a) => assigned.has(a.id));
+    }
+    return agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
+  };
 
   const loaded = connections.isSuccess && servers.isSuccess;
   const look = useRightHandLook();
@@ -331,7 +335,10 @@ export function ConnectorsSection({
         ? t("connectors.store.whoEvery", { count: list.length })
         : list.length <= 3
           ? t("connectors.store.whoSome", {
-              names: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(list.map((a) => a.name)),
+              names: formatList(
+                i18n.language,
+                list.map((a) => a.name),
+              ),
               count: agentList.length - list.length,
             })
           : t("connectors.usedBy", { count: list.length, total: agentList.length });

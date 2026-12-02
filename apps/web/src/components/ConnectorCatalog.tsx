@@ -5,6 +5,7 @@ import { POSTGRES_MARK } from "@agenteschat/client/lib/databases";
 import { MAIL_BRANDS, type MailChoice } from "@agenteschat/client/lib/mail";
 import { can } from "@agenteschat/client/lib/permissions";
 import { connectorDescription, connectorName, scopeText } from "@agenteschat/client/lib/scopes";
+import { formatList } from "@agenteschat/i18n/format";
 import {
   AgentSearching,
   Button,
@@ -303,9 +304,15 @@ export function StoreFeatured({
   onCategory: (category: ConnectorCategory | "email") => void;
 }) {
   const { t } = useTranslation();
-  const suggested = SUGGESTED.map((k) => entries.find((e) => e.key === k))
+  const byKey = new Map(entries.map((e) => [e.key, e]));
+  const suggested = SUGGESTED.map((k) => byKey.get(k))
     .filter((e): e is CatalogEntry => !!e && !e.connected && e.available)
     .slice(0, FEATURED);
+  const featured = new Set(suggested);
+  const byCategory = Map.groupBy(
+    entries.filter((entry) => !featured.has(entry)),
+    (entry) => entry.category,
+  );
   const [hero, ...rest] = suggested;
   const side = rest.slice(0, 2);
   const under = rest.slice(2);
@@ -352,10 +359,10 @@ export function StoreFeatured({
         </div>
       )}
       {categories.map((c) => {
-        const all = entries.filter((e) => e.category === c && !suggested.includes(e));
+        const all = byCategory.get(c) ?? [];
         const picked = FEATURED_ROWS[c];
         const list = picked
-          ? picked.map((k) => all.find((e) => e.key === k)).filter((e): e is CatalogEntry => !!e)
+          ? picked.map((k) => byKey.get(k)).filter((e): e is CatalogEntry => e?.category === c && !featured.has(e))
           : all;
         if (list.length === 0) return null;
         return (
@@ -384,12 +391,15 @@ export function StoreBand({ entries, onOpen }: { entries: CatalogEntry[]; onOpen
   const { t, i18n } = useTranslation();
   const ready = entries.filter((e) => e.available && !e.connected);
   if (ready.length === 0) return null;
+  const byKey = new Map(ready.map((entry) => [entry.key, entry]));
+  const suggested = new Set(SUGGESTED);
   const shown = [
-    ...SUGGESTED.map((k) => ready.find((e) => e.key === k)).filter((e): e is CatalogEntry => !!e),
-    ...ready.filter((e) => !SUGGESTED.includes(e.key)),
+    ...SUGGESTED.map((key) => byKey.get(key)).filter((entry): entry is CatalogEntry => entry !== undefined),
+    ...ready.filter((entry) => !suggested.has(entry.key)),
   ].slice(0, 5);
-  const names = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(
-    shown.slice(0, 4).map((e) => e.name),
+  const names = formatList(
+    i18n.language,
+    shown.slice(0, 4).map((entry) => entry.name),
   );
   return (
     <div className="store-band">

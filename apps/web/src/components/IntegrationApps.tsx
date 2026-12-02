@@ -190,7 +190,7 @@ function AppDialog({
   const { create, update } = useIntegrationAppActions(org.id);
   const [name, setName] = useState(app?.name ?? "");
   const [color, setColor] = useState(app?.color ?? "teal");
-  const [access, setAccess] = useState<Record<string, Access>>(
+  const [access, setAccess] = useState<Record<string, Access>>(() =>
     Object.fromEntries((app?.channels ?? []).map((c) => [c.channelId, c.canPost ? "post" : "read"])),
   );
   const [webhook, setWebhook] = useState(app?.webhookUrl ?? "");

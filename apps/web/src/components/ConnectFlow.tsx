@@ -101,11 +101,12 @@ import {
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { requireSuccessfulWrites } from "@/components/busy";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -899,7 +900,9 @@ function OwnClient({
  */
 export function HeaderNames({ names }: { names: string[] }) {
   const { i18n } = useTranslation();
-  return new Intl.ListFormat(i18n.language).formatToParts(names).map((part, i) =>
+  const language = i18n.language;
+  const formatter = useMemo(() => new Intl.ListFormat(language), [language]);
+  return formatter.formatToParts(names).map((part, i) =>
     part.type === "element" ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the list never changes while it shows
       <code key={i}>{part.value}</code>
@@ -1472,15 +1475,19 @@ function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () =>
         const level = picked(a.id);
         return level !== "custom" && level !== current(a.id);
       });
-      for (const a of changed) {
-        const saved = await saveLevels(api, org.id, a.id, { [resourceId]: picked(a.id) as Level });
-        qc.setQueryData(keys.agentAccess(org.id, a.id), saved);
-      }
-      return changed.length;
+      const settled = await Promise.allSettled(
+        changed.map(async (agent) => {
+          const saved = await saveLevels(api, org.id, agent.id, { [resourceId]: picked(agent.id) as Level });
+          qc.setQueryData(keys.agentAccess(org.id, agent.id), saved);
+        }),
+      );
+      requireSuccessfulWrites(settled);
     },
-    onSuccess: () => {
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.access(org.id) });
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
+    },
+    onSuccess: () => {
       const count = list.filter((a) => picked(a.id) !== "none").length;
       toast.show(t("connectFlow.saved", { count, name: itemName(t, item) }));
       onClose();

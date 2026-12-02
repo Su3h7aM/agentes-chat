@@ -44,6 +44,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { requireSuccessfulWrites } from "@/components/busy";
 import { ConnectedRow } from "@/components/ConnectedRow";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -463,7 +464,8 @@ function ActionsStep({
   const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
   const next = () => {
     const off = databaseOffActions(tools, state.levels);
-    const same = off.length === connection.offActions.length && off.every((a) => connection.offActions.includes(a));
+    const previousOff = new Set(connection.offActions);
+    const same = off.length === connection.offActions.length && off.every((action) => previousOff.has(action));
     if (same) return onNext();
     update.mutate({ connectionId: connection.id, offActions: off }, { onSuccess: onNext });
   };
@@ -512,7 +514,8 @@ function WhoStep({
   const toast = useToast();
   const agents = useAgents(org.id);
   const list = agents.data ?? [];
-  const current = (agentId: string): Level => (connection.agents.some((a) => a.agentId === agentId) ? "read" : "none");
+  const assigned = new Set(connection.agents.map((agent) => agent.agentId));
+  const current = (agentId: string): Level => (assigned.has(agentId) ? "read" : "none");
   const [who, setWho] = useState<Record<string, Level>>({});
   const levelOf = (agentId: string) => who[agentId] ?? current(agentId);
   const levelLabel = (l: Level) => t(`access.level.${l}`);
@@ -521,17 +524,20 @@ function WhoStep({
   const grant = useMutation({
     mutationFn: async () => {
       const changed = list.filter((a) => levelOf(a.id) !== current(a.id));
-      for (const a of changed) {
-        // Keep the agent's rules for this database; only the access changes here.
-        const saved = (await api.databases.agent(org.id, a.id)).find((d) => d.connectionId === connection.id);
-        await api.databases.setAgent(org.id, a.id, connection.id, {
-          level: levelOf(a.id) === "none" ? "none" : "read",
-          policy: saved?.policy ?? defaultDatabasePolicy(connection),
-        });
-      }
+      const settled = await Promise.allSettled(
+        changed.map(async (agent) => {
+          // Keep the agent's rules for this database; only the access changes here.
+          const saved = (await api.databases.agent(org.id, agent.id)).find((d) => d.connectionId === connection.id);
+          await api.databases.setAgent(org.id, agent.id, connection.id, {
+            level: levelOf(agent.id) === "none" ? "none" : "read",
+            policy: saved?.policy ?? defaultDatabasePolicy(connection),
+          });
+        }),
+      );
+      requireSuccessfulWrites(settled);
     },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.databases(org.id) }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.databases(org.id) });
       toast.show(t("connectFlow.saved", { count: granted.length, name: connection.label }));
       if (granted.length > 0) onRules(granted.map((a) => a.id));
       else onClose();
@@ -627,17 +633,23 @@ function RulesStep({
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
-  const agents = (useAgents(org.id).data ?? []).filter((a) => agentIds.includes(a.id));
+  const selectedIds = new Set(agentIds);
+  const agents = (useAgents(org.id).data ?? []).filter((a) => selectedIds.has(a.id));
   const [agentId, setAgentId] = useState(agentIds[0] ?? "");
   const [edits, setEdits] = useState<Record<string, DatabasePolicy>>({});
   const save = useMutation({
     mutationFn: async () => {
-      for (const [id, policy] of Object.entries(edits)) {
-        await api.databases.setAgent(org.id, id, connection.id, { level: "read", policy });
-      }
+      const settled = await Promise.allSettled(
+        Object.entries(edits).map(([id, policy]) =>
+          api.databases.setAgent(org.id, id, connection.id, { level: "read", policy }),
+        ),
+      );
+      requireSuccessfulWrites(settled);
+    },
+    onSettled: () => {
+      for (const id of Object.keys(edits)) void qc.invalidateQueries({ queryKey: keys.agentDatabases(org.id, id) });
     },
     onSuccess: () => {
-      for (const id of Object.keys(edits)) void qc.invalidateQueries({ queryKey: keys.agentDatabases(org.id, id) });
       if (Object.keys(edits).length > 0) toast.show(t("mail.rulesSaved"));
       onClose();
     },
@@ -725,6 +737,8 @@ function AgentRules({
   const saved = useAgentDatabases(org.id, agent.id);
   const [copyTo, setCopyTo] = useState<string[]>([]);
   const [copied, setCopied] = useState<{ ids: string[]; undo: () => void } | null>(null);
+  const copyIds = new Set(copyTo);
+  const copiedIds = new Set(copied?.ids);
   if (saved.isLoading) return <LoadingList count={2} />;
   const mine = saved.data?.find((d) => d.connectionId === connection.id);
   const shown = policy ?? mine?.policy ?? defaultDatabasePolicy(connection);
@@ -751,7 +765,7 @@ function AgentRules({
                 <CheckboxPill
                   key={a.id}
                   id={`db-copy-${a.id}-${connection.id}`}
-                  checked={copyTo.includes(a.id)}
+                  checked={copyIds.has(a.id)}
                   onCheckedChange={(on) => setCopyTo((ids) => (on ? [...ids, a.id] : ids.filter((x) => x !== a.id)))}
                 >
                   {a.name}
@@ -774,7 +788,7 @@ function AgentRules({
                   <span className="mail-list__clear small muted">
                     {t("database.copy.done", {
                       names: others
-                        .filter((a) => copied.ids.includes(a.id))
+                        .filter((a) => copiedIds.has(a.id))
                         .map((a) => a.name)
                         .join(", "),
                     })}
