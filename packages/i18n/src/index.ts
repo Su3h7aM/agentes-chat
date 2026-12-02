@@ -5,6 +5,7 @@
  * Apps load one language at a time through `@agenteschat/i18n/load`; this module holds them all (tests, tools).
  */
 import { en } from "./en";
+import { pluralCategory } from "./format";
 import type { AppLocale } from "./locale";
 import de from "./locales/de.json";
 import es from "./locales/es.json";
@@ -60,8 +61,7 @@ const leafAt = (tree: LocaleStrings, key: string): unknown =>
  * context does.
  */
 export function serverText(code: AppLocale, key: string, vars: Record<string, string> = {}, context?: string): string {
-  const forms =
-    vars.count === undefined ? [] : [`${key}_${new Intl.PluralRules(code).select(Number(vars.count))}`, `${key}_other`];
+  const forms = vars.count === undefined ? [] : [`${key}_${pluralCategory(code, Number(vars.count))}`, `${key}_other`];
   for (const k of [...(context ? [`${key}_${context}`] : []), ...forms, key]) {
     const raw = leafAt(STRINGS[code], k) ?? leafAt(en, k);
     if (typeof raw === "string") return raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, name: string) => vars[name] ?? m);

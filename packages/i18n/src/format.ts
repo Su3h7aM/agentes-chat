@@ -12,7 +12,12 @@ export function plural(
   forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string },
 ): string {
   if (n === 0 && forms.zero !== undefined) return forms.zero;
-  return forms[new Intl.PluralRules(locale).select(n)] ?? forms.other;
+  return forms[pluralCategory(locale, n)] ?? forms.other;
+}
+
+/** The language's plural category for `n` (`one`, `few`, …), the formatter kept: making one costs far more than using it. */
+export function pluralCategory(locale: string, n: number): Intl.LDMLPluralRule {
+  return keptFormat(`plural|${locale}`, () => new Intl.PluralRules(locale)).select(n);
 }
 
 /**

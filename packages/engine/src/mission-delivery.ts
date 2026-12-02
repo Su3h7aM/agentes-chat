@@ -115,17 +115,20 @@ function checklistOf(input: unknown) {
     .map((text, i) => ({ id: `c${i + 1}`, text }));
 }
 
-/** Owner and deciders hear a delivery waits for them. */
+/** Owner and deciders hear a delivery waits for them: independent per person, so together. */
 async function notifyDelivery(deps: Pick<MissionDeps, "db" | "pubsub">, mission: MissionRow, deliveryId: string) {
-  for (const userId of await missionAnswerers(deps.db, mission)) {
-    await publishUserEvent(deps.pubsub, mission.orgId, userId, {
-      type: "mission.needs_you",
-      kind: "delivery",
-      missionId: mission.id,
-      threadId: mission.threadRootId,
-      deliveryId,
-    });
-  }
+  const answerers = await missionAnswerers(deps.db, mission);
+  await Promise.all(
+    answerers.map((userId) =>
+      publishUserEvent(deps.pubsub, mission.orgId, userId, {
+        type: "mission.needs_you",
+        kind: "delivery",
+        missionId: mission.id,
+        threadId: mission.threadRootId,
+        deliveryId,
+      }),
+    ),
+  );
 }
 
 /**

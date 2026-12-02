@@ -362,15 +362,27 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
   );
   const steeredById = new Map(steeredRuns.map((r) => [r.id, r]));
   const answeredByQuestion = new Map(answeredRuns.map((r) => [r.questionId, r]));
+  // Runs by the message that started them: the loop below read them all once per message.
+  const runsByMessage = new Map<string, typeof runs>();
+  for (const r of runs) {
+    const group = runsByMessage.get(r.triggerMessageId);
+    if (group) group.push(r);
+    else runsByMessage.set(r.triggerMessageId, [r]);
+  }
   for (const m of list) {
     const answered = answeredByQuestion.get(questionOf(m) ?? "");
     const all = [
-      ...runs.filter((r) => r.triggerMessageId === m.id),
+      ...(runsByMessage.get(m.id) ?? []),
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
     // One entry per agent (its own run first).
-    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
+    const seenAgents = new Set<string>();
+    const mine = all.filter((r) => {
+      if (seenAgents.has(r.agentId)) return false;
+      seenAgents.add(r.agentId);
+      return true;
+    });
     const picked = new Set(mine.map((r) => r.agentId));
     const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
     const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
@@ -1587,16 +1599,18 @@ export async function postPersonMessage(
   // One decision per message: the named agents' when there are several, else the mention of everyone's.
   const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
   if (decision) await recordAddressees(deps.db, message, decision);
-  // People mentioned by handle hear about it on their own topic (notifications).
-  for (const mentioned of message.mentionedUserIds) {
-    await publishUserEvent(deps.pubsub, orgId, mentioned, {
-      type: "mention",
-      channelId,
-      messageId: message.id,
-      threadId: message.threadId,
-      byUserId: userId,
-    });
-  }
+  // People mentioned by handle hear about it on their own topic (notifications): independent, so together.
+  await Promise.all(
+    message.mentionedUserIds.map((mentioned) =>
+      publishUserEvent(deps.pubsub, orgId, mentioned, {
+        type: "mention",
+        channelId,
+        messageId: message.id,
+        threadId: message.threadId,
+        byUserId: userId,
+      }),
+    ),
+  );
   if (input.openThread && message.threadId && (await markOpenedByReply(deps.db, message, userId))) {
     await publishChannelEvent(deps.pubsub, {
       type: "thread.updated",
