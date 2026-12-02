@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -290,7 +291,9 @@ function ToastView({ item, replaced, onGone }: { item: Shown; replaced: boolean;
   const y = useSharedValue(reducedMotion ? 0 : HIDDEN_Y);
   const opacity = useSharedValue(0);
   const goneRef = useRef(onGone);
-  goneRef.current = onGone;
+  useLayoutEffect(() => {
+    goneRef.current = onGone;
+  }, [onGone]);
   // Gone once: the timer, a tap, a swipe, the action or a newer toast may each ask for it.
   const leaving = useRef(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -308,6 +311,7 @@ function ToastView({ item, replaced, onGone }: { item: Shown; replaced: boolean;
       opacity.set(withTiming(0, { duration: LEAVE_MS, easing: motion.easeOut }));
       if (reducedMotion) y.set(0);
       else y.set(withSpring(HIDDEN_Y, { ...motion.settle, velocity, overshootClamping: true }));
+      // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `goneTimer` is cleared when the toast unmounts (below)
       goneTimer.current = setTimeout(() => goneRef.current(item.key), GONE_MS);
     },
     [item.key, opacity, reducedMotion, y],

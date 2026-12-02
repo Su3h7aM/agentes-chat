@@ -2,7 +2,17 @@ import { type AiStatus, keys, type Me, useApi } from "@agenteschat/client";
 import { type PushOfferMoment, pushOfferDue, pushOffersFrom } from "@agenteschat/client/lib/push-offer";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
 import { registerDeviceActions, runDeviceAction } from "@/features/devices/push";
@@ -66,10 +76,14 @@ export function PushProvider({ children }: { children: ReactNode }) {
   const registering = ready && later;
   const setOrgId = org?.setOrgId;
   const setOrgRef = useRef(setOrgId);
-  setOrgRef.current = setOrgId;
+  useLayoutEffect(() => {
+    setOrgRef.current = setOrgId;
+  }, [setOrgId]);
   const locale = i18n.language;
   const localeRef = useRef(locale);
-  localeRef.current = locale;
+  useLayoutEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
   const api = useApi();
   const qc = useQueryClient();
   const [permission, setPermission] = useState<PushPermission | null>(null);

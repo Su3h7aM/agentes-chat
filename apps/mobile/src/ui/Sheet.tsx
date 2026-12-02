@@ -225,11 +225,17 @@ export function useSheetProps({
   const look = useSheetLook();
   const shown = useRef(presentOnMount);
   const openRef = useRef(open);
-  openRef.current = open;
+  useLayoutEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useLayoutEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   const goneRef = useRef(onGone);
-  goneRef.current = onGone;
+  useLayoutEffect(() => {
+    goneRef.current = onGone;
+  }, [onGone]);
 
   useEffect(() => {
     // A sheet that presents as it mounts starts shown: `open` turning false still takes it away.
