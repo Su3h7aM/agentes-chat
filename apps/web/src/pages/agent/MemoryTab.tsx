@@ -41,8 +41,8 @@ import {
   Textarea,
   Toolbar,
 } from "@agenteschat/ui";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link, Navigate } from "@tanstack/react-router";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { HelpLink } from "@/components/HelpLink";
@@ -628,11 +628,9 @@ export function MemoryTab({ item }: { item?: string }) {
   const kind = picked ?? linkedKind ?? (linkedSkill ? "learned" : "known");
   const cols = useRef<HTMLDivElement>(null);
   useLandOn(cols, item, Boolean(linked));
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (linkedSkill && item)
-      void navigate({ to: "/org/$orgId/skills/$skillId", params: { orgId: org.id, skillId: item }, replace: true });
-  }, [linkedSkill, item, navigate, org.id]);
+  if (linkedSkill && item) {
+    return <Navigate to="/org/$orgId/skills/$skillId" params={{ orgId: org.id, skillId: item }} replace />;
+  }
   const pending = pendingOnAgent(proposals.data ?? [], agent.id);
   // What the agents (or people) applied to it (ADR 0219), in Agent improvements.
   const applied = (proposals.data ?? []).filter((p) => p.agentId === agent.id && p.status === "accepted" && !p.stale);
