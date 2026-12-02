@@ -6,7 +6,6 @@ import { formatPercent } from "@agenteschat/client/lib/format";
 import { Button, ComposerStart, cx } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -18,7 +17,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { FileView, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
+import { FileView, objectUrls, usePageText, usePreviewUrl } from "@/components/artifacts/FileView";
 import { ImageZoom } from "@/components/artifacts/ImageZoom";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -27,7 +26,7 @@ import { ChannelSkeleton } from "@/pages/ChannelPage";
 import { ThreadPage } from "@/pages/ThreadPage";
 import type { LiveAskRequest } from "../editor";
 import { TalkGrip, useFileAgent, useFileTalkLive } from "../FileConversation";
-import { FileAgentContext, type FileTalk, FileTalkContext, LiveAskContext, takeRevealOnOpen } from "../talk";
+import { FileAgentContext, type FileTalk, FileTalkContext, LiveAskContext, useRevealOnOpen } from "../talk";
 import { DraftMark } from "./DraftMark";
 import { MediaPins } from "./MediaPins";
 import { type Mark, type MarkPictures, mediaPinsOf, type StageMarks, takeMarkPictures } from "./marks";
@@ -141,9 +140,10 @@ export function ViewerComments({
     else revealWaiting.current = element;
   }, []);
   // The viewer's body the conversation is a column of: its handle sets the column's width there.
+  const panelRef = useRef<HTMLElement>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const placeGrip = useCallback((el: HTMLElement | null) => {
-    aside.current = el;
+    panelRef.current = el;
     setBody(el?.parentElement ?? null);
   }, []);
 
@@ -176,15 +176,28 @@ export function ViewerComments({
     let thumb: string | null = null;
     void capture.then((pictures) => {
       if (cancelled || !pictures) return;
-      const url = URL.createObjectURL(pictures.crop);
+      const url = objectUrls.create(pictures.crop);
       thumb = url;
       setDraft((d) => (d?.capture === capture ? { ...d, thumb: url, pictures } : d));
     });
     return () => {
       cancelled = true;
-      if (thumb) URL.revokeObjectURL(thumb);
+      if (thumb) objectUrls.revoke(thumb);
     };
   }, [capture]);
+
+  // Links activated by pointer or keyboard dispatch the same click before navigation.
+  const leaveForLink = useEffectEvent((event: MouseEvent) => {
+    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (link && link.getAttribute("target") !== "_blank") onLeave();
+  });
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    panel.addEventListener("click", leaveForLink, true);
+    return () => panel.removeEventListener("click", leaveForLink, true);
+  }, [open]);
 
   /** A pin was pressed: the conversation opens at its message, a video goes to its moment, a page to its element. */
   const openPin = useCallback(
@@ -200,45 +213,54 @@ export function ViewerComments({
     [pins, onOpen, revealElement],
   );
 
-  /** A message's line about this file: its pin, its moment, its page, its element. */
+  const pinFor = useCallback(
+    (part: LiveSelection) =>
+      pins.find(
+        (p) =>
+          (part.crop && p.selection.crop === part.crop) ||
+          (JSON.stringify(p.selection.mark) === JSON.stringify(part.mark) &&
+            p.selection.time === part.time &&
+            p.selection.page === part.page),
+      ),
+    [pins],
+  );
+  const seek = useCallback((part: LiveSelection) => {
+    if (part.time === undefined) return;
+    video.current?.pause();
+    video.current?.seek(part.time);
+  }, []);
+
+  /** A message's line about this file: its pin, its moment, its page. */
   const reveal = useCallback(
     (part: LiveSelection) => {
-      // A page's comment is its element (the one with the same number first, when two are about one element).
-      const pin = part.element
-        ? (pins.find((p) => p.selection.element === part.element && p.selection.label === part.label) ??
-          pins.find((p) => p.selection.element === part.element))
-        : pins.find(
-            (p) =>
-              (part.crop && p.selection.crop === part.crop) ||
-              (!p.selection.element &&
-                JSON.stringify(p.selection.mark) === JSON.stringify(part.mark) &&
-                p.selection.time === part.time &&
-                p.selection.page === part.page),
-          );
+      const pin = pinFor(part);
       if (pin) {
         setFocusId(pin.message.id);
         setJump(pin.message.id);
       }
       if (part.element) revealElement(part.element);
-      if (part.time !== undefined) {
-        video.current?.pause();
-        video.current?.seek(part.time);
-      }
+      seek(part);
     },
-    [pins, revealElement],
+    [pinFor, revealElement, seek],
   );
-  const openPendingReveal = useEffectEvent(() => {
-    const waiting = takeRevealOnOpen(fileId);
-    if (!waiting) return;
+  const linked = useRevealOnOpen(fileId, messages.data !== undefined);
+  const [lastLink, setLastLink] = useState<number | null>(null);
+  if (linked && lastLink !== linked.key) {
+    setLastLink(linked.key);
+    const pin = pinFor(linked.selection);
+    if (pin) {
+      setFocusId(pin.message.id);
+      setJump(pin.message.id);
+    }
+  }
+  const openPendingReveal = useEffectEvent((part: LiveSelection) => {
     onOpen(true);
-    reveal(waiting);
+    seek(part);
   });
   // A message's line elsewhere opened this file at part of it: the comments open there.
-  const messagesReady = messages.data !== undefined;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a newly opened file has its own pending reveal.
   useEffect(() => {
-    if (messagesReady) openPendingReveal();
-  }, [fileId, messagesReady]);
+    if (linked) openPendingReveal(linked.selection);
+  }, [linked]);
 
   /** "Ask Iris": the conversation opens with the agent's @. */
   const ask = useCallback(
@@ -293,8 +315,7 @@ export function ViewerComments({
         ...(marked.snippet ? { snippet: marked.snippet } : {}),
         version,
       };
-      setDraft({ selection, thumb: null, pictures: null, key: Date.now() });
-      setDraftPage(undefined);
+      setDraft({ selection, thumb: null, pictures: null, capture: null });
       setFocusId(null);
       setStarted(true);
       onOpen(true);
@@ -515,11 +536,6 @@ export function ViewerComments({
   }
 
   // ── The conversation, as the viewer's right column ──────────────────────────────────────────────────────────
-  // A link in it (where the file was posted, a message's place) leads away from the viewer, which gives way.
-  const onClickCapture = (e: MouseEvent<HTMLElement>) => {
-    const link = (e.target as HTMLElement).closest("a[href]");
-    if (link && link.getAttribute("target") !== "_blank") onLeave();
-  };
   // Its left edge sizes it, as a live file's conversation does (the same width, kept per person).
   const panel = open ? (
     <>
@@ -528,7 +544,6 @@ export function ViewerComments({
         ref={placeGrip}
         className="viewer-talk"
         aria-label={t(`live.conversation.title.${media}` as "live.conversation.title.file")}
-        onClickCapture={onClickCapture}
       >
         {talkRef?.rootId ? (
           <ThreadPage

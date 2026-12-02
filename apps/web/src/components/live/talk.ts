@@ -1,8 +1,8 @@
 import type { Agent, LiveRef, LiveSelection, TalkKind } from "@agenteschat/client";
 import { isMediaKind } from "@agenteschat/client";
 import type { TFunction } from "i18next";
-import { createContext, useContext } from "react";
-import type { LiveAskRequest } from "./editor";
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import type { LiveAskRequest, LiveReveal } from "./editor";
 
 /*
  * A live file's own conversation, seen from the file (ADR 0199): the chat shown beside the file reads what the person
@@ -99,15 +99,43 @@ function markWhat(t: TFunction, selection: LiveSelection): string {
  * A part of a file a message's line named in another chat, kept until the file opens and shows it (a live file's
  * page, the viewer's comments of a picture, a video or a PDF).
  */
-const waiting = new Map<string, LiveSelection>();
+const waiting = new Map<string, LiveReveal>();
+const revealListeners = new Map<string, Set<() => void>>();
+let revealSequence = 0;
 
-export const revealOnOpen = (fileId: string, selection: LiveSelection) => void waiting.set(fileId, selection);
+export function liveReveal(selection: LiveSelection): LiveReveal {
+  return { selection, key: ++revealSequence };
+}
 
-/** The part to show when the page opens (once). */
-export function takeRevealOnOpen(fileId: string): LiveSelection | null {
-  const selection = waiting.get(fileId) ?? null;
-  waiting.delete(fileId);
-  return selection;
+export function revealOnOpen(fileId: string, selection: LiveSelection): void {
+  waiting.set(fileId, liveReveal(selection));
+  for (const notify of revealListeners.get(fileId) ?? []) notify();
+}
+
+/** The last link opened in this view, retained after the pending request is consumed. */
+export function useRevealOnOpen(fileId: string, ready = true): LiveReveal | null {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const listeners = revealListeners.get(fileId) ?? new Set();
+      listeners.add(listener);
+      revealListeners.set(fileId, listeners);
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) revealListeners.delete(fileId);
+      };
+    },
+    [fileId],
+  );
+  const read = useCallback(() => waiting.get(fileId) ?? null, [fileId]);
+  const pending = useSyncExternalStore(subscribe, read, () => null);
+  const [seen, setSeen] = useState<{ fileId: string; reveal: LiveReveal } | null>(null);
+  if (ready && pending && seen?.reveal !== pending) setSeen({ fileId, reveal: pending });
+  useEffect(() => {
+    if (!ready || !pending || waiting.get(fileId) !== pending) return;
+    waiting.delete(fileId);
+    for (const notify of revealListeners.get(fileId) ?? []) notify();
+  }, [ready, pending, fileId]);
+  return seen?.fileId === fileId ? seen.reveal : null;
 }
 
 /** A spreadsheet's label is "Sheet!Range": its range and its sheet's name ("C2:D6", "Custos"). */
