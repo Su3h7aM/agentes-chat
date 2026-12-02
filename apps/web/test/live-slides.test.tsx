@@ -187,6 +187,24 @@ describe("slides", () => {
     expect(readSlide(doc(), made)?.layout).toBe("quote");
   });
 
+  test("the table size picker moves focus with arrows and inserts the focused dimensions", async () => {
+    const { doc } = await setup();
+    await act(async () => tool("Tabela")?.click());
+    const picker = within(await screen().findByRole("group", { name: "Tamanho da tabela" }));
+    const initial = picker.getByRole("button", { name: "3 × 3" });
+    expect(initial.tabIndex).toBe(0);
+    await act(async () => initial.focus());
+    await act(async () => fireEvent.keyDown(initial, { key: "ArrowRight" }));
+    const next = picker.getByRole("button", { name: "3 × 4" });
+    expect(document.activeElement).toBe(next);
+    expect(next.tabIndex).toBe(0);
+    expect(initial.tabIndex).toBe(-1);
+    await act(async () => next.click());
+    const first = slideIdsOf(doc())[0] as string;
+    const table = readSlide(doc(), first)?.elements.find((element) => element.type === "table")?.table;
+    expect(table?.rows.map((row) => row.length)).toEqual([4, 4, 4]);
+  });
+
   test("text typed through ProseMirror lands in the slide; formatting and undo", async () => {
     const { doc } = await setup();
     const first = slideIdsOf(doc())[0] as string;

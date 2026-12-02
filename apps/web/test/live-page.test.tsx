@@ -122,6 +122,9 @@ describe("the live file's page", () => {
     const field = header().getByRole("textbox", { name: "Nome do arquivo" }) as HTMLInputElement;
     await act(async () => field.focus());
     await type(field, "Orçamento 2027");
+    await act(async () => fireEvent.keyDown(field, { key: "Enter", keyCode: 229 }));
+    expect(document.activeElement).toBe(field);
+    expect(methods()).not.toContain("live.rename");
     await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
     await settle(4);
     expect(methods()).toContain("live.rename");

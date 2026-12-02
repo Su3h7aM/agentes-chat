@@ -8,8 +8,10 @@ import type { Peer } from "@agenteschat/live/awareness";
 import {
   Button,
   CloseButton,
+  composes,
   cx,
   Icon,
+  Menu,
   MenuItem,
   MenuSeparator,
   MenuSub,
@@ -452,7 +454,8 @@ function TitleField({
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          if (composes(e.nativeEvent)) return;
+          if (e.key === "Enter") {
             e.preventDefault();
             e.currentTarget.blur();
           } else if (e.key === "Escape") {
