@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { useRootNavigationState } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import type { VideoThumbnail } from "expo-video";
-import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { BackHandler, type LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
@@ -338,14 +338,15 @@ function LightboxView({
   const showing = useAnimatedStyle(() => ({ opacity: shown.value }));
 
   // Android's back closes it, as its × does (not while a screen pushed from it is up: back goes there).
+  const closeOnBack = useEffectEvent(() => {
+    requestClose();
+    return true;
+  });
   useEffect(() => {
     if (aside) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      requestClose();
-      return true;
-    });
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => closeOnBack());
     return () => sub.remove();
-  }, [requestClose, aside]);
+  }, [aside]);
 
   const backdrop = useAnimatedStyle(() => {
     const pulled = Math.min(Math.abs(pullY.value) / (screen.height / 2), 1);

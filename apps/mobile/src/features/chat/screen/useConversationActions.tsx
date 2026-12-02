@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import type { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -178,15 +178,63 @@ export function useConversationActions({
   const [seek, setSeek] = useState<string | null>(focusId);
   const quietSeek = useRef(quietFocus ? focusId : null);
   const [flashId, setFlashId] = useState<string | null>(null);
-  // The target whose page was asked for, and whether it came.
-  const [around, setAround] = useState<{ id: string; done: boolean } | null>(null);
+  const request = useRef<{ id: string } | null>(null);
+  const [around, setAround] = useState<{ id: string; done: true } | null>(null);
+  const seekTo = useCallback((id: string) => {
+    if (request.current?.id === id) return;
+    request.current = null;
+    setAround(null);
+    setSeek(id);
+  }, []);
+  useEffect(
+    () => () => {
+      request.current = null;
+    },
+    [],
+  );
   const seekReady = isThread ? threadMessages.isSuccess && !threadMessages.isPlaceholderData : top.isSuccess;
   const seekRefreshing = isThread ? threadMessages.isFetching : top.isFetching;
+  const missing = useEffectEvent((error?: unknown) => {
+    request.current = null;
+    setSeek(null);
+    if (quietSeek.current === seek) {
+      quietSeek.current = null;
+      return;
+    }
+    // A page that didn't come says so: the message may well be there.
+    const gone = error === undefined || (error instanceof ApiError && error.status === 404);
+    toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });
+  });
+  const loadAround = useEffectEvent(async (seek: string) => {
+    const attempt = { id: seek };
+    request.current = attempt;
+    const { chat } = api;
+    try {
+      // A thread holds all of its thread. Look in the conversation for a message outside it.
+      if (isThread) {
+        const page = await chat.messages(orgId, channelId, { around: seek, limit: 1 });
+        if (request.current !== attempt) return;
+        if (!page.some((m) => m.id === seek)) return missing();
+        request.current = null;
+        setSeek(null);
+        router.push(chatHref(channelId, null, seek));
+        return;
+      }
+      const load = chat.messages(orgId, channelId, { around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) });
+      const page = await load;
+      if (request.current !== attempt) return;
+      showAround(page);
+      setAround({ id: seek, done: true });
+    } catch (error) {
+      if (request.current === attempt) missing(error);
+    }
+  });
   useEffect(() => {
     if (!seek || !seekReady) return;
     const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === seek);
     if (index >= 0) {
       if (!listUp) return;
+      request.current = null;
       setSeek(null);
       letGo();
       if (quietSeek.current === seek) {
@@ -198,66 +246,18 @@ export function useConversationActions({
       setFlashId(seek);
       return;
     }
-    const missing = (error?: unknown) => {
-      setSeek(null);
-      if (quietSeek.current === seek) {
-        quietSeek.current = null;
-        return;
-      }
-      // A page that didn't come says so: the message may well be there.
-      const gone = error === undefined || (error instanceof ApiError && error.status === 404);
-      toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });
-    };
     // A page read around it that still doesn't show it: deleted or not visible.
     if (around?.id === seek && around.done) {
       // A cached page refreshing may still bring it.
       if (!seekRefreshing) missing();
       return;
     }
-    if (around?.id === seek) return;
-    // A thread holds all of its thread: a message of the conversation outside it (a long work's report, posted where
-    // it was asked) opens in the conversation, at it, and only one there is nowhere says it is gone.
+    if (request.current?.id === seek) return;
     if (isThread) {
       if (seekRefreshing) return;
-      setAround({ id: seek, done: false });
-      api.chat
-        .messages(orgId, channelId, { around: seek, limit: 1 })
-        .then((page) => {
-          setAround({ id: seek, done: true });
-          if (!page.some((m) => m.id === seek)) return missing();
-          setSeek(null);
-          router.push(chatHref(channelId, null, seek));
-        })
-        .catch(missing);
-      return;
     }
-    setAround({ id: seek, done: false });
-    api.chat
-      .messages(orgId, channelId, { around: seek, limit: SEEK_PAGE, onCards: cardsInto(qc, orgId) })
-      .then((page) => {
-        showAround(page);
-        setAround({ id: seek, done: true });
-      })
-      .catch(missing);
-  }, [
-    seek,
-    seekReady,
-    listUp,
-    seekRefreshing,
-    shownRows,
-    isThread,
-    around,
-    api,
-    qc,
-    orgId,
-    channelId,
-    showAround,
-    letGo,
-    aimAt,
-    t,
-    toast,
-    listRef,
-  ]);
+    void loadAround(seek);
+  }, [seek, seekReady, listUp, seekRefreshing, shownRows, isThread, around, letGo, aimAt, listRef]);
   useEffect(() => {
     if (!flashId) return;
     const timer = setTimeout(() => setFlashId(null), FLASH_MS);
@@ -270,10 +270,9 @@ export function useConversationActions({
         router.push(chatHref(channelId, reply.threadId, reply.messageId));
         return;
       }
-      setAround(null);
-      setSeek(reply.messageId);
+      seekTo(reply.messageId);
     },
-    [isThread, channelId],
+    [isThread, channelId, seekTo],
   );
   const goToPin = (pin: MessagePin) => {
     sheet.close();
@@ -282,8 +281,7 @@ export function useConversationActions({
       router.push(chatHref(channelId, target.threadId, target.messageId));
       return;
     }
-    setAround(null);
-    setSeek(target.messageId);
+    seekTo(target.messageId);
   };
   // From the conversation's options, the next page of that sheet.
   const openPins = () => sheet.push(<PinsSheet channelId={channelId} threadId={threadId} onPick={goToPin} />);
@@ -291,8 +289,7 @@ export function useConversationActions({
   // sheet behind it; a row goes to the reply that said it.
   const goToReturn = (messageId: string) => {
     sheet.close();
-    setAround(null);
-    setSeek(messageId);
+    seekTo(messageId);
   };
   const openReturns = useLatest(() =>
     sheet.open(<ReturnsSheet channelId={channelId} threadId={threadId} onPick={goToReturn} />),
@@ -319,8 +316,7 @@ export function useConversationActions({
       router.push(target.href);
       return;
     }
-    setAround(null);
-    setSeek(target.messageId);
+    seekTo(target.messageId);
   };
   const openSearch = () =>
     searchPlace ? sheet.push(<ConversationSearch place={searchPlace} onPick={goToHit} />) : undefined;
