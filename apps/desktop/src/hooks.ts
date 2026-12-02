@@ -1,7 +1,7 @@
 import type { ControlAgent } from "@agenteschat/adapters/runner-control";
 import type { WifiIphone } from "@agenteschat/client";
 import { WIFI_IPHONES_POLL_MS } from "@agenteschat/client/lib/devices";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useHost } from "./app";
 import { prefKey, readPref, writePref } from "./prefs";
 
@@ -93,6 +93,17 @@ export interface UpdateCheck {
   version: string | null;
 }
 
+/** A check that hasn't answered in `ms` failed. A timer, not `AbortSignal.timeout`, which macOS 11's WebKit lacks. */
+async function fetchWithin(url: string, ms: number): Promise<Response> {
+  const quit = new AbortController();
+  const timer = setTimeout(() => quit.abort(), ms);
+  try {
+    return await fetch(url, { headers: { accept: "application/json" }, signal: quit.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The "Versão nova" check against our server (ADR 0036 §9). `auto`: at start and every 6 hours
  * (the popover window, which owns the tray icon); otherwise only when asked (Preferences).
@@ -111,11 +122,8 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
     if (!version || !arch || !os) return null;
     setChecking(true);
     setFailed(false);
-    // A check that hasn't answered in 15 s failed. A timer, not `AbortSignal.timeout`, which macOS 11's WebKit lacks.
-    const quit = new AbortController();
-    const timer = setTimeout(() => quit.abort(), 15_000);
     try {
-      const res = await fetch(latestUrl(os, arch), { headers: { accept: "application/json" }, signal: quit.signal });
+      const res = await fetchWithin(latestUrl(os, arch), 15_000);
       // 404: no release published yet (or the server can't read them): nothing to offer.
       const found = res.ok ? parseLatest(await res.json()) : null;
       if (!res.ok && res.status !== 404) throw new Error(String(res.status));
@@ -126,7 +134,6 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
       setFailed(true);
       return null;
     } finally {
-      clearTimeout(timer);
       setChecking(false);
     }
   }, [version, arch, os]);
@@ -209,17 +216,25 @@ export function useTailnet(): Tailnet | null {
 
 const TAILNET_READ_GAP_MS = 15_000;
 
+/** The newest `value`, for a listener that subscribes once (written after the render commits, never during it). */
+export function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useLayoutEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
 /** Runs `fn` whenever the shell brings this window up (the popover, the notch; the app layer has `useLayerShown`). */
 export function useOnShown(name: WindowName, fn: () => void) {
   const host = useHost();
-  const ref = useRef(fn);
-  ref.current = fn;
+  const ref = useLatest(fn);
   useEffect(
     () =>
       host.onShown((shown) => {
         if (shown === name) ref.current();
       }),
-    [host, name],
+    [host, name, ref],
   );
 }
 
@@ -229,8 +244,7 @@ export function useOnShown(name: WindowName, fn: () => void) {
  */
 export function useLayerShown(fn: (state: LayerState) => void) {
   const host = useHost();
-  const ref = useRef(fn);
-  ref.current = fn;
+  const ref = useLatest(fn);
   useEffect(() => {
     let last: number | null = null;
     void host
@@ -244,7 +258,7 @@ export function useLayerShown(fn: (state: LayerState) => void) {
       last = state.seq;
       ref.current(state);
     });
-  }, [host]);
+  }, [host, ref]);
 }
 
 /** The agent's look from its organization's agents list (jobs and requests carry only id and name). */

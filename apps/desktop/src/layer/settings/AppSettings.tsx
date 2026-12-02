@@ -6,14 +6,14 @@
  */
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { Button, Dialog, DialogFooter, Section, Select, SettingRow, Switch } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import { BROWSER_NOTIFY_PREF } from "../../control/browser";
 import { MENU_BAR_PREF, menuBarShown } from "../../control/dock";
 import { NOTCH_PREF } from "../../control/notch";
 import { SITE_NOTIFY_PREF } from "../../control/notify";
-import { useLocalServer, usePending, usePref } from "../../hooks";
+import { useLatest, useLocalServer, usePending, usePref } from "../../hooks";
 import { detectedLocale, LOCALE_PREF, locales, switchDesktopLocale } from "../../i18n";
 import { hintFor } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
@@ -90,8 +90,7 @@ export function AppSettings({ ctx }: { ctx: SettingsContext }) {
     }
   };
   // Read when pressed: a toast's action keeps the render it was made in.
-  const askFirst = useRef(false);
-  askFirst.current = works || local.run;
+  const askFirst = useLatest(works || local.run);
   /** While agents work here or agentes.chat runs here, asks first, as Quit does. */
   const reopen = () => (askFirst.current ? setAskReopen(true) : void reopenNow());
 

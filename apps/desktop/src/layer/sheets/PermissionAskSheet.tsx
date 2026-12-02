@@ -10,12 +10,12 @@
  */
 import type { OsPermission } from "@agenteschat/adapters/machine-protocol";
 import { Button, ComputerPortrait, Disclosure } from "@agenteschat/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
 import { allowSteps, type PermissionAsk, permissionAsks, permissionOn, reopensApp } from "../../control/permissions";
 import { pairedHomes } from "../../control/store";
-import { usePending } from "../../hooks";
+import { useLatest, usePending } from "../../hooks";
 import { Sheet } from "./SheetFrame";
 
 /** How long the sheet waits for this web view to hear of a wait the tray saw, before it goes. */
@@ -91,23 +91,23 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
     onClose();
   }, [host, onClose]);
   // This web view's runners may hear of the wait a moment after the tray's: gone means seen once, then none left.
-  const seen = useRef(false);
-  if (ask) seen.current = true;
-  const gone = !ask && seen.current && !resumed;
+  const [seen, setSeen] = useState(false);
+  if (ask && !seen) setSeen(true);
+  const gone = !ask && seen && !resumed;
   useEffect(() => {
     if (gone) done();
   }, [gone, done]);
-  const close = useRef(done);
-  close.current = done;
+  const close = useLatest(done);
+  const seenNow = useLatest(seen);
   // Reopened with it still off and nothing waiting (the person turned nothing on): an empty sheet would stay.
   const resumedOff = resumed !== null && resumedOn === false;
   useEffect(() => {
     if (!resumedRead || (resumed && !resumedOff)) return;
     const late = setTimeout(() => {
-      if (!seen.current) close.current();
+      if (!seenNow.current) close.current();
     }, ASK_LATE_MS);
     return () => clearTimeout(late);
-  }, [resumedRead, resumed, resumedOff]);
+  }, [resumedRead, resumed, resumedOff, close, seenNow]);
   const art = <ComputerPortrait kind={host.platform} state="online" size={48} />;
   const waiting = ask && !(resumed && resumedOn && ask.need.permission === resumed.permission);
   if (!waiting) {
