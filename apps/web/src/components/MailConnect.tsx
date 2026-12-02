@@ -776,7 +776,10 @@ function WhoStep({
   const grant = useMutation({
     mutationFn: async () => {
       const changed = list.filter((a) => levelOf(a.id) !== current(a.id));
-      await completeWrites(changed.map((agent) => setMailLevel(api, org.id, agent.id, account.id, levelOf(agent.id))));
+      const settled = await Promise.allSettled(
+        changed.map((agent) => setMailLevel(api, org.id, agent.id, account.id, levelOf(agent.id))),
+      );
+      requireSuccessfulWrites(settled);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.mail(org.id) }),
     onSuccess: () => {

@@ -184,6 +184,7 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
     () => () => {
       cancelLoad.current?.();
       releaseDraft.current?.();
+      releaseDraft.current = null;
     },
     [],
   );
@@ -307,17 +308,13 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
   ];
   const look = { style, tone, mine: agentGradient(hue ?? "sky")[1], names: !dm, faces: facesShown(style, dm) };
   const percent = percentFormat(i18n.language);
-  const tile = (w: Wallpaper, onPick: () => void) => (
-    <WallpaperTile
-      key={`${w.kind}:${"color" in w ? w.color : ""}`}
-      wallpaper={tileOf(w)}
-      bands={bands}
-      label={nameOf(w, scope)}
-      mine={mineOn(w)}
-      selected={chosen !== undefined && sameWallpaper(chosen, w)}
-      onPick={onPick}
-    />
-  );
+  const tileProps = (w: Wallpaper) => ({
+    wallpaper: tileOf(w),
+    bands,
+    label: nameOf(w, scope),
+    mine: mineOn(w),
+    selected: chosen !== undefined && sameWallpaper(chosen, w),
+  });
 
   return (
     <>
@@ -354,14 +351,20 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
                     {t(`settings.account.chat.wallpaper.${family}`)}
                   </span>
                   <div className="wallpaper-dialog__tiles">
-                    {WALLPAPER_FAMILIES[family].map((w) => tile(w, () => pick(w)))}
+                    {WALLPAPER_FAMILIES[family].map((w) => (
+                      <WallpaperTile
+                        key={`${w.kind}:${"color" in w ? w.color : ""}`}
+                        {...tileProps(w)}
+                        onPick={() => pick(w)}
+                      />
+                    ))}
                   </div>
                 </div>
               ))}
               <div className="wallpaper-dialog__family">
                 <span className="wallpaper-dialog__family-name">{t("settings.account.chat.wallpaper.photos")}</span>
                 <div className="wallpaper-dialog__photos">
-                  {chosen?.kind === "photo" && tile(chosen, () => reframe(chosen))}
+                  {chosen?.kind === "photo" && <WallpaperTile {...tileProps(chosen)} onPick={() => reframe(chosen)} />}
                   <Button size="sm" icon="image" onClick={() => input.current?.click()}>
                     {t("settings.account.chat.wallpaper.choosePhoto")}
                   </Button>
