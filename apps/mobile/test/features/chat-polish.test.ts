@@ -169,11 +169,13 @@ describe("a conversation with a pinned message", () => {
 describe("going to a message", () => {
   test("not shown after its page was read, it waits for a cached page refreshing before saying it's gone", () => {
     const screen = chatScreenSource();
-    const refresh = screen.indexOf("if (!seekRefreshing) missing();");
+    const refresh = screen.indexOf("if (around?.id === seek && around.done) {");
     expect(refresh).toBeGreaterThan(0);
-    expect(screen.lastIndexOf("if (around?.id === seek && around.done) {", refresh)).toBeGreaterThan(0);
+    const wait = screen.indexOf("if (seekRefreshing) return;", refresh);
+    expect(wait).toBeGreaterThan(refresh);
+    expect(screen.indexOf("requestAnimationFrame(() => missing())", wait)).toBeGreaterThan(wait);
     // In a thread too, once the conversation's own page has none of it.
-    expect(screen.indexOf("if (seekRefreshing) return;", refresh)).toBeGreaterThan(refresh);
+    expect(screen.indexOf("if (seekRefreshing) return;", wait + 1)).toBeGreaterThan(wait);
     expect(screen).toContain("const seekRefreshing = isThread ? threadMessages.isFetching : top.isFetching;");
   });
 });

@@ -1,5 +1,5 @@
 import { NavigationContext } from "expo-router/react-navigation";
-import { type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
 import Animated, { type CSSTransitionProperties, cubicBezier } from "react-native-reanimated";
 import { haptics } from "./haptics";
@@ -89,13 +89,17 @@ export function RowPressable({
     setLit(false);
   }, [stopWaiting]);
 
+  const releaseOnBlur = useEffectEvent(() => {
+    if (held.current === "waiting") release();
+  });
+
   // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe, which the effect returns
   useEffect(() => {
     if (!hold || !lights || !navigation) return;
     return navigation.addListener("blur", () => {
-      if (held.current === "waiting") release();
+      releaseOnBlur();
     });
-  }, [hold, lights, navigation, release]);
+  }, [hold, lights, navigation]);
   useEffect(() => stopWaiting, [stopWaiting]);
 
   return (
