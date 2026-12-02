@@ -878,8 +878,10 @@ describe("Configurações → Importar e exportar", () => {
     expect(alert()).toContain("só lê links do GitHub");
     expect(calls(state, "agents.importFromGithub")).toHaveLength(0);
 
-    await act(async () => fireEvent.paste(field, { clipboardData: { getData: () => "oi, tudo bem?" } }));
-    await settle(6);
+    // The read swaps the field for its progress and back, so the field is looked up again.
+    const again = screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app");
+    await act(async () => fireEvent.paste(again, { clipboardData: { getData: () => "oi, tudo bem?" } }));
+    await settle(12);
     // No card named: Grok Bot, ChatGPT dots and Outro app each show the request.
     expect(alert()).toContain(
       "Não reconhecemos esse texto. Cole a resposta inteira do outro app, com o JSON, ou copie o pedido de novo e peça outra vez.",

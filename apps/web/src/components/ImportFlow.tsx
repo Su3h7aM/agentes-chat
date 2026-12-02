@@ -31,11 +31,21 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ComponentProps, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { failedOffline } from "@/chat/offline";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { afterwards, attempt } from "@/components/busy";
 import { HelpLink } from "@/components/HelpLink";
 import {
   type ImportFocus,
@@ -178,8 +188,14 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
   const done = useRef(new Map<string, ImportItemResult>());
   const run = useRef(0);
   const last = useRef<ReadInput | null>(null);
-  const focus = useRef<ImportFocus>(null);
-  const agentIds = useRef(new Map<string, string>());
+  const focusRef = useRef<ImportFocus>(null);
+  // The agents here after the import, by key: the ref for the work, the state for what the page draws.
+  const agentIdsRef = useRef(new Map<string, string>());
+  const [agentIds, setAgentIds] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const knowAgents = (known: Map<string, string>) => {
+    agentIdsRef.current = known;
+    setAgentIds(known);
+  };
   // Closing the page stops the copy (the browser sends each file): ask first.
   const copying = !!copy?.running;
   useEffect(() => {
@@ -200,36 +216,38 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
   // Per source, and the flow's own imports join it, so they never count.
   const [watching, setWatching] = useState(false);
   const [seen, setSeen] = useState<ReadonlySet<string> | null>(null);
-  const since = useRef(0);
+  const [since, setSince] = useState(0);
   const me = useMe().data?.user.id;
   // Kept fresh by `agents.changed` and by coming back to the tab, as from the AI app's.
   const agents = useAgents(orgId ?? "", orgId !== null && watching);
   // From a read that ended after watching started: the cache may miss an agent made while the socket was down.
-  const fresh = watching && !agents.isFetching && agents.dataUpdatedAt >= since.current ? agents.data : undefined;
-  useEffect(() => {
-    if (!seen && fresh) setSeen(new Set(fresh.map((a) => a.id)));
-  }, [seen, fresh]);
+  const fresh = watching && !agents.isFetching && agents.dataUpdatedAt >= since ? agents.data : undefined;
+  if (!seen && fresh) setSeen(new Set(fresh.map((a) => a.id)));
   const list = agents.data;
   const arrived = useMemo(() => (seen && list && me ? agentsSince(list, seen, me) : []), [seen, list, me]);
   const { refetch } = agents;
   // The first read failed: the step says so, and its Tentar de novo reads again, not the poll under it.
   const stalled = useRef(false);
-  stalled.current = !seen && agents.isError;
-  /** Watches for the agents an AI app creates through MCP (`arrived`) until the returned stop. */
-  const watch = useCallback(() => {
-    since.current = Date.now();
-    setWatching(true);
+  const failedFirst = !seen && agents.isError;
+  useLayoutEffect(() => {
+    stalled.current = failedFirst;
+  }, [failedFirst]);
+  useEffect(() => {
+    if (!watching) return;
     void refetch();
     // The onboarding has no workspace socket, so no `agents.changed`, and an AI app beside the window never hides the
     // tab: the list is read again meanwhile.
     const poll = setInterval(() => {
       if (!stalled.current) void refetch();
     }, WATCH_POLL_MS);
-    return () => {
-      clearInterval(poll);
-      setWatching(false);
-    };
-  }, [refetch]);
+    return () => clearInterval(poll);
+  }, [watching, refetch]);
+  /** Watches for the agents an AI app creates through MCP (`arrived`) until the returned stop. */
+  const watch = useCallback(() => {
+    setSince(Date.now());
+    setWatching(true);
+    return () => setWatching(false);
+  }, []);
   const setCard = (next: ImportCard | null) => {
     if (next !== card) {
       setSeen(null);
@@ -245,63 +263,68 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     const mine = ++run.current;
     const current = () => mine === run.current;
     const from: ImportFailure["from"] = "url" in input ? "link" : "text" in input ? "paste" : "files";
-    let step: ImportFailure["step"] = "read";
+    // Where it was when it failed: the step the failure names.
+    const failedAt: { step: ImportFailure["step"] } = { step: "read" };
     last.current = input;
     setFailure(null);
     setBusy("reading");
-    try {
-      let files: ImportFile[];
-      let root: string | null = null;
-      let junk: string[] = [];
-      let skipped: string[] = [];
-      if ("url" in input) {
-        if (!isGithubLink(input.url)) throw NOT_GITHUB;
-        const res = await api.agents.importFromGithub(orgId, input.url);
-        files = res.files.map((f) => ({ name: f.path, text: f.text }));
-        skipped = res.skipped ?? [];
-        root = githubRoot(input.url);
-      } else if ("text" in input) {
-        files = [{ name: PASTED, text: input.text }];
-      } else {
-        ({ files, root, junk } = await readImportFiles(await input.files));
-      }
-      if (!current()) return;
-      step = "plan";
-      const list = await qc.fetchQuery({ queryKey: keys.models, queryFn: () => api.agents.models() });
-      step = "parse";
-      // What the import writes for the person to read (a workflow's request) is in their language. Each key takes some
-      // of these values, which i18next's types can't check for a key picked at run time.
-      const say = (key: SayKey, values: SayValues) => String(t(`onboarding.import.say.${key}`, values as never));
-      const parsed = parsePackage(files, { models: list.models.map((m) => m.id), root, junk, say });
-      const { bundle } = parsed;
-      if (!current()) return;
-      step = "plan";
-      setBusy("planning");
-      const plan = await api.imports.apply(orgId, { bundle, dryRun: true });
-      if (!current()) return;
-      done.current = new Map();
-      agentIds.current = new Map();
-      sent.current = new Set();
-      focus.current = "preview";
-      setPlanned({
-        bundle,
-        items: plan.items,
-        skipped,
-        files: parsed.files,
-        junk: junk.length,
-        workflows: parsed.workflows,
-        passes: parsed.passes,
-      });
-      setPick(new Set(plan.items.filter(choosable).map(itemId)));
-      setReport(null);
-      setCopyFiles(parsed.files.filter((f) => !f.skip).length <= MANY_FILES);
-      setCopy(null);
-      setCard(bundleOrigin(bundle).card);
-    } catch (cause) {
-      if (current()) setFailure({ from, step, cause });
-    } finally {
-      if (current()) setBusy(null);
-    }
+    await attempt(
+      async () => {
+        let files: ImportFile[];
+        let root: string | null = null;
+        let junk: string[] = [];
+        let skipped: string[] = [];
+        if ("url" in input) {
+          if (!isGithubLink(input.url)) throw NOT_GITHUB;
+          const res = await api.agents.importFromGithub(orgId, input.url);
+          files = res.files.map((f) => ({ name: f.path, text: f.text }));
+          skipped = res.skipped ?? [];
+          root = githubRoot(input.url);
+        } else if ("text" in input) {
+          files = [{ name: PASTED, text: input.text }];
+        } else {
+          ({ files, root, junk } = await readImportFiles(await input.files));
+        }
+        if (!current()) return;
+        failedAt.step = "plan";
+        const list = await qc.fetchQuery({ queryKey: keys.models, queryFn: () => api.agents.models() });
+        failedAt.step = "parse";
+        // What the import writes for the person to read (a workflow's request) is in their language. Each key takes some
+        // of these values, which i18next's types can't check for a key picked at run time.
+        const say = (key: SayKey, values: SayValues) => String(t(`onboarding.import.say.${key}`, values as never));
+        const parsed = parsePackage(files, { models: list.models.map((m) => m.id), root, junk, say });
+        const { bundle } = parsed;
+        if (!current()) return;
+        failedAt.step = "plan";
+        setBusy("planning");
+        const plan = await api.imports.apply(orgId, { bundle, dryRun: true });
+        if (!current()) return;
+        done.current = new Map();
+        knowAgents(new Map());
+        sent.current = new Set();
+        focusRef.current = "preview";
+        setPlanned({
+          bundle,
+          items: plan.items,
+          skipped,
+          files: parsed.files,
+          junk: junk.length,
+          workflows: parsed.workflows,
+          passes: parsed.passes,
+        });
+        setPick(new Set(plan.items.filter(choosable).map(itemId)));
+        setReport(null);
+        setCopyFiles(parsed.files.filter((f) => !f.skip).length <= MANY_FILES);
+        setCopy(null);
+        setCard(bundleOrigin(bundle).card);
+      },
+      (cause) => {
+        if (current()) setFailure({ from, step: failedAt.step, cause });
+      },
+      () => {
+        if (current()) setBusy(null);
+      },
+    );
   };
 
   /**
@@ -316,24 +339,28 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     last.current = null;
     setFailure(null);
     setBusy("planning");
-    try {
-      const plan = await api.imports.apply(orgId, { bundle, dryRun: true });
-      if (mine !== run.current) return;
-      done.current = new Map();
-      agentIds.current = new Map();
-      sent.current = new Set();
-      focus.current = "preview";
-      setPlanned({ bundle, items: plan.items, skipped: [], files: [], junk: 0, workflows: [], passes: {} });
-      setPick(new Set(plan.items.filter(choosable).map(itemId)));
-      setReport(null);
-      setCopyFiles(false);
-      setCopy(null);
-      setCard(bundleOrigin(bundle).card);
-    } catch (cause) {
-      if (mine === run.current) setFailure({ from: "paste", step: "plan", cause });
-    } finally {
-      if (mine === run.current) setBusy(null);
-    }
+    await attempt(
+      async () => {
+        const plan = await api.imports.apply(orgId, { bundle, dryRun: true });
+        if (mine !== run.current) return;
+        done.current = new Map();
+        knowAgents(new Map());
+        sent.current = new Set();
+        focusRef.current = "preview";
+        setPlanned({ bundle, items: plan.items, skipped: [], files: [], junk: 0, workflows: [], passes: {} });
+        setPick(new Set(plan.items.filter(choosable).map(itemId)));
+        setReport(null);
+        setCopyFiles(false);
+        setCopy(null);
+        setCard(bundleOrigin(bundle).card);
+      },
+      (cause) => {
+        if (mine === run.current) setFailure({ from: "paste", step: "plan", cause });
+      },
+      () => {
+        if (mine === run.current) setBusy(null);
+      },
+    );
   };
 
   /**
@@ -345,12 +372,12 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     if (!orgId) return;
     const mine = run.current;
     const app = bundleOrigin(bundle).app ?? bundle.source.name;
-    const total = files.filter((f) => !f.skip && agentIds.current.has(f.agent)).length;
+    const total = files.filter((f) => !f.skip && agentIdsRef.current.has(f.agent)).length;
     setCopy({ done: 0, total, running: true, result: before });
     const now = await copyAgentFiles(
       api,
       orgId,
-      { files, agentIds: agentIds.current, note: t("onboarding.import.files.note", { app }) },
+      { files, agentIds: agentIdsRef.current, note: t("onboarding.import.files.note", { app }) },
       (n, of) => {
         if (mine === run.current) setCopy((c) => c && { ...c, done: n, total: of });
       },
@@ -386,30 +413,33 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     const ids = picksOf(planned.items, pick, blockedItems(planned.bundle, planned.items, pick));
     if (ids.length === 0) return [];
     setProgress({ done: 0, total: ids.length });
-    try {
-      const items = await applyInChunks(
-        api,
-        orgId,
-        { bundle: prepare ? prepare(planned.bundle) : planned.bundle, pick: ids },
-        done.current,
-        (n) => setProgress({ done: n, total: ids.length }),
-      );
-      focus.current = "report";
-      setReport(items);
-      arrivals.add(madeByImport(items));
-      const arrived = agentsArrived(planned.items, items, pick, sent.current);
-      for (const [key, id] of arrived) agentIds.current.set(key, id);
-      setSeen((s) => s && new Set([...s, ...arrived.values()]));
-      const theirs = planned.files.filter((f) => arrived.has(f.agent));
-      if (copyFiles && theirs.length > 0) {
-        for (const key of arrived.keys()) sent.current.add(key);
-        void copyToDrive(theirs, planned.bundle, copy?.result ?? null);
-      }
-      return items;
-    } finally {
-      setProgress(null);
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-    }
+    return afterwards(
+      async () => {
+        const items = await applyInChunks(
+          api,
+          orgId,
+          { bundle: prepare ? prepare(planned.bundle) : planned.bundle, pick: ids },
+          done.current,
+          (n) => setProgress({ done: n, total: ids.length }),
+        );
+        focusRef.current = "report";
+        setReport(items);
+        arrivals.add(madeByImport(items));
+        const arrived = agentsArrived(planned.items, items, pick, sent.current);
+        knowAgents(new Map([...agentIdsRef.current, ...arrived]));
+        setSeen((s) => s && new Set([...s, ...arrived.values()]));
+        const theirs = planned.files.filter((f) => arrived.has(f.agent));
+        if (copyFiles && theirs.length > 0) {
+          for (const key of arrived.keys()) sent.current.add(key);
+          void copyToDrive(theirs, planned.bundle, copy?.result ?? null);
+        }
+        return items;
+      },
+      () => {
+        setProgress(null);
+        void qc.invalidateQueries({ queryKey: keys.org(orgId) });
+      },
+    );
   };
 
   /** Picks exactly these, the rest unpicked: the onboarding's one agent and what is its own (`agentOwn`). */
@@ -452,14 +482,14 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     progress,
     report,
     touched,
-    focus,
+    focusRef,
     read,
     /** Reads the last input again (after a failure that wasn't about the input itself). */
     retry: () => (last.current ? read(last.current) : Promise.resolve()),
     /** Stops waiting for a read: what it finds is dropped. */
     cancel: () => {
       run.current++;
-      focus.current = "drop";
+      focusRef.current = "drop";
       setBusy(null);
     },
     apply,
@@ -470,7 +500,7 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     setCopyFiles,
     copy,
     /** The agents here after the import, by key (for links to their files). */
-    agentIds: agentIds.current,
+    agentIds,
     /** Sends again the files that failed (the network, the server). */
     retryFiles: () => {
       const before = copy?.result;
@@ -483,9 +513,9 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
       setTouched(true);
       run.current++;
       done.current = new Map();
-      agentIds.current = new Map();
+      knowAgents(new Map());
       sent.current = new Set();
-      focus.current = "drop";
+      focusRef.current = "drop";
       setBusy(null);
       setFailure(null);
       setPlanned(null);
@@ -538,6 +568,7 @@ export function ImportFlow({
     flow.setCard(kind === "file" ? null : kind);
     setSheet(kind);
   };
+  const { focusRef } = flow;
   const close = () => {
     // The onboarding's one agent is chosen on the sheet only: once read, closing it leaves the import.
     if (one && flow.planned && !flow.report) {
@@ -545,7 +576,7 @@ export function ImportFlow({
       return;
     }
     // Back on the page, what it shows now takes the focus: the sheet's own opener may be gone.
-    if (flow.planned) flow.focus.current = flow.report ? "report" : "preview";
+    if (flow.planned) focusRef.current = flow.report ? "report" : "preview";
     setSheet(null);
   };
   const index = useBundleIndex(flow);

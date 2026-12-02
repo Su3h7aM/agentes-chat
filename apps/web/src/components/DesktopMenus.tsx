@@ -2,7 +2,7 @@ import { useNotificationCount } from "@agenteschat/client";
 import { workspaceLabel, workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { MenuAt, MenuHeading, MenuItem, MenuReactions, MenuSeparator } from "@agenteschat/ui";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NEW_AGENT_EVENT } from "@/components/new-agent/events";
 import {
@@ -161,10 +161,10 @@ export function useDesktopOrgs(organizations: Parameters<typeof workspaceNotes>[
   const { t, i18n } = useTranslation();
   const notes = organizations ? workspaceNotes(t, i18n.language, organizations) : null;
   const list = organizations?.map((o) => ({ id: o.id, name: workspaceLabel(o.name, notes?.get(o.id)) }));
+  // The list is sent when its content changes: it is read back from its text.
   const key = list ? JSON.stringify(list) : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the list is sent when its content changes
   useEffect(() => {
-    if (list && inDesktopApp()) void thisMac.orgs(list).catch(() => {});
+    if (key && inDesktopApp()) void thisMac.orgs(JSON.parse(key)).catch(() => {});
   }, [key]);
 }
 
@@ -177,7 +177,9 @@ export function MenuBarActions({ orgId }: { orgId: string }) {
   // A window narrow enough for the drawer: View → sidebar opens and closes it, as the title bar's button does.
   const navDrawer = useNavDrawer();
   const drawer = useRef(navDrawer);
-  drawer.current = navDrawer;
+  useLayoutEffect(() => {
+    drawer.current = navDrawer;
+  }, [navDrawer]);
   useEffect(() => {
     const keyed = new Map<string, number>();
     const onKey = (e: KeyboardEvent) => {

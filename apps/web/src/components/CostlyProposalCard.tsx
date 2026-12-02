@@ -7,6 +7,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { EventPillAction, Locked } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { whileBusy } from "@/components/busy";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -34,16 +35,12 @@ export function CostlyProposalCardView({ card }: { message: Message; card: Costl
   const manages = managesAgent(dir.agentById.get(card.agentId));
   const may = mayDecideCostly(card, me.user.id, ownerOf, manages);
   const remembers = mayRememberCostly(card, me.user.id, ownerOf, manages);
-  const decide = async (decision: CostlyDecision) => {
-    setPending(decision);
-    try {
-      await api.agents.decideCostly(org.id, card.signalId, decision);
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(null);
-    }
-  };
+  const decide = (decision: CostlyDecision) =>
+    whileBusy(
+      (on) => setPending(on ? decision : null),
+      () => api.agents.decideCostly(org.id, card.signalId, decision),
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   const decided = card.state !== "open";
   const by = card.decidedByUserId;
   const who =

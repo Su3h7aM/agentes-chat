@@ -25,7 +25,7 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const [since, setSince] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(() => Date.now());
   // Asked again every few seconds while Testar waits (or a call came with another secret, to be fixed and resent).
   const [polling, setPolling] = useState(false);
   const query = useWebhookSetup(org.id, provider, polling);

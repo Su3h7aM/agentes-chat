@@ -98,7 +98,9 @@ import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { AudienceCard } from "@/components/arrival/AudienceCard";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { bestHave, ConnectHave, haveId } from "@/components/arrival/ConnectHave";
+
 import { ConnectScene, isScenePlan, TeamScene, useDawn } from "@/components/arrival/TeamScene";
+import { whileBusy } from "@/components/busy";
 import { FootNote } from "@/components/FootNote";
 import { NEW_AGENT_EVENT } from "@/components/new-agent/events";
 import type { NewAgentRequest } from "@/components/new-agent/new-agent-context";
@@ -149,6 +151,12 @@ const panelTitle = (t: TFunction, choice: AiChoice, stage: PlanStage | null, age
 /** How many names a line of who stayed without an AI says before "and N more". */
 const NAMES_TEAM = 3;
 
+/**
+ * The narrow dialog under the sky (ADR 0160, addendum), for the conversation's Connect and the team's: the sky with
+ * who wakes, the title with the way back on its line, one thing in the middle, a plan's own actions when it has any,
+ * and the footer. A screen that changes slides in from the side it comes from, its title with it; no motion for
+ * whoever asked for less (arrival.css).
+ */
 type ConnectAiDialogProps = {
   request: ConnectAiRequest;
   poll: number | false;
@@ -281,12 +289,9 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
   };
   const [chatKept, setChatKept] = useState<typeof chatNow>();
   const [teamKept, setTeamKept] = useState<typeof teamNow>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the agents and their AI load
-  useEffect(() => {
-    if (!loaded) return;
-    setChatKept((kept) => kept ?? chatNow);
-    setTeamKept((kept) => kept ?? teamNow);
-  }, [loaded]);
+  // Kept once, as the agents and their AI load.
+  if (loaded && !chatKept) setChatKept(chatNow);
+  if (loaded && !teamKept) setTeamKept(teamNow);
   const chat = chatKept ?? chatNow;
   const { ids: teamIds, hand: handAlone } = teamKept ?? teamNow;
   const asked = askedFor ?? (handAlone ? dir.agentById.get(handAlone) : undefined);
@@ -486,23 +491,42 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
       toast.show(errorText(t, error), "error");
     }
   };
-  const keyForAll = async (key: Credential) => {
-    setMakingDefault(true);
-    try {
-      await api.agents.makeDefaultCredential(org.id, key.id);
-      setSavedKey({ key, outcome: { kind: "all" } });
-      void qc.invalidateQueries({ queryKey: keys.settings(org.id) });
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setMakingDefault(false);
-    }
-  };
-  // A workspace endpoint none of whose models passed a test yet stays on its panel, which tests them. A key that thinks
-  // has a screen of its own (`thought`).
-  const savedLine = savedKey && !keyThinks(savedKey.key) && (
-    <KeyUntested cred={savedKey.key} onTested={(key) => setSavedKey({ ...savedKey, key })} />
+  const keyForAll = (key: Credential) =>
+    whileBusy(
+      setMakingDefault,
+      async () => {
+        await api.agents.makeDefaultCredential(org.id, key.id);
+        setSavedKey({ key, outcome: { kind: "all" } });
+        void qc.invalidateQueries({ queryKey: keys.settings(org.id) });
+        void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+    );
+  const savedLine = savedKey ? (
+    keyThinks(savedKey.key) ? (
+      <SettingNote
+        icon="check"
+        live
+        action={
+          savedKey.outcome.kind === "other" && (
+            <Button loading={makingDefault} disabled={makingDefault} onClick={() => void keyForAll(savedKey.key)}>
+              {t("connectAi.key.useForAll")}
+            </Button>
+          )
+        }
+      >
+        {savedKey.key.reused && `${t("settings.keyResaved")} `}
+        {keyNote ?? savedKeyLine(t, savedKey.outcome, savedKey.key)}
+      </SettingNote>
+    ) : (
+      <KeyUntested cred={savedKey.key} onTested={(key) => setSavedKey({ ...savedKey, key })} />
+    )
+  ) : (
+    keyNote && (
+      <SettingNote icon="check" live>
+        {keyNote}
+      </SettingNote>
+    )
   );
   const saveKey = () => {
     if (draft.provider === CUSTOM_PROVIDER) return;
@@ -739,6 +763,7 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
     );
     const choosing = draftPick !== null;
     const pickDraft = draftPick ?? [];
+    const drafted = new Set(pickDraft);
     const picking = ready && !chosen && rows.length > 0 && !adding && !choosing;
     const selected = picking ? rows.find((r) => haveId(r) === (haveSel ?? bestHave(rows, dims))) : undefined;
     const account = selected?.kind === "account" ? selected.choice.login : undefined;
@@ -817,7 +842,7 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
     const back = choosing || stepping || listing || (adding && rows.length > 0 && !chosen);
     // The sky shows whom it is for: the list as it is being ticked, then those who woke.
     const cast = rowsOf(
-      choosing ? teamIds.filter((id) => pickDraft.includes(id)) : finished && woke.length > 0 ? woke : forTeam,
+      choosing ? teamIds.filter((id) => drafted.has(id)) : finished && woke.length > 0 ? woke : forTeam,
     );
     const drawn = sceneTeam(
       cast,
@@ -825,7 +850,7 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
     );
     const mark = chosen ? choice : account ? planOfAccount(account) : undefined;
     const applyPick = () => {
-      const kept = teamIds.filter((id) => pickDraft.includes(id));
+      const kept = teamIds.filter((id) => drafted.has(id));
       // The right hand alone is one agent alone: its own Connect, as anywhere else.
       const [first] = kept;
       if (first !== undefined && kept.every(handOf)) return connect?.open({ agentId: first });
@@ -937,7 +962,7 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
           // biome-ignore lint/a11y/useSemanticElements: a list of checkboxes, not a native fieldset
           <div className="arrival-picks" role="group" aria-label={t("connectAi.team.pickTitle")}>
             {rowsOf(teamIds).map((a) => {
-              const on = pickDraft.includes(a.id);
+              const on = drafted.has(a.id);
               return (
                 <label key={a.id} htmlFor={`${dom}-${a.id}`} className="arrival-pick ac-iconline" data-checked={on}>
                   <Checkbox
@@ -1154,7 +1179,7 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
         scene={{
           agents: wide
             ? sceneTeam(
-                mine.filter((a) => chat.set.includes(a.id)),
+                mine.filter((a) => inChat.has(a.id)),
                 asked,
               )
             : [asked],
