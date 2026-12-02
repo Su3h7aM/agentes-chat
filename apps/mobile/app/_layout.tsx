@@ -167,6 +167,7 @@ function Gate() {
   // timer there left the screen up for good.
   const [welcoming, setWelcoming] = useState(false);
   const wasSignedIn = useRef<boolean | null>(null);
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the welcome timer must outlive this effect (see above)
   useEffect(() => {
     if (session.pending) return;
     const before = wasSignedIn.current;

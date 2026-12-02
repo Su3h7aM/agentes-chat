@@ -79,6 +79,7 @@ export function useTransitionDone(): boolean {
   const [done, setDone] = useState(
     () => inPane || arrivesStill(navigation, key, route?.params) || (key !== undefined && hasArrived(key)),
   );
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe (`off`), called in the cleanup
   useEffect(() => {
     if (done) return;
     const end = () => {

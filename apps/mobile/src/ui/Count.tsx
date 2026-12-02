@@ -1,5 +1,5 @@
 import { formatInt } from "@agenteschat/client/lib/format";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
@@ -79,7 +79,9 @@ export function Count({ value, size = 14, inverted = false, color, fill, max, he
   // -1: the old figures gone upward; 1: the new ones below, about to arrive; 0: at rest.
   const k = useSharedValue(0);
   const next = useRef(label);
-  next.current = label;
+  useLayoutEffect(() => {
+    next.current = label;
+  }, [label]);
   const arrive = () => {
     setShown(next.current);
     k.set(1);

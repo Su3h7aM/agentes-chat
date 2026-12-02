@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -92,7 +92,9 @@ export function ReorderList<T>({
   // A new order is drawn where the rows now are: nothing stays shifted from the drag that made it.
   const order = items.map(keyOf).join("\n");
   const shown = useRef(order);
-  shown.current = order;
+  useLayoutEffect(() => {
+    shown.current = order;
+  }, [order]);
   const reset = () => {
     drag.from.set(-1);
     drag.to.set(-1);
