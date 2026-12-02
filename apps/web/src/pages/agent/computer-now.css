@@ -1,0 +1,8 @@
+.cmp-entry.agp-frow .agp-frow__tail > button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cmp-entry.agp-frow .agp-frow__tail > button:active:not(:disabled) {
+  transform: none;
+}

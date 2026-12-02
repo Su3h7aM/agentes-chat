@@ -18,6 +18,7 @@ import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import { useAgentEdit } from "./context";
 import "@/components/computer/computer.css";
+import "./computer-now.css";
 
 /** Older links to the agent's computer: notifications and the Mac app's tray carry them. */
 const OLD_LINKS = ["browser", "desktop", "terminal"] as const;
@@ -103,18 +104,7 @@ export function ComputerNow() {
     ) : null;
   return (
     <>
-      {/* A row of the fact sheet: its button is the way in for the keyboard; a click anywhere else on it opens the same. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the row's own button does the same from the keyboard */}
-      <section
-        className={opens ? "cmp-entry agp-frow" : "cmp-entry agp-frow agp-cell--ro"}
-        data-tone={tone}
-        aria-label={t("agentComputer.title", g)}
-        onClick={(e) => {
-          if (!opens || (e.target as Element).closest("button")) return;
-          if (button === "help") help();
-          else openComputer(agent.id);
-        }}
-      >
+      <section className="cmp-entry agp-frow" data-tone={tone} aria-label={t("agentComputer.title", g)}>
         <span className="agp-cell__key">
           <Icon name="computer" size={16} />
         </span>

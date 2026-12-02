@@ -43,7 +43,7 @@ import {
   Tabs,
   Toolbar,
 } from "@agenteschat/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useTheme } from "@/lib/theme";
@@ -72,7 +72,8 @@ export function GalleryPage() {
   const [draft, setDraft] = useState("");
   const [find, setFind] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
-  const [sent, setSent] = useState<string[]>([]);
+  const [sent, setSent] = useState<{ id: number; text: string }[]>([]);
+  const nextMessage = useRef(0);
   const [tab, setTab] = useState<"pending" | "done">("pending");
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -313,9 +314,8 @@ export function GalleryPage() {
           >
             <MessageText>Os 401 no Sentry caíram de 312 para</MessageText>
           </Message>
-          {sent.map((text, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: demo list
-            <Message key={i} avatar={<Avatar name="Walter" />} author="Walter" time="agora">
+          {sent.map(({ id, text }) => (
+            <Message key={id} avatar={<Avatar name="Walter" />} author="Walter" time="agora">
               <MessageText>{text}</MessageText>
             </Message>
           ))}
@@ -324,7 +324,8 @@ export function GalleryPage() {
           value={draft}
           onChange={setDraft}
           onSend={(text) => {
-            setSent((s) => [...s, text]);
+            const message = { id: nextMessage.current++, text };
+            setSent((s) => [...s, message]);
             setDraft("");
           }}
           label="Mensagem para #eng"
