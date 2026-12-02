@@ -5,7 +5,7 @@ import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
 import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
 import { useReducedMotion } from "@/ui";
@@ -107,7 +107,9 @@ export function useFollowEnd({
   );
   const [atEnd, setAtEnd] = useState(true);
   const atEndRef = useRef(atEnd);
-  atEndRef.current = atEnd;
+  useLayoutEffect(() => {
+    atEndRef.current = atEnd;
+  }, [atEnd]);
   // Held at the start of a long message someone else wrote (see "Reading from the top"), or where "Ver mais" opened
   // one: the list doesn't follow the end until the person gets there, sends, or takes the pill.
   const [readHold, setReadHold] = useState(false);
@@ -116,7 +118,9 @@ export function useFollowEnd({
   // A count, so each send starts its own.
   const [glide, setGlide] = useState(0);
   const gliding = useRef(false);
-  gliding.current = glide > 0;
+  useLayoutEffect(() => {
+    gliding.current = glide > 0;
+  }, [glide]);
   // The person's first touch here, anywhere (a scroll, the box, a message): the day's greeting closes a while after.
   // Outside the screen's state (`ValueStore`): that touch, often the first scroll's, redraws the greeting alone.
   const [touched] = useState(() => createValueStore(false));
@@ -153,10 +157,17 @@ export function useFollowEnd({
   // an effect after, they drew the whole conversation a second time for every message that landed.
   const latestSeen = lastSeenKey(scrollRows);
   const postedNow = useMemo(() => lastPostedId(list), [list]);
-  const seenAt = useRef<{ key: string | null; posted: string | undefined }>({ key: null, posted: undefined });
-  if (atEnd) seenAt.current = { key: latestSeen, posted: postedNow };
-  const seenKey = seenAt.current.key;
-  const seenPostedId = seenAt.current.posted;
+  const [seenAt, setSeenAt] = useState<{ key: string | null; posted: string | undefined }>({
+    key: null,
+    posted: undefined,
+  });
+  let seen = seenAt;
+  if (atEnd && (seen.key !== latestSeen || seen.posted !== postedNow)) {
+    seen = { key: latestSeen, posted: postedNow };
+    setSeenAt(seen);
+  }
+  const seenKey = seen.key;
+  const seenPostedId = seen.posted;
   // More than a screen above the end: the round button shows even with nothing new below, and the header's pill
   // closes to the face. Outside the screen's state (`ValueStore`): crossing that line redraws those two alone.
   const [far] = useState(() => createValueStore(false));

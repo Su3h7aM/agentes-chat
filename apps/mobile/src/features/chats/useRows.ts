@@ -1,6 +1,6 @@
 import { useChannels } from "@agenteschat/client";
 import { WORK_TICK_MS } from "@agenteschat/client/lib/agent-work";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useDirectory, useNow, useOrgId, useOwnerRoles, useWhen } from "../shared/hooks";
@@ -21,11 +21,11 @@ const NOBODY: readonly string[] = [];
 /** `rows` with the objects of the last time wherever nothing in a row changed. */
 export function useStableRows(rows: ConversationRow[]): ConversationRow[] {
   const before = useRef<ReadonlyMap<string, ConversationRow>>(new Map());
-  return useMemo(() => {
-    const next = reuseByKey(before.current, rows);
+  const next = useMemo(() => reuseByKey(before.current, rows), [rows]);
+  useLayoutEffect(() => {
     before.current = next.byKey;
-    return next.list;
-  }, [rows]);
+  }, [next]);
+  return next.list;
 }
 
 /** Conversas' rows (`useConversations`), each kept while nothing in it changes. */

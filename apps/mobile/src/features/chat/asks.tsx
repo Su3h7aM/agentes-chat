@@ -350,7 +350,9 @@ const ASK_LOOK_MS = 80;
  */
 export function useAskWatch(store: AskStore, view: AskView): () => void {
   const viewRef = useRef(view);
-  viewRef.current = view;
+  useLayoutEffect(() => {
+    viewRef.current = view;
+  }, [view]);
   const frame = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLook = useRef(0);
@@ -367,15 +369,21 @@ export function useAskWatch(store: AskStore, view: AskView): () => void {
     };
     // While the list moves, a look at most every `ASK_LOOK_MS`; the last ask always gets one.
     const wait = lastLook.current + ASK_LOOK_MS - Date.now();
-    if (wait <= 0) lookNow();
-    else
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        lookNow();
-      }, wait);
+    if (wait <= 0) {
+      lookNow();
+      return;
+    }
+    // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `timer` is cleared when the screen unmounts (below)
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      lookNow();
+    }, wait);
   }, [store]);
   // A request came, or its card was drawn or went.
-  useEffect(() => store.watch(watch), [store, watch]);
+  useEffect(() => {
+    const off = store.watch(watch);
+    return () => off();
+  }, [store, watch]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `view.insets` changes when the band's edges move
   useEffect(() => {
     watch();

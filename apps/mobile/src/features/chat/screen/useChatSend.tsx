@@ -39,7 +39,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { Linking } from "react-native";
 import { reportError } from "@/lib/error-reports";
@@ -264,7 +264,9 @@ export function useChatSend({
   const voiceRefused = useSayVoiceRefusal();
   // Rows keep the same callback (so a streaming reply doesn't re-render every message).
   const retryRef = useRef(retry);
-  retryRef.current = retry;
+  useLayoutEffect(() => {
+    retryRef.current = retry;
+  }, [retry]);
   const onRetry = useCallback(
     (m: Message) => {
       // Files that didn't go up go again, from the phone, then the message with them.
@@ -287,7 +289,9 @@ export function useChatSend({
   // "Try again" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
   const sendRef = useRef(send);
-  sendRef.current = send;
+  useLayoutEffect(() => {
+    sendRef.current = send;
+  }, [send]);
   const onResend = useCallback(
     (m: Message) =>
       retryAnswer(api, orgId, m, () => {
@@ -734,7 +738,9 @@ export function useChatSend({
       .catch(() => undefined);
   };
   const deliverFilesRef = useRef(deliverFiles);
-  deliverFilesRef.current = deliverFiles;
+  useLayoutEffect(() => {
+    deliverFilesRef.current = deliverFiles;
+  });
   // What another app shared ("Compartilhar com…" picked this agent): it goes at once, through this conversation's own
   // sending, so the photos show in the strip while they upload and the agent starts reading as soon as it lands.
   const shareIn = useShareHandoff(channelId);

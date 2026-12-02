@@ -20,7 +20,7 @@ import { handedReportsShown } from "@agenteschat/client/lib/long-work";
 import { supersededBrainNotices } from "@agenteschat/client/lib/machine-outages";
 import { talkFolds } from "@agenteschat/client/lib/talk-line";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
 import { markRowId, receiptMessageId } from "../agent-receipts";
 import { buildRows, inTimeOrder, keepSameRows, sameItems } from "../logic";
@@ -274,8 +274,13 @@ export function useChatRows({
   const rowsComplete =
     openedOnPhone || ((isThread || !readable || channelThreads.isFetched) && consultations.isFetched);
   const rowsCompleteRef = useRef(rowsComplete);
-  rowsCompleteRef.current = rowsComplete;
-  const foldsNow = relaysNow.folds;
+  useLayoutEffect(() => {
+    rowsCompleteRef.current = rowsComplete;
+  }, [rowsComplete]);
+  const foldsNow = useMemo(
+    () => consultNoticeFolds(shownMessages, consultList, liveTurns, "first"),
+    [shownMessages, consultList, liveTurns],
+  );
   // The rows redraw when a notice's fold changes, not on every message (the folds are rebuilt on each).
   const foldsKey = [...foldsNow].map(([id, f]) => `${id}:${f.fold === "line" ? f.messageId : f.fold}`).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `foldsKey` stands for the folds
@@ -351,9 +356,11 @@ export function useShownRows({ rows, unseen, focused }: { rows: Row[]; unseen: U
       if (isQuietLine(r)) return isQuietLine(above) ? { ...r, afterLine: true } : r;
       return r.grouped && (above?.kind !== "message" || isQuietLine(above)) ? { ...r, newTurn: true } : r;
     });
-    shownRef.current = keepSameRows(shownRef.current, next);
-    return shownRef.current;
+    return keepSameRows(shownRef.current, next);
   }, [rows, dividerKey]);
+  useLayoutEffect(() => {
+    shownRef.current = shownRows;
+  }, [shownRows]);
   return { shownRows, setPlacedDivider };
 }
 

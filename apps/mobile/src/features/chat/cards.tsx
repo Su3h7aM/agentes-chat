@@ -45,7 +45,7 @@ import {
 import { joinNames, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
-import { useRef, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -164,11 +164,13 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
   const known = useApprovals(orgId).data;
   const zone = useRoutineZone(orgId, a.routineId);
   // Approved by me a moment ago (the card answered on screen): the check bursts once in the agent's tones.
-  const celebrate = useRef<string | null>(null);
+  const settled = a.status !== "pending";
+  const color = agentLook(dir.anyAgent(a.agentId)).color;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once it is answered (or once I am known), not again for a refreshed approval
+  const celebrate = useMemo(() => (settled ? celebrationFor(a, meId, color) : null), [settled, meId, a.id]);
   if (a.status === "pending") return null;
   // Approved and waiting for a request asked before it: what for, and what moves it (`HeldLine`).
   const waitsOn = approvalLine([a], known).get(a.id)?.waitsOn;
-  celebrate.current ??= celebrationFor(a, meId, agentLook(dir.anyAgent(a.agentId)).color);
   const scheduled = aheadPhase(a) === "scheduled" && a.runAt;
   const lines = [
     scheduled ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, scheduled, zone) }) : null,
@@ -179,7 +181,7 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
     done: a.status === "approved",
     refused: a.status === "refused",
     words: decisionOutcome(t, a, meId, (id) => dir.memberById.get(id)?.name),
-    celebrate: celebrate.current,
+    celebrate,
     time: endedAt ? when.short(endedAt) : undefined,
     note: lines.join("\n") || null,
     actions: waitsOn ? (

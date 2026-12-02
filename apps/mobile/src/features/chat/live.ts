@@ -625,7 +625,9 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean, 
   useLayoutEffect(() => store.hold(!inView), [store, inView]);
   const meId = useMeId();
   const meRef = useRef(meId);
-  meRef.current = meId;
+  useLayoutEffect(() => {
+    meRef.current = meId;
+  }, [meId]);
   // The messages heard live since the server last confirmed the subscription: no proof of what came before them.
   const heard = useRef(new Set<string>());
 

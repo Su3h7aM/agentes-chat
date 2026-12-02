@@ -66,11 +66,12 @@ export function usePullPastEnd(scroll: AnimatedRef<Animated.ScrollView>, enabled
   useEffect(() => {
     const events = (handler as unknown as ViewEvents).workletEventHandler;
     if (!enabled || !events) return;
-    return scroll.observe((tag) => {
+    const stop = scroll.observe((tag) => {
       if (!tag) return;
       events.registerForEvents(tag);
       return () => events.unregisterFromEvents(tag);
     });
+    return () => stop();
   }, [scroll, handler, enabled]);
   // A measuring build's preview holds the list as a finger would (`stage.hold`), so an offset it sets past the end reads
   // as a pull in its pictures. Nothing in any other build.
