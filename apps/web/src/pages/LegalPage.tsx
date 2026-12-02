@@ -11,6 +11,17 @@ import { type LocaleCode, locales, usePageT } from "@/i18n";
 import { useDocumentTitle } from "@/lib/desktop";
 import "./legal.css";
 
+const UPDATED_FORMATS = new Map<string, Intl.DateTimeFormat>();
+/** The day a document was updated, long, in UTC. A formatter per language, made once. */
+function updatedText(language: string, day: string): string {
+  let format = UPDATED_FORMATS.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" });
+    UPDATED_FORMATS.set(language, format);
+  }
+  return format.format(new Date(`${day}T00:00:00Z`));
+}
+
 /**
  * agentes.chat Cloud's Terms of Use and Privacy Policy (`/terms`, `/privacy` on the Cloud): public pages, the same
  * text as the landing page's (`@agenteschat/i18n/legal`). They open in English wherever the reader is, and the
@@ -21,9 +32,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
   const t = usePageT(lang);
   const doc = legalDocument(kind, lang);
   const other = legalDocument(kind === "terms" ? "privacy" : "terms", lang);
-  const updated = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
-    new Date(`${doc.updated}T00:00:00Z`),
-  );
+  const updated = updatedText(lang, doc.updated);
   useDocumentTitle(`${doc.title} · agentes.chat`);
   // On a phone the contents take a screen and a half: folded under their name, the text starts in sight.
   const phone = useMatchMedia(PHONE_QUERY);

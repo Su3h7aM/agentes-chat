@@ -163,7 +163,8 @@ export function DrivePage({
   const list = useArtifacts(org.id, filters);
 
   const remover = useDeleteArtifact((ids) => {
-    setSelected((s) => new Set([...s].filter((id) => !ids.includes(id))));
+    const removed = new Set(ids);
+    setSelected((s) => new Set([...s].filter((id) => !removed.has(id))));
   });
   const uploader = useDriveUpload((saved) =>
     toast.show(t("files.uploaded", { name: saved.title }), "info", {
@@ -250,8 +251,11 @@ export function DrivePage({
   const sections = driveSections(rows, group);
   const shown = sections.flatMap((s) => s.items);
   const counts = new Map(Object.entries(list.counts ?? {}) as [ArtifactKind, number][]);
-  // All the files these filters find, beyond the pages loaded.
-  const total = [...counts].reduce((n, [k, c]) => (kinds.length === 0 || kinds.includes(k) ? n + c : n), 0);
+  // All the files these filters find, beyond the pages loaded (an older server sends no counts).
+  const kindSet = new Set(kinds);
+  const total = list.counts
+    ? [...counts].reduce((n, [k, c]) => (kinds.length === 0 || kindSet.has(k) ? n + c : n), 0)
+    : rows.length;
 
   const clearFilters = () => {
     setKinds([]);
@@ -499,7 +503,7 @@ export function DrivePage({
     );
   };
 
-  const kindCounts = ARTIFACT_KINDS.filter((k) => (counts.get(k) ?? 0) > 0 || kinds.includes(k)).map((k) => ({
+  const kindCounts = ARTIFACT_KINDS.filter((k) => (counts.get(k) ?? 0) > 0 || kindSet.has(k)).map((k) => ({
     kind: k,
     count: counts.get(k) ?? 0,
   }));

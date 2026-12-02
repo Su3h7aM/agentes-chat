@@ -26,8 +26,7 @@ export function ResetPasswordPage({ token }: { token?: string }) {
     if (!token || passwordState(password) !== "ok" || pending) return;
     setPending(true);
     setError(null);
-    const result = await auth.resetPassword({ token, newPassword: password });
-    setPending(false);
+    const result = await auth.resetPassword({ token, newPassword: password }).finally(() => setPending(false));
     if (result.ok) return setDone(true);
     if (result.status === 400) return setExpired(true);
     setError(authErrorText(t, result));

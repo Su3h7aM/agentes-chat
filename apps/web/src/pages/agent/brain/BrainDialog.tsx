@@ -534,12 +534,14 @@ function BrainFlow({ view, onClose, at: link }: { view: AgentBrain; onClose: () 
             ? { brain: "model", ...share }
             : { brain: b.brain, account: b.account, model: b.model, ...share },
         );
-      for (const o of others) {
-        if (o.keyGiven) await api.agents.update(org.id, o.id, { credentialId: null }).catch(() => undefined);
-        await api.agents
-          .setBrain(org.id, o.id, { brain: o.brain, account: o.account, model: o.model })
-          .catch(() => undefined);
-      }
+      await Promise.all(
+        others.map(async (o) => {
+          if (o.keyGiven) await api.agents.update(org.id, o.id, { credentialId: null }).catch(() => undefined);
+          await api.agents
+            .setBrain(org.id, o.id, { brain: o.brain, account: o.account, model: o.model })
+            .catch(() => undefined);
+        }),
+      );
       refresh(others.map((o) => o.id));
       setSwitched(null);
       toast.show(t("agentPage.work.brain.v2.undone"));
