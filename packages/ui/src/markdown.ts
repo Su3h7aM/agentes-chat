@@ -337,12 +337,12 @@ export const readsAsPageTitle = (title: string) => title.length <= 80 && !/[.!?�
 
 /** Every `[[link]]` title in a text, in order, without repeats. */
 export function wikiLinksIn(text: string): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const m of text.matchAll(/(?<!!)\[\[([^[\]\n]+)\]\]/g)) {
     const { title } = parseWikiToken(m[0]);
-    if (title && !out.includes(title)) out.push(title);
+    if (title) out.add(title);
   }
-  return out;
+  return [...out];
 }
 
 /** An internal id in a text, after the word naming its kind when one does ("artifact 0193…", "id=0193…"). */

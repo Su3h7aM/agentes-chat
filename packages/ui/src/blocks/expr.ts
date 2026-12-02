@@ -118,7 +118,9 @@ function tokenize(src: string): Token[] {
 }
 
 /** Binary operators, loosest first. */
-const LEVELS: string[][] = [["||"], ["&&"], ["==", "!="], ["<", "<=", ">", ">="], ["+", "-"], ["*", "/", "%"]];
+const LEVELS = [["||"], ["&&"], ["==", "!="], ["<", "<=", ">", ">="], ["+", "-"], ["*", "/", "%"]].map(
+  (ops) => new Set(ops),
+);
 
 /** A formula's tree, or an `ExprError` that says where it went wrong. */
 export function parseExpr(src: string): Expr {
@@ -165,11 +167,12 @@ export function parseExpr(src: string): Expr {
   }
 
   function binary(level: number): Expr {
-    if (level >= LEVELS.length) return unary();
+    const ops = LEVELS[level];
+    if (!ops) return unary();
     let left = binary(level + 1);
     for (;;) {
       const t = peek();
-      if (t.k !== "op" || !(LEVELS[level] as string[]).includes(t.v)) return left;
+      if (t.k !== "op" || !ops.has(t.v)) return left;
       p++;
       left = { t: "binary", op: t.v, left, right: binary(level + 1) };
     }

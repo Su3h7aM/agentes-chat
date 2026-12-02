@@ -1,5 +1,5 @@
 import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
 import { PHONE_QUERY, useMatchMedia, useSideWithRoom } from "../hooks/useMatchMedia";
@@ -401,12 +401,13 @@ export function MenuAt({
   // Read before the menu takes focus (the first render), put back when it goes.
   const [kept] = useState(selectedRanges);
   useEffect(() => (kept ? keepSelection(kept) : undefined), [kept]);
+  const closeMenu = useEffectEvent(onClose);
   useEffect(() => {
-    const close = () => onClose();
+    const close = () => closeMenu();
     const onScroll = (e: Event) => {
       // Scrolling a long menu itself keeps it open.
       if (e.target instanceof Element && e.target.closest(".ac-menu--at")) return;
-      onClose();
+      closeMenu();
     };
     window.addEventListener("blur", close);
     if (!follows) {
@@ -418,7 +419,7 @@ export function MenuAt({
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose, follows]);
+  }, [follows]);
   return (
     <DropdownMenu.Root open onOpenChange={(open) => !open && onClose()} modal={false}>
       <DropdownMenu.Trigger asChild>

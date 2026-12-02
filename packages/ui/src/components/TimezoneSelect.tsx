@@ -57,12 +57,11 @@ export function TimezoneSelect({
 }: TimezoneSelectProps) {
   const suggestedKey = suggested.join(",");
   // Read each time the list opens (the offsets are live); the lists only change with the suggestions.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: names are stable
   const options = useCallback((): ZoneRow[] => {
-    const all = zoneOptions(suggested, nameOf);
+    const all = zoneOptions(suggestedKey ? suggestedKey.split(",") : [], nameOf);
     const row = (zone: ZoneOption, group: ZoneRegion): ZoneRow => ({ value: zone.zone, label: zone.name, group, zone });
     return [...all.suggested.map((z) => row(z, "suggested")), ...all.rest.map((z) => row(z, z.region))];
-  }, [suggestedKey]);
+  }, [suggestedKey, nameOf]);
   const current = useMemo(() => zoneOption(value || "UTC", nameOf), [value, nameOf]);
   return (
     <SearchSelect

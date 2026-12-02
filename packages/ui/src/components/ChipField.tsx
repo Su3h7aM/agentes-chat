@@ -5,12 +5,14 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
 import { matchesWords } from "../search";
@@ -142,29 +144,32 @@ export function ChipField({
   const box = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
+  const [selected, setActive] = useState(0);
   const listed = options !== undefined;
   const shown = listed && open && !off;
   const query = onCommit ? "" : draft.trim();
+  const [lastQuery, setLastQuery] = useState(query);
+  if (lastQuery !== query) {
+    setLastQuery(query);
+    setActive(0);
+  }
+  if (off && open) setOpen(false);
   const rows = useMemo(
     () => (options ?? []).filter((o) => !query || matchesWords(`${o.label} ${o.words ?? ""} ${o.group ?? ""}`, query)),
     [options, query],
   );
   const groups = useMemo(() => groupsOf(rows), [rows]);
+  const active = Math.min(selected, Math.max(0, rows.length - 1));
   const optionId = (i: number) => `${listId}-o${i}`;
 
-  // Typing goes back to the first match; the row in focus stays in view.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the query changes
-  useEffect(() => setActive(0), [query]);
+  // The row in focus stays in view.
+  const activeId = optionId(active);
   useEffect(() => {
-    if (shown) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
-  });
+    if (shown) document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, activeId]);
+  const notifyOpen = useEffectEvent((open: boolean) => onOpenChange?.(open));
   useEffect(() => {
-    if (off) setOpen(false);
-  }, [off]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: told when it changes, not when the callback does
-  useEffect(() => {
-    onOpenChange?.(shown);
+    notifyOpen(shown);
   }, [shown]);
 
   const commit = (text: string) => {
@@ -178,11 +183,12 @@ export function ChipField({
     else setDraft("");
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const last = rows.length - 1;
+    if (composes(e.nativeEvent)) return;
+    const last = Math.max(0, rows.length - 1);
     if (listed && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       if (!shown) return setOpen(true);
-      setActive((a) => (e.key === "ArrowDown" ? Math.min(last, a + 1) : Math.max(0, a - 1)));
+      setActive((a) => Math.max(0, Math.min(last, Math.min(a, last) + (e.key === "ArrowDown" ? 1 : -1))));
     } else if (e.key === "Enter") {
       if (shown && rows[active]) {
         e.preventDefault();

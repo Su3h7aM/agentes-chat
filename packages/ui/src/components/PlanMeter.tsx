@@ -148,14 +148,15 @@ export function PlanMeter({
  * order its tightest quota comes, each row's order within kept; `first` starts a section (its heading).
  */
 function bySection<W extends { kind: string; label?: string }>(rows: readonly W[]) {
-  const groups: (string | null)[] = [];
+  const groups = new Map<string | null, W[]>();
   for (const w of rows) {
     const group = modelQuota(w)?.group ?? null;
-    if (!groups.includes(group)) groups.push(group);
+    const section = groups.get(group);
+    if (section) section.push(w);
+    else groups.set(group, [w]);
   }
   // The account's own (no group) lead whatever their usage.
-  groups.sort((a, b) => Number(a !== null) - Number(b !== null));
-  return groups.flatMap((group) =>
-    rows.filter((w) => (modelQuota(w)?.group ?? null) === group).map((w, i) => ({ w, group, first: i === 0 })),
-  );
+  return [...groups]
+    .sort(([a], [b]) => Number(a !== null) - Number(b !== null))
+    .flatMap(([group, section]) => section.map((w, i) => ({ w, group, first: i === 0 })));
 }

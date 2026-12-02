@@ -12787,7 +12787,7 @@ html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
 .ac-effort__ramp:active {
   cursor: grabbing;
 }
-html:not([data-pointer]) .ac-effort:focus-visible .ac-effort__ramp {
+html:not([data-pointer]) .ac-effort__ramp:focus-visible {
   border-radius: 4px;
   box-shadow: var(--field-ring);
 }

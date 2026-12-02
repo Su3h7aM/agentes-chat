@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
+import { composes } from "../device";
 import { useLatest } from "../hooks/useLatest";
 
 export interface InlineNameProps
@@ -39,7 +40,8 @@ export function InlineName({
   ...rest
 }: InlineNameProps) {
   const field = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(value);
+  const [edit, setDraft] = useState<string | null>(null);
+  const draft = edit ?? value;
   const [busy, setBusy] = useState(false);
   // Refs, not state: Enter's save and the blur that follows it run before a render would tell them apart.
   const settled = useRef(false);
@@ -102,7 +104,7 @@ export function InlineName({
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => void finish(true)}
       onKeyDown={(e) => {
-        if (e.key !== "Enter") return;
+        if (e.key !== "Enter" || composes(e.nativeEvent)) return;
         e.preventDefault();
         void finish(true);
       }}

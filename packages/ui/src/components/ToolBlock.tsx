@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { cx } from "../cx";
 import { useMorph } from "../motion";
 import type { AgentColor } from "./AgentLook";
@@ -170,11 +170,12 @@ function Line({
 }) {
   const [open, setOpen] = useState(line.defaultOpen === true);
   // Open while it runs (its code), it folds when the call ends; a click opens it again.
-  const running = useRef(line.state === "run");
-  useEffect(() => {
-    if (running.current && line.state !== "run") setOpen(false);
-    running.current = line.state === "run";
-  }, [line.state]);
+  const running = line.state === "run";
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (!running) setOpen(false);
+  }
   const id = useId();
   const opens = Boolean(line.detail);
   const body = (

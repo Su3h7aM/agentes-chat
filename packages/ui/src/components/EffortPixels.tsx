@@ -158,23 +158,7 @@ export function EffortPixels<V extends string>({
   };
   const current = steps[shown];
   return (
-    <div
-      className={cx("ac-effort", disabled && "ac-effort--off", className)}
-      role="slider"
-      tabIndex={disabled ? -1 : 0}
-      aria-label={label}
-      aria-valuemin={1}
-      aria-valuemax={n}
-      aria-valuenow={current ? shown + 1 : undefined}
-      aria-valuetext={current?.label ?? unset}
-      aria-disabled={disabled || undefined}
-      onKeyDown={(e) => {
-        const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-        if (!by || disabled) return;
-        e.preventDefault();
-        step(by);
-      }}
-    >
+    <div className={cx("ac-effort", disabled && "ac-effort--off", className)}>
       <span className="ac-effort__head">
         <span>{label}</span>
         {hint && <span className="ac-effort__hint">{hint(current?.value ?? null)}</span>}
@@ -182,6 +166,20 @@ export function EffortPixels<V extends string>({
       <canvas
         ref={canvas}
         className="ac-effort__ramp"
+        role="slider"
+        tabIndex={disabled ? -1 : 0}
+        aria-label={label}
+        aria-valuemin={value === null ? 0 : 1}
+        aria-valuemax={n}
+        aria-valuenow={shown + 1}
+        aria-valuetext={current?.label ?? unset}
+        aria-disabled={disabled || undefined}
+        onKeyDown={(e) => {
+          const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -n, End: n }[e.key];
+          if (!by || disabled) return;
+          e.preventDefault();
+          step(by);
+        }}
         onPointerDown={(e) => {
           if (disabled) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -198,17 +196,14 @@ export function EffortPixels<V extends string>({
         }}
         onPointerCancel={() => setDrag(null)}
       />
-      <span
-        className="ac-effort__names"
-        aria-hidden="true"
-        style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
-      >
+      <span className="ac-effort__names" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => (
           <button
             key={s.value}
             type="button"
             tabIndex={-1}
             disabled={disabled}
+            aria-pressed={i === index}
             data-on={i === shown || undefined}
             onClick={() => s.value !== value && onValueChange(s.value)}
           >

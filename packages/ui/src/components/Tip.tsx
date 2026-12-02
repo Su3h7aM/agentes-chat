@@ -62,12 +62,15 @@ export function Tip({
   /** Opened by the keys' focus, a tap or a long press; the pointer's is `hover.open`. */
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const [wasHeld, setWasHeld] = useState(held);
+  if (held !== wasHeld) {
+    setWasHeld(held);
+    setDismissed(false);
+  }
   const shown = Boolean(tip) && (open || hover.open !== false || held) && !dismissed;
   const { close: hoverClose } = hover;
   useEffect(() => trackInput(), []);
   useEffect(() => () => clearTimeout(press.current?.timer), []);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a held tip Escape closed shows again when `open` changes
-  useEffect(() => setDismissed(false), [held]);
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => {

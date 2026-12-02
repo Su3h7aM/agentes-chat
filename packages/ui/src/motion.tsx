@@ -236,14 +236,15 @@ export function MorphRoom({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: set up once; `enter` and `pace` only matter on mount
+  // Only the first placement animates the entrance.
+  const [initial] = useState({ enter, pace });
   useLayoutEffect(() => {
     const el = ref.current;
     const inner = el?.firstElementChild;
     if (!el || !inner) return;
-    const ms = durations[pace];
+    const ms = durations[initial.pace];
     let last = inner.getBoundingClientRect().height;
-    if (enter && last > 0) glideHeight(el, 0, ms);
+    if (initial.enter && last > 0) glideHeight(el, 0, ms);
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(() => {
       const now = inner.getBoundingClientRect().height;
@@ -261,7 +262,7 @@ export function MorphRoom({
     });
     watch.observe(inner);
     return () => watch.disconnect();
-  }, []);
+  }, [initial]);
   return (
     <div ref={ref} className={cx("ac-morph", className)}>
       <div className="ac-morph__in">{children}</div>
