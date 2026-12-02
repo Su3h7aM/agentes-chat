@@ -54,7 +54,8 @@ export function CodeFileTab({
     setBase({ rev: data.rev, content: data.content });
   }
   useEffect(() => {
-    if (base) editor.current?.reset(base.content);
+    const open = editor.current;
+    if (base && open && open.text() !== base.content) open.reset(base.content);
   }, [base]);
   const moved = ok && base !== null && data.rev !== base.rev && dirty;
   const mark = (now: boolean) => {
@@ -73,6 +74,7 @@ export function CodeFileTab({
       {
         onSuccess: (saved) => {
           setBase({ rev: saved.rev, content: saved.content });
+          editor.current?.reset(saved.content);
           then?.();
         },
         onError: (error) => {

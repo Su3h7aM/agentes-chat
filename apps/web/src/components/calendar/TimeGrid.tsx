@@ -99,6 +99,11 @@ export function TimeGrid({
   const { t, i18n } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
+  const latestGesture = useRef<Gesture | null>(null);
+  const updateGesture = (next: Gesture | null) => {
+    latestGesture.current = next;
+    setGesture(next);
+  };
   const suppressClick = useRef(false);
   const bars = layoutBars(items, days);
   const lanes = Math.max(0, ...bars.map((b) => b.lane + 1));
@@ -157,23 +162,22 @@ export function TimeGrid({
 
   const moving = gesture !== null;
   const move = useEffectEvent((e: PointerEvent) => {
-    const over = colAt(e.clientX, e.clientY);
-    const { clientX, clientY } = e;
-    setGesture((g) => {
-      if (!g) return g;
-      const dx = clientX - g.x0;
-      const dy = clientY - g.y0;
-      const moved = g.moved || Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP;
-      if (g.kind === "create") {
-        return { ...g, colY1: g.colY0 + dy, moved };
-      }
-      const dMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
-      return { ...g, dMin, dDay: g.kind === "move" && over !== null ? over - g.dayIndex : g.dDay, moved };
-    });
+    const g = latestGesture.current;
+    if (!g) return;
+    const dx = e.clientX - g.x0;
+    const dy = e.clientY - g.y0;
+    const moved = g.moved || Math.abs(dx) > DRAG_SLOP || Math.abs(dy) > DRAG_SLOP;
+    if (g.kind === "create") {
+      updateGesture({ ...g, colY1: g.colY0 + dy, moved });
+      return;
+    }
+    const dMin = Math.round(((dy / HOUR_PX) * 60) / SNAP_MIN) * SNAP_MIN;
+    const over = g.kind === "move" ? colAt(e.clientX, e.clientY) : null;
+    updateGesture({ ...g, dMin, dDay: over === null ? g.dDay : over - g.dayIndex, moved });
   });
   const finish = useEffectEvent((e: PointerEvent) => {
-    const g = gesture;
-    setGesture(null);
+    const g = latestGesture.current;
+    updateGesture(null);
     if (!g || e.type === "pointercancel") return;
     const day = days[g.dayIndex];
     if (!day) return;
@@ -211,7 +215,7 @@ export function TimeGrid({
     if (e.button !== 0 || e.target !== e.currentTarget) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const y = e.clientY - rect.top;
-    setGesture({
+    updateGesture({
       kind: "create",
       dayIndex,
       x0: e.clientX,
@@ -226,7 +230,7 @@ export function TimeGrid({
   const startMove = (e: ReactPointerEvent<HTMLElement>, item: CalItem, dayIndex: number, kind: "move" | "resize") => {
     if (e.button !== 0 || item.kind !== "event") return;
     e.stopPropagation();
-    setGesture({
+    updateGesture({
       kind,
       dayIndex,
       x0: e.clientX,
