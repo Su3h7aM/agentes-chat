@@ -273,12 +273,11 @@ export function Popover() {
   // when it shows again.
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
-    const stop = () => {
-      if (timer !== null) clearInterval(timer);
-      timer = null;
-    };
     const sync = () => {
-      stop();
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
       if (document.hidden) return;
       setNow(Date.now());
       timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -287,7 +286,10 @@ export function Popover() {
     document.addEventListener("visibilitychange", sync);
     return () => {
       document.removeEventListener("visibilitychange", sync);
-      stop();
+      if (timer !== null) {
+        clearInterval(timer);
+        timer = null;
+      }
     };
   }, []);
 
