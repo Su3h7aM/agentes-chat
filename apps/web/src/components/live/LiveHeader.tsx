@@ -5,18 +5,7 @@ import { artifactPlace } from "@agenteschat/client/lib/drive";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { joinNames, relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import type { Peer } from "@agenteschat/live/awareness";
-import {
-  Button,
-  composes,
-  cx,
-  Icon,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  MenuSub,
-  Skeleton,
-  useDelayed,
-} from "@agenteschat/ui";
+import { Button, cx, Icon, Menu, MenuItem, MenuSeparator, MenuSub, Skeleton, useDelayed } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -473,11 +462,10 @@ function TitleField({
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (composes(e.nativeEvent)) return;
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
             e.preventDefault();
             e.currentTarget.blur();
-          } else if (e.key === "Escape") {
+          } else if (e.key === "Escape" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
             e.preventDefault();
             e.stopPropagation();
             cancelled.current = true;
