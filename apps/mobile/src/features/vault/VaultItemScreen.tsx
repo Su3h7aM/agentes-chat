@@ -11,7 +11,7 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { canMoveVaultItem } from "@agenteschat/client/lib/vault";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
@@ -85,6 +85,12 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
   const moveTo: VaultScope = item.scope === "team" ? "personal" : "team";
   const moveLabel = t(moveTo === "team" ? "vault.move.toTeam" : "vault.move.toPersonal");
   const [form, setForm] = useState<VaultForm>(() => formOf(item));
+  // A refetch moves the baseline without overwriting a draft the person has edited.
+  const [baseline, setBaseline] = useState(() => item);
+  if (baseline.updatedAt !== item.updatedAt) {
+    if (patchEmpty(itemPatch(baseline, form))) setForm(formOf(item));
+    setBaseline(item);
+  }
   // "Change password": the field for a new value opens only when asked.
   const [changing, setChanging] = useState(false);
   const external = item.connectionId !== null;
@@ -94,11 +100,6 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
   const dirty = !patchEmpty(patch);
   // Back with changes not saved asks first (a new password typed here exists nowhere else yet).
   const leave = useUnsavedGuard(dirty);
-  // Someone else saved it meanwhile (the page refetched): untouched fields follow.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a newer save resets the form
-  useEffect(() => {
-    if (!dirty) setForm(formOf(item));
-  }, [item.updatedAt]);
   const set = (change: Partial<VaultForm>) => setForm((f) => ({ ...f, ...change }));
   const failed = (err: unknown) => toast({ title: errorText(t, err, i18n.language), icon: "x" });
 

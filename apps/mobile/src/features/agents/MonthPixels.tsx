@@ -22,8 +22,6 @@ export function MonthPixels({
   const [width, setWidth] = useState(0);
   const { days, today } = monthNow(new Date());
   const w = width ? monthWidth(width, days) : 0;
-  const key = perDay.map((d) => `${d.day}:${d.runs}:${d.failed}`).join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the days
   const runs = useMemo(
     () =>
       w
@@ -33,7 +31,7 @@ export function MonthPixels({
             dot: mixHex(colors.raised, colors.faint, 0.45),
           })
         : [],
-    [w, days, today, key, color, colors.raised, colors.danger, colors.faint],
+    [w, days, today, perDay, color, colors.raised, colors.danger, colors.faint],
   );
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
   const height = MONTH_ROWS * MONTH_CELL;

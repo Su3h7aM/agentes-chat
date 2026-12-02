@@ -24,7 +24,7 @@ import {
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_LIFT, wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
@@ -221,7 +221,10 @@ export function ChatPreview({
   const fill = bubbleFill(dm ? color : "sky", tone, colors.bg, scheme === "dark");
   const walled = bare || hasWallpaper(wallpaper);
   const faces = facesShown(style, dm);
-  const look = { style, tone, fill, names: !dm, faces, text: CHAT_TEXT[size], wallpaper: walled };
+  const look = useMemo(
+    () => ({ style, tone, fill, names: !dm, faces, text: CHAT_TEXT[size], wallpaper: walled }),
+    [style, tone, fill, dm, faces, size, walled],
+  );
   const lines: Line[] = [
     { mine: true, text: t("settings.account.chat.sample.ask"), time: "14:30" },
     { mine: false, text: t("settings.account.chat.sample.answer"), time: "14:31" },
@@ -229,12 +232,18 @@ export function ChatPreview({
   ];
   const shown = useSharedValue(1);
   const key = `${style}-${tone}-${size}-${dm}-${color}-${wallpaper ? wallpaperKey(wallpaper) : "none"}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the look's key is what changed
+  const lastLook = useRef<string | null>(null);
   useEffect(() => {
-    if (reducedMotion) return;
+    const changed = key !== lastLook.current;
+    lastLook.current = key;
+    if (reducedMotion) {
+      shown.set(1);
+      return;
+    }
+    if (!changed) return;
     shown.set(0.35);
     shown.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
-  }, [key]);
+  }, [key, reducedMotion, shown]);
   const fade = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     <RowLookContext.Provider value={look}>

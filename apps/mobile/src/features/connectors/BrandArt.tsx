@@ -202,18 +202,20 @@ export function BrandArt({
 }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [art, setArt] = useState<SkImage | null>(null);
-  const key = `${look.mark}|${look.colors.join()}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the look's contents.
+  const { mark, own } = look;
+  const colors = look.colors.join(",");
+  const server = serverUrl();
   useEffect(() => {
     if (!size) return;
     let alive = true;
-    (look.mark ? loadMark(`${serverUrl()}${look.mark}`) : Promise.resolve(null)).then((svg) => {
+    const look = { mark, own, colors: colors ? colors.split(",") : [] };
+    (mark ? loadMark(`${server}${mark}`) : Promise.resolve(null)).then((svg) => {
       if (alive) setArt(paint(size.w, size.h, look, svg, template, surface, dark, words));
     });
     return () => {
       alive = false;
     };
-  }, [key, size, template, surface, dark, words]);
+  }, [mark, own, colors, server, size, template, surface, dark, words]);
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     if (width > 0 && height > 0 && (width !== size?.w || height !== size?.h)) setSize({ w: width, h: height });

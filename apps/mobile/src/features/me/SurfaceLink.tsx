@@ -29,7 +29,7 @@ import {
   surfaceWorkspacesOf,
 } from "@agenteschat/client/lib/surface-links";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Linking, StyleSheet, TextInput, View } from "react-native";
 import { serverUrl } from "@/lib/server";
@@ -351,9 +351,9 @@ function CodeStep({
       },
     });
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new code only when the shown one is gone or ending
+  const renewCode = useEffectEvent(() => make());
   useEffect(() => {
-    if (stale && !isPending && !failed) make();
+    if (stale && !isPending && !failed) renewCode();
   }, [stale, isPending, failed]);
 
   return (

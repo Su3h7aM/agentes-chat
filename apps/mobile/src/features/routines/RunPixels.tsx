@@ -64,11 +64,9 @@ export const RunStrip = memo(function RunStrip({
   // A run at work is redrawn about 12 times a second, as on the web: the clock steps at that rate, so the strip
   // renders only when its frame changes (the epsilon keeps a step's float error from reading as the frame before).
   const frame = Math.floor(useFrameTime(running && !reduced, 0, 12) * 12 + 1e-6);
-  const key = runs.map((r) => `${r.status}:${r.weight ?? 1}`).join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the runs
   const cells = useMemo(
     () => stripCells(runs, color, tones, { slots: RUN_SLOTS, running, t: frame / 12 }),
-    [key, color, tones, running, frame],
+    [runs, color, tones, running, frame],
   );
   const w = stripWidth(RUN_SLOTS) * RUN_CELL;
   const h = STRIP_ROWS * RUN_CELL;
@@ -123,11 +121,9 @@ export const LaneTrack = memo(function LaneTrack({
   const tones = useRunTones();
   const w = laneWidth(width);
   const cx = width / w;
-  const key = `${past.map((p) => `${p.status}:${p.at}:${p.weight ?? 1}`).join(",")}|${future.join(",")}`;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the runs
   const cells = useMemo(
     () => laneCells(w, new Date(from), new Date(to), past, future, look.color, tones, running),
-    [w, from, to, key, look.color, tones, running],
+    [w, from, to, past, future, look.color, tones, running],
   );
   const x = spriteX(w, new Date(from), new Date(to), new Date(now), future, running);
   const height = LANE_ROWS * RUN_CELL;
