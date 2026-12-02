@@ -83,18 +83,16 @@ export function AccountPage() {
   const photo = usePersonPhoto(mine?.avatarUrl ?? mine?.image ?? me.data?.user.image);
   // The form starts from the profile when Conta opens (Fuso, over it, changes its zone) and is dropped when it closes.
   // Taken once both the account and this workspace's profile are in, so an @ still loading never reads as empty.
-  const loaded = Boolean(me.data && mine);
-  const [initial, setInitial] = useState<AccountDraft>(() => ({
-    name: me.data?.user.name ?? "",
-    handle: mine?.handle ?? "",
-    zone: mine?.timezone ?? null,
+  const [seed, setSeed] = useState<{ loaded: boolean; initial: AccountDraft }>(() => ({
+    loaded: Boolean(me.data && mine),
+    initial: { name: me.data?.user.name ?? "", handle: mine?.handle ?? "", zone: mine?.timezone ?? null },
   }));
-  const [seeded, setSeeded] = useState(loaded);
-  useEffect(() => {
-    if (seeded || !loaded) return;
-    setSeeded(true);
-    setInitial({ name: me.data?.user.name ?? "", handle: mine?.handle ?? "", zone: mine?.timezone ?? null });
-  }, [seeded, loaded, me.data, mine]);
+  if (!seed.loaded && me.data && mine)
+    setSeed({
+      loaded: true,
+      initial: { name: me.data.user.name, handle: mine.handle ?? "", zone: mine.timezone ?? null },
+    });
+  const { initial } = seed;
   useEffect(() => {
     setAccountDraft(initial);
     return () => setAccountDraft(null);
@@ -103,12 +101,12 @@ export function AccountPage() {
   const setDraft = setAccountDraft;
   const [saving, setSaving] = useState(false);
   const { changePhoto, uploading } = useChangePhoto();
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ draft: AccountDraft; text: string } | null>(null);
   const handleField = useRef<TextInputInstance | null>(null);
 
   // A message from the last OK goes away once the form changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: cleared on every edit of the form
-  useEffect(() => setError(null), [draft]);
+  const error = failure?.draft === draft ? failure.text : null;
+  const fail = (text: string) => setFailure({ draft, text });
 
   const problem = accountProblem(draft);
   const changes = accountChanges(initial, draft);
@@ -124,9 +122,9 @@ export function AccountPage() {
     if (saving) return;
     // Nothing to save (a new photo saves on its own): OK just closes, as it says.
     if (!changed) return leavePage();
-    if (problem) return setError(t(`mobile.me.account.${problem}`));
+    if (problem) return fail(t(`mobile.me.account.${problem}`));
     setSaving(true);
-    setError(null);
+    setFailure(null);
     try {
       if (changes.name) {
         const res = await authClient().updateUser({ name: changes.name });
@@ -139,7 +137,7 @@ export function AccountPage() {
       leavePage();
     } catch (e) {
       const key = e instanceof ApiError ? handleErrorKey(e.code) : null;
-      setError(key ? t(`mobile.me.account.${key}`) : t("mobile.app.failed"));
+      fail(key ? t(`mobile.me.account.${key}`) : t("mobile.app.failed"));
     } finally {
       setSaving(false);
     }
