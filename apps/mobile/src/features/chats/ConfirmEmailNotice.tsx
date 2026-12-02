@@ -27,8 +27,12 @@ export function ConfirmEmailNotice() {
     : t("auth.confirm.bannerSub", { email: user.email });
   const resend = async () => {
     setSending(true);
-    const sent = await sendConfirmationLink(user.email);
-    setSending(false);
+    let sent = false;
+    try {
+      sent = await sendConfirmationLink(user.email);
+    } finally {
+      setSending(false);
+    }
     toast(
       sent ? { title: t("auth.newLinkSent", { email: user.email }) } : { title: t("mobile.app.failed"), icon: "x" },
     );

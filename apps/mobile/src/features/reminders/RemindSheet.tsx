@@ -26,6 +26,18 @@ import {
   stepTime,
 } from "./logic";
 
+/** One formatter per locale and look: building one is the slow part of formatting a day. */
+const DAY_FORMATS = new Map<string, Intl.DateTimeFormat>();
+function dayFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = DAY_FORMATS.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, options);
+    DAY_FORMATS.set(key, format);
+  }
+  return format;
+}
+
 const PRESET_ICON: Record<ReminderPreset, IconName> = { inHour: "clock", tonight: "moon", tomorrowMorning: "sun" };
 
 /** "Hoje, 19:00", "Amanhã, 9:00", "sexta, 23 de out., 14:30". */
@@ -37,7 +49,7 @@ export function useWhenLabel() {
     const days = dayOffsetOf(at, now);
     if (days === 0) return t("mobile.remind.todayAt", { time });
     if (days === 1) return t("mobile.remind.tomorrowAt", { time });
-    const day = new Intl.DateTimeFormat(when.locale, { weekday: "long", day: "numeric", month: "short" }).format(at);
+    const day = dayFormat(when.locale, { weekday: "long", day: "numeric", month: "short" }).format(at);
     return t("mobile.remind.dayAt", { day, time });
   };
 }
@@ -221,7 +233,7 @@ function RemindAt({
                 ? t("mobile.time.today")
                 : i === 1
                   ? t("mobile.remind.tomorrow")
-                  : new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(d).replace(".", ""),
+                  : dayFormat(locale, { weekday: "short", day: "numeric" }).format(d).replace(".", ""),
           }))}
           value={String(custom.dayOffset)}
           onChange={(key) => setCustom((cur) => ({ ...cur, dayOffset: Number(key) }))}
