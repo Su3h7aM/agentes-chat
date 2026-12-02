@@ -115,7 +115,8 @@ test("the workspace's plans it can't think with now list each account once, as o
 
 test("Connect for someone else's agent that the person manages signs a plan in for it, as on the web", () => {
   const sheet = source("ConnectAi.tsx");
-  expect(sheet).toContain("named.includes(a.id) && connectsPlanFor(a, meId)");
+  expect(sheet).toContain("dir.agentById.get(ask.agentId)");
+  expect(sheet).toContain("connectsPlanFor(named, meId) ? [named] : []");
   // `locked` (who connects it) is only for an agent that left the list: one they neither own nor manage.
   expect(sheet).toContain("noAiLockedLine(t, one, ownerNameIn(one, dir.memberById, roles))");
 });

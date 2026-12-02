@@ -207,7 +207,8 @@ describe("Conversas with the strip and one list", () => {
     expect(strip).toContain("<SideScroll contentContainerStyle={styles.strip}>");
     expect(strip).not.toMatch(/entering=|withTiming|withSpring|snapToInterval/);
     // Only a pinned agent at work moves, within the home's budget, and none while the strip is closed.
-    expect(home).toContain('const moves = !collapsed.includes("pinned") && facts.face === "run" && live < LIVE_ROWS;');
+    expect(home).toContain('const pinnedCollapsed = collapsed.includes("pinned");');
+    expect(home).toContain('const moves = !pinnedCollapsed && facts.face === "run" && live < LIVE_ROWS;');
   });
 
   test("its words in both languages, and the per-kind sections' words gone", () => {

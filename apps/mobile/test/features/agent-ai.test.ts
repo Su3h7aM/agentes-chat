@@ -1660,7 +1660,7 @@ describe("Add account for an agent (the web's add screen on the phone)", () => {
   test("back on its AI, the account a sign-in brought is said with Undo, the others offered with Switch them too", async () => {
     const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
     expect(screen).toContain('line: t("agentPage.work.brain.v2.added", { ...g, account: said }),');
-    expect(screen).toContain('action={t("agentPage.work.brain.v2.undo")}');
+    expect(screen).toMatch(/!switched\.switching\s+\? \{ action: t\("agentPage\.work\.brain\.v2\.undo"\)/);
     expect(screen).toContain('action={t("agentPage.work.brain.v2.alsoSwitch")}');
     // Each change is a row with its button, never a link inside the sentence.
     expect(screen).toContain('<Button size="sm" variant="secondary" label={action} onPress={onPress} />');

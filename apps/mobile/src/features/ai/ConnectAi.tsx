@@ -274,7 +274,7 @@ function FlowScreen({
     if (ask.from) void api.chat.answerNow(orgId, ask.from).catch(() => undefined);
   };
   // Opened for one agent: its name in the title.
-  const one = named?.length === 1 ? dir.agentById.get(named[0] ?? "") : undefined;
+  const one = named;
   const rightHand = isRightHand(one);
   // Opened for one agent (the right hand aside): a key saved here goes on it. Else it is for every agent.
   const keyAgent = one && !rightHand ? one : undefined;
