@@ -8,6 +8,7 @@ import {
   type ElementView,
   elementTextFragment,
   type NewElement,
+  readSlide,
   roleFonts,
   type ShapeKind,
   type SlideChart,
@@ -28,6 +29,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -194,21 +196,26 @@ function isEmptyText(el: ElementView | undefined): boolean {
 }
 
 /** A picture's size as the browser reads it (for one copied in without its size known). */
-function naturalSize(file: File): Promise<{ w: number; h: number } | null> {
-  return new Promise((resolve) => {
-    if (typeof URL.createObjectURL !== "function") return resolve(null);
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      resolve({ w: img.naturalWidth, h: img.naturalHeight });
-      URL.revokeObjectURL(url);
-    };
-    img.onerror = () => {
-      resolve(null);
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
-  });
+async function naturalSize(file: File): Promise<{ w: number; h: number } | null> {
+  if (typeof URL.createObjectURL !== "function") return null;
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve) => {
+      const img = new Image();
+      const done = (size: { w: number; h: number } | null) => {
+        clearTimeout(timer);
+        img.onload = null;
+        img.onerror = null;
+        resolve(size);
+      };
+      const timer = setTimeout(() => done(null), 3000);
+      img.onload = () => done({ w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => done(null);
+      img.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 export function Slides(props: LiveEditorProps) {
@@ -226,18 +233,34 @@ export function Slides(props: LiveEditorProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const fileId = room.fileId;
   // Each command here is a step of the file's undo of its own.
-  bindUndo(room.doc, room.undo);
+  useLayoutEffect(() => {
+    bindUndo(room.doc, room.undo);
+  }, [room]);
 
   // ── The current slide ──────────────────────────────────────────────────────────────────────────────────────────
 
   const ids = useMemo(() => deck.slides.map((s) => s.id), [deck.slides]);
-  const [picked, setPicked] = useState<string | null>(() => search.slide ?? null);
+  const indexById = useMemo(() => new Map(ids.map((id, index) => [id, index])), [ids]);
+  const followed = following ? (peers.find((p) => p.clientId === following.clientId && !p.self) ?? null) : null;
+  const peerSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide;
+  const followSlide = peerSlide && indexById.has(peerSlide) ? peerSlide : undefined;
+  const revealSlide = props.reveal?.selection.slide;
+  const revealKey = revealSlide && indexById.has(revealSlide) ? props.reveal?.key : undefined;
+  const address = search.slide;
+  const [incoming, setIncoming] = useState(() => ({ address, revealKey, followSlide }));
+  const [picked, setPicked] = useState(() => followSlide ?? (revealKey !== undefined ? revealSlide : address));
+  if (incoming.address !== address || incoming.revealKey !== revealKey || incoming.followSlide !== followSlide) {
+    setIncoming({ address, revealKey, followSlide });
+    const next =
+      (incoming.followSlide !== followSlide ? followSlide : undefined) ??
+      (incoming.revealKey !== revealKey && revealKey !== undefined ? revealSlide : undefined) ??
+      (incoming.address !== address ? address : undefined);
+    if (next) setPicked(next);
+  }
   const [lastIndex, setLastIndex] = useState(0);
   // The slide shown was deleted (by anyone): the one now in its place.
-  const currentId: string | null =
-    (picked && ids.includes(picked) ? picked : null) ??
-    (ids.length ? (ids[Math.min(lastIndex, ids.length - 1)] ?? null) : null);
-  const currentIndex = currentId ? ids.indexOf(currentId) : -1;
+  const currentIndex = (picked ? indexById.get(picked) : undefined) ?? Math.min(lastIndex, ids.length - 1);
+  const currentId = ids[currentIndex] ?? null;
   const slide: SlideView | null = currentIndex >= 0 ? (deck.slides[currentIndex] ?? null) : null;
   // Where the slide shown stands is kept, for the day it is deleted.
   if (currentIndex >= 0 && currentIndex !== lastIndex) setLastIndex(currentIndex);
@@ -260,21 +283,12 @@ export function Slides(props: LiveEditorProps) {
   const memoryClip = useRef<SlidesClip | null>(null);
   const pasteCount = useRef(0);
 
-  // The page's address says which slide (a link, back and forward).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new address moves the slide
+  const writeAddress = useEffectEvent((id: string) => {
+    if (id !== address) onSearch({ slide: id });
+  });
   useEffect(() => {
-    if (search.slide && search.slide !== picked) setPicked(search.slide);
-  }, [search.slide]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the address follows the slide shown
-  useEffect(() => {
-    if (currentId && currentId !== search.slide) onSearch({ slide: currentId });
+    if (currentId) writeAddress(currentId);
   }, [currentId]);
-  // A message's line about a slide (ADR 0199): that slide, shown (the address follows).
-  const revealSlide = props.reveal?.selection.slide;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per click (its key)
-  useEffect(() => {
-    if (revealSlide && ids.includes(revealSlide)) setPicked(revealSlide);
-  }, [props.reveal?.key]);
 
   const byId = useMemo(() => new Map((slide?.elements ?? []).map((el) => [el.id, el])), [slide]);
   const chosen = useMemo(
@@ -283,31 +297,22 @@ export function Slides(props: LiveEditorProps) {
   );
 
   // What was chosen and is gone (deleted, undone, another slide): out of the choice.
-  useEffect(() => {
-    const kept = selected.filter((id) => byId.has(id));
-    if (kept.length !== selected.length) setSelected(kept);
-    if (editing && !byId.has(editing.id)) setEditing(null);
-    if (tableEdit && !byId.has(tableEdit)) setTableEdit(null);
-  }, [byId, selected, editing, tableEdit]);
+  if (chosen.length !== selected.length) setSelected(chosen.map((el) => el.id));
+  if (editing && !byId.has(editing.id)) setEditing(null);
+  if (tableEdit && !byId.has(tableEdit)) setTableEdit(null);
+  if (!editing && caret !== NO_FORMAT) setCaret(NO_FORMAT);
+  if (!editing && linkOpen) setLinkOpen(false);
 
   // A text closed: back to the toolbar's whole-box look; an empty new box goes.
-  const wasEditing = useRef<string | null>(null);
+  const wasEditing = useRef<{ id: string; slide: string } | null>(null);
+  const editingId = editing?.id;
   useEffect(() => {
     const before = wasEditing.current;
-    wasEditing.current = editing?.id ?? null;
-    if (!editing) {
-      setCaret(NO_FORMAT);
-      setLinkOpen(false);
-    }
-    if (before && before !== editing?.id && fresh.current.has(before)) {
-      fresh.current.delete(before);
-      const el = byId.get(before);
-      if (el && slide && isEmptyText(el)) {
-        removeElements(room.doc, slide.id, [before]);
-        setSelected((s) => s.filter((id) => id !== before));
-      }
-    }
-  }, [editing, byId, slide, room]);
+    wasEditing.current = editingId && currentId ? { id: editingId, slide: currentId } : null;
+    if (!before || (before.id === editingId && before.slide === currentId) || !fresh.current.delete(before.id)) return;
+    const el = readSlide(room.doc, before.slide)?.elements.find((item) => item.id === before.id);
+    if (el && isEmptyText(el)) removeElements(room.doc, before.slide, [before.id]);
+  }, [editingId, currentId, room]);
 
   const refuse = useCallback(
     (code: EditRefusal | null) => {
@@ -350,15 +355,13 @@ export function Slides(props: LiveEditorProps) {
   // ── Presence ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   const presenting = Boolean(search.present);
-  const selectedKey = selected.join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the choice by its ids
   useEffect(() => {
     room.setLocal({
       mode: !readOnly && (selected.length > 0 || editing || tableEdit) ? "editing" : "viewing",
       at: currentId ? { slide: currentId } : undefined,
       sel: selected.length ? { slide: selected.slice(0, 200) } : undefined,
     });
-  }, [room, readOnly, selectedKey, editing, tableEdit, currentId]);
+  }, [room, readOnly, selected, editing, tableEdit, currentId]);
   useEffect(
     () => () => {
       if (!room.destroyed) {
@@ -369,13 +372,17 @@ export function Slides(props: LiveEditorProps) {
   );
 
   // The selection for "Ask an agent" and the header: "Slide 3".
-  useEffect(() => {
+  const reportSelection = useEffectEvent(() => {
     onSelection(
       currentId && currentIndex >= 0
         ? { label: t("live.slides.selection.slide", { n: currentIndex + 1 }), slide: currentId }
         : null,
     );
-  }, [onSelection, currentId, currentIndex, t]);
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the selection changes with the slide or its translated label.
+  useEffect(() => {
+    reportSelection();
+  }, [currentId, currentIndex, t]);
 
   /** Who else is on each slide (the rail's faces). */
   const peersBySlide = useMemo(() => {
@@ -383,31 +390,21 @@ export function Slides(props: LiveEditorProps) {
     for (const p of peers) {
       if (p.self) continue;
       const at = p.state.presenting?.slide ?? p.state.at?.slide;
-      if (at) map.set(at, [...(map.get(at) ?? []), p]);
+      if (!at) continue;
+      const group = map.get(at) ?? [];
+      group.push(p);
+      map.set(at, group);
     }
     return map;
   }, [peers]);
 
   // ── Following ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-  const followed = following ? (peers.find((p) => p.clientId === following.clientId && !p.self) ?? null) : null;
-  const followSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide;
-  const followTo = useEffectEvent((slideId: string) => {
-    if (slideId !== currentId && ids.includes(slideId)) go(slideId);
-  });
-  // The followed peer's slide moves this one.
-  useEffect(() => {
-    if (followSlide) followTo(followSlide);
-  }, [followSlide]);
-
   /** Someone else presenting (the first one), to follow from the bar over the editor. */
   const presenter = peers.find((p) => !p.self && p.state.presenting) ?? null;
-  const watching =
-    (followed?.state.presenting ? followed : null) ??
-    (watchId !== null ? (peers.find((p) => p.clientId === watchId && p.state.presenting) ?? null) : null);
-  useEffect(() => {
-    if (watchId !== null && !peers.some((p) => p.clientId === watchId && p.state.presenting)) setWatchId(null);
-  }, [peers, watchId]);
+  const watched = watchId === null ? null : peers.find((p) => p.clientId === watchId && p.state.presenting);
+  const watching = followed?.state.presenting ? followed : watched;
+  if (watchId !== null && !watched) setWatchId(null);
 
   /** Fills the screen from inside a press (the browser allows it only there): the page, as when presenting. */
   const fillScreen = () => enterFullscreen(root.current?.closest<HTMLElement>(".lf-page") ?? document.documentElement);
@@ -777,10 +774,9 @@ export function Slides(props: LiveEditorProps) {
   // ── Pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   /** A picture now the file's, onto the slide: into the slot or picture it was for, else as large as fits. */
-  const placePicture = (asset: LiveAsset, name: string, at?: Point) => {
+  const placePicture = (asset: LiveAsset, name: string, at?: Point, replace?: string | null) => {
     if (!slide) return;
-    const target = pictureFor.current ? byId.get(pictureFor.current) : undefined;
-    pictureFor.current = null;
+    const target = replace ? byId.get(replace) : undefined;
     if (target?.type === "image") {
       refuse(patchElements(room.doc, slide.id, [{ id: target.id, patch: { asset: asset.id } }]));
       setSelected([target.id]);
@@ -809,32 +805,43 @@ export function Slides(props: LiveEditorProps) {
     }
     const fitting = pictures.filter((f) => f.size <= MAX_IMAGE_BYTES);
     if (fitting.length < pictures.length) toast.show(t("live.slides.image.tooBig"), "error");
+    let replace = pictureFor.current;
+    pictureFor.current = null;
     setUploading((n) => n + fitting.length);
-    for (const file of fitting) {
-      await counted(
-        () => setUploading((n) => n - 1),
-        async () => {
+    const uploaded = await Promise.all(
+      fitting.map(async (file) => {
+        try {
           const asset = await api.live.uploadAsset(orgId, fileId, file);
           const size = asset.width && asset.height ? null : await naturalSize(file);
-          placePicture(
-            size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
-            file.name,
-            at,
-          );
-        },
-        sayUploadFailed,
-      );
+          return {
+            asset: size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
+            name: file.name,
+          };
+        } catch (error) {
+          sayUploadFailed(error);
+          return null;
+        } finally {
+          setUploading((n) => n - 1);
+        }
+      }),
+    );
+    for (const picture of uploaded) {
+      if (!picture) continue;
+      placePicture(picture.asset, picture.name, at, replace);
+      replace = null;
     }
   };
 
   const fromDrive = async (artifact: Artifact) => {
+    const replace = pictureFor.current;
+    pictureFor.current = null;
     setDriveOpen(false);
     setUploading((n) => n + 1);
     await counted(
       () => setUploading((n) => n - 1),
       async () => {
         const asset = await api.live.copyAsset(orgId, fileId, { artifactId: artifact.id });
-        placePicture(asset, artifact.title);
+        placePicture(asset, artifact.title, undefined, replace);
       },
       sayUploadFailed,
     );
@@ -867,16 +874,19 @@ export function Slides(props: LiveEditorProps) {
     let elements = clip.elements;
     // Pictures of another file are copied into this one first (the server checks the person reads it).
     if (clip.fileId !== fileId) {
-      const copies = new Map<string, string>();
-      for (const el of elements) {
-        if (!el.asset || copies.has(el.asset)) continue;
-        try {
-          const asset = await api.live.copyAsset(orgId, fileId, { fileId: clip.fileId, assetId: el.asset });
-          copies.set(el.asset, asset.id);
-        } catch {
-          copies.set(el.asset, "");
-        }
-      }
+      const assetIds = new Set(elements.flatMap((el) => (el.asset ? [el.asset] : [])));
+      const copies = new Map(
+        await Promise.all(
+          [...assetIds].map(async (assetId) => {
+            try {
+              const asset = await api.live.copyAsset(orgId, fileId, { fileId: clip.fileId, assetId });
+              return [assetId, asset.id] as const;
+            } catch {
+              return [assetId, ""] as const;
+            }
+          }),
+        ),
+      );
       elements = elements.flatMap((el) => {
         if (!el.asset) return [el];
         const asset = copies.get(el.asset);
@@ -884,9 +894,8 @@ export function Slides(props: LiveEditorProps) {
       });
     }
     pasteCount.current += 1;
-    const sameSlide =
-      clip.fileId === fileId &&
-      elements.some((el) => el.box && slide.elements.some((e) => e.x === el.box?.x && e.y === el.box?.y));
+    const positions = clip.fileId === fileId ? new Set(slide.elements.map((el) => `${el.x},${el.y}`)) : null;
+    const sameSlide = positions && elements.some((el) => el.box && positions.has(`${el.box.x},${el.box.y}`));
     const placed = shifted(elements, sameSlide ? COPY_STEP * pasteCount.current : 0);
     const madeIds: string[] = [];
     const refused = edit(room.doc, () => {

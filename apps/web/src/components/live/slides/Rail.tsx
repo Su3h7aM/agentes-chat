@@ -12,7 +12,6 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
-import { useLatest } from "../latest";
 import { PeerFace, type PeerLook, peerWorking } from "../peers";
 import { SlideThumb } from "./SlideThumb";
 import { useBoxSize } from "./useBoxSize";
@@ -64,6 +63,8 @@ interface Drag {
   line: number;
 }
 
+type RailMenuEntry = Exclude<MenuEntry, { kind: "separator" }> | { kind: "separator"; id: string };
+
 export function Rail(props: RailProps) {
   const { t } = useTranslation();
   const { deck, current, readOnly } = props;
@@ -84,8 +85,12 @@ export function Rail(props: RailProps) {
       ? Math.max(THUMB_MIN, Math.min(THUMB_W, box.w - NUM_COL - LIST_END))
       : THUMB_W;
   const press = useRef<{ id: string; x: number; y: number; pointer: number } | null>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const dragRef = useLatest(drag);
+  const [drag, setDragState] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  const setDrag = (next: Drag | null) => {
+    dragRef.current = next;
+    setDragState(next);
+  };
   /** The click that ends a drag doesn't also pick the slide. */
   const swallow = useRef(false);
   const count = deck.slides.length;
@@ -197,8 +202,8 @@ export function Rail(props: RailProps) {
     }
   };
 
-  const entries = (id: string, index: number, hidden: boolean): MenuEntry[] => {
-    const out: MenuEntry[] = [];
+  const entries = (id: string, index: number, hidden: boolean): RailMenuEntry[] => {
+    const out: RailMenuEntry[] = [];
     if (!readOnly) {
       out.push({
         kind: "item",
@@ -230,7 +235,7 @@ export function Rail(props: RailProps) {
       run: () => props.onPresentFrom(id),
     });
     if (!readOnly) {
-      out.push({ kind: "separator" });
+      out.push({ kind: "separator", id: "before-move" });
       out.push({
         kind: "item",
         id: "up",
@@ -247,7 +252,7 @@ export function Rail(props: RailProps) {
         disabled: index >= count - 1,
         run: () => props.onMove(id, index + 1),
       });
-      out.push({ kind: "separator" });
+      out.push({ kind: "separator", id: "before-delete" });
       out.push({
         kind: "item",
         id: "delete",
@@ -306,10 +311,9 @@ export function Rail(props: RailProps) {
                     />
                   }
                 >
-                  {entries(slide.id, index, !!slide.hidden).map((entry, i) =>
+                  {entries(slide.id, index, !!slide.hidden).map((entry) =>
                     entry.kind === "separator" ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: separators of one fixed menu
-                      <MenuSeparator key={`sep${i}`} />
+                      <MenuSeparator key={entry.id} />
                     ) : entry.kind === "item" ? (
                       <MenuItem
                         key={entry.id}
