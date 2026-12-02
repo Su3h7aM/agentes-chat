@@ -179,8 +179,8 @@ function useLineDrag(team: readonly TeamAgent[], groups: readonly AgentGroup[], 
     };
   };
   const setsSector = (groupId: string) => {
-    const ids = groups.find((g) => g.id === groupId)?.agentIds ?? [];
-    return team.filter((a) => ids.includes(a.id)).every((a) => managesAgent(a));
+    const ids = new Set(groups.find((g) => g.id === groupId)?.agentIds);
+    return team.filter((a) => ids.has(a.id)).every((a) => managesAgent(a));
   };
   const sector = (groupId: string) => ({
     draggable: true,
@@ -260,7 +260,8 @@ function ByPerson({ team, groups }: { team: Team; groups: AgentGroup[] }) {
       <div className="team-tree__row">
         {columns.map((c) => {
           const m = c.personId ? look.dir.memberById.get(c.personId) : undefined;
-          const role = roles.find((r) => m?.roleIds?.includes(r.id));
+          const held = new Set(m?.roleIds);
+          const role = roles.find((r) => held.has(r.id));
           const owner = c.roleId ? roles.find((r) => r.id === c.roleId) : undefined;
           const key = c.roleId ? `role:${c.roleId}` : (c.personId ?? "none");
           return (

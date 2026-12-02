@@ -58,6 +58,7 @@ export function TeamMap({ team }: { team: Team }) {
   const propose = useProposeChannelMove(org.id);
   const columns = mapColumns(team.agents, look.channelOrder, look.isLodi);
   const sups = supervisors(team.agents.filter((a) => !look.isLodi(a)));
+  const supSet = new Set(sups);
   const setReportsTo = useSetReportsTo();
   // Who answers for the agents shown: a person, or a role as `role:<id>` (ADR 0085, addendum of 2026-11-21).
   const ownerKey = (a: TeamAgent) => ownerValueOf(a, "");
@@ -67,13 +68,15 @@ export function TeamMap({ team }: { team: Team }) {
   });
   const waiting = (id: string) => approvals.filter((a) => a.agentId === id && a.status === "pending").length;
   // A routine shows in the column of the channel it posts to, else in its agent's first column.
-  const routinesIn = (agent: TeamAgent, channelId: string | null, first: boolean) =>
-    routines.filter((r) => {
+  const routinesIn = (agent: TeamAgent, channelId: string | null, first: boolean) => {
+    const inChannels = new Set(agent.channelIds);
+    return routines.filter((r) => {
       if (r.agentId !== agent.id || !r.active) return false;
       const target = "channelId" in r.target ? r.target.channelId : null;
-      const here = target !== null && agent.channelIds?.includes(target);
+      const here = target !== null && inChannels.has(target);
       return here ? target === channelId : first;
     });
+  };
 
   const [dragging, setDragging] = useState<{ agentId: string; from: string | null } | null>(null);
   // Its line changes only for who manages the agent dragged (`setReportsTo`, ADR 0085 addendum of 2026-11-17). While
@@ -88,7 +91,7 @@ export function TeamMap({ team }: { team: Team }) {
             (a) =>
               !look.isLodi(a) &&
               a.id !== dragging.agentId &&
-              !sups.includes(a) &&
+              !supSet.has(a) &&
               a.canManage === true &&
               mayReportTo(team.agents, dragging.agentId, a.id),
           ),
@@ -348,7 +351,7 @@ export function TeamMap({ team }: { team: Team }) {
                 <span className="team-node__text">
                   <b className="ac-captop">{s.name}</b>
                   <span className="muted">
-                    {sups.includes(s)
+                    {supSet.has(s)
                       ? t("team.agents", { count: team.agents.filter((a) => a.reportsToAgentId === s.id).length })
                       : s.role}
                   </span>

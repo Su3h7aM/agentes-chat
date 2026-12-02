@@ -255,7 +255,10 @@ function SectorDialog({
           names: toast.names(done),
           sector: name,
         }),
-      ({ done }) => bulk.mutateAsync({ type: "sector", changes: before.filter((b) => done.includes(b.agentId)) }),
+      ({ done }) => {
+        const undone = new Set(done);
+        return bulk.mutateAsync({ type: "sector", changes: before.filter((b) => undone.has(b.agentId)) });
+      },
     );
   };
   return (
