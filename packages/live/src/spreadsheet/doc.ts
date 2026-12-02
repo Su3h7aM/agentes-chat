@@ -264,11 +264,6 @@ export function readCell(raw: unknown): CellData | undefined {
   return cell.v !== undefined || cell.f !== undefined || cell.s ? cell : undefined;
 }
 
-/** Whether a cell holds nothing: no value, no formula, no style. */
-export function isEmptyCell(cell: CellData | undefined): boolean {
-  return !cell || (cell.v === undefined && cell.f === undefined && !cell.s);
-}
-
 /** Deep equality of plain JSON values (cells and styles), whatever order their keys were written in. */
 export function sameData(a: unknown, b: unknown): boolean {
   if (a === b) return true;

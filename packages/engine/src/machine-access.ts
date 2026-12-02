@@ -28,7 +28,6 @@ import {
   getMachine,
   getMachineById,
   MachineOfflineError,
-  machineOnline,
   publishMachineUpdated,
   REMOVED_COMPUTER_MESSAGE,
   requireMachineManager,
@@ -868,16 +867,4 @@ export async function wakeForAccessDecision(deps: AccessDeps, requestId: string,
     });
   }
   return result;
-}
-
-/** The access an agent sees in its context: its folders and the tools, when its computer reports them. */
-export async function agentMachineAccess(db: Database, orgId: string, agentId: string, machineId: string) {
-  const machine = await getMachineById(db, machineId);
-  if (!machine || machine.deletedAt || machine.orgId !== orgId || !machine.access) return null;
-  return {
-    name: machine.name,
-    online: machineOnline(machine),
-    folders: agentFolders(machine.access, agentId),
-    tools: machine.access.tools,
-  };
 }

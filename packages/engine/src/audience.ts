@@ -89,16 +89,6 @@ export async function agentOwnerIds(db: Executor, orgId: string, a: AgentOwnerFi
   return rows.map((r) => r.userId);
 }
 
-/** The agent's owner role, by name, for what a person or a model reads ("Tecnologia"); null without one or once gone. */
-export async function ownerRoleName(db: Executor, orgId: string, a: Pick<Agent, "ownerRoleId">) {
-  if (!a.ownerRoleId) return null;
-  const [row] = await db
-    .select({ name: orgRoles.name })
-    .from(orgRoles)
-    .where(and(eq(orgRoles.orgId, orgId), eq(orgRoles.id, a.ownerRoleId)));
-  return row?.name ?? null;
-}
-
 export const OWNER_ONLY: AgentAudience = { mode: "owner", userIds: [], roleIds: [] };
 
 /** Who the agent answers: what the gate reads, what a change starts from and what the audit records. */

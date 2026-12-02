@@ -144,12 +144,6 @@ export function scalar(v: Val, env: Env): CellValue {
   return d;
 }
 
-/** Any value as an array (a single value is 1×1). */
-export function asArr(v: Val, env: Env): ArrValue {
-  const d = deref(v, env);
-  return isArr(d) ? d : makeArr(1, 1, [d]);
-}
-
 export function arrAt(a: ArrValue, r: number, c: number): CellValue {
   const rr = a.rows === 1 ? 0 : r;
   const cc = a.cols === 1 ? 0 : c;
@@ -445,13 +439,6 @@ export function toBool(v: CellValue): boolean | CellError {
     return ERR["#VALUE!"];
   }
   return v;
-}
-
-/** An integer argument, truncated toward zero as Excel does. */
-export function toInt(v: CellValue, calc: SheetLocale): number | CellError {
-  const n = toNumber(v, calc);
-  if (isErr(n)) return n;
-  return Math.trunc(n);
 }
 
 // Comparison ------------------------------------------------------------------------------------------------------

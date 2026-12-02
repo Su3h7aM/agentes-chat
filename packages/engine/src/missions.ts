@@ -2983,7 +2983,6 @@ export const reviewView = (r: ReviewRow) => ({
   decidedAt: iso(r.decidedAt),
   createdAt: r.createdAt.toISOString(),
 });
-export type ReviewView = ReturnType<typeof reviewView>;
 
 /** `request_review`: a card in the thread (`meta.missionReview`). */
 export async function requestReview(

@@ -199,8 +199,6 @@ export function createFakeMailConnector(
   return { connector, provider, state, add };
 }
 
-export type FakeMailConnector = ReturnType<typeof createFakeMailConnector>;
-
 /**
  * A fake IMAP poller: each folder holds messages with UIDs. A null state
  * starts from now (returns nothing); a different `uidValidity` resets the

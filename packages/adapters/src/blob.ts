@@ -69,18 +69,6 @@ export interface BlobStoreResolver {
   forConfig(orgId: string, storageConfigId: string | null): Promise<BlobStore>;
 }
 
-/** Platform storage for every org, with a per-org prefix (core default and tests). */
-export function singleStoreResolver(store: BlobStore, root = "orgs"): BlobStoreResolver {
-  return {
-    async forOrg(orgId) {
-      return { storageConfigId: null, store, prefix: `${root}/${orgId}/` };
-    },
-    async forConfig() {
-      return store;
-    },
-  };
-}
-
 /** In-memory store (tests and local experiments). `signedUrl` returns a fake URL unless `sign: false`. */
 export function createMemoryBlobStore(options: { sign?: boolean; kind?: string } = {}) {
   const objects = new Map<string, { body: Uint8Array; contentType: string }>();

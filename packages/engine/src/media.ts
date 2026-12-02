@@ -13,8 +13,6 @@ import { caches } from "./cache";
 /** The agent's own tools that send one (`media-tools.ts`, ADR 0091 addendum 2026-10-31). */
 export const SEND_GIF_TOOL = "send_gif";
 export const SEND_STICKER_TOOL = "send_sticker";
-/** Both, by name. */
-export const MEDIA_TOOLS: ReadonlySet<string> = new Set([SEND_GIF_TOOL, SEND_STICKER_TOOL]);
 
 /** The agents' stickers: one animation of the agent per mood. */
 export const STICKER_MOODS = ["celebrate", "love", "deal", "thinking", "wow", "dizzy", "wave"] as const;

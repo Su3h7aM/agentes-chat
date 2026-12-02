@@ -74,8 +74,3 @@ export function cleanTracking(value: unknown): number | undefined {
 export function shadowCss(shadow: Shadow, scale = 1): string {
   return `${shadow.x * scale}px ${shadow.y * scale}px ${shadow.blur * scale}px ${shadow.color}`;
 }
-
-/** A gradient as CSS draws it. */
-export function gradientCss(gradient: Gradient): string {
-  return `linear-gradient(${gradient.angle}deg, ${gradient.from}, ${gradient.to})`;
-}
