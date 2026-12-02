@@ -697,12 +697,14 @@ describe("which engines hold the list's place by hand", () => {
   const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
   const android = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36";
   const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15";
+  const happyDom = "Mozilla/5.0 (X11; Linux x64) AppleWebKit/537.36 (KHTML, like Gecko) HappyDOM/21.0.4";
 
-  test("WebKitGTK is told apart from Chrome, Android and Safari on a Mac", () => {
+  test("WebKitGTK is told apart from Chrome, Android, Safari on a Mac and HappyDOM", () => {
     expect(isWebKitGTK(gtk)).toBe(true);
     expect(isWebKitGTK(chrome)).toBe(false);
     expect(isWebKitGTK(android)).toBe(false);
     expect(isWebKitGTK(mac)).toBe(false);
+    expect(isWebKitGTK(happyDom)).toBe(false);
   });
 
   test("WebKitGTK holds it by hand even though it says it supports overflow-anchor", () => {
