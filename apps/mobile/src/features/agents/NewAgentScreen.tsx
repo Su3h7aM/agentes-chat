@@ -62,6 +62,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { settleConcurrently } from "@/lib/settle-concurrently";
 import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
@@ -616,16 +617,7 @@ function CardBody({ d }: { d: NewAgentDraft }) {
       return { apps: Object.fromEntries(level === null ? rest : [...rest, [id, level] as [string, Level]]) };
     });
   // Revisar lists what a proposal asked for at any level, so a change can be taken back.
-  const listedApps = proposed
-    ? items.filter((i) => i.id in proposedLevels || (levels[i.id] ?? "none") !== "none")
-    : granted;
-  const taken = useMemo(
-    () => takenHandles([...dir.agentById.values()], [...dir.memberById.values()]),
-    [dir.agentById, dir.memberById],
-  );
-  const shownName = name.trim() || t("newAgent.previewName");
-  const g = agentGrammar(name.trim() || t("newAgent.defaultName"));
-  const roleName = role && role !== "custom" ? t(`newAgent.roles.${role}.name`) : roleText.trim();
+  const listedApps = proposed ? items.filter((i) => i.id in apps) : granted;
   // A level is chosen among the three in the app's picker, as everywhere else on the phone, never cycled by taps.
   const chooseLevel = (title: string, current: string, choose: (level: Level) => void) =>
     void pickLevel(t, title, current).then((level) => {
@@ -765,16 +757,15 @@ function CardBody({ d }: { d: NewAgentDraft }) {
         );
       }
       // My own mailboxes at the level chosen here (every send asks), then its routine, now that it is where it reports.
-      for (const [accountId, level] of Object.entries(mailLevels)) {
-        if (level === "none") continue;
-        await savePart(failures, () =>
-          api.mail.setAgent(orgId, agent.id, accountId, {
-            level: toMailLevel(level),
-            canDelete: false,
-            policy: defaultPolicy(),
-          }),
-        );
-      }
+      const mailboxLevels = Object.entries(mailLevels).filter(([, level]) => level !== "none");
+      const mail = await settleConcurrently(mailboxLevels, 4, ([accountId, level]) =>
+        api.mail.setAgent(orgId, agent.id, accountId, {
+          level: toMailLevel(level),
+          canDelete: false,
+          policy: defaultPolicy(),
+        }),
+      );
+      for (const result of mail) if (result.status === "rejected") failures.push(result.reason);
       if (from && proposed?.routine && withRoutine)
         await savePart(failures, () => api.agents.proposalRoutine(orgId, from.messageId));
       if (failures.length > 0) toast({ title: t("mobile.newAgent.partly"), icon: "x" });

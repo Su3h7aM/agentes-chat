@@ -215,6 +215,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
   };
   const mayPay = paysHere(can(org, "manage_billing"));
   const doneSteps = new Set(agent.setup?.done);
+  const hasPlanStep = steps.includes("plan");
   const rows = steps.map((s) => {
     const state = stateOf(s);
     const words = firstRunRow(
@@ -234,7 +235,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     );
     // The plan row says where the plan is chosen, in words only, and has no button (App Store 3.1.1). Without one (a
     // hold that isn't a first plan's), the AI row says it, as before.
-    const holdLine = s === "ai" && state === "afterPlan" && !steps.includes("plan");
+    const holdLine = s === "ai" && state === "afterPlan" && !hasPlanStep;
     return {
       key: s,
       icon: ROW_ICON[s],

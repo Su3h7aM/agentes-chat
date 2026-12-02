@@ -40,6 +40,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { settleConcurrently } from "@/lib/settle-concurrently";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -128,6 +129,7 @@ interface Switched {
   /** The account it thinks with now, in a sentence ("Conta da Ana"). */
   said: string;
   before: Had;
+  target: Pick<Had, "brain" | "account">;
   /** The others "Switch them too" offers: its owner's agents still on the account it left (one that thinks for all). */
   team: { id: string; name: string }[];
   /** The account it left, in a sentence. */
@@ -136,6 +138,7 @@ interface Switched {
   others: (Had & { id: string; name: string })[];
   /** The ones the server kept on the old account. */
   missed: string[];
+  switching?: boolean;
   /** A login taken from other agents: "Undo" gives it back to them once this one lets go of it. */
   giveBack?: () => Promise<void>;
   /** False where "Undo" couldn't put it back (a key saved for it over another key): the change is only said. */
@@ -197,6 +200,7 @@ export function AgentAiScreen({
   const { pending, save } = useSaveBrain(agentId);
   const qc = useQueryClient();
   const [switched, setSwitched] = useState<Switched | null>(null);
+  const switchingTeam = useRef(false);
   // "Add account" opened: what it had and the account it left, so the one a sign-in brings is said on coming back.
   const adding = useRef<{ before: Had; left: MachineAccount | undefined; keyId: string | null } | null>(null);
   // Opened under a notice's step: armed with what it has once that loads (`adding`).
@@ -270,6 +274,7 @@ export function AgentAiScreen({
       line: accountSaved(t, i18n.language, name, a, input, saved),
       said: a ? accountInLine(t, a) : "",
       before,
+      target: { brain: saved.brain, account: saved.account },
       ...(giveBack ? { giveBack } : {}),
       team: teamOn(left, a),
       from: left ? accountInLine(t, left) : "",
@@ -321,6 +326,7 @@ export function AgentAiScreen({
       line: t("agentPage.work.brain.v2.added", { ...g, account: said }),
       said,
       before: was.before,
+      target: { brain: view.brain, account },
       team: teamOn(was.left, now),
       from: was.left ? accountInLine(t, was.left) : "",
       others: [],
@@ -337,38 +343,43 @@ export function AgentAiScreen({
   };
   /** "Switch them too": the others left on the old account onto this one, each by the server's own rules. */
   const switchTeam = async () => {
-    if (!switched || switched.team.length === 0 || !view) return;
-    // Its row goes on the tap (nothing to press twice); the sentence says what came of it once the server answers.
+    if (!switched || switched.team.length === 0 || !view || switchingTeam.current) return;
+    const { target } = switched;
+    if (view.brain !== target.brain || view.account !== target.account) return;
+    if (target.account !== null && !view.accounts.some((account) => account.id === target.account && account.shared))
+      return;
+    switchingTeam.current = true;
     const shown = switched;
-    setSwitched({ ...shown, team: [] });
-    const others = [...shown.others];
-    const missed: string[] = [];
-    for (const a of shown.team) {
-      // What it had, read before anything changes ("Undo" puts it back); one the server refuses keeps its own.
-      const was = await api.agents.brain(orgId, a.id).catch(() => null);
-      const ok =
-        was !== null &&
-        (await api.agents.setBrain(orgId, a.id, { brain: view.brain, account: view.account }).then(
-          () => true,
-          () => false,
-        ));
-      if (ok && was) others.push({ id: a.id, name: a.name, brain: was.brain, account: was.account, model: was.model });
-      else missed.push(a.name);
+    const changing = { ...shown, team: [], switching: true };
+    setSwitched(changing);
+    try {
+      // Each agent is moving from a shared account to a shared account or its computer's sign-in.
+      const changes = await settleConcurrently(shown.team, 4, async (agent) => {
+        const before = await api.agents.brain(orgId, agent.id);
+        await api.agents.setBrain(orgId, agent.id, target);
+        return { id: agent.id, name: agent.name, brain: before.brain, account: before.account, model: before.model };
+      });
+      const others = [...shown.others];
+      const missed: string[] = [];
+      changes.forEach((result, index) => {
+        if (result.status === "fulfilled") others.push(result.value);
+        else {
+          const name = shown.team[index]?.name;
+          if (name !== undefined) missed.push(name);
+        }
+      });
+      refreshAgents();
+      const names = [name, ...others.map((o) => o.name)];
+      const line =
+        names.length > 1 ? t("connectAi.doneAll", { names: namesText(t, names, 2), label: shown.said }) : shown.line;
+      setSwitched((current) => (current === changing ? { ...shown, others, missed, team: [], line } : current));
+    } finally {
+      switchingTeam.current = false;
     }
-    refreshAgents();
-    const names = [name, ...others.map((o) => o.name)];
-    setSwitched({
-      ...shown,
-      others,
-      missed,
-      team: [],
-      line:
-        names.length > 1 ? t("connectAi.doneAll", { names: namesText(t, names, 2), label: shown.said }) : shown.line,
-    });
   };
   /** "Undo": each agent the switch changed back to what it had, and a login it took back to the agents it left. */
   const undo = async () => {
-    if (!switched) return;
+    if (!switched || switchingTeam.current) return;
     const { before, others, giveBack } = switched;
     // The card goes on the tap; the toast says it's back once the server has it (and the login is given back).
     setSwitched(null);
@@ -381,10 +392,9 @@ export function AgentAiScreen({
       undefined,
       giveBack,
     );
-    for (const o of others)
-      await api.agents
-        .setBrain(orgId, o.id, { brain: o.brain, account: o.account, model: o.model })
-        .catch(() => undefined);
+    await settleConcurrently(others, 4, (agent) =>
+      api.agents.setBrain(orgId, agent.id, { brain: agent.brain, account: agent.account, model: agent.model }),
+    );
     if (others.length > 0) refreshAgents();
   };
   const asked = asking ? takenFrom(asking, name) : [];
@@ -547,9 +557,9 @@ export function AgentAiScreen({
                     key="switched"
                     agents={[agentId]}
                     text={switched.line}
-                    {...(switched.undoable === false
-                      ? {}
-                      : { action: t("agentPage.work.brain.v2.undo"), onPress: () => void undo() })}
+                    {...(!switched.switching && switched.undoable !== false
+                      ? { action: t("agentPage.work.brain.v2.undo"), onPress: () => void undo() }
+                      : {})}
                   />
                   {switched.missed.length > 0 ? (
                     <ChangeRow

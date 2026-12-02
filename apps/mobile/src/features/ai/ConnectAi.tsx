@@ -259,10 +259,9 @@ function FlowScreen({
   // "Add another": one more account, for none of the agents in particular (the order of use reaches it).
   const more = ask.more === "1";
   const mine = ask.forNew === "1" || more ? [] : dir.agents.filter((a) => ownsAgentMe(a, meId) || isRightHand(a));
-  const named = ask.agentId ? [ask.agentId] : null;
-  const agents = (
-    named ? dir.agents.filter((a) => ask.forNew !== "1" && named.includes(a.id) && connectsPlanFor(a, meId)) : mine
-  ).map((a) => ({ id: a.id, name: a.name }));
+  const named = ask.agentId ? dir.agentById.get(ask.agentId) : undefined;
+  const targets = ask.agentId ? (named && ask.forNew !== "1" && connectsPlanFor(named, meId) ? [named] : []) : mine;
+  const agents = targets.map((a) => ({ id: a.id, name: a.name }));
   // The agents connected on any page of this flow think with it before the AI status says so.
   const hasAi = (id: string) => flow.linked.includes(id) || (aiStateOf(status.data, id) ?? "no_ai") !== "no_ai";
   // Settings' Sign in again: that login, on the plan's page it opened on.
@@ -283,7 +282,7 @@ function FlowScreen({
     if (ask.from) answerOnce(ask.from, (id) => api.chat.answerNow(orgId, id));
   };
   // Opened for one agent: its name in the title.
-  const one = named?.length === 1 ? dir.agentById.get(named[0] ?? "") : undefined;
+  const one = named;
   const rightHand = isRightHand(one);
   // Opened for one agent (the right hand aside): a key saved here goes on it. Else it is for every agent.
   const keyAgent = one && !rightHand ? one : undefined;
