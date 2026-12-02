@@ -485,6 +485,7 @@ export function ArtifactViewer({
               a,
               editing ? (
                 <Editor
+                  key={a.id}
                   artifact={a}
                   onDone={(saved) => {
                     setEditing(false);
@@ -603,7 +604,8 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
   const { org } = useOrg();
   const toast = useToast();
   const save = useSaveArtifact(org.id, artifact.id);
-  const [content, setContent] = useState<ArtifactContent>(artifact.content);
+  const [base] = useState(() => ({ content: artifact.content, version: artifact.version }));
+  const [content, setContent] = useState<ArtifactContent>(base.content);
   const [note, setNote] = useState("");
   const [stale, setStale] = useState(false);
   return (
@@ -612,7 +614,7 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate(
-          { content, note: note.trim() || null, baseVersion: artifact.version },
+          { content, note: note.trim() || null, baseVersion: base.version },
           {
             onSuccess: (saved) => {
               toast.show(t("artifacts.saved", { version: saved.version }));
@@ -626,7 +628,7 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
         );
       }}
     >
-      <p className="small muted">{t("artifacts.editing", { version: artifact.version + 1 })}</p>
+      <p className="small muted">{t("artifacts.editing", { version: base.version + 1 })}</p>
       <Locked when={save.isPending}>
         {content.kind === "table" && (
           <TableEditor
