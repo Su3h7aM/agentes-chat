@@ -176,7 +176,8 @@ function SectorCard({
   const action = useAgentGroupAction(org.id);
   const toast = useToast();
   const when = useWhen();
-  const routines = (useRoutines(org.id).data ?? []).filter((r) => r.active && group.agentIds.includes(r.agentId));
+  const inGroup = new Set(group.agentIds);
+  const routines = (useRoutines(org.id).data ?? []).filter((r) => r.active && inGroup.has(r.agentId));
   const reach = sectorReach(group, team.agents);
   const gap = sectorGap(group);
   const people = look.dir.members;

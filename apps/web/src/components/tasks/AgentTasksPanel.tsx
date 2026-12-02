@@ -126,6 +126,7 @@ export function AgentTasksPanel({
   const { waiting } = agentSummary(tasks);
   const done = ended.filter((e) => e.agentId === agentId && e.status === "done").length;
   const stoppable = tasks.filter((task) => task.canStop && !stopping.has(task.runId)).map((task) => task.runId);
+  const stoppableIds = new Set(stoppable);
   // The page, with this agent's card chosen.
   const openManager = () =>
     void navigate({ to: "/org/$orgId/task-manager", params: { orgId: org.id }, search: { agent: agentId } });
@@ -194,7 +195,7 @@ export function AgentTasksPanel({
           <StopAllInline
             agentId={agentId}
             runIds={stoppable}
-            helpers={helpersOf(tasks.filter((task) => stoppable.includes(task.runId)))}
+            helpers={helpersOf(tasks.filter((task) => stoppableIds.has(task.runId)))}
             onCancel={() => setConfirming(false)}
             onStop={(runIds, reason) => {
               setConfirming(false);

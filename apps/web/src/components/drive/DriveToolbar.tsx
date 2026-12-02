@@ -63,6 +63,9 @@ export function DriveFilters({
     clearLabel: t("filters.clear", { name: value }),
     clear,
   });
+  const authorSet = new Set(authors);
+  const kindSet = new Set<string>(kinds);
+  const channelSet = new Set(channelIds);
   const nameOf = (key: string) => actors.find((a) => a.value === key)?.label;
   const channelName = (id: string) => channels.find((c) => c.id === id)?.name;
   // Agents or people: one at a time (both is everyone).
@@ -106,7 +109,7 @@ export function DriveFilters({
         <MenuCheckboxItem
           key={a.value}
           leading={a.leading}
-          checked={authors.includes(a.value)}
+          checked={authorSet.has(a.value)}
           onCheckedChange={() => onAuthors(toggled(authors, a.value))}
         >
           {a.label}
@@ -121,7 +124,7 @@ export function DriveFilters({
               key={kind}
               icon={KIND_ICON[kind]}
               hint={count}
-              checked={kinds.includes(kind)}
+              checked={kindSet.has(kind)}
               onCheckedChange={() => onKinds(toggled(kinds, kind))}
             >
               {t(`drive.kindMany.${kind}`)}
@@ -137,7 +140,7 @@ export function DriveFilters({
             <MenuCheckboxItem
               key={c.id}
               icon="channel"
-              checked={channelIds.includes(c.id)}
+              checked={channelSet.has(c.id)}
               onCheckedChange={() => onChannels(toggled(channelIds, c.id))}
             >
               {c.name}

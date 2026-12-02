@@ -198,9 +198,10 @@ function RepoPicker({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const query = q.trim().replace(/\/+$/, "");
+  const named = new Set(repos);
   const all = [
     ...repos.map((value) => ({ value, local: false })),
-    ...locals.filter((l) => !repos.includes(l)).map((value) => ({ value, local: true })),
+    ...locals.filter((l) => !named.has(l)).map((value) => ({ value, local: true })),
   ];
   const shown = all.filter((r) => !query || r.value.toLowerCase().includes(query.toLowerCase()));
   const listed = all.some((r) => r.value.toLowerCase() === query.toLowerCase());

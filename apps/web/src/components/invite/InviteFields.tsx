@@ -64,11 +64,14 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
   const [taken, setTaken] = useState<InviteStart | null>(exact ? null : NONE);
   // While the roles load, the cargos stay as given; then only ones still there count.
   const picked = roles.length ? roleIds.filter((id) => roles.some((r) => r.id === id && !isEveryone(r))) : roleIds;
+  const pickedSet = new Set(picked);
   const own = inviteStart(roles, picked, NONE, NONE);
   const first = inviteStart(roles, start.roleIds, NONE, NONE);
+  const startChannels = new Set(start.channelIds);
+  const startAgents = new Set(start.agentIds);
   const removed = taken ?? {
-    channelIds: first.channelIds.filter((id) => !start.channelIds.includes(id)),
-    agentIds: first.agentIds.filter((id) => !start.agentIds.includes(id)),
+    channelIds: first.channelIds.filter((id) => !startChannels.has(id)),
+    agentIds: first.agentIds.filter((id) => !startAgents.has(id)),
   };
   const set = (kind: keyof InviteStart, id: string, on: boolean) => {
     const without = (list: string[]) => list.filter((x) => x !== id);
@@ -88,7 +91,7 @@ export function useInviteChoices(start: InviteLists, { exact = false }: { exact?
     /** The first picked cargo that brings a channel or an agent, for its token's tip and its row. */
     roleOf: (id: string) =>
       sortRoles(
-        roles.filter((r) => picked.includes(r.id) && [...(r.channelIds ?? []), ...(r.agentIds ?? [])].includes(id)),
+        roles.filter((r) => pickedSet.has(r.id) && [...(r.channelIds ?? []), ...(r.agentIds ?? [])].includes(id)),
       )[0],
     set,
   };
@@ -151,7 +154,8 @@ export function RoleField({ choices, id }: { choices: InviteChoices; id: string 
   }
   const label = t("invites.role");
   const everyone = everyoneOf(roles);
-  const picked = sortRoles(roles.filter((r) => choices.roleIds.includes(r.id)));
+  const pickedIds = new Set(choices.roleIds);
+  const picked = sortRoles(roles.filter((r) => pickedIds.has(r.id)));
   return (
     <Field label={label} id={id} hint={{ name: t("common.about", { label }), text: t("invites.roleHint") }}>
       <Menu
@@ -264,7 +268,8 @@ export function ChannelsField({
   const known = new Set(sectors.map((g) => g.id));
   const order = (list: Channel[]) =>
     [...list].sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name));
-  const cargoNames = sortRoles(choices.roles.filter((r) => choices.roleIds.includes(r.id))).map((r) => r.name);
+  const cargoIds = new Set(choices.roleIds);
+  const cargoNames = sortRoles(choices.roles.filter((r) => cargoIds.has(r.id))).map((r) => r.name);
   const groups = [
     {
       name: t("invites.groupRole", { count: cargoNames.length, roles: joinNames(cargoNames, t) }),
@@ -297,6 +302,7 @@ export function ChannelsField({
       .filter(Boolean)
       .join(" · ");
   };
+  const startedChannels = new Set(choices.start.channelIds);
   const rows: ChipFieldOption[] = groups.flatMap((g) =>
     g.list.map((c) => ({
       value: c.id,
@@ -304,7 +310,7 @@ export function ChannelsField({
       leading: <Icon name={icon(c)} size={16} />,
       description: said(c),
       group: g.name,
-      picked: choices.start.channelIds.includes(c.id),
+      picked: startedChannels.has(c.id),
     })),
   );
   const label = personal ? t("invites.channelsPersonal") : t("invites.channels");
@@ -440,7 +446,8 @@ export function AgentsField({
           : t("invites.agent.plan", { name: owner ?? "" });
     }
   };
-  const cargoNames = sortRoles(choices.roles.filter((r) => choices.roleIds.includes(r.id))).map((r) => r.name);
+  const cargoIds = new Set(choices.roleIds);
+  const cargoNames = sortRoles(choices.roles.filter((r) => cargoIds.has(r.id))).map((r) => r.name);
   const agentsGroup = t("invites.agents");
   const sorted = [...listed].sort(
     (a, b) => CASE_ORDER[caseOf(a)] - CASE_ORDER[caseOf(b)] || a.name.localeCompare(b.name),
@@ -488,9 +495,8 @@ export function AgentsField({
   });
   const label = t("invites.agents");
   const lineId = `${id}-line`;
-  const admin = sortRoles(
-    choices.roles.filter((r) => choices.roleIds.includes(r.id) && r.permissions.includes("administrator")),
-  )[0];
+  const cargoOf = new Set(choices.roleIds);
+  const admin = sortRoles(choices.roles.filter((r) => cargoOf.has(r.id) && r.permissions.includes("administrator")))[0];
   const notes = [
     admin ? t("invites.admin", { role: admin.name }) : null,
     opening.length ? t("invites.opens", { count: opening.length, names: joinNames(opening, t) }) : null,
@@ -558,6 +564,7 @@ export function changedChoices(choices: InviteChoices, channels: readonly Channe
 
 /** A role's mark for a row or a link: the first cargo's, or Todos' for a member. */
 export function MarkOf({ roles, ids, size }: { roles: readonly OrgRole[]; ids: readonly string[]; size: number }) {
-  const first = sortRoles(roles.filter((r) => ids.includes(r.id)))[0] ?? everyoneOf(roles);
+  const wanted = new Set(ids);
+  const first = sortRoles(roles.filter((r) => wanted.has(r.id)))[0] ?? everyoneOf(roles);
   return first ? <RoleMark color={first.color} icon={first.icon} size={size} /> : null;
 }
