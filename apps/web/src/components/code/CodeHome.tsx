@@ -38,25 +38,20 @@ export function CodeHome() {
   const dir = useDirectory(org.id);
   const navigate = useNavigate();
   const start = useCodeStart(org.id);
-  const sessions = useCodeSessions(org.id).data ?? [];
+  const sessions = useCodeSessions(org.id).data;
   const create = useCreateCodeSession(org.id);
   const agents = start.data?.agents ?? [];
-  const [agentId, setAgentId] = useState<string | null>(null);
-  const [repo, setRepo] = useState("");
+  const [last] = useState(() => readLastPick(org.id));
+  const [selectedAgentId, setAgentId] = useState<string>();
+  const [selectedRepo, setRepo] = useState<string>();
   const [text, setText] = useState("");
   // The last pick, else the first agent and its first repository.
-  useEffect(() => {
-    if (agentId || agents.length === 0) return;
-    const last = readLastPick(org.id);
-    const agent = agents.find((a) => a.agentId === last.agentId) ?? agents[0];
-    if (!agent) return;
-    setAgentId(agent.agentId);
-    setRepo(last.repo ?? agent.repos[0] ?? "");
-  }, [agents, agentId, org.id]);
-  const picked = agents.find((a) => a.agentId === agentId) ?? null;
+  const picked = agents.find((a) => a.agentId === (selectedAgentId ?? last.agentId)) ?? agents[0];
+  const agentId = picked?.agentId;
+  const repo = selectedRepo ?? last.repo ?? picked?.repos[0] ?? "";
   // The projects only on this agent's computer that my sessions used: offered beside its repositories.
   const locals = useMemo(
-    () => [...new Set(sessions.filter((s) => s.local && s.agentId === agentId).map((s) => s.repo))],
+    () => [...new Set((sessions ?? []).filter((s) => s.local && s.agentId === agentId).map((s) => s.repo))],
     [sessions, agentId],
   );
   const home = useRef<HTMLDivElement>(null);
@@ -73,7 +68,7 @@ export function CodeHome() {
   const pickAgent = (id: string) => {
     setAgentId(id);
     const agent = agents.find((a) => a.agentId === id);
-    if (agent && !repo.trim()) setRepo(agent.repos[0] ?? "");
+    setRepo(repo.trim() ? repo : (agent?.repos[0] ?? ""));
   };
   const ready = Boolean(picked && repo.trim() && text.trim()) && !create.isPending;
   const submit = (e?: FormEvent) => {
@@ -144,7 +139,7 @@ export function CodeHome() {
                 className="code-select"
                 aria-label={t("codeSessions.home.agent")}
                 placeholder={t("codeSessions.home.agent")}
-                value={agentId ?? undefined}
+                value={agentId}
                 onValueChange={pickAgent}
                 options={agents.map((a) => ({
                   value: a.agentId,

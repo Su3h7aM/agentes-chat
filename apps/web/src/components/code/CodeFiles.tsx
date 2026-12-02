@@ -1,8 +1,7 @@
 import { type CodeChangeStatus, type CodeSession, useCodeFiles } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, CommandPalette, cx, Icon, type PaletteItem } from "@agenteschat/ui";
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { type CSSProperties, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { ChangeLetter, NotReady } from "./CodeGit";
@@ -108,9 +107,7 @@ export function FilesPane({
   );
   const changedFolders = useMemo(() => foldersAbove(changed.keys()), [changed]);
   // At first the folders with changes are open: what the agent touched is in sight.
-  useEffect(() => {
-    if (list.data && open === null) setOpen(new Set(changedFolders));
-  }, [list.data, open, changedFolders]);
+  if (list.data && open === null) setOpen(changedFolders);
   // The search (the app's palette, as ⌘K): the changed files first, then any file whose path holds every word typed.
   const changedItems = useMemo(
     () => [...changed.keys()].sort(byName).map((p) => fileItem(p, t("codeSessions.files.changedGroup"), onOpen)),
@@ -188,7 +185,7 @@ export function FilesPane({
             <FolderItems
               folder={tree}
               depth={0}
-              open={open ?? new Set()}
+              open={open ?? changedFolders}
               changed={changed}
               changedFolders={changedFolders}
               onToggle={toggle}
