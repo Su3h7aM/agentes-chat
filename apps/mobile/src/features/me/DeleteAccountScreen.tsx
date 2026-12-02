@@ -128,14 +128,17 @@ export function DeleteAccountScreen() {
   const confirm = async () => {
     if (busy || !ready) return;
     setBusy(true);
-    const now = await api.account.me().catch(() => null);
-    if (now && now.user.id !== account.current) {
+    let result: Awaited<ReturnType<typeof deleteAccount>>;
+    try {
+      const now = await api.account.me().catch(() => null);
+      if (now && now.user.id !== account.current) {
+        toast({ title: t("mobile.delete.otherAccount"), icon: "x" });
+        return;
+      }
+      result = await deleteAccount(toSend?.input);
+    } finally {
       setBusy(false);
-      toast({ title: t("mobile.delete.otherAccount"), icon: "x" });
-      return;
     }
-    const result = await deleteAccount(toSend?.input);
-    setBusy(false);
     // Scheduled: the session ends and the gate shows sign-in, which comes back to the waiting screen.
     if (result.ok) {
       toast({ title: t("mobile.account.deleted", { date: formatShortDate(i18n.language, deletionDueFrom()) }) });
