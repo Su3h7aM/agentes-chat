@@ -241,10 +241,26 @@ export function Popover() {
   }, [askKeys]);
   const openAsk = () => void host.showLayer({ screen: "permissionAsk" }).catch(() => {});
 
-  // "há 2 min" stays true.
+  // "há 2 min" stays true. On Linux the hidden popover's page stays alive: no tick while it is hidden, and one at once
+  // when it shows again.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const stop = () => {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+    const sync = () => {
+      stop();
+      if (document.hidden) return;
+      setNow(Date.now());
+      timer = setInterval(() => setNow(Date.now()), 30_000);
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      stop();
+    };
   }, []);
 
   // Preferences › Updates › "Install updates by itself, at night": the update the check found installs in the
