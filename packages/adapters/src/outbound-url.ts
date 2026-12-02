@@ -8,6 +8,8 @@ export const KEY_SHAPES =
 export const SIGNED_SHAPES = /\b(AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{8,})/g;
 const WORD_START = /\b(?=\w)/g;
 const JWT_RUN = /[\w-]*/y;
+/** One sticky copy per shape: compiling it costs, and the callers pass the same two shapes every time. */
+const stickyBySource = new Map<string, RegExp>();
 
 /**
  * `text.replace(shapes, by)`, read in time, for key shapes that each start a word and of which only a JWT starts with
@@ -16,7 +18,11 @@ const JWT_RUN = /[\w-]*/y;
  * its end again from each, the square of its length on a long run of `eyJ-`.
  */
 export function replaceShapes(text: string, shapes: RegExp, by: string | ((found: string) => string)): string {
-  const at = new RegExp(shapes.source, "y");
+  let at = stickyBySource.get(shapes.source);
+  if (!at) {
+    at = new RegExp(shapes.source, "y");
+    stickyBySource.set(shapes.source, at);
+  }
   let out = "";
   let done = 0;
   let failed = 0;

@@ -70,7 +70,15 @@ export function parseFileLink(href: string, origins: readonly string[] = []): Fi
   if (!match) return null;
   const [, origin, path = "", query = ""] = match;
   if (origin && !origins.some((o) => o.replace(/\/+$/, "").toLowerCase() === origin.toLowerCase())) return null;
-  const param = (name: string) => new RegExp(`(?:^|&)${name}=([^&]*)`).exec(query)?.[1] ?? "";
+  // The query's first value per name (`param` used to compile one regex per name, per link).
+  const params = new Map<string, string>();
+  for (const pair of query.split("&")) {
+    const eq = pair.indexOf("=");
+    if (eq <= 0) continue;
+    const name = pair.slice(0, eq);
+    if (!params.has(name)) params.set(name, pair.slice(eq + 1));
+  }
+  const param = (name: string) => params.get(name) ?? "";
   const app = /^\/org\/([^/]+)\/drive\/?$/.exec(path);
   const api = /^\/api\/app\/organizations\/([^/]+)\/artifacts\/([^/]+)\/(?:file|download)\/?$/.exec(path);
   const orgId = app?.[1] ?? api?.[1] ?? "";

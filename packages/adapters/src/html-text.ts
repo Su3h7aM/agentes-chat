@@ -203,6 +203,7 @@ export function decodeEntities(text: string): string {
 
 const BLOCK_TAGS =
   "address|article|aside|blockquote|center|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|tbody|thead|tfoot|tr|ul";
+const BLOCK_TAG_RUN = new RegExp(`</?(${BLOCK_TAGS})\\b[^>]*>`, "gi");
 
 const VOID_TAGS = new Set([
   "area",
@@ -553,7 +554,7 @@ export function htmlToText(html: string): string {
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<li\b[^>]*>/gi, "\n- ")
       .replace(/<\/(td|th)\s*>/gi, "\t")
-      .replace(new RegExp(`</?(${BLOCK_TAGS})\\b[^>]*>`, "gi"), "\n")
+      .replace(BLOCK_TAG_RUN, "\n")
       .replace(/<\/li\s*>/gi, ""),
   );
   text = decodeEntities(text).replace(/ /g, " ");
