@@ -10,6 +10,7 @@ import {
   type PortraitKind,
 } from "../computer/portrait.js";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { Icon, type IconName } from "../icons/Icon";
 
 export type { ComputerKind, ComputerState, PhoneKind, PortraitKind };
@@ -36,7 +37,7 @@ export interface ComputerPortraitProps {
 export function ComputerPortrait({ kind, state, size = 48, label, className }: ComputerPortraitProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef({ kind, state });
-  look.current = { kind, state };
+  useLatest(look, { kind, state });
   const live = useRef<LiveComputer | null>(null);
   useLayoutEffect(() => {
     const el = canvas.current;

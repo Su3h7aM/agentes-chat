@@ -4,6 +4,7 @@ import { cx } from "../cx";
 import { focusHeld } from "../device";
 import { EDGE_ROOM, pullToFit } from "../floating";
 import type { HoverCard } from "../hooks/useHoverCard";
+import { useLatest } from "../hooks/useLatest";
 
 /** Contents that opened without taking the focus: closing gives none back. */
 const keptFocus = new WeakSet<EventTarget>();
@@ -62,7 +63,7 @@ export function Popover({
   const watch = useRef<ResizeObserver | null>(null);
   // The hover card's ref rides on this stable one: a ref that changed each render would rerun `fit` and reset the pull.
   const hoverRef = useRef(hover?.content.ref);
-  hoverRef.current = hover?.content.ref;
+  useLatest(hoverRef, hover?.content.ref);
   const fit = useCallback((el: HTMLDivElement | null) => {
     hoverRef.current?.(el);
     watch.current?.disconnect();

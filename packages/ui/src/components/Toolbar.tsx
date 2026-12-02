@@ -148,9 +148,11 @@ export function Toolbar({
     const el = bar.current;
     if (!searched || !el || typeof ResizeObserver === "undefined") return;
     const watched = new WeakSet<Element>();
+    const watch = new ResizeObserver(() => measure());
     // Measured with one row each time the toolbar or a part changes width (the window, a filter that got a value),
     // watching the parts that came since (filters that appeared once their data loaded).
-    const measure = () => {
+    function measure() {
+      if (!el) return;
       for (const part of [el, ...el.querySelectorAll(":scope > *, :scope > * > *")]) {
         if (watched.has(part)) continue;
         watched.add(part);
@@ -158,8 +160,7 @@ export function Toolbar({
       }
       el.removeAttribute("data-stack");
       if (!fitsOneRow(el)) el.setAttribute("data-stack", topRowFits(el) ? "" : "split");
-    };
-    const watch = new ResizeObserver(measure);
+    }
     measure();
     return () => {
       watch.disconnect();

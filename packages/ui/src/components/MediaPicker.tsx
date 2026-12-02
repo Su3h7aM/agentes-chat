@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { StickerMood } from "../agent/stickers";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { masonryColumns, stickerMoodsFor } from "../media-grid";
 import type { AgentAppearance } from "./AgentLook";
 import { AgentSticker } from "./AgentSticker";
@@ -146,7 +147,7 @@ export function GifPicker({
   const typed = query.trim() !== "";
   // Read by the observer and the scroll: the latest, without observing again on each render.
   const more = useRef({ hasMore, loadingMore, onLoadMore });
-  more.current = { hasMore, loadingMore, onLoadMore };
+  useLatest(more, { hasMore, loadingMore, onLoadMore });
   const loadMore = () => {
     const m = more.current;
     if (m.hasMore && !m.loadingMore) m.onLoadMore();

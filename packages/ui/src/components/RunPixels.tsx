@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { AGENT_GRADIENTS, bodyTones, gradientOf, mixHex, spriteGrid } from "../agent/engine.js";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { PAINT_ATTRS } from "../theme";
 import type { AgentColor, AgentEyes } from "./AgentLook";
 import { Tip } from "./Tip";
@@ -112,7 +113,7 @@ export function useCanvas(
 ) {
   const ref = useRef<HTMLCanvasElement>(null);
   const fn = useRef(draw);
-  fn.current = draw;
+  useLatest(fn, draw);
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext?.("2d");

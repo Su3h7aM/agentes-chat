@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 
 export interface InlineNameProps
   extends Omit<
@@ -33,7 +34,7 @@ export function InlineName({ value, onSave, onDone, fit, className, maxLength = 
   const settled = useRef(false);
   const pending = useRef(false);
   const latest = useRef({ draft, value, onSave, onDone });
-  latest.current = { draft, value, onSave, onDone };
+  useLatest(latest, { draft, value, onSave, onDone });
 
   const finish = async (save: boolean) => {
     if (settled.current || pending.current) return;
@@ -55,7 +56,7 @@ export function InlineName({ value, onSave, onDone, fit, className, maxLength = 
     }
   };
   const finishRef = useRef(finish);
-  finishRef.current = finish;
+  useLatest(finishRef, finish);
 
   useEffect(() => {
     const el = field.current;

@@ -1,5 +1,5 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type MouseEvent, type ReactNode, useRef } from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { Button } from "./Button";
@@ -102,14 +102,13 @@ export function DetailsDialog({
   unsaved = false,
 }: DetailsDialogProps) {
   // Controlled: no Radix Trigger to return focus to, so remember it.
-  const wasOpen = useRef(false);
   const returnTo = useRef<HTMLElement | null>(null);
   const openedAt = useRef(0);
-  if (open && !wasOpen.current && typeof document !== "undefined") {
+  useLayoutEffect(() => {
+    if (!open) return;
     returnTo.current = document.activeElement as HTMLElement | null;
     openedAt.current = Date.now();
-  }
-  wasOpen.current = open;
+  }, [open]);
   // Opened by a click, the second press of a double click lands on the details: on the scrim it would close them at
   // once, inside it would press whatever is under it. It presses nothing, and the double click opens the item itself
   // (`page`), as in a file manager.
