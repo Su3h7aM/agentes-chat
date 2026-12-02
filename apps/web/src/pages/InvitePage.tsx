@@ -1138,8 +1138,8 @@ function CodeField({
   const input = useRef<HTMLInputElement>(null);
   const resendAt = codes.sent?.to === address ? codes.sent.resendAt : 0;
   // A repaint every second while the countdown runs; the time itself is read below.
-  useNow((now) => (now < resendAt ? 1000 : false));
-  const left = Math.max(0, resendAt - Date.now());
+  const now = useNow((at) => (at < resendAt ? 1000 : false));
+  const left = Math.max(0, resendAt - now);
   const mail = webmailOf(address);
 
   const check = async (typed: string) => {

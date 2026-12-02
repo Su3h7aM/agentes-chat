@@ -29,6 +29,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { PlanModels } from "@/components/PlanModels";
+import { useNow } from "@/hooks/useNow";
 
 /*
  * The pieces of "Quem pensa" (ADR 0032 §5, addendum 2026-11-10), drawn like the rest of the dialogs under the sky: no
@@ -43,7 +44,7 @@ import { PlanModels } from "@/components/PlanModels";
 export function PlanWindows({ usage, provider }: { usage: PlanUsage; provider?: string | null }) {
   const { t, i18n } = useTranslation();
   const text = planMeterText(t, i18n.language);
-  const now = Date.now();
+  const now = useNow(60_000);
   const rows = planWindows(usage, now);
   const line = planLine(usage, text, now);
   const models = <PlanModels usage={usage} provider={provider ?? null} />;

@@ -106,6 +106,7 @@ import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/Widg
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
+import { useNow } from "@/hooks/useNow";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import {
@@ -901,6 +902,7 @@ function InboxRead({
   onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow(60_000);
   const first = n.actors[0];
   const name = nameOf(t, dir, first);
   const agent = first?.type === "agent" ? dir.anyAgent(first.id) : undefined;
@@ -932,7 +934,7 @@ function InboxRead({
   } else if (n.kind === "agent_question") {
     const title = l.title ?? l.text ?? "";
     const suggestions = l.suggestions ?? [];
-    const waitedMs = Date.now() - new Date(n.createdAt).getTime();
+    const waitedMs = now - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
     body = (
       <RequestCard
