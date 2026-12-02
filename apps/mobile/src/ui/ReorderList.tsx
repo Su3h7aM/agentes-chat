@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -83,31 +83,39 @@ export function ReorderList<T>({
   renderItem: (item: T, index: number) => ReactNode;
 }) {
   const { colors } = useTheme();
-  const drag: Drag = {
-    from: useSharedValue(-1),
-    to: useSharedValue(-1),
-    dy: useSharedValue(0),
-    heights: useSharedValue<number[]>([]),
-  };
+  const from = useSharedValue(-1);
+  const to = useSharedValue(-1);
+  const dy = useSharedValue(0);
+  const heights = useSharedValue<number[]>([]);
+  const drag: Drag = { from, to, dy, heights };
   // A new order is drawn where the rows now are: nothing stays shifted from the drag that made it.
   const order = items.map(keyOf).join("\n");
   const shown = useRef(order);
+  const fallback = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reset = useCallback(() => {
+    from.set(-1);
+    to.set(-1);
+    dy.set(0);
+  }, [from, to, dy]);
   useLayoutEffect(() => {
+    if (shown.current === order) return;
     shown.current = order;
-  }, [order]);
-  const reset = () => {
-    drag.from.set(-1);
-    drag.to.set(-1);
-    drag.dy.set(0);
-  };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on a new order only
-  useEffect(reset, [order]);
+    reset();
+  }, [order, reset]);
+  useEffect(
+    () => () => {
+      if (fallback.current) clearTimeout(fallback.current);
+    },
+    [],
+  );
   const move = (from: number, to: number) => {
     if (from === to) return reset();
     const before = order;
     onMove(from, to);
     // A drop the caller didn't take (the order stays): the row goes back to its place.
-    setTimeout(() => {
+    if (fallback.current) clearTimeout(fallback.current);
+    fallback.current = setTimeout(() => {
+      fallback.current = null;
       if (shown.current === before) reset();
     }, 300);
   };

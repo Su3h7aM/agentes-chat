@@ -344,6 +344,7 @@ export function ChatDock({
         ) : member ? (
           <Animated.View style={capsuleRest}>
             <ChatComposer
+              key={threadId ? `${channelId}:${threadId}` : channelId}
               placeholder={placeholder}
               compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}
               onSend={sendFromField}
