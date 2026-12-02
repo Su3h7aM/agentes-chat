@@ -27,6 +27,7 @@ import { arrowLine } from "./edit-math";
 export const CLIP_TYPE = "application/x-agentes-canvas";
 /** Where the same data hides in the HTML copy (browsers that drop custom types keep the HTML). */
 const HTML_ATTR = "data-agentes-canvas";
+const HTML_PAYLOAD = new RegExp(`${HTML_ATTR}="([A-Za-z0-9+/=]+)"`);
 
 export interface ClipShape extends ShapeView {
   /** An arrow's ends where they were, for an end whose shape wasn't copied. */
@@ -117,7 +118,7 @@ export function readClip(data: { json?: string | null; html?: string | null }): 
     const clip = parse(data.json);
     if (clip) return clip;
   }
-  const match = data.html ? new RegExp(`${HTML_ATTR}="([A-Za-z0-9+/=]+)"`).exec(data.html) : null;
+  const match = data.html ? HTML_PAYLOAD.exec(data.html) : null;
   if (match?.[1]) {
     try {
       return parse(fromBase64Text(match[1]));

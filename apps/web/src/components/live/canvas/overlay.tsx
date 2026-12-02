@@ -1,6 +1,6 @@
 import type { Peer } from "@agenteschat/live/awareness";
 import { type Box, type Guide, type Point, rectsIntersect, type ShapeView } from "@agenteschat/live/canvas";
-import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PeerCursors } from "../PeerCursor";
 import { type PeerLook, PeerTag, usePeerLooks } from "../peers";
@@ -309,7 +309,6 @@ function InlineInput({
   style: CSSProperties;
   onDone(value: string | null): void;
 }) {
-  const [text, setText] = useState(value);
   const ended = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -323,7 +322,7 @@ function InlineInput({
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) end(text);
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) end(e.currentTarget.value);
     else if (e.key === "Escape") end(null);
   };
   return (
@@ -332,11 +331,10 @@ function InlineInput({
       className={`ac-input ${className}`}
       style={style}
       aria-label={label}
-      value={text}
+      defaultValue={value}
       maxLength={200}
-      onChange={(e) => setText(e.target.value)}
       onKeyDown={onKeyDown}
-      onBlur={() => end(text)}
+      onBlur={(e) => end(e.currentTarget.value)}
       onPointerDown={(e) => e.stopPropagation()}
     />
   );
