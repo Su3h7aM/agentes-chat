@@ -1,8 +1,10 @@
 import { useWikiAction, useWikiTree } from "@agenteschat/client";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Locked, SearchField } from "@agenteschat/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { afterwards } from "@/components/busy";
 import { useOrg } from "@/components/org-context";
+import { useWhenChanged } from "@/components/when-changed";
 import { useToast } from "@/lib/toast";
 
 export type WikiSource = { kind: "message"; channelId: string; messageId: string };
@@ -41,9 +43,7 @@ export function SaveToWikiDialog({
   const action = useWikiAction(org.id);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (open) setQ("");
-  }, [open]);
+  useWhenChanged(open, false, (now) => now && setQ(""));
   const query = q.trim();
   const pages = (tree.data ?? []).filter((p) => !query || p.title.toLowerCase().includes(query.toLowerCase()));
   const exact = (tree.data ?? []).some((p) => p.title.toLowerCase() === query.toLowerCase());
@@ -91,17 +91,18 @@ export function SaveToWikiDialog({
               <button
                 type="button"
                 className="save-wiki__page save-wiki__page--new"
-                onClick={async () => {
+                onClick={() => {
                   setBusy(true);
-                  try {
-                    const page = await action.mutateAsync({
-                      type: "create",
-                      input: { title: query, body: `# ${query}\n\n` },
-                    });
-                    appendTo(page.slug, page.title);
-                  } finally {
-                    setBusy(false);
-                  }
+                  return afterwards(
+                    async () => {
+                      const page = await action.mutateAsync({
+                        type: "create",
+                        input: { title: query, body: `# ${query}\n\n` },
+                      });
+                      appendTo(page.slug, page.title);
+                    },
+                    () => setBusy(false),
+                  );
                 }}
               >
                 <Icon name="plus" size={14} />
