@@ -49,30 +49,22 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
   const [hot, setHot] = useState<number | null>(null);
   const [working, setWorking] = useState<number | null>(null);
   // The wake starts in the same render as the choice, so each z keeps its delay.
-  const [seen, setSeen] = useState(chosen);
-  if (seen !== chosen) {
-    setSeen(chosen);
-    setWaking(chosen && !prefersReducedMotion());
+  const [scene, setScene] = useState({ chosen, kind, wake: false });
+  if (scene.chosen !== chosen || scene.kind !== kind) {
+    const wake = chosen && !scene.chosen && !prefersReducedMotion();
+    setScene({ chosen, kind, wake });
+    setWoken(new Set(chosen && !wake ? order : []));
+    setWaking(wake);
+    setWorking(null);
   }
   const hotNow = useRef(hot);
   useLayoutEffect(() => {
     hotNow.current = hot;
   }, [hot]);
-  const was = useRef(chosen);
   useEffect(() => {
-    const before = was.current;
-    was.current = chosen;
-    if (!chosen) {
-      setWoken(new Set());
-      setWaking(false);
-      setWorking(null);
-      return;
-    }
-    const still = prefersReducedMotion();
-    if (before || still) setWoken(new Set(order));
-    if (still) return;
+    if (!chosen || prefersReducedMotion()) return;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    if (!before) {
+    if (scene.wake) {
       order.forEach((agent, n) => {
         timers.push(
           setTimeout(() => {
@@ -92,7 +84,7 @@ export function usePurposeLife(kind: PurposeKind, chosen: boolean): PurposeLife 
       for (const t of timers) clearTimeout(t);
       clearInterval(loop);
     };
-  }, [chosen, kind, order]);
+  }, [chosen, kind, order, scene.wake]);
   const point = useCallback(
     (agent: number | null) => {
       setHot(agent);

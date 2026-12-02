@@ -10,7 +10,7 @@ import {
 } from "@agenteschat/client/lib/push-offer";
 import { Button, Icon } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -63,7 +63,8 @@ export function useBrowserNotices() {
     if (busy || !publicKey) return;
     setBusy(true);
     // The person chose here: the dialog never asks again in this browser.
-    storage.set(STORAGE_KEYS.pushOffers, String(MAX_PUSH_OFFERS));
+    setPushOffers(MAX_PUSH_OFFERS);
+    announcePushOfferChange();
     // Straight from the click: the browser shows its permission prompt only during the person's gesture.
     const run = on ? enableWebPush(api, publicKey, i18n.language) : disableWebPush(api);
     run
@@ -132,6 +133,48 @@ const promptState = (): PushPermissionLike => {
 
 /** The message the ask shows under, kept for the tab until it is answered: it counts as an offer once, when shown. */
 const SHOWN_AT = `${STORAGE_KEYS.pushOffers}.at`;
+const pushOfferListeners = new Set<() => void>();
+
+function announcePushOfferChange() {
+  for (const listener of pushOfferListeners) listener();
+}
+const transientPushOffers = new WeakMap<Document, { at: string | null; count: number }>();
+
+function pushOfferFallback() {
+  let state = transientPushOffers.get(document);
+  if (!state) {
+    state = { at: null, count: 0 };
+    transientPushOffers.set(document, state);
+  }
+  return state;
+}
+
+const getShownAt = () => sessionStore.get(SHOWN_AT) ?? transientPushOffers.get(document)?.at ?? null;
+const getPushOffers = () =>
+  pushOffersFrom(storage.get(STORAGE_KEYS.pushOffers) ?? String(transientPushOffers.get(document)?.count ?? 0), false);
+
+function setPushOffers(count: number) {
+  storage.set(STORAGE_KEYS.pushOffers, String(count));
+  pushOfferFallback().count = storage.get(STORAGE_KEYS.pushOffers) === String(count) ? 0 : count;
+}
+
+function subscribePushOffers(onChange: () => void) {
+  pushOfferListeners.add(onChange);
+  const sync = (event: StorageEvent) => {
+    if (event.key === null || event.key === SHOWN_AT || event.key === STORAGE_KEYS.pushOffers) onChange();
+  };
+  window.addEventListener("storage", sync);
+  return () => {
+    pushOfferListeners.delete(onChange);
+    window.removeEventListener("storage", sync);
+  };
+}
+
+function closePushOffer() {
+  sessionStore.remove(SHOWN_AT);
+  pushOfferFallback().at = null;
+  announcePushOfferChange();
+}
 
 /**
  * Where our notifications ask shows in this conversation (ADR 0071, `pushAskAt`), under the message it follows: the
@@ -144,11 +187,11 @@ export function usePushAsk(messages: readonly Message[] | undefined) {
   const publicKey = useWebPushKey(here).data;
   const held = billingHoldOf(org.standing) !== null;
   const approvals = useApprovals(org.id).data;
-  const [offers, setOffers] = useState(() => pushOffersFrom(storage.get(STORAGE_KEYS.pushOffers), false));
-  const [shownAt, setShownAt] = useState(() => sessionStore.get(SHOWN_AT));
+  const offers = useSyncExternalStore(subscribePushOffers, getPushOffers, () => 0);
+  const shownAt = useSyncExternalStore(subscribePushOffers, getShownAt, () => null);
   const pending = new Set((approvals ?? []).filter((a) => a.status === "pending").map((a) => a.id));
   const found =
-    here && publicKey && messages
+    !shownAt && here && publicKey && messages
       ? pushAskAt(messages, me.user.id, {
           held,
           offers,
@@ -159,19 +202,15 @@ export function usePushAsk(messages: readonly Message[] | undefined) {
       : null;
   const next = found?.messageId ?? null;
   useEffect(() => {
-    if (!next || sessionStore.get(SHOWN_AT)) return;
+    if (!next || getShownAt() || offers !== getPushOffers()) return;
     sessionStore.set(SHOWN_AT, next);
-    setShownAt(next);
-    storage.set(STORAGE_KEYS.pushOffers, String(offers + 1));
-    setOffers(offers + 1);
+    pushOfferFallback().at = sessionStore.get(SHOWN_AT) === next ? null : next;
+    setPushOffers(offers + 1);
+    announcePushOfferChange();
   }, [next, offers]);
-  const close = useCallback(() => {
-    sessionStore.remove(SHOWN_AT);
-    setShownAt(null);
-  }, []);
   const messageId = shownAt && messages?.some((m) => m.id === shownAt) ? shownAt : null;
   // Read by every message row (memoized): it changes only when the message it shows under does.
-  return useMemo(() => ({ messageId, close }), [messageId, close]);
+  return useMemo(() => ({ messageId, close: closePushOffer }), [messageId]);
 }
 
 /** The conversation's ask (`usePushAsk`), for its message rows. */

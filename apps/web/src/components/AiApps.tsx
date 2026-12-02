@@ -384,15 +384,13 @@ export function ConnectAppDialog({
   const list = useApps(org.id, false, watching ? POLL_MS : false);
   const connected = client ? newlyConnected(list.data, known, since) : null;
   const [timedOut, setTimedOut] = useState(false);
+  const shouldWatch = client !== null && !connected && !timedOut;
+  if (watching !== shouldWatch) setWatching(shouldWatch);
   useEffect(() => {
-    if (!client || connected || timedOut) {
-      setWatching(false);
-      return;
-    }
-    setWatching(true);
+    if (!shouldWatch) return;
     const timer = setTimeout(() => setTimedOut(true), WATCH_MS);
     return () => clearTimeout(timer);
-  }, [client, connected, timedOut]);
+  }, [shouldWatch]);
   const picked = APP_CLIENTS.find((c) => c.id === client);
   const nameOf = (c: AppClient) => c.name ?? t("apps.dialog.client.other");
   return (

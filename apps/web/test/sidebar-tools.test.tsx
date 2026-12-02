@@ -359,7 +359,6 @@ describe("the tools on top", () => {
       [...nav().querySelectorAll(".sidebar__col > a.sidebar__tile:not(.sidebar__settings)")].find(
         (a) => a.getAttribute("aria-label")?.split(",")[0] === name,
       ) as HTMLElement;
-    const dataTransfer = { setData: () => {}, getData: () => "", effectAllowed: "", dropEffect: "" };
 
     test("the server's order: the same list on every device", async () => {
       await go(
@@ -404,6 +403,16 @@ describe("the tools on top", () => {
 
     test("a tool dragged onto another goes before or after it, and saves it", async () => {
       const state = await go();
+      const data = new Map<string, string>();
+      const dataTransfer = {
+        setData: (type: string, value: string) => data.set(type, value),
+        getData: (type: string) => data.get(type) ?? "",
+        get types() {
+          return [...data.keys()];
+        },
+        effectAllowed: "",
+        dropEffect: "",
+      };
       await act(async () => fireEvent.dragStart(tool("Drive"), { dataTransfer }));
       const over = createEvent.dragOver(tool("Tarefas"), { dataTransfer });
       // happy-dom's DragEvent is a plain Event: no clientY from the init (a 0-tall box: 0 is its top half).

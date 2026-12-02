@@ -35,6 +35,7 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -103,14 +104,11 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
   const { t } = useTranslation();
   const { org } = useOrg();
   const { order, put } = useToolOrder(org.id, isPersonal(org));
-  const [dragging, setDragging] = useState<SidebarItem | null>(null);
+  const dragType = `${TOOL_DRAG}-${useId().toLowerCase()}`;
   const [mark, setMark] = useState<{ id: SidebarItem; where: "before" | "after" } | null>(null);
   const wanted = new Set(items);
   const shown = order.filter((id) => wanted.has(id));
-  const end = () => {
-    setDragging(null);
-    setMark(null);
-  };
+  const end = () => setMark(null);
   return shown.map((id) => {
     const link = row(id) as ReactElement<{ children?: ReactNode }>;
     return cloneElement(link as ReactElement<Record<string, unknown>>, {
@@ -137,13 +135,13 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         put(moveShownTool(order, shown, id, step), e.currentTarget);
       },
       onDragStart: (e: DragEvent) => {
-        setDragging(id);
         e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData(TOOL_DRAG, id);
+        e.dataTransfer.setData(dragType, id);
+        e.dataTransfer.setData(`${dragType}-${id.toLowerCase()}`, "");
       },
       onDragOver: (e: DragEvent) => {
-        const from = dragging;
-        if (!from || from === id) return;
+        const { types } = e.dataTransfer;
+        if (!types.includes(dragType) || types.includes(`${dragType}-${id.toLowerCase()}`)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         const r = e.currentTarget.getBoundingClientRect();
@@ -151,7 +149,8 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         if (mark?.id !== id || mark.where !== where) setMark({ id, where });
       },
       onDrop: (e: DragEvent) => {
-        const from = dragging;
+        const dragged = e.dataTransfer.getData(dragType);
+        const from = shown.find((tool) => tool === dragged);
         const m = mark;
         end();
         if (!from || !m) return;

@@ -89,14 +89,14 @@ function KeptAnswer({ message, kept, children }: { message: Message; kept: boole
   const ready = useAiStatus(org.id).data?.any === true;
   const starts = kept && ready && connect !== null && message.author.id === me.user.id;
   const answer = connect?.answered[message.id];
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `connect` changes with each answer; once per message here
+  const requestAnswer = connect?.answer;
   useEffect(() => {
     if (!starts) return;
     const key = `${STORAGE_KEYS.noAiOpened}.answer.${message.id}`;
     if (sessionStore.get(key)) return;
     sessionStore.set(key, "1");
-    void connect?.answer(message.id);
-  }, [starts, message.id]);
+    void requestAnswer?.(message.id);
+  }, [starts, requestAnswer, message.id]);
   if (!starts) return children;
   return (
     <span className="ac-receipt__words">
