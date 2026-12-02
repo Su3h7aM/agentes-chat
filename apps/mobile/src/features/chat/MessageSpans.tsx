@@ -375,6 +375,7 @@ export function Table({
     [c.line, cell, header],
   );
   const renderRow = useCallback(({ item, index }: { item: Inline[][]; index: number }) => row(item, index), [row]);
+  const footer = useMemo(() => (full && bottom > 0 ? <View style={{ height: bottom }} /> : undefined), [full, bottom]);
   const fadeOut = scrolls ? (
     <Animated.View pointerEvents="none" style={[styles.fade, fade]}>
       <LinearGradient
@@ -455,7 +456,7 @@ export function Table({
                 keyExtractor={(_, j) => String(j)}
                 renderItem={renderRow}
                 extraData={fitted.widths}
-                contentContainerStyle={{ paddingBottom: bottom }}
+                ListFooterComponent={footer}
                 style={styles.fill}
               />
             </View>,
