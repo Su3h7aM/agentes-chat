@@ -102,6 +102,25 @@ const ImportAgentsDialog = lazy(() =>
   import("@/components/new-agent/ImportAgentsDialog").then((m) => ({ default: m.ImportAgentsDialog })),
 );
 
+type Rail = ReturnType<typeof railState>;
+
+/** Whether two reads of the rail say the same, so that keeping the last one never loops on a fresh object. */
+function sameRail(a: Rail | null, b: Rail): boolean {
+  return (
+    a !== null &&
+    a.at === b.at &&
+    a.step === b.step &&
+    a.reached === b.reached &&
+    a.waitsForPlan === b.waitsForPlan &&
+    a.hasPlanStep === b.hasPlanStep &&
+    a.planLater === b.planLater &&
+    a.thinks === b.thinks &&
+    a.aiLater === b.aiLater &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((s, i) => s === b.steps[i])
+  );
+}
+
 /**
  * The onboarding (ADR 0162, amended by ADR 0264's addendum of 2026-11-27): one box on the page's sky, one step at a
  * time, read from the workspace's own data so a workspace left at any step resumes there. What the workspace is for
@@ -161,16 +180,13 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
   const unfinished = me.data?.organizations.find(settingUp);
   // Finished and on its way into the workspace, the data no longer says a step (`onboarding` is gone): the workspace
   // and its last step stay until it opens.
-  const leaving = useRef(false);
-  const lastTarget = useRef<{ orgId: string; generalChannelId: string } | null>(null);
+  const [leavingTarget, setLeavingTarget] = useState<{ orgId: string; generalChannelId: string } | null>(null);
+  const leaving = leavingTarget !== null;
   const target =
     created ??
     (unfinished?.onboarding
       ? { orgId: unfinished.id, generalChannelId: unfinished.onboarding.generalChannelId }
-      : leaving.current
-        ? lastTarget.current
-        : null);
-  lastTarget.current = target;
+      : leavingTarget);
   const orgId = target?.orgId ?? null;
   const mine = me.data?.organizations.find((o) => o.id === orgId);
   // Asked again whenever the tab comes back, as `me` is: a step answered meanwhile in another tab or on the phone moves
@@ -260,18 +276,15 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
   // Everything else answered, the AI decides between its step and the photo: while that read is on its way, the step on
   // screen stays, never a splash between it and the next one.
   const deciding = lodi !== undefined && thinks === undefined && !status.isError && rail.at !== "area";
-  const lastRail = useRef<typeof rail | null>(null);
-  const frozen = deciding || leaving.current ? lastRail.current : null;
+  const [lastRail, setLastRail] = useState<typeof rail | null>(null);
+  const frozen = deciding || leaving ? lastRail : null;
   const { steps, step, hasPlanStep } = frozen ?? rail;
-  useEffect(() => {
-    if (!loaded || deciding || leaving.current) return;
-    lastRail.current = rail;
-  });
-  useEffect(() => setPolling(step === "ai"), [step]);
+  // The rail as of the last render that was free to move: what stays on screen while the AI decides or the page leaves.
+  if (loaded && !deciding && !leaving && !sameRail(lastRail, rail)) setLastRail(rail);
+  // The AI step is read again while it is on screen.
+  if (polling !== (step === "ai")) setPolling(step === "ai");
   // Off the work step, "Other" starts over.
-  useEffect(() => {
-    if (step !== "area") setCustom(false);
-  }, [step]);
+  if (step !== "area" && custom) setCustom(false);
   const asking = orgId === null;
   // Read from the first step, so the plan step has it when it opens.
   const plans = usePlanOffer(i18n.language, { alone: personalNow });
@@ -371,7 +384,7 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
     // hand's DM, whose card leads with the plan.
     mutationFn: async (how: "done" | "skipped") => {
       if (!target) return;
-      leaving.current = true;
+      setLeavingTarget(target);
       const done = await finishOnboarding(api, target.orgId);
       sessionStore.remove(STORAGE_KEYS.confirmationSent);
       // The answer that finished it says who the person is now: it opens without asking the server again.
@@ -391,7 +404,7 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
         });
     },
     onError: (e) => {
-      leaving.current = false;
+      setLeavingTarget(null);
       toast.show(errorText(t, e), "error");
     },
   });
