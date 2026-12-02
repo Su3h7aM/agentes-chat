@@ -237,25 +237,26 @@ async function naturalSize(file: File): Promise<{ w: number; h: number }> {
   } catch {
     // Some types (an animated GIF in some browsers) only read through an <img>.
   }
-  return new Promise((resolve) => {
-    if (typeof URL.createObjectURL !== "function") return resolve({ w: 512, h: 512 });
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    const done = (size: { w: number; h: number }) => {
-      URL.revokeObjectURL(url);
-      resolve(size);
-    };
-    const timer = setTimeout(() => done({ w: 512, h: 512 }), 3000);
-    img.onload = () => {
-      clearTimeout(timer);
-      done(img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : { w: 512, h: 512 });
-    };
-    img.onerror = () => {
-      clearTimeout(timer);
-      done({ w: 512, h: 512 });
-    };
-    img.src = url;
-  });
+  const fallback = { w: 512, h: 512 };
+  if (typeof URL.createObjectURL !== "function") return fallback;
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve) => {
+      const img = new Image();
+      const done = (size: { w: number; h: number }) => {
+        clearTimeout(timer);
+        img.onload = null;
+        img.onerror = null;
+        resolve(size);
+      };
+      const timer = setTimeout(() => done(fallback), 3000);
+      img.onload = () => done(img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : fallback);
+      img.onerror = () => done(fallback);
+      img.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** A file name from a prompt ("Uma raposa na neve" → "uma-raposa-na-neve.png"). */
@@ -357,7 +358,18 @@ function CanvasEditor({
   /** The double click that opened a text box: its caret goes there. */
   const editAt = useRef<{ id: string; x: number; y: number } | null>(null);
 
+  const [selectionReveal, setSelectionReveal] = useState<number | null>(null);
+  const revealIds = useMemo(
+    () => (revealPart?.selection.shapes ?? []).filter((id) => byId.has(id)),
+    [revealPart, byId],
+  );
+  if (revealPart && selectionReveal !== revealPart.key && (revealIds.length || revealPart.selection.point)) {
+    setSelectionReveal(revealPart.key);
+    if (revealIds.length) setSelected(revealIds);
+  }
+
   const sel = useMemo(() => selected.filter((id) => byId.has(id)), [selected, byId]);
+  const selectedIds = useMemo(() => new Set(sel), [sel]);
   const selShapes = useMemo(() => sel.map((id) => byId.get(id) as ShapeView), [sel, byId]);
 
   // ── Camera ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -586,8 +598,7 @@ function CanvasEditor({
   const followView = followed?.state.view;
   const followSel = followed?.state.sel?.canvas?.join(",");
   const followCursor = followed?.state.cursor;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the followed peer's view, choice and pointer move it.
-  useEffect(() => {
+  const moveToFollowed = useEffectEvent(() => {
     if (!followed) return;
     const s = stageRef.current;
     let target: Camera | null = null;
@@ -598,6 +609,10 @@ function CanvasEditor({
       else if (followCursor?.space === "canvas") target = centerOn(followCursor, s, camRef.current.z);
     }
     if (target) glideTo(target, { ms: 220 });
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only these changes to the peer should move the camera.
+  useEffect(() => {
+    moveToFollowed();
   }, [
     followed?.clientId,
     followView?.x,
@@ -605,6 +620,7 @@ function CanvasEditor({
     followView?.w,
     followView?.h,
     followSel,
+    followCursor?.space,
     followCursor?.x,
     followCursor?.y,
   ]);
@@ -641,20 +657,18 @@ function CanvasEditor({
   const revealed = useRef<number | null>(null);
   useEffect(() => {
     if (!revealPart || revealed.current === revealPart.key) return;
-    const { shapes, point } = revealPart.selection;
-    const ids = (shapes ?? []).filter((id) => byId.has(id));
+    const { point } = revealPart.selection;
     const stage = stageRef.current;
     const room = { w: stage.w, h: Math.max(1, stage.h - DOCK_ROOM) };
-    if (ids.length) {
+    if (revealIds.length) {
       revealed.current = revealPart.key;
-      setSelected(ids);
-      const bounds = boundsOf(ids, byId);
+      const bounds = boundsOf(revealIds, byId);
       if (bounds) glideTo(fitCamera(bounds, room, FIT_PADDING, Math.max(1, camRef.current.z)));
     } else if (point) {
       revealed.current = revealPart.key;
       glideTo(centerOn(point, room, camRef.current.z));
     }
-  }, [revealPart, byId, glideTo]);
+  }, [revealPart, revealIds, byId, glideTo]);
 
   // ── Edits ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1270,7 +1284,7 @@ function CanvasEditor({
       if (!e.shiftKey) setSelected([]);
       return;
     }
-    const wasSelected = sel.includes(hit.id);
+    const wasSelected = selectedIds.has(hit.id);
     const frameRoom = hit.part === "frameInside" && !wasSelected;
     // A press picks the shape's whole group (ADR 0220 §3); a double click goes inside it.
     const pick = (() => {
@@ -1282,8 +1296,7 @@ function CanvasEditor({
       return members.includes(hit.id) ? [hit.id, ...members.filter((m) => m !== hit.id)] : [hit.id];
     })();
     if (!wasSelected && !frameRoom) {
-      const already = new Set(sel);
-      setSelected(e.shiftKey ? [...sel, ...pick.filter((p) => !already.has(p))] : pick);
+      setSelected(e.shiftKey ? [...sel, ...pick.filter((p) => !selectedIds.has(p))] : pick);
     }
     gesture.current = {
       kind: "press",
@@ -1338,7 +1351,9 @@ function CanvasEditor({
           onPointerMove(e);
           return;
         }
-        let ids = topLevelOf(sel.includes(g.hit.id) ? sel : g.pick, now.list).filter((id) => !now.byId.get(id)?.locked);
+        let ids = topLevelOf(selectedIds.has(g.hit.id) ? sel : g.pick, now.list).filter(
+          (id) => !now.byId.get(id)?.locked,
+        );
         if (!ids.length) {
           gesture.current = null;
           return;
