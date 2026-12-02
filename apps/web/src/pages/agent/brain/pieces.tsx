@@ -52,12 +52,12 @@ export function PlanWindows({ usage, provider }: { usage: PlanUsage; provider?: 
   return (
     <>
       <div className="bd-wins">
-        {rows.map((w, i) => {
+        {rows.map((w) => {
           const name = text.window(w);
           const renews = w.resetsAt && Date.parse(w.resetsAt) > now && !w.stale ? text.resets(w.resetsAt) : null;
           return (
             <div
-              key={`${w.kind}:${w.label ?? i}`}
+              key={`${w.kind}:${w.label ?? ""}`}
               className="bd-win"
               data-level={w.stale ? "ok" : planLevel(w.used)}
               data-stale={w.stale || undefined}
