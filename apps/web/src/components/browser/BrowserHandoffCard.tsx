@@ -15,7 +15,7 @@ import { formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button, Icon } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
@@ -88,7 +88,9 @@ export function BrowserHandoffCard({ handoff }: { handoff: BrowserHandoff }) {
   // A notification asked for this request: take it (or show it, when it's already mine).
   const asked = useBrowserCardRequest({ handoffId: current.id });
   const latest = useRef({ take, waiting, show });
-  latest.current = { take, waiting, show };
+  useLayoutEffect(() => {
+    latest.current = { take, waiting, show };
+  });
   useEffect(() => {
     if (asked === null) return;
     if (latest.current.waiting) latest.current.take();

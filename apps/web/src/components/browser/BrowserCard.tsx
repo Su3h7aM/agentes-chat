@@ -79,6 +79,7 @@ import {
   Fragment,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -433,9 +434,8 @@ export function BrowserCard({
   const [handedProfile, setHandedProfile] = useState(false);
   // The last page that came, kept while a view that starts again has none yet. Read while rendering (not set in an
   // effect), so each frame renders the card once, not twice.
-  const lastFrame = useRef<BrowserFrame | null>(null);
-  if (live.frame) lastFrame.current = live.frame;
-  const still = lastFrame.current;
+  const [still, setStill] = useState<BrowserFrame | null>(null);
+  if (live.frame && live.frame !== still) setStill(live.frame);
   useEffect(() => {
     // A new page after Parar: the browser is open again (the agent, or a person opening a site).
     if (live.frame) setStoppedAt(null);
@@ -561,7 +561,9 @@ export function BrowserCard({
     return img && meta ? pagePoint(p, img.getBoundingClientRect(), meta, "contain", clamp) : null;
   };
   const toPageNow = useRef(toPage);
-  toPageNow.current = toPage;
+  useLayoutEffect(() => {
+    toPageNow.current = toPage;
+  });
   // A mouse or a pen presses at once and drags while held, as on a computer; fingers go through
   // `createTouchInput` (a tap clicks, one moving finger drags, two scroll).
   const press = useRef<{ id: number; at: { x: number; y: number } } | null>(null);
@@ -650,16 +652,18 @@ export function BrowserCard({
   // Only a page that was clicked into takes the wheel (a native listener: the conversation's scroll is
   // stopped only then); anywhere else the wheel scrolls the conversation.
   const wheelTo = useRef<(e: globalThis.WheelEvent) => void>(() => {});
-  wheelTo.current = (e) => {
-    if (!capturing || !inControl || !imgRef.current || !live.frame) return;
-    e.preventDefault();
-    const at = toPage({ x: e.clientX, y: e.clientY });
-    if (!at) return;
-    send([wheelEvent(at, e.deltaX, e.deltaY)]);
-    setScrolling(true);
-    if (scrollIdle.current) clearTimeout(scrollIdle.current);
-    scrollIdle.current = setTimeout(stopScrolling, SCROLL_HINT_IDLE_MS);
-  };
+  useLayoutEffect(() => {
+    wheelTo.current = (e) => {
+      if (!capturing || !inControl || !imgRef.current || !live.frame) return;
+      e.preventDefault();
+      const at = toPage({ x: e.clientX, y: e.clientY });
+      if (!at) return;
+      send([wheelEvent(at, e.deltaX, e.deltaY)]);
+      setScrolling(true);
+      if (scrollIdle.current) clearTimeout(scrollIdle.current);
+      scrollIdle.current = setTimeout(stopScrolling, SCROLL_HINT_IDLE_MS);
+    };
+  });
   useEffect(() => () => void (scrollIdle.current && clearTimeout(scrollIdle.current)), []);
   // The mouse leaving the page gives the wheel back to the conversation.
   const onPagePointerLeave = (e: PointerEvent<HTMLDivElement>) => {
@@ -726,7 +730,9 @@ export function BrowserCard({
   const kept = head?.picture;
   const [keptSrc, setKeptSrc] = useState<string | null>(null);
   const leaving = useRef({ still, inControl });
-  leaving.current = { still, inControl };
+  useLayoutEffect(() => {
+    leaving.current = { still, inControl };
+  });
   useLayoutEffect(() => {
     if (!kept) return;
     if (kept.current && kept.current.control !== leaving.current.inControl) setKeptSrc(kept.current.src);
@@ -1674,25 +1680,29 @@ export function BrowserCard({
 }
 
 /** Names with their faces, joined as people say them ("Ada, Bia e Atlas"). */
+const listFormats = new Map<string, Intl.ListFormat>();
+const listFormatOf = (language: string) => {
+  const known = listFormats.get(language);
+  if (known) return known;
+  const format = new Intl.ListFormat(language);
+  listFormats.set(language, format);
+  return format;
+};
+
 function FacesList({ agentIds }: { agentIds: string[] }) {
   const { i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const names = agentIds.map((id) => ({ id, name: dir.agentById.get(id)?.name ?? "" })).filter((a) => a.name);
+  const nodes: ReactNode[] = [];
   let next = 0;
-  return (
-    <>
-      {new Intl.ListFormat(i18n.language).formatToParts(names.map((a) => a.name)).map((p, k) => {
-        const a = p.type === "element" ? names[next++] : undefined;
-        return a ? (
-          <AgentWho key={a.id} agentId={a.id} name={a.name} />
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
-          <Fragment key={k}>{p.value}</Fragment>
-        );
-      })}
-    </>
-  );
+  for (const [k, p] of listFormatOf(i18n.language)
+    .formatToParts(names.map((a) => a.name))
+    .entries()) {
+    const a = p.type === "element" ? names[next++] : undefined;
+    nodes.push(a ? <AgentWho key={a.id} agentId={a.id} name={a.name} /> : <Fragment key={k}>{p.value}</Fragment>);
+  }
+  return <>{nodes}</>;
 }
 
 /** After Devolver on a profile: who may use it now. */
