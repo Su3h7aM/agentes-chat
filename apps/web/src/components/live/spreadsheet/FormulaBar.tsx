@@ -1,4 +1,4 @@
-import { composes, Icon } from "@agenteschat/ui";
+import { Icon } from "@agenteschat/ui";
 import { type KeyboardEvent, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ColoredSpan, FormulaInput } from "./FormulaInput";
@@ -70,8 +70,7 @@ export function FormulaBar({
           setWrong(false);
         }}
         onKeyDown={(e) => {
-          if (composes(e.nativeEvent)) return;
-          if (e.key === "Enter") {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
             e.preventDefault();
             if (onJump(typing ?? "")) {
               setTyping(null);

@@ -1,6 +1,5 @@
 import type { Peer } from "@agenteschat/live/awareness";
 import { type Box, type Guide, type Point, rectsIntersect, type ShapeView } from "@agenteschat/live/canvas";
-import { composes } from "@agenteschat/ui";
 import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { PeerCursors } from "../PeerCursor";
@@ -323,9 +322,8 @@ function InlineInput({
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
-    if (composes(e.nativeEvent)) return;
-    if (e.key === "Enter") end(e.currentTarget.value);
-    else if (e.key === "Escape") end(null);
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) end(e.currentTarget.value);
+    else if (e.key === "Escape" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) end(null);
   };
   return (
     <input
