@@ -1,6 +1,6 @@
 import type { SkillProposal } from "@agenteschat/client";
 import { Alert, Button, diffLines, Field, Icon, Input, Locked, modKey, Textarea } from "@agenteschat/ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ProseDiff } from "@/components/ProseDiff";
@@ -88,7 +88,9 @@ export function SkillSaveBar({
 }) {
   const { t } = useTranslation();
   const save = useRef(onSave);
-  save.current = onSave;
+  useLayoutEffect(() => {
+    save.current = onSave;
+  }, [onSave]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "s") {

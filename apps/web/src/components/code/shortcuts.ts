@@ -1,5 +1,5 @@
 import { isApple } from "@agenteschat/ui";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * The Code page's keys (ADR 0215), with ⌘ on Apple platforms and Ctrl elsewhere: ⌘P finds a file of the open session,
@@ -66,7 +66,9 @@ export function takeCodeKey(key: CodeKey) {
 /** Calls `handler` when `key` goes down on the Code page. */
 export function useCodeKey(key: CodeKey, handler: () => void) {
   const latest = useRef(handler);
-  latest.current = handler;
+  useLayoutEffect(() => {
+    latest.current = handler;
+  }, [handler]);
   useEffect(() => {
     const on = (e: Event) => {
       if ((e as CustomEvent<CodeKey>).detail === key) latest.current();

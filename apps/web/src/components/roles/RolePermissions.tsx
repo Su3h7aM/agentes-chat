@@ -109,13 +109,12 @@ export function RolePermissions({ role, data, people }: { role: OrgRole; data: O
           toast.show(t("rolesPage.nowAbove"), "error");
           void qc.invalidateQueries({ queryKey: keys.roles(org.id) });
         } else toast.show(errorText(t, e), "error", { label: t("common.retry"), run: () => save(row, level) });
-      } finally {
-        setPending((p) => {
-          const n = new Map(p);
-          n.delete(row);
-          return n;
-        });
       }
+      setPending((p) => {
+        const n = new Map(p);
+        n.delete(row);
+        return n;
+      });
     });
   };
 

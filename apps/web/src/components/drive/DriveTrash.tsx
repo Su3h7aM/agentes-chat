@@ -41,11 +41,10 @@ export function DriveTrash() {
       toast.show(t("drive.purged", { title: a.title }));
     } catch (err) {
       toast.show(errorText(t, err), "error");
-    } finally {
-      setBusy(false);
-      setDoomed(null);
-      void trash.refetch();
     }
+    setBusy(false);
+    setDoomed(null);
+    void trash.refetch();
   };
   if (trash.isLoading) return <LoadingList count={3} trailing />;
   if (trash.isError && !trash.data) return <ErrorState error={trash.error} onRetry={() => void trash.refetch()} />;

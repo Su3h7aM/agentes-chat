@@ -55,9 +55,8 @@ export function WikiAskDialog({
       onClose();
     } catch (e) {
       toast.show(errorText(t, e), "error");
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   };
   return (
     <Dialog

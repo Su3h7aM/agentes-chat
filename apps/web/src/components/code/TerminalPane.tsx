@@ -46,6 +46,8 @@ const SCROLLBACK = 5000;
 /** How long the terminal waits for its face before it measures its cells with whatever face there is. */
 const FONT_WAIT_MS = 1500;
 
+/** The terminal's library, loaded when the first pane opens. Outside the component: the compiler can't take an `import()` in one. */
+const loadXterm = () => Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** A binary frame's bytes (an ArrayBuffer from the browser's socket, a view from a test's); null for anything else. */
@@ -134,6 +136,7 @@ export function TerminalPane({
   const off = state === "unavailable" && machine !== null && machine.access?.tools.terminal !== true;
 
   // A new socket, and so a new shell, for each of these and for each "Open again" (`round`).
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the observers are disconnected, in the cleanup below
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -147,7 +150,7 @@ export function TerminalPane({
     setAgentFolder(false);
 
     const start = async () => {
-      const [xterm, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit")]);
+      const [xterm, { FitAddon }] = await loadXterm();
       if (done) return;
       // Its colors and face are the page's tokens (code-terminal.css), the agent's screen's dark ground in both themes.
       const style = getComputedStyle(host);

@@ -5,7 +5,7 @@ import { Compartment, EditorState, type Text } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { classHighlighter } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 
 export interface CodeEditorHandle {
   /** What the editor holds, with the file's own line endings. */
@@ -61,7 +61,9 @@ export default function CodeEditor({
   const base = useRef<Text | null>(null);
   const locked = useRef(new Compartment());
   const latest = useRef({ onDirty, onSave });
-  latest.current = { onDirty, onSave };
+  useLayoutEffect(() => {
+    latest.current = { onDirty, onSave };
+  }, [onDirty, onSave]);
   // The first text and the path make the editor; a later text comes through `reset`.
   const first = useRef(initial);
 

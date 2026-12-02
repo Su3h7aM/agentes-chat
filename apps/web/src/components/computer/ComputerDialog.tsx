@@ -71,6 +71,102 @@ import "./computer.css";
 const POLL_MS = 5_000;
 /** While the page shows: it has a stream of its own; the screen may come on meanwhile. */
 const PAGE_POLL_MS = 30_000;
+/** How long the full-screen bar stays once nothing asks for it. */
+const BAR_MS = 2_500;
+/**
+ * In control the pointer is the computer's: the bar comes back only once it rests this long at the display's top
+ * edge, where it also stops on its way to the computer's own top bar.
+ */
+const BAR_EDGE_PX = 8;
+const BAR_EDGE_MS = 500;
+
+/**
+ * Full screen fills the screen with the dialog. The page itself goes full screen, not the dialog: noVNC's
+ * mouse-capture layer lives on the page's body, and outside the full-screen element it would swallow the
+ * first click after leaving it (Hand back would take two clicks).
+ */
+function useFullScreen(full: boolean, setFull: (full: boolean) => void) {
+  useEffect(() => {
+    if (!full) return;
+    const root = document.documentElement;
+    const left = () => {
+      if (!document.fullscreenElement) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", left);
+    if (typeof root.requestFullscreen === "function" && !document.fullscreenElement) {
+      root.requestFullscreen().catch(() => {});
+    }
+    return () => {
+      document.removeEventListener("fullscreenchange", left);
+      if (document.fullscreenElement === root) document.exitFullscreen().catch(() => {});
+    };
+  }, [full, setFull]);
+}
+
+/** What of the full-screen bar shows: all of it, the head alone, or nothing. */
+type BarShown = "all" | "head" | "none";
+
+/**
+ * Full screen on the agent's screen: what shows of the dialog's head, a bar over the screen, and what floats under
+ * it. All of it as full screen starts, on any pointer move or tap while watching, and on a tap in control (a phone
+ * has no pointer to bring to the edge); in control, the head alone once the pointer rests at the top edge, which
+ * leaves the computer's own top bar as clear as it can. It stays while the pointer is on it and hides 2.5 s after
+ * the last ask. A banner, or keyboard focus in it, keeps it (computer.css).
+ */
+function useBar(on: boolean, control: boolean): BarShown {
+  const [shown, setShown] = useState<BarShown>("all");
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- both timers (`timer`, `edge`) are cleared in the cleanup below
+  useEffect(() => {
+    setShown("all");
+    if (!on) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let edge: ReturnType<typeof setTimeout> | undefined;
+    let now: BarShown = "all";
+    const show = (next: BarShown) => {
+      now = next;
+      setShown(next);
+    };
+    const hideLater = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        show("none");
+      }, BAR_MS);
+    };
+    const moved = (e: PointerEvent) => {
+      if ((e.target as Element | null)?.closest?.(".ac-dialog__head")) {
+        clearTimeout(timer);
+        timer = undefined;
+        if (now === "none") show("head");
+      } else if (!control || e.pointerType === "touch") {
+        show("all");
+        hideLater();
+      } else if (e.clientY > BAR_EDGE_PX) {
+        clearTimeout(edge);
+        edge = undefined;
+        if (now !== "none" && timer === undefined) hideLater();
+      } else if (edge === undefined) {
+        edge = setTimeout(() => {
+          edge = undefined;
+          if (now === "none") show("head");
+          hideLater();
+        }, BAR_EDGE_MS);
+      }
+    };
+    hideLater();
+    const opts = { capture: true, passive: true };
+    document.addEventListener("pointermove", moved, opts);
+    document.addEventListener("pointerdown", moved, opts);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(edge);
+      document.removeEventListener("pointermove", moved, opts);
+      document.removeEventListener("pointerdown", moved, opts);
+    };
+  }, [on, control]);
+  return on ? shown : "all";
+}
+
 /**
  * "Pronto" for a moment when the computer it was waiting for gets ready, then it opens by itself. A hold also
  * ends the wait's stage, and the computer isn't ready then.
@@ -301,7 +397,7 @@ export function ComputerStage({
       ? liveSubLine(t, f, { name: agent.name, person, nowMs: now })
       : t("agentComputer.sub.watching");
   // A picture kept for a view that doesn't come (a cover took the stage) is for none that comes later.
-  const kept = slots.picture;
+  const keptRef = slots.picture;
   useLayoutEffect(() => {
     if (surface !== "screen" && surface !== "page") kept.current = null;
   }, [surface, kept]);

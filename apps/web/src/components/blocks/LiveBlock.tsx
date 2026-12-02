@@ -17,7 +17,7 @@ import { formatTime } from "@agenteschat/client/lib/format";
 import { PAGE_SANDBOX } from "@agenteschat/client/lib/isolated-page";
 import { BoundedMap, Button, MenuItem, MoreMenu, Spinner } from "@agenteschat/ui";
 import { chartRamp } from "@agenteschat/ui/sky/chart";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePageUrl } from "@/components/artifacts/HtmlFrame";
 import { useArtifactViewer } from "@/components/artifacts/viewer-context";
@@ -110,9 +110,11 @@ function BlockFrame({
   const [ready, setReady] = useState(false);
   const [height, setHeight] = useState(keptOf(blockKey).height ?? 0);
   const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
   const sharedRef = useRef(shared);
-  sharedRef.current = shared;
+  useLayoutEffect(() => {
+    onEventRef.current = onEvent;
+    sharedRef.current = shared;
+  }, [onEvent, shared]);
 
   useEffect(() => {
     let alive = true;
@@ -125,20 +127,21 @@ function BlockFrame({
   }, []);
 
   // The page is built once per block: a new theme is sent to it, and a rebuild would lose what the person set.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
-  const page = useMemo(() => {
-    if (face === null) return null;
+  const buildKey = `${blockKey}|${html}`;
+  const [built, setBuilt] = useState<{ key: string; page: string } | null>(null);
+  if (face !== null && built?.key !== buildKey) {
     const host: BlockHost = {
       theme: dark ? "dark" : "light",
       ramp: chartRamp(color),
       locale: i18n.language,
       labels: { send: t("blocks.send"), more: t("blocks.more"), thousand: t("blocks.thousand") },
-      state: sharedRef.current?.state,
-      who: sharedRef.current?.who,
+      state: shared?.state,
+      who: shared?.who,
       fontFace: face,
     };
-    return blockPage(html, host);
-  }, [face, html, blockKey]);
+    setBuilt({ key: buildKey, page: blockPage(html, host) });
+  }
+  const page = built?.key === buildKey ? built.page : null;
 
   const { url, failed } = usePageUrl(page ?? "", ready);
   useEffect(() => {
@@ -247,10 +250,8 @@ export function LiveBlock({
     if (e.type === "state") shared.fromPage(e.state, e.used);
     if (e.type === "draw") void shared.draw(e.name, e.options);
     if (e.type !== "draft") return;
-    setDraft((old) => {
-      if (old?.text !== e.text) changedAt.current = Date.now();
-      return e;
-    });
+    if (draft?.text !== e.text) changedAt.current = Date.now();
+    setDraft(e);
   };
 
   const send = () => {

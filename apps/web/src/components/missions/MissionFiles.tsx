@@ -4,7 +4,7 @@ import { formatTime, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { editDiff, executorName, type MdLine, mdLines, newLineIndexes } from "@agenteschat/client/lib/missions";
 import { codeAndBold, DetailsDialog, Diff, Icon, Segmented, Skeleton } from "@agenteschat/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -23,6 +23,7 @@ const FOLDER = ".agentes/";
 
 /** What each file was the last time this page drew it (new lines fade in after). */
 const seen = new Map<string, string>();
+const NO_LINES: Set<number> = new Set();
 
 export function MissionFilesPanel({
   missionId,
@@ -55,8 +56,13 @@ export function MissionFilesPanel({
   const key = `${missionId}:${tab}`;
   // The lines new since we last drew this file, and when they came.
   const fresh = useMemo(() => newLineIndexes(seen.get(key), content), [key, content]);
-  const freshAt = useRef<string | null>(null);
-  if (fresh.size > 0) freshAt.current = file?.updatedAt ?? new Date().toISOString();
+  const freshStamp = file?.updatedAt ?? null;
+  const [freshAt, setFreshAt] = useState<string | null>(fresh.size > 0 ? freshStamp : null);
+  const [freshOf, setFreshOf] = useState(fresh);
+  if (freshOf !== fresh) {
+    setFreshOf(fresh);
+    if (fresh.size > 0 && freshStamp) setFreshAt(freshStamp);
+  }
   useEffect(() => {
     if (file?.content != null) seen.set(key, file.content);
   }, [key, file?.content]);
@@ -138,7 +144,7 @@ export function MissionFilesPanel({
             <MissionMarkdown
               content={content}
               fresh={fresh}
-              freshLabel={freshAt.current ? formatTime(i18n.language, freshAt.current) : ""}
+              freshLabel={freshAt ? formatTime(i18n.language, freshAt) : ""}
             />
           ) : (
             <p className="mi-md mi-md__empty">{t("missions.files.empty")}</p>
@@ -151,7 +157,7 @@ export function MissionFilesPanel({
 /** The `.agentes/` files' Markdown: headings, checklists, bullets, quotes, paragraphs. */
 export function MissionMarkdown({
   content,
-  fresh = new Set(),
+  fresh = NO_LINES,
   freshLabel = "",
 }: {
   content: string;

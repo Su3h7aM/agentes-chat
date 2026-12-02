@@ -456,9 +456,8 @@ export function WikiImportDialog({
       const missing = hiddenRepoOf(e);
       if (missing) setHidden(missing);
       else setLinkError(errorText(t, e, i18n.language));
-    } finally {
-      setFetching(false);
     }
+    setFetching(false);
   };
   const started = useRef(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only the vault it opened with
@@ -502,11 +501,10 @@ export function WikiImportDialog({
       });
     } catch (e) {
       toast.show(errorText(t, e, i18n.language), "error");
-    } finally {
-      void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
-      setImporting(null);
-      setStopping(false);
     }
+    void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
+    setImporting(null);
+    setStopping(false);
   };
 
   /**
@@ -541,11 +539,10 @@ export function WikiImportDialog({
       });
     } catch (e) {
       toast.show(errorText(t, e, i18n.language), "error");
-    } finally {
-      void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
-      setImporting(null);
-      setStopping(false);
     }
+    void qc.invalidateQueries({ queryKey: keys.wiki(org.id) });
+    setImporting(null);
+    setStopping(false);
   };
 
   const agents = dir.agents.slice(0, 2);

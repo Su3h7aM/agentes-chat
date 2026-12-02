@@ -1,6 +1,6 @@
 import { glideMs } from "@agenteschat/client";
 import { agentGradient, mix, pixelBurst, pixelVeil, prefersReducedMotion, SKY_TONES } from "@agenteschat/ui";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { arrivals, DRAW, drawDelay } from "./arrivals";
 
 export interface Point {
@@ -230,6 +230,19 @@ export function inSight(nav: Element | null, rows: ArrivingRow[]): boolean {
  * its own `--arrive-delay`. Runs after every render of the sidebar, and a row draws once.
  */
 export function useRowsDrawIn(nav: RefObject<HTMLElement | null>) {
+  // Every render may schedule rows; the timers outlive the effect (a row draws once) and end with the sidebar.
+  const timers = useRef(new Map<ReturnType<typeof setTimeout>, HTMLElement>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const [timer, el] of pending) {
+        clearTimeout(timer);
+        // A row cut short is unmarked, so the effect that runs again (React's own double run included) draws it.
+        delete el.dataset.drawn;
+      }
+      pending.clear();
+    };
+  }, []);
   useEffect(() => {
     const root = nav.current;
     if (!root || prefersReducedMotion()) return;
@@ -241,7 +254,11 @@ export function useRowsDrawIn(nav: RefObject<HTMLElement | null>) {
       el.dataset.drawn = "";
       const delay = Number.parseInt(el.style.getPropertyValue("--arrive-delay"), 10) || 0;
       const row: ArrivingRow = { el, kind: agentId ? "agent" : "channel", name: "" };
-      setTimeout(() => void drawRow(row), delay + RUN.roomMs);
+      const timer = setTimeout(() => {
+        timers.current.delete(timer);
+        void drawRow(row);
+      }, delay + RUN.roomMs);
+      timers.current.set(timer, el);
     }
   });
 }
