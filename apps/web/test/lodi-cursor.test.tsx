@@ -108,6 +108,7 @@ describe("after Criar o time", () => {
     // The layer over the window never takes a click.
     expect(document.querySelector(".lodi-cursor")?.getAttribute("aria-hidden")).toBe("true");
     await sleep(RUN.settleMs + 50);
+    expect(arrivals.get().busy).toBe(true);
     await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
     await sleep(50);
     await settle(4);
@@ -203,6 +204,18 @@ describe("the script", () => {
 });
 
 describe("arrivals", () => {
+  test("finishing an older arrival leaves the new run and its rows in place", () => {
+    const first = { channelIds: [], agentIds: ["first"] };
+    const next = { channelIds: [], agentIds: ["next"] };
+    arrivals.add(first);
+    arrivals.add(next);
+    arrivals.done(first);
+    expect(arrivals.get()).toMatchObject({ waiting: next, busy: true });
+    expect(arrivals.owns("next")).toBe(true);
+    arrivals.done(next);
+    expect(arrivals.get()).toMatchObject({ waiting: null, busy: false });
+  });
+
   test("what the cursor shows opens together; anyone else's rows open one after another", () => {
     arrivals.add({ channelIds: ["c1"], agentIds: ["a1"] });
     const arrived = new Map([

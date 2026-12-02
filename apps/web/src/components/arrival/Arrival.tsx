@@ -51,16 +51,17 @@ export function Arrival() {
   const status = useAiStatus(org.id);
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const openFromLink = useEffectEvent((requested: string) => {
-    // Shown here already (another tab, the same address again): the mark goes, and nothing opens.
-    if (!welcomeSeen(me.user.id, org.id)) {
-      setArrival(requested);
+  const [previousAsk, setPreviousAsk] = useState<string | null>(null);
+  if (previousAsk !== asked) {
+    setPreviousAsk(asked);
+    if (asked !== null && !welcomeSeen(me.user.id, org.id)) {
+      setArrival(asked);
       setPaidFirst(paid.moment !== null);
     }
-    clear(null);
-  });
+  }
+  const clearLink = useEffectEvent(() => clear(null));
   useEffect(() => {
-    if (asked !== null) openFromLink(asked);
+    if (asked !== null) clearLink();
   }, [asked]);
   // Every agent already thinks (a workspace joined with its AI in place): nothing to connect.
   const allThink =

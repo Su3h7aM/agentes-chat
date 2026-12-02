@@ -7,7 +7,7 @@ export interface Arrival {
 }
 
 interface State {
-  /** The latest arrival Lodi's cursor will show, until it starts. */
+  /** The latest arrival Lodi's cursor is showing, until it finishes. */
   waiting: Arrival | null;
   /** The ids the cursor shows (or is about to): the sidebar leaves drawing them to it. */
   owned: ReadonlySet<string>;
@@ -43,15 +43,10 @@ export const arrivals = {
     const bannerUp = state.busy ? state.bannerUp : document.querySelector(".hold-banner") !== null;
     set({ waiting: a, owned: new Set([...a.channelIds, ...a.agentIds]), busy: true, bannerUp });
   },
-  /** The runner takes the arrival to play. */
-  take(): Arrival | null {
-    const a = state.waiting;
-    if (a) set({ waiting: null });
-    return a;
-  },
   /** The run ended (played, skipped or fallen back): the rows are the sidebar's again. */
-  done() {
-    set({ busy: false, bannerUp: false, owned: new Set() });
+  done(arrival?: Arrival) {
+    if (arrival && state.waiting !== arrival) return;
+    set({ waiting: null, busy: false, bannerUp: false, owned: new Set() });
   },
   owns: (id: string) => state.owned.has(id),
   /** "Pular": the run lands everything at once. */

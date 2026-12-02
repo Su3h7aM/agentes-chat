@@ -20,7 +20,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -335,22 +335,34 @@ export function useVaultReader(existing: { title: string }[]) {
     },
   );
   const [report, setReport] = useState<VaultReport | null>(null);
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
   const read = async (files: Promise<VaultFile[]>, name?: string, source: WikiImportSource = "obsidian") => {
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    const { signal } = controller;
     setState({ step: "reading", done: 0, total: 0, path: "" });
     try {
       const started = Date.now();
-      const r = await readVault(await files, {
+      const incoming = await files;
+      if (signal.aborted) return null;
+      const r = await readVault(incoming, {
         existing,
         name,
         source,
-        onProgress: (done, total, path) => setState({ step: "reading", done, total, path }),
+        onProgress: (done, total, path) => {
+          if (!signal.aborted) setState({ step: "reading", done, total, path });
+        },
       });
       // A beat on screen, so a small vault doesn't flash by.
       await new Promise((ok) => setTimeout(ok, Math.max(0, 600 - (Date.now() - started))));
+      if (signal.aborted) return null;
       setReport(r);
       setState((s) => ({ ...s, step: "ready" }));
       return r;
     } catch (e) {
+      if (signal.aborted) return null;
       const code = (e as { code?: string }).code;
       toast.show(t(`wiki.import.error.${code === "empty" || code === "too_big" ? code : "unreadable"}`), "error");
       setState({ step: "idle", done: 0, total: 0, path: "" });
@@ -358,6 +370,7 @@ export function useVaultReader(existing: { title: string }[]) {
     }
   };
   const reset = () => {
+    reading.current?.abort();
     setReport(null);
     setState({ step: "idle", done: 0, total: 0, path: "" });
   };
@@ -415,7 +428,7 @@ export function WikiImportDialog({
   const dir = useDirectory(org.id);
   const tree = useWikiTree(org.id);
   const reader = useVaultReader(tree.data ?? []);
-  const [pick, setPick] = useState<Set<string>>(new Set());
+  const [selection, setSelection] = useState<{ report: VaultReport; folders: Set<string> } | null>(null);
   const [dest, setDest] = useState<"merge" | "folder">("merge");
   const [into, setInto] = useState("Obsidian");
   const [conflict, setConflict] = useState<"keep_both" | "skip">("keep_both");
@@ -428,6 +441,8 @@ export function WikiImportDialog({
   const [from, setFrom] = useState<WikiImportSource | null>(null);
   const [url, setUrl] = useState("");
   const [fetching, setFetching] = useState(false);
+  const fetchingLink = useRef<AbortController | null>(null);
+  useEffect(() => () => fetchingLink.current?.abort(), []);
   const [linkError, setLinkError] = useState<string | null>(null);
   /** A link the workspace's GitHub couldn't read either. */
   const [hidden, setHidden] = useState<ReturnType<typeof hiddenRepoOf>>(null);
@@ -435,11 +450,9 @@ export function WikiImportDialog({
   const catalog = useCatalog();
   const github = catalog.data?.connectors.find((c) => c.id === "github");
 
-  const read = async (f: Promise<VaultFile[]>, n?: string, source?: WikiImportSource) => {
-    const r = await reader.read(f, n, source);
-    if (r) setPick(new Set(r.folders.map((x) => x.name)));
-  };
+  const { read, report } = reader;
   const readLink = async () => {
+    if (fetching) return;
     const link = url.trim();
     setHidden(null);
     if (!isGithubLink(link)) {
@@ -447,28 +460,33 @@ export function WikiImportDialog({
       return;
     }
     setLinkError(null);
+    fetchingLink.current?.abort();
+    const controller = new AbortController();
+    fetchingLink.current = controller;
+    const { signal } = controller;
     setFetching(true);
     try {
-      const notes = await api.wiki.githubNotes(org.id, link);
-      setFetching(false);
+      const notes = await api.wiki.githubNotes(org.id, link).finally(() => {
+        if (!signal.aborted) setFetching(false);
+      });
+      if (signal.aborted) return;
       await read(filesFromZip(new File([notes], "notes.zip")), githubRoot(link) ?? undefined, "github");
     } catch (e) {
+      if (signal.aborted) return;
       const missing = hiddenRepoOf(e);
       if (missing) setHidden(missing);
       else setLinkError(errorText(t, e, i18n.language));
     }
-    setFetching(false);
   };
-  const started = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only the vault it opened with
+  const openVault = useEffectEvent((incoming: Promise<VaultFile[]>) => {
+    void read(incoming, name);
+  });
   useEffect(() => {
-    if (files && !started.current) {
-      started.current = true;
-      void read(files, name);
-    }
+    if (files) openVault(files);
   }, [files]);
 
-  const report = reader.report;
+  const allFolders = useMemo(() => new Set(report?.folders.map((folder) => folder.name)), [report]);
+  const pick = selection?.report === report ? selection.folders : allFolders;
   const chosen = report ? report.notes.filter((n) => pick.has(n.folder.split("/")[0] ?? "")).length : 0;
 
   const run = async () => {
@@ -704,7 +722,7 @@ export function WikiImportDialog({
                   const next = new Set(pick);
                   if (on) next.add(f.name);
                   else next.delete(f.name);
-                  setPick(next);
+                  setSelection({ report, folders: next });
                 }}
               />
               <Icon name="drive" size={16} />
@@ -860,6 +878,8 @@ export function WikiImportDialog({
           <span className="small muted vault-foot-hint">{t("wiki.import.nothingYet")}</span>
           <Button
             onClick={() => {
+              fetchingLink.current?.abort();
+              setFetching(false);
               setFrom(null);
               setLinkError(null);
               setHidden(null);

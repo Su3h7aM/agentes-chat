@@ -150,7 +150,6 @@ export function TerminalPane({
     setAgentFolder(false);
 
     const start = async () => {
-      if (done) return;
       const [xterm, { FitAddon }] = await loadXterm();
       if (done) return;
       // Its colors and face are the page's tokens (code-terminal.css), the agent's screen's dark ground in both themes.
