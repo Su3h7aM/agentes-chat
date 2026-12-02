@@ -464,9 +464,10 @@ function Home() {
   // The faces that move: the pinned ones at work first (the strip leads the list), then the first rows; none of a
   // closed section.
   let live = 0;
+  const pinnedCollapsed = collapsed.includes("pinned");
   const strip = (pinsShown ? pinnedRows(pinned.rows, starters, pins.favorites) : []).map((r): PinnedItem => {
-    const facts = factsOf(r, agentStateOf(r));
-    const moves = !collapsed.includes("pinned") && facts.face === "run" && live < LIVE_ROWS;
+    const facts = factsOf(r, agentStates.get(r.key));
+    const moves = !pinnedCollapsed && facts.face === "run" && live < LIVE_ROWS;
     if (moves) live++;
     return { row: r, facts, live: moves };
   });
