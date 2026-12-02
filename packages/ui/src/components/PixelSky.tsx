@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import { drawSprite, redrawSkies, type SkyOptions, startSky } from "../sky/engine";
 import { glowTones, pixelOf, spriteTone } from "../sky/tones";
 import type { AgentColor } from "./AgentLook";
@@ -13,7 +14,7 @@ import type { AgentColor } from "./AgentLook";
 export function PixelSky({ options, className }: { options: SkyOptions; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const opts = useRef(options);
-  opts.current = options;
+  useLatest(opts, options);
   useEffect(() => {
     const canvas = ref.current;
     return canvas ? startSky(canvas, () => opts.current) : undefined;

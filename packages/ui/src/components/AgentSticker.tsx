@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { addLiveSticker, drawLiveSticker, type LiveSticker, stickerNow } from "../agent/sticker-live";
 import { type StickerMood, stickerSeed } from "../agent/stickers";
 import { cx } from "../cx";
+import { useLatest } from "../hooks/useLatest";
 import type { AgentAppearance } from "./AgentLook";
 
 export interface AgentStickerProps {
@@ -27,14 +28,18 @@ export interface AgentStickerProps {
 export function AgentSticker({ appearance, mood, playFor, size = 120, seed, label, className }: AgentStickerProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [shownAt] = useState(stickerNow);
-  const spec = useRef<ReturnType<LiveSticker["spec"]>>({ look: {}, mood, size, seed: 0 });
-  spec.current = {
-    look: { color: appearance?.color, eyes: appearance?.eyes, accessory: appearance?.accessory },
+  const color = appearance?.color;
+  const eyes = appearance?.eyes;
+  const accessory = appearance?.accessory;
+  const now: ReturnType<LiveSticker["spec"]> = {
+    look: { color, eyes, accessory },
     mood,
     size,
     seed: playFor === undefined ? stickerSeed(seed ?? "") : -shownAt,
     end: playFor,
   };
+  const spec = useRef(now);
+  useLatest(spec, now);
   const live = useRef<LiveSticker | null>(null);
   useLayoutEffect(() => {
     const el = canvas.current;
@@ -47,7 +52,6 @@ export function AgentSticker({ appearance, mood, playFor, size = 120, seed, labe
     };
   }, []);
   // The loop stands still with reduced motion: a new look or mood is drawn at once.
-  const { color, eyes, accessory } = spec.current.look;
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
     if (live.current) drawLiveSticker(live.current, stickerNow());

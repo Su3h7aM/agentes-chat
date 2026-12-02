@@ -3,6 +3,7 @@ import { Popover as RPopover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cx } from "../cx";
 import { EDGE_ROOM } from "../floating";
+import { useLatest } from "../hooks/useLatest";
 import { rankedScore } from "../search";
 import { useFieldControl } from "./Field";
 import { SearchMark } from "./SearchMark";
@@ -108,15 +109,19 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
 }: SearchSelectProps<V, O>) {
   const wiring = useFieldControl({ id });
   const listId = useId();
-  const [open, setOpen] = useState(false);
-  // Asked to open shown: once, as soon as it can be used (a list still loading starts disabled).
-  const shownOnce = useRef(false);
-  useEffect(() => {
-    if (!defaultOpen || disabled || shownOnce.current) return;
-    shownOnce.current = true;
-    setOpen(true);
-  }, [defaultOpen, disabled]);
+  const [open, setOpenState] = useState(false);
   const [query, setQuery] = useState("");
+  // Opening starts from the full list: a stale query would narrow the fresh one.
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (next) setQuery("");
+  };
+  // Asked to open shown: once, as soon as it can be used (a list still loading starts disabled).
+  const [shownOnce, setShownOnce] = useState(false);
+  if (defaultOpen && !disabled && !shownOnce) {
+    setShownOnce(true);
+    setOpenState(true);
+  }
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const highlightedRef = useRef<string | null>(null);
   const all = useMemo(() => (Array.isArray(options) ? options : open ? options() : []), [options, open]);
@@ -132,7 +137,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
       .map((entry) => entry.o);
   }, [all, query, matches]);
   const flatRef = useRef(flat);
-  flatRef.current = flat;
+  useLatest(flatRef, flat);
   const groups = useMemo(() => groupsOf(flat), [flat]);
   const chosen = Array.isArray(options) ? options.find((o) => o.value === value) : undefined;
 
@@ -174,11 +179,6 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
     }
     const keys = flat.map((o) => o.value).join("\0");
     if (!openedRef.current) {
-      // A stale query narrows the fresh list: clear it first, highlight once the full list is back.
-      if (query) {
-        setQuery("");
-        return;
-      }
       openedRef.current = true;
       keysRef.current = keys;
       const start = all.find((o) => o.value === value);
@@ -188,7 +188,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
       keysRef.current = keys;
       listbox.move("first");
     }
-  }, [open, flat, all, value, listbox, query]);
+  }, [open, flat, all, value, listbox]);
   // Opening brings the whole popup into view, once: the page moves only then, never for a choice or a key.
   useEffect(() => {
     if (!open) return;
@@ -232,6 +232,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             role="combobox"
             aria-haspopup="listbox"
             aria-expanded={open}
+            aria-controls={open ? listId : undefined}
             aria-label={rest["aria-label"]}
             aria-describedby={wiring["aria-describedby"]}
             aria-invalid={wiring["aria-invalid"]}
@@ -323,8 +324,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             </div>
             {footer && (
               <div className="ac-tz__foot">
-                {/* biome-ignore lint/a11y/useSemanticElements: a menu's separator, drawn as every menu's */}
-                <div className="ac-menu__separator" role="separator" />
+                <hr className="ac-menu__separator" />
                 {footer(() => setOpen(false))}
               </div>
             )}

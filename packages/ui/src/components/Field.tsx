@@ -8,10 +8,13 @@ import {
   useContext,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
 } from "react";
 import { cx } from "../cx";
+import { numberFormatter } from "../intl";
 import { InfoHint } from "./InfoHint";
 import { SearchField } from "./Toolbar";
 
@@ -70,6 +73,11 @@ export function Field({ label, id, example, error, labelAside, hint, group, clas
   const showHelp = !showError && example !== undefined && example !== null && example !== false;
   const describedBy = [showError || showHelp ? helpId : "", hint ? hintId : ""].filter(Boolean).join(" ");
   const labelId = `${controlId}-label`;
+  const labelledBy = group ? labelId : undefined;
+  const context = useMemo(
+    () => ({ id: controlId, describedBy: describedBy || undefined, invalid: showError, labelledBy }),
+    [controlId, describedBy, showError, labelledBy],
+  );
   const labelOnly = group ? (
     <span className="ac-field__label" id={labelId}>
       {label}
@@ -91,14 +99,7 @@ export function Field({ label, id, example, error, labelAside, hint, group, clas
     labelOnly
   );
   return (
-    <FieldContext.Provider
-      value={{
-        id: controlId,
-        describedBy: describedBy || undefined,
-        invalid: showError,
-        labelledBy: group ? labelId : undefined,
-      }}
-    >
+    <FieldContext.Provider value={context}>
       <div className={cx("ac-field", className)} style={style}>
         {labelAside ? (
           <div className="ac-field__label-row">
@@ -174,11 +175,13 @@ export function Locked({ when, children }: { when: boolean; children: ReactNode 
   const outer = useLocked();
   const box = useRef<HTMLFieldSetElement>(null);
   const focused = useRef<HTMLElement | null>(null);
-  // Read while rendering: by a layout effect Chromium has already taken the focus off a disabled control.
-  if (when && !focused.current) {
+  // Read before any layout effect, the controls' own included: a browser can take the focus off a disabled control
+  // by then. Insertion effects all run before the layout phase.
+  useInsertionEffect(() => {
+    if (!when) return;
     const active = document.activeElement;
     if (active instanceof HTMLElement && box.current?.contains(active)) focused.current = active;
-  }
+  }, [when]);
   useLayoutEffect(() => {
     if (when) return;
     const active = document.activeElement;
@@ -281,7 +284,7 @@ export function LimitLine({ id, value, limit }: { id?: string; value: string; li
         {limit.over(length)}
       </span>
     );
-  const digits = new Intl.NumberFormat(limit.locale);
+  const digits = numberFormatter(limit.locale);
   return (
     <span id={id} className="ac-limit ac-limit--count">
       {digits.format(length)} / {digits.format(limit.max)}

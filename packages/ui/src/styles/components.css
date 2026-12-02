@@ -13925,7 +13925,7 @@ html:not([data-pointer]) .ac-msg__note:focus-visible {
     height: 70px;
   }
 }
-.ac-mo__group > hr.ac-menu__separator {
+hr.ac-menu__separator {
   border: 0;
 }
 

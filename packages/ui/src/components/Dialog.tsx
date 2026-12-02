@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -146,12 +147,10 @@ export function DialogShell({
 }: DialogShellProps) {
   // Controlled dialogs have no Radix Trigger to return focus to, so remember
   // what had focus when it opened and give focus back on close.
-  const wasOpen = useRef(false);
   const returnTo = useRef<HTMLElement | null>(null);
-  if (open && !wasOpen.current && typeof document !== "undefined") {
-    returnTo.current = document.activeElement as HTMLElement | null;
-  }
-  wasOpen.current = open;
+  useLayoutEffect(() => {
+    if (open) returnTo.current = document.activeElement as HTMLElement | null;
+  }, [open]);
   // Toasts float over the dialog: pressing one isn't pressing outside it, which would close it. Read as the press
   // starts, since a toast's own button can remove the toast before Radix looks, at the click.
   const onToast = useRef(false);

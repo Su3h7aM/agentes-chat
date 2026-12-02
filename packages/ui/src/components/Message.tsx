@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -228,7 +229,7 @@ export function Message({
   const footed = mine && !inBubble && (run === "end" || run === "solo");
   // A grouped row's receipt: in the gutter, or with no faces (so no gutter) on the line under the words.
   const groupedAside = Boolean(aside || mark) && grouped && !mine && !inBubble;
-  const markNode = mark && <span className="ac-msg__mark">{mark}</span>;
+  const markNode = useMemo(() => mark && <span className="ac-msg__mark">{mark}</span>, [mark]);
   const gutterAside = groupedAside && look?.faces !== false;
   const footAside = groupedAside && look?.faces === false;
   // The keys' focus in my row: its head is hidden, so its time's details open under its bubble.
@@ -248,93 +249,115 @@ export function Message({
     });
     return () => cancelAnimationFrame(frame);
   }, [menuOpen]);
-  const clock = meta ? (
-    // Focusable so the details are reachable without a mouse. A bubble's time ends it: its details open to its left.
-    <Tip
-      className="ac-msg__time ac-msg__time--details"
-      tip={meta}
-      look="ac-msg__tip"
-      align={inBubble ? "end" : "start"}
-      tabIndex={grouped || mine ? -1 : 0}
-      aria-describedby={tipId}
-    >
-      {time}
-      <span id={tipId} hidden>
-        {meta}
-      </span>
-    </Tip>
-  ) : (
-    <span className="ac-msg__time">{time}</span>
-  );
-  const statusNode = status && (
-    <span className="ac-msg__status">
-      {status.mark ?? (status.icon ? <Icon name={status.icon} size={14} /> : null)}
-      {status.label}
-    </span>
-  );
-  const head = (
-    <div
-      className={
-        grouped || waiting || mine || cardHead
-          ? "ac-visually-hidden"
-          : inBubble
-            ? "ac-msg__bubble-head"
-            : "ac-msg__head"
-      }
-    >
-      <span className="ac-msg__author">{author}</span>
-      {!inBubble && !grouped && !waiting && !mine && markNode}
-      {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
-      {(!inBubble || mine) && clock}
-      {note && (
-        // Focusable so the reason is reachable without a mouse.
+  const clock = useMemo(
+    () =>
+      meta ? (
+        // Focusable so the details are reachable without a mouse. A bubble's time ends it: its details open to its left.
         <Tip
-          className="ac-msg__note"
-          tip={note.tip}
-          look="ac-msg__note-tip ac-glass"
-          align="center"
-          delay={0}
-          tabIndex={grouped ? -1 : 0}
-          aria-describedby={noteId}
+          className="ac-msg__time ac-msg__time--details"
+          tip={meta}
+          look="ac-msg__tip"
+          align={inBubble ? "end" : "start"}
+          tabIndex={grouped || mine ? -1 : 0}
+          aria-describedby={tipId}
         >
-          {note.label}
-          <span id={noteId} hidden>
-            {note.tip}
+          {time}
+          <span id={tipId} hidden>
+            {meta}
           </span>
         </Tip>
-      )}
-      {/* A run's earlier row of mine has no line under it once sent, so none while it sends: its hidden head
-          reads the state out. */}
-      {!footed && !inBubble && statusNode}
-      {aside && !grouped && !mine && !inBubble && <span className="ac-msg__aside">{aside}</span>}
-    </div>
+      ) : (
+        <span className="ac-msg__time">{time}</span>
+      ),
+    [meta, inBubble, grouped, mine, tipId, time],
+  );
+  const statusNode = useMemo(
+    () =>
+      status && (
+        <span className="ac-msg__status">
+          {status.mark ?? (status.icon ? <Icon name={status.icon} size={14} /> : null)}
+          {status.label}
+        </span>
+      ),
+    [status],
+  );
+  const head = useMemo(
+    () => (
+      <div
+        className={
+          grouped || waiting || mine || cardHead
+            ? "ac-visually-hidden"
+            : inBubble
+              ? "ac-msg__bubble-head"
+              : "ac-msg__head"
+        }
+      >
+        <span className="ac-msg__author">{author}</span>
+        {!inBubble && !grouped && !waiting && !mine && markNode}
+        {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
+        {(!inBubble || mine) && clock}
+        {note && (
+          // Focusable so the reason is reachable without a mouse.
+          <Tip
+            className="ac-msg__note"
+            tip={note.tip}
+            look="ac-msg__note-tip ac-glass"
+            align="center"
+            delay={0}
+            tabIndex={grouped ? -1 : 0}
+            aria-describedby={noteId}
+          >
+            {note.label}
+            <span id={noteId} hidden>
+              {note.tip}
+            </span>
+          </Tip>
+        )}
+        {/* A run's earlier row of mine has no line under it once sent, so none while it sends: its hidden head
+            reads the state out. */}
+        {!footed && !inBubble && statusNode}
+        {aside && !grouped && !mine && !inBubble && <span className="ac-msg__aside">{aside}</span>}
+      </div>
+    ),
+    [grouped, waiting, mine, inBubble, author, markNode, clock, note, noteId, footed, statusNode, aside],
   );
   // What a bubble ends with: the time, what the row is doing (a send in flight stands in the time's place, as under
   // a bubble of mine), and the receipt's mark.
-  const stamp = inBubble ? (
-    <span className="ac-msg__stamp">
-      {markNode}
-      {mine ? (
-        (statusNode ?? (
-          <Tip
-            className="ac-msg__time ac-msg__time--details"
-            tip={meta}
-            look="ac-msg__tip"
-            align="end"
-            aria-hidden="true"
-          >
-            {time}
-          </Tip>
-        ))
-      ) : (
-        <>
-          {clock}
-          {statusNode}
-        </>
-      )}
-      {aside && <span className="ac-msg__aside">{aside}</span>}
-    </span>
-  ) : null;
+  const stamp = useMemo(
+    () =>
+      inBubble ? (
+        <span className="ac-msg__stamp">
+          {markNode}
+          {mine ? (
+            (statusNode ?? (
+              <Tip
+                className="ac-msg__time ac-msg__time--details"
+                tip={meta}
+                look="ac-msg__tip"
+                align="end"
+                aria-hidden="true"
+              >
+                {time}
+              </Tip>
+            ))
+          ) : (
+            <>
+              {clock}
+              {statusNode}
+            </>
+          )}
+          {aside && <span className="ac-msg__aside">{aside}</span>}
+        </span>
+      ) : null,
+    [inBubble, markNode, mine, statusNode, meta, time, clock, aside],
+  );
+  const bubbleValue = useMemo(
+    () =>
+      inBubble || (quote && quoteInBubble)
+        ? { head: inBubble && !mine ? head : null, tail: inBubble ? stamp : null, quote: quoteInBubble && quote }
+        : null,
+    [inBubble, quote, quoteInBubble, mine, head, stamp],
+  );
   // A time given as words, or as one element around them (`<time>`): the bubble's last line keeps exactly their room.
   const timeWords =
     typeof time === "string"
@@ -446,15 +469,7 @@ export function Message({
       )}
       <div className="ac-msg__body" style={stacked ? { display: "flex", flexDirection: "column" } : undefined}>
         {(!inBubble || mine) && head}
-        <BubbleContext.Provider
-          value={
-            inBubble || (quote && quoteInBubble)
-              ? { head: inBubble && !mine ? head : null, tail: inBubble ? stamp : null, quote: quoteInBubble && quote }
-              : null
-          }
-        >
-          {children}
-        </BubbleContext.Provider>
+        <BubbleContext.Provider value={bubbleValue}>{children}</BubbleContext.Provider>
         {footed && (
           // The head (hidden) reads the time; here it is for the eye, its details on hover. One per run: its rows
           // are minutes apart at most (they group). The receipt's mark ends this line, so it never adds one. A

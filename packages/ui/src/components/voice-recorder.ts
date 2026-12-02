@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { composes } from "../device";
+import { useLatest } from "../hooks/useLatest";
 import { stopVoicePlayback } from "./VoicePlayer";
 import { drawVoiceWave, useWaveRepaint, waveAt } from "./voice-wave";
 
@@ -285,7 +286,7 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
   /** Dropped while the microphone was still opening (another conversation, the composer gone): nothing to keep. */
   const dropped = useRef(false);
   const latest = useRef(options);
-  latest.current = options;
+  useLatest(latest, options);
   const timer = useRef<HTMLSpanElement | null>(null);
 
   const idle = useCallback(() => {

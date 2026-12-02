@@ -5,6 +5,7 @@ import { focusHeld } from "../device";
 import { EDGE_ROOM, fitsBeside, pullToFit } from "../floating";
 import type { HoverCard } from "../hooks/useHoverCard";
 import { useSideWithRoom } from "../hooks/useMatchMedia";
+import { useLatest } from "../hooks/useLatest";
 
 /** Contents that opened without taking the focus: closing gives none back. */
 const keptFocus = new WeakSet<EventTarget>();
@@ -70,7 +71,7 @@ export function Popover({
   const watch = useRef<ResizeObserver | null>(null);
   // The hover card's ref rides on this stable one: a ref that changed each render would rerun `fit` and reset the pull.
   const hoverRef = useRef(hover?.content.ref);
-  hoverRef.current = hover?.content.ref;
+  useLatest(hoverRef, hover?.content.ref);
   // A card asked to open beside its trigger with room on neither side opens under it instead (`fitsBeside`).
   const [under, setUnder] = useState(false);
   const placing = useRef({ side: placed, sideOffset });

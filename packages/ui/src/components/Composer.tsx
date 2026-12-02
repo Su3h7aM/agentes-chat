@@ -7,6 +7,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useInsertionEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -413,9 +414,10 @@ function FormatBar({
   onLeave: (to: EventTarget | null, back?: boolean) => void;
 }) {
   const [focus, setFocus] = useState(0);
-  const used = useRef(false);
+  // Once shown it stays drawn (hidden), so closing can play its exit.
+  const [used, setUsed] = useState(false);
   const open = range !== null;
-  if (open) used.current = true;
+  if (open && !used) setUsed(true);
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? 0;
   const mod = modKey();
@@ -443,7 +445,7 @@ function FormatBar({
       window.removeEventListener("resize", place);
     };
   }, [open, start, end, value, field, card, barRef]);
-  if (!used.current) return null;
+  if (!used) return null;
   const move = (i: number) => {
     const next = (i + FORMAT_KINDS.length) % FORMAT_KINDS.length;
     setFocus(next);
@@ -753,15 +755,16 @@ export function Composer({
   const growsWithCss = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
   useAutoGrow(ref, value, !growsWithCss);
   const wide = useWideText(ref, value);
+  // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
+  if (!value && (token || linkToken || channelToken || emojiToken)) {
+    setToken(null);
+    setLinkToken(null);
+    setChannelToken(null);
+    setEmojiToken(null);
+  }
   // Once the text is in: the caret after an inserted mention, or a selection put back.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is why it runs, the new text is in
   useLayoutEffect(() => {
-    // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
-    if (!value) {
-      setToken(null);
-      setLinkToken(null);
-      setChannelToken(null);
-      setEmojiToken(null);
-    }
     const el = ref.current;
     if (!el) return;
     if (caretAfter.current !== null) {
@@ -1049,7 +1052,7 @@ export function Composer({
     setAsking(false);
     ref.current?.focus();
   };
-  keyOwner.current = (e) => {
+  const ownKeys = (e: globalThis.KeyboardEvent) => {
     const target = e.target instanceof Element ? e.target : null;
     if (asking) {
       if (e.key === "Escape" || (e.key === "Enter" && !target?.closest(".ac-composer__voice-ask button"))) {
@@ -1083,6 +1086,9 @@ export function Composer({
     }
     return false;
   };
+  useInsertionEffect(() => {
+    keyOwner.current = ownKeys;
+  });
   const hasMic = Boolean(voice) && !disabled && voiceRecordingSupported();
   const countdown = VOICE_LIMIT_S - rec.seconds;
   const counting = recording && countdown <= VOICE_COUNTDOWN_S;
