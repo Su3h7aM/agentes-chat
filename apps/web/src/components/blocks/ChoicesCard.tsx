@@ -212,13 +212,13 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
               words={codeAndBold}
               onPick={pick}
               disabled={answer.isPending}
+              otherRef={reopen}
               other={
                 writing
                   ? undefined
                   : {
                       label: t("ask.otherAnswer"),
                       onClick: write,
-                      ref: reopen,
                       picked: picked === other,
                       description: d.others[d.step] ?? undefined,
                     }

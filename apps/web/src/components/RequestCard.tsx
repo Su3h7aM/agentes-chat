@@ -144,8 +144,9 @@ export function usePendingAsks(registry?: AskRegistry): readonly PendingAsk[] {
         const now = [...source.cards.values()];
         return now.length === before.length && now.every((a, i) => sameAsk(a, before[i])) ? before : now;
       });
+    const unsubscribe = source.subscribe(read);
     read();
-    return source.subscribe(read);
+    return unsubscribe;
   }, [source]);
   return asks;
 }
@@ -172,20 +173,21 @@ const LONGEST_WAIT = 2_147_483_647;
  */
 export function useExpired(expiresAt: string | null | undefined) {
   const end = expiresAt ? Date.parse(expiresAt) : Number.NaN;
-  const passed = Date.now() >= end;
-  const [, redraw] = useState(0);
+  // The last time read: only a timer that fires at the deadline moves it past it (it never moves back).
+  const [now, setNow] = useState(() => Date.now());
+  const passed = now >= end;
   useEffect(() => {
-    if (Number.isNaN(end) || passed) return;
+    if (Number.isNaN(end)) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wait = () => {
-      const ms = end - Date.now();
+      const at = Date.now();
       // A timer may fire a little early: it waits out the rest.
-      if (ms > 0) timer = setTimeout(wait, Math.min(ms, LONGEST_WAIT));
-      else redraw((n) => n + 1);
+      if (end > at) timer = setTimeout(wait, Math.min(end - at, LONGEST_WAIT));
+      else setNow(at);
     };
     wait();
     return () => clearTimeout(timer);
-  }, [end, passed]);
+  }, [end]);
   return passed;
 }
 
@@ -817,6 +819,7 @@ export function RequestChoices({
   disabled = false,
   other,
   words = (text) => text,
+  otherRef,
 }: {
   choices: readonly { label: string; description?: string; busy?: boolean; picked?: boolean }[];
   onPick: (index: number) => void;
@@ -825,11 +828,12 @@ export function RequestChoices({
   other?: {
     label: string;
     onClick: () => void;
-    ref?: Ref<HTMLButtonElement>;
     picked?: boolean;
     /** What was written there before. */
     description?: string;
   };
+  /** The last line's button, to put the focus back on it once the field closes. */
+  otherRef?: Ref<HTMLButtonElement>;
   /** How an answer's words are drawn (an agent's `code` and **bold**); as they are by default. */
   words?: (text: string, key: string) => ReactNode;
 }) {
@@ -871,7 +875,7 @@ export function RequestChoices({
       {other && (
         <li>
           <button
-            ref={other.ref}
+            ref={otherRef}
             type="button"
             className="rq__choice rq__choice--other"
             disabled={disabled}

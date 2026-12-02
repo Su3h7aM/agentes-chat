@@ -26,7 +26,7 @@ import {
   workspaceInk,
   workspaceTones,
 } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
@@ -65,6 +65,12 @@ function claimGreeting(orgId: string, channelId: string) {
   return g;
 }
 
+/** Marks a workspace's greeting as closed, so no other channel opened this page load shows it again. */
+function closeGreeting(orgId: string) {
+  const g = greetings.get(orgId);
+  if (g) g.closed = true;
+}
+
 /**
  * The sky band at the top of a channel on the first visit of the day: a greeting and what its agents did since. It
  * closes by itself a while after the person starts using the page, never under the pointer, gliding shut.
@@ -95,7 +101,7 @@ export function ChannelWelcome({
   // list keeps what is read in place), then it leaves. With reduced motion it only fades.
   const close = () => {
     if (greeting.closed) return;
-    greeting.closed = true;
+    closeGreeting(org.id);
     const el = box.current;
     if (!el || typeof el.animate !== "function") return setClosed(true);
     const gone = () => setClosed(true);
@@ -196,10 +202,11 @@ export function AgentCover({
   at?: number;
   clear?: Clear;
 }) {
-  const host = useRef<HTMLDivElement>(null);
+  // The element lives in state, so the pool (read on every frame) never touches a ref during render.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   return (
-    <div className="agp-cover__sky" data-busy={busy || undefined} aria-hidden="true" ref={host}>
-      <PixelSky options={agentCoverOptions(color, { busy, clear, pool: facePool(host, clear, at) })} />
+    <div className="agp-cover__sky" data-busy={busy || undefined} aria-hidden="true" ref={setHost}>
+      <PixelSky options={agentCoverOptions(color, { busy, clear, pool: facePool({ current: host }, clear, at) })} />
     </div>
   );
 }
@@ -501,8 +508,10 @@ export function SidebarHorizon({ working, total }: { working: number; total: num
   // Eases toward the new level frame by frame (at once with reduced motion, followed as it changes, as the sky does).
   const reduced = usePrefersReducedMotion();
   const level = useRef({ now: target, target });
-  level.current.target = target;
-  if (reduced) level.current.now = target;
+  useLayoutEffect(() => {
+    level.current.target = target;
+    if (reduced) level.current.now = target;
+  }, [target, reduced]);
   const opts: SkyOptions = {
     pixel: 4,
     surface: "--side",
@@ -636,8 +645,10 @@ export function OnboardingHorizon({ progress, clear }: { progress: number; clear
   const target = 0.45 + 0.4 * Math.max(0, Math.min(1, progress));
   const reduced = usePrefersReducedMotion();
   const level = useRef({ now: target, target });
-  level.current.target = target;
-  if (reduced) level.current.now = target;
+  useLayoutEffect(() => {
+    level.current.target = target;
+    if (reduced) level.current.now = target;
+  }, [target, reduced]);
   const opts: SkyOptions = {
     pixel: 4,
     surface: "--side",

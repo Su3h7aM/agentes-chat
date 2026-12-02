@@ -15,7 +15,7 @@ const FACES = 4;
  */
 export function GroupFace({
   agentIds,
-  count = agentIds.length,
+  count: countProp,
   size,
   className,
 }: {
@@ -28,7 +28,7 @@ export function GroupFace({
 }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const total = Math.max(count, agentIds.length);
+  const total = Math.max(countProp ?? agentIds.length, agentIds.length);
   const shown = agentIds.slice(0, total > FACES ? FACES - 1 : FACES);
   const more = total - shown.length;
   const style = size ? ({ "--group-face": `${size}px` } as CSSProperties) : undefined;
