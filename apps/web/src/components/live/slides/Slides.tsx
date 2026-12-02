@@ -36,6 +36,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import type * as Y from "yjs";
+import { objectUrls } from "@/components/artifacts/FileView";
 import { type MenuEntry, openContextMenu, tidy } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
@@ -171,15 +172,16 @@ async function readClipboardText(): Promise<string | null> {
 }
 
 /** Runs `work`, says a failure to `failed`, and lets go of what it counted (a spinner's tally) however it ends. */
-async function counted(
+async function counted<T>(
   release: () => void,
-  work: () => Promise<void>,
+  work: () => Promise<T>,
   failed: (error: unknown) => void,
-): Promise<void> {
+): Promise<T | null> {
   try {
-    await work();
+    return await work();
   } catch (error) {
     failed(error);
+    return null;
   } finally {
     release();
   }
@@ -197,8 +199,8 @@ function isEmptyText(el: ElementView | undefined): boolean {
 
 /** A picture's size as the browser reads it (for one copied in without its size known). */
 async function naturalSize(file: File): Promise<{ w: number; h: number } | null> {
-  if (typeof URL.createObjectURL !== "function") return null;
-  const url = URL.createObjectURL(file);
+  const url = objectUrls.create(file);
+  if (!url) return null;
   try {
     return await new Promise((resolve) => {
       const img = new Image();
@@ -214,7 +216,7 @@ async function naturalSize(file: File): Promise<{ w: number; h: number } | null>
       img.src = url;
     });
   } finally {
-    URL.revokeObjectURL(url);
+    objectUrls.revoke(url);
   }
 }
 
@@ -809,21 +811,20 @@ export function Slides(props: LiveEditorProps) {
     pictureFor.current = null;
     setUploading((n) => n + fitting.length);
     const uploaded = await Promise.all(
-      fitting.map(async (file) => {
-        try {
-          const asset = await api.live.uploadAsset(orgId, fileId, file);
-          const size = asset.width && asset.height ? null : await naturalSize(file);
-          return {
-            asset: size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
-            name: file.name,
-          };
-        } catch (error) {
-          sayUploadFailed(error);
-          return null;
-        } finally {
-          setUploading((n) => n - 1);
-        }
-      }),
+      fitting.map((file) =>
+        counted(
+          () => setUploading((n) => n - 1),
+          async () => {
+            const asset = await api.live.uploadAsset(orgId, fileId, file);
+            const size = asset.width && asset.height ? null : await naturalSize(file);
+            return {
+              asset: size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
+              name: file.name,
+            };
+          },
+          sayUploadFailed,
+        ),
+      ),
     );
     for (const picture of uploaded) {
       if (!picture) continue;

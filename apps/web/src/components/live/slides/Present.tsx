@@ -1,7 +1,7 @@
 import type { DeckView, SlideView } from "@agenteschat/live/slides";
 import { themeOf } from "@agenteschat/live/slides";
 import { Button } from "@agenteschat/ui";
-import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fitScale } from "./geometry";
 import { Scaled, SlideBody } from "./render";
@@ -112,6 +112,17 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
     };
   }, [hasSlide]);
 
+  const advanceFromStage = useEffectEvent(() => {
+    if (!showPresenter) go(index + 1);
+  });
+  useEffect(() => {
+    if (!hasSlide) return;
+    const node = stage.current;
+    if (!node) return;
+    node.addEventListener("click", advanceFromStage);
+    return () => node.removeEventListener("click", advanceFromStage);
+  }, [hasSlide]);
+
   useEffect(() => {
     if (!showPresenter) return;
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -168,9 +179,6 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
       onCancel={(e) => {
         e.preventDefault();
         onExit();
-      }}
-      onClick={(e) => {
-        if (!showPresenter && e.target instanceof Node && stage.current?.contains(e.target)) go(index + 1);
       }}
       onKeyDown={onKeyDown}
       onPointerMove={wake}
