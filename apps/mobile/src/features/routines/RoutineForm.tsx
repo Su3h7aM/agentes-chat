@@ -116,6 +116,17 @@ const PROMPT_LIMIT = { max: FIELD_LIMITS.routinePrompt };
 const close = () => goBack("/routines");
 
 /** What starts a routine, as its tile: the clock, an event, an email, a webhook call (as the list's rows). */
+/** One formatter per locale: building one is the slow part of formatting a day. */
+const DAY_WORDS = new Map<string, Intl.DateTimeFormat>();
+function dayWordFormat(locale: string) {
+  let format = DAY_WORDS.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
+    DAY_WORDS.set(locale, format);
+  }
+  return format;
+}
+
 const kindIcon = (kind: TriggerKind): IconName =>
   kind === "event"
     ? "bolt"
@@ -336,7 +347,7 @@ function Form({ routine }: { routine: Routine | undefined }) {
   const capital = (word: string) => word.charAt(0).toLocaleUpperCase(i18n.language) + word.slice(1);
   const dayWord = (ymd: string) =>
     capital(
-      new Intl.DateTimeFormat(i18n.language, { weekday: "short", day: "numeric", month: "short" }).format(
+      dayWordFormat(i18n.language).format(
         new Date(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))),
       ),
     );

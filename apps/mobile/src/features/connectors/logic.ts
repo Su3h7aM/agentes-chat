@@ -97,8 +97,9 @@ export function shelfColumns<T>(items: readonly T[], rows = SHELF_ROWS): T[][] {
 /** The suggestions that can be connected here and aren't yet, in `SUGGESTED`'s order (three by default). */
 export function suggestionsOf(catalog: ConnectorDef[], items: ConnectedItem[], count = 3): ConnectorDef[] {
   const out: ConnectorDef[] = [];
+  const byId = new Map(catalog.map((d) => [d.id, d]));
   for (const id of SUGGESTED) {
-    const def = catalog.find((d) => d.id === id);
+    const def = byId.get(id);
     if (def?.available && !connectionOf(def, items)) out.push(def);
     if (out.length === count) break;
   }
