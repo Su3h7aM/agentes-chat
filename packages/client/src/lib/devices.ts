@@ -513,7 +513,9 @@ export function narrowsAudience(from: DeviceAudience, to: DeviceAudience): boole
   if (to.mode === "owner" || from.mode === "everyone") return true;
   if (to.mode === "everyone") return false;
   if (from.mode === "owner") return false;
-  return to.userIds.every((id) => from.userIds.includes(id)) && to.roleIds.every((id) => from.roleIds.includes(id));
+  const people = new Set(from.userIds);
+  const roles = new Set(from.roleIds);
+  return to.userIds.every((id) => people.has(id)) && to.roleIds.every((id) => roles.has(id));
 }
 
 /** The rule a new device gets when its maker lets it join: a server is everyone's, a person's computer theirs. */
@@ -523,13 +525,14 @@ export const defaultLinkAudience = (kind: "server" | "computer"): DeviceAudience
   roleIds: [],
 });
 
-export const sameAudience = (a: DeviceAudience, b: DeviceAudience) =>
-  a.mode === b.mode &&
-  (a.mode !== "people" ||
-    (a.userIds.length === b.userIds.length &&
-      a.roleIds.length === b.roleIds.length &&
-      a.userIds.every((id) => b.userIds.includes(id)) &&
-      a.roleIds.every((id) => b.roleIds.includes(id))));
+export function sameAudience(a: DeviceAudience, b: DeviceAudience) {
+  if (a.mode !== b.mode) return false;
+  if (a.mode !== "people") return true;
+  if (a.userIds.length !== b.userIds.length || a.roleIds.length !== b.roleIds.length) return false;
+  const people = new Set(b.userIds);
+  const roles = new Set(b.roleIds);
+  return a.userIds.every((id) => people.has(id)) && a.roleIds.every((id) => roles.has(id));
+}
 
 // ── The list ────────────────────────────────────────────────────────────────
 

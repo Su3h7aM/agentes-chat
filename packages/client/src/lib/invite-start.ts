@@ -23,9 +23,12 @@ export function inviteStart(
   added: InviteStart,
   removed: InviteStart,
 ): InviteStart {
-  const mine = roles.filter((r) => picked.includes(r.id));
-  const pick = (own: string[], extra: string[], gone: string[]) =>
-    [...new Set([...own, ...extra])].filter((id) => !gone.includes(id));
+  const pickedIds = new Set(picked);
+  const mine = roles.filter((r) => pickedIds.has(r.id));
+  const pick = (own: string[], extra: string[], gone: string[]) => {
+    const out = new Set(gone);
+    return [...new Set([...own, ...extra])].filter((id) => !out.has(id));
+  };
   return {
     channelIds: pick(
       mine.flatMap((r) => r.channelIds ?? []),
@@ -71,11 +74,12 @@ export const invitePickable = (c: InviteAgentCase) => c === "everyone" || c === 
 
 /** What the picked cargos give with Todos: whether the person may talk to agents, and whether one is Administrador. */
 export function inviteReach(roles: readonly Pick<OrgRole, "id" | "kind" | "permissions">[], picked: readonly string[]) {
-  const held = roles.filter((r) => r.kind === "everyone" || picked.includes(r.id));
+  const pickedIds = new Set(picked);
+  const held = roles.filter((r) => r.kind === "everyone" || pickedIds.has(r.id));
   const keys = grants(held.flatMap((r) => r.permissions));
   return {
     talks: keys.has("talk_to_agents"),
-    admin: roles.some((r) => picked.includes(r.id) && r.permissions.includes("administrator")),
+    admin: roles.some((r) => pickedIds.has(r.id) && r.permissions.includes("administrator")),
   };
 }
 
@@ -87,10 +91,11 @@ export function inviteReach(roles: readonly Pick<OrgRole, "id" | "kind" | "permi
 export function invitableChannels<
   C extends Pick<Channel, "id" | "name" | "visibility" | "isMember" | "audienceRoleIds">,
 >(channels: readonly C[], picked: readonly string[]): C[] {
+  const pickedIds = new Set(picked);
   return channels.filter(
     (c) =>
       c.name !== "general" &&
-      (c.visibility === "public" || c.isMember || (c.audienceRoleIds ?? []).some((r) => picked.includes(r))),
+      (c.visibility === "public" || c.isMember || (c.audienceRoleIds ?? []).some((r) => pickedIds.has(r))),
   );
 }
 

@@ -23,6 +23,7 @@ import {
   shownLabel,
 } from "./ai-accounts";
 import {
+  dateFormat,
   daysBetween,
   firstName,
   formatPercent,
@@ -88,10 +89,12 @@ export function usageWhen(t: TFunction, locale: string | undefined, iso: string,
   const time = formatTime(loc, iso);
   if (ahead <= 0) return t("chat.usageWhen.at", { time });
   if (ahead < 7) {
-    const day = new Intl.DateTimeFormat(loc, { weekday: "long" }).format(new Date(iso)).replace(/-feira$/, "");
+    const day = dateFormat(loc, { weekday: "long" })
+      .format(new Date(iso))
+      .replace(/-feira$/, "");
     return t("chat.usageWhen.on", { day, time });
   }
-  const date = new Intl.DateTimeFormat(loc, { day: "numeric", month: "long" }).format(new Date(iso));
+  const date = dateFormat(loc, { day: "numeric", month: "long" }).format(new Date(iso));
   return t("chat.usageWhen.date", { date: loc.startsWith("pt") ? date.replace(/^1 /, "1º ") : date });
 }
 

@@ -820,9 +820,10 @@ export const memberRowsBlocked = (open: readonly MemberChangeRow[], may: (row: M
   open.some((r) => "role" in r && !may(r)) ? "rightHand.people.onlyOwners" : "rightHand.people.onlyAdmins";
 
 /** The roles a row leaves the person with: theirs now, with its roles given and taken. */
-export const rolesAfter = (row: { addRoleIds: string[]; removeRoleIds: string[] }, now: readonly string[] = []) => [
-  ...new Set([...now.filter((id) => !row.removeRoleIds.includes(id)), ...row.addRoleIds]),
-];
+export const rolesAfter = (row: { addRoleIds: string[]; removeRoleIds: string[] }, now: readonly string[] = []) => {
+  const removed = new Set(row.removeRoleIds);
+  return [...new Set([...now.filter((id) => !removed.has(id)), ...row.addRoleIds])];
+};
 
 /** Done once every address is invited (an invitation open or accepted), by the invitations the viewer may list. */
 export const inviteDone = (card: InviteCard, invited: readonly string[]) => {

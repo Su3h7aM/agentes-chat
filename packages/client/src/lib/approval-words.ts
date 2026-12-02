@@ -4,7 +4,7 @@ import { serviceKey } from "./activity";
 import type { AgentOwnerLike } from "./agent-owner";
 import { aheadPhase, approvalAction, emailTitleWords, innerTool, sqlReadsTarget } from "./approval-kind";
 import { humanize } from "./custom-tools";
-import { formatShortDate, formatTime, isUuid, lowerFirst, relativeDay } from "./format";
+import { formatShortDate, formatTime, isUuid, lowerFirst, numberFormat, relativeDay } from "./format";
 import { agentGrammar } from "./grammar";
 import { sentLine, sentText } from "./text";
 import { catalogLabel, labelIsName, toolKey } from "./tool-labels";
@@ -448,8 +448,7 @@ function readValues(
 ): { values: [string, string][]; whole: boolean } {
   // Grouped from five digits by hand: Hermes reads `useGrouping` as a boolean, so "min2" would group a year.
   const formatNumber = locale
-    ? (v: number) =>
-        new Intl.NumberFormat(locale, { maximumFractionDigits: 4, useGrouping: Math.abs(v) >= 10000 }).format(v)
+    ? (v: number) => numberFormat(locale, { maximumFractionDigits: 4, useGrouping: Math.abs(v) >= 10000 }).format(v)
     : null;
   // An email is said by its sentence and its letter; its fields aren't values.
   if (approval.email) return { values: [], whole: true };

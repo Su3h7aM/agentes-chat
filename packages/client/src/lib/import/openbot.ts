@@ -114,6 +114,7 @@ export function parse(files: ImportFile[], d: Draft) {
     });
   }
   const agents = d.agents.map((a) => a.key);
+  const agentKeys = new Set(agents);
   // The permitted coworkers that came along join, answering when mentioned.
   for (const c of channels) {
     d.channel({
@@ -122,7 +123,7 @@ export function parse(files: ImportFile[], d: Draft) {
       topic: str(c.description),
       agents: list(c.permitted_agents)
         .map(str)
-        .filter((k) => agents.includes(k))
+        .filter((k) => agentKeys.has(k))
         .map((key) => ({ key, autoReply: false })),
     });
   }

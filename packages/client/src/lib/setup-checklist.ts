@@ -477,13 +477,17 @@ export function firstRunAppList<D extends Pick<ConnectorDef, "id" | "auth" | "oa
   team: readonly Pick<Agent, "handle" | "setup">[],
 ): { def: D; suggested: boolean }[] {
   const order = firstRunApps(team);
-  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const place = new Map<string, number>();
+  order.forEach((id, i) => {
+    if (!place.has(id)) place.set(id, i);
+  });
+  const rank = (id: string) => place.get(id) ?? order.length;
   return (
     defs
       // "Em breve" and an app the vendor hasn't approved yet open nothing: left out.
       .filter((d) => d.available && !d.soon && d.auth.includes("oauth") && d.oauthConfigured && !connected.has(d.id))
       .sort((a, b) => rank(a.id) - rank(b.id))
       .slice(0, 6)
-      .map((def) => ({ def, suggested: order.includes(def.id) }))
+      .map((def) => ({ def, suggested: place.has(def.id) }))
   );
 }

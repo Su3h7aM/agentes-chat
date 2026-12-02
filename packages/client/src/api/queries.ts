@@ -54,6 +54,7 @@ import {
   voiceSendRetries,
 } from "../lib/errors";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
+import { useLatest } from "../lib/latest";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import {
@@ -374,6 +375,8 @@ const booting = new Map<string, number>();
 const bootReads = new WeakMap<QueryClient, Map<string, Promise<boolean>>>();
 /** The workspace each query client last opened, and its API: what its catch-up reads (`catchUpWorkspace`). */
 const workspaces = new WeakMap<QueryClient, { api: ApiClient; orgId: string }>();
+/** The workspace whose first-screen read `useBoot` started on this client, so a layout drawn again doesn't start it again. */
+const bootStarted = new WeakMap<QueryClient, string>();
 
 /**
  * `refetchOnMount` for the lists the first-screen read brings: while it is on its way, a screen that mounts with the
@@ -465,12 +468,20 @@ export function readBoot(qc: QueryClient, api: ApiClient, orgId: string, { force
 export function useBoot(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const started = useRef<string | null>(null);
-  if (orgId && started.current !== orgId) {
-    started.current = orgId;
+  if (orgId && bootStarted.get(qc) !== orgId) {
+    // Render, not an effect, on purpose: a screen's own reads go out in effects that run before this layout's, and
+    // must find the read already on its way (`unlessBooting`). The once-per-workspace mark lives on the client
+    // (the same read is joined, never repeated) and goes when the layout leaves (`useEffect` below).
+    bootStarted.set(qc, orgId);
     rememberWorkspace(qc, api, orgId);
     void readBoot(qc, api, orgId);
   }
+  useEffect(
+    () => () => {
+      bootStarted.delete(qc);
+    },
+    [qc],
+  );
 }
 
 export const meQuery = (api: ApiClient) =>
@@ -2458,16 +2469,18 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const ready = Boolean(channels.data && dms.data);
+  // Read when the lists first arrive; later updates to them don't run the prefetch again.
+  const lists = useLatest({ channels: channels.data, dms: dms.data });
   // The workspace this app shows: what a catch-up after the socket was away reads first (`catchUpWorkspace`).
   useEffect(() => rememberWorkspace(qc, api, orgId), [qc, api, orgId]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
   useEffect(() => {
     if (!ready) return;
-    const ids = recentConversations(channels.data ?? [], dms.data ?? [], count);
+    const { channels: channelList = [], dms: dmList = [] } = lists.current;
+    const ids = recentConversations(channelList, dmList, count);
     // The newest message each one's row names: a conversation already kept up to it opens at once without a read here.
     const lastIds = new Map<string, string | null>();
-    for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
-    for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
+    for (const c of channelList) lastIds.set(c.id, c.lastMessage?.id ?? null);
+    for (const d of dmList) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
     const run = () => {
       for (const id of ids) {
         if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
@@ -2485,7 +2498,7 @@ export function usePrefetchRecent(orgId: string, count = RECENT_PREFETCH, { whol
     }
     const timer = setTimeout(run, 300);
     return () => clearTimeout(timer);
-  }, [ready, orgId, count, whole, api, qc]);
+  }, [ready, orgId, count, whole, api, qc, lists]);
 }
 
 /** A `#channel` link's card, when it opens (or when the link names a channel the list doesn't have). */
@@ -3213,15 +3226,15 @@ export function useSendVoice(
 ) {
   const api = useApi();
   const qc = useQueryClient();
-  const latest = useRef(options);
-  latest.current = options;
+  const key = keys.messages(orgId, channelId);
+  const latest = useLatest(options);
   return useCallback(
     (input: VoiceSendInput) =>
       sendVoiceMessage(api, qc, orgId, channelId, input, {
         me: latest.current.me,
         onRefused: (error) => latest.current.onRefused?.(error),
       }),
-    [api, qc, orgId, channelId],
+    [api, qc, key, orgId, channelId, latest],
   );
 }
 
@@ -3432,12 +3445,11 @@ export function useSendWaiting(
 ) {
   const api = useApi();
   const qc = useQueryClient();
-  const refused = useRef(onRefused);
-  refused.current = onRefused;
+  const refused = useLatest(onRefused);
   useEffect(() => {
     if (!connection) return;
     return keepSending(connection, () => flushOutbox(api, qc, orgId, (error) => refused.current(error)));
-  }, [api, qc, orgId, connection]);
+  }, [api, qc, orgId, connection, refused]);
 }
 
 // ── Approvals ───────────────────────────────────────────────────────────────
@@ -5030,13 +5042,10 @@ export function useAiStatusSince(orgId: string, waiting: boolean): AiStatus | un
   const status = useAiStatus(orgId, waiting);
   const [since, setSince] = useState<number | null>(null);
   const { refetch } = status;
+  // The moment `waiting` turned true is set while rendering, as the prop changes: no extra pass with a stale `since`.
+  if (waiting !== (since !== null)) setSince(waiting ? Date.now() : null);
   useEffect(() => {
-    if (!waiting) {
-      setSince(null);
-      return;
-    }
-    setSince(Date.now());
-    void refetch({ cancelRefetch: false });
+    if (waiting) void refetch({ cancelRefetch: false });
   }, [waiting, refetch]);
   return since !== null && status.dataUpdatedAt >= since ? status.data : undefined;
 }
@@ -6567,14 +6576,22 @@ export function useIssueLive(
       applyIssueActivityEvent(qc, orgId, issueId, event);
     };
     const offOrg = connection.onUserEvent(take);
-    const offChannel = channelId ? connection.subscribe(channelId, take) : undefined;
     const offReconnect = connection.onReconnect(() => {
       void qc.invalidateQueries({ queryKey: keys.issueActivity(orgId, issueId) });
     });
     return () => {
       offOrg();
-      offChannel?.();
       offReconnect();
+    };
+  }, [connection, orgId, qc, issueId]);
+  useEffect(() => {
+    if (!connection || !issueId || !channelId) return;
+    const offChannel = connection.subscribe(channelId, (event) => {
+      applyIssueEvent(qc, orgId, event);
+      applyIssueActivityEvent(qc, orgId, issueId, event);
+    });
+    return () => {
+      offChannel();
     };
   }, [connection, orgId, qc, issueId, channelId]);
 }
@@ -9206,9 +9223,9 @@ export function useRightHandWave(orgId: string, agentId: string): boolean {
   const first = dms.data?.first;
   const [wave, setWave] = useState(first);
   const channelId = dms.data?.channelId;
+  // Kept for the visit: the first answer settles it, a later one never changes it.
+  if (wave === undefined && first !== undefined) setWave(first);
   useEffect(() => {
-    if (first === undefined) return;
-    setWave((w) => w ?? first);
     if (first && channelId) markRead(channelId);
   }, [first, channelId, markRead]);
   return wave === true;

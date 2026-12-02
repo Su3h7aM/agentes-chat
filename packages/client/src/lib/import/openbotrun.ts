@@ -189,10 +189,15 @@ export function parse(files: ImportFile[], d: Draft) {
   for (const a of list(settings.customAgents).map(obj)) d.left("remote", str(a.name) || str(a.id));
   for (const w of list(settings.workflows).map(obj)) workflow(w, d);
   // A routine that handed its answer to another agent says so at the end of its request.
+  // The first with a key answers for it, as `find` did.
+  const routinesByKey = new Map<string, Draft["routines"][number]>();
+  for (const x of d.routines) if (!routinesByKey.has(x.key)) routinesByKey.set(x.key, x);
+  const agentsByKey = new Map<string, Draft["agents"][number]>();
+  for (const a of d.agents) if (!agentsByKey.has(a.key)) agentsByKey.set(a.key, a);
   for (const f of list(settings.routineFlows).map(obj)) {
     const key = from.get(str(f.routineKey));
-    const r = d.routines.find((x) => x.key === key);
-    const to = d.agents.find((a) => a.key === str(f.toAgentKey));
+    const r = key === undefined ? undefined : routinesByKey.get(key);
+    const to = agentsByKey.get(str(f.toAgentKey));
     if (!r || !to || to.key === r.agent) continue;
     const instruction = str(f.instruction);
     const words = instruction
@@ -428,6 +433,15 @@ function requestOf(steps: FlowStep[], d: Draft, depth: number): string[] {
   const handle = (key: string) => d.agents.find((a) => a.key === key)?.handle ?? key;
   const pad = "   ".repeat(depth);
   const lines: string[] = [];
+  let channelsByKey: Map<string, Draft["channels"][number]> | undefined;
+  const channelOf = (key: string | undefined) => {
+    if (!channelsByKey) {
+      // The first with a key answers for it, as `find` did.
+      channelsByKey = new Map();
+      for (const c of d.channels) if (!channelsByKey.has(c.key)) channelsByKey.set(c.key, c);
+    }
+    return key === undefined ? undefined : channelsByKey.get(key);
+  };
   let n = 0;
   for (const s of steps) {
     let text = "";
@@ -452,7 +466,7 @@ function requestOf(steps: FlowStep[], d: Draft, depth: number): string[] {
         text = s.question ? d.say("approval", { question: s.question }) : d.say("approvalPlain");
         break;
       case "post": {
-        const channel = d.channels.find((c) => c.key === s.channel);
+        const channel = channelOf(s.channel);
         text = channel
           ? d.say("channel", { channel: channel.name })
           : s.to === "github"

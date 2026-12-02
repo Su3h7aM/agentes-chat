@@ -569,15 +569,17 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
       const fresh = event.messageIds.filter((id) => !seen.has(id));
       if (fresh.length === 0) return state;
       // What it wrote stays where it is: the reply goes on from it, and the saved message holds both.
+      const steeredNow = new Set(r.steerNow);
+      const freshIds = new Set(fresh);
       const work: LiveWork[] = [
         ...(r.work ?? []),
         ...fresh.map((messageId) => ({
           kind: "steer" as const,
           messageId,
-          ...(r.steerNow?.includes(messageId) ? { now: true } : {}),
+          ...(steeredNow.has(messageId) ? { now: true } : {}),
         })),
       ];
-      const steerNow = (r.steerNow ?? []).filter((id) => !fresh.includes(id));
+      const steerNow = (r.steerNow ?? []).filter((id) => !freshIds.has(id));
       return { ...state, runs: { ...state.runs, [event.runId]: { ...r, work, steerNow } } };
     }
     case "run.continued": {

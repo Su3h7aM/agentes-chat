@@ -50,7 +50,9 @@ export function pinsOf(
   const pins = view.pins ?? { ...NO_PINS, agents: [...dayOne] };
   const kept = (kind: PinKind) => {
     const ids = known[kind];
-    return ids?.length ? pins[kind].filter((id) => ids.includes(id)) : pins[kind];
+    if (!ids?.length) return pins[kind];
+    const held = new Set(ids);
+    return pins[kind].filter((id) => held.has(id));
   };
   return { agents: kept("agents"), channels: kept("channels"), people: kept("people") };
 }
@@ -72,8 +74,16 @@ export function togglePin(pins: SidebarPins, kind: PinKind, id: string): Sidebar
  * them there, and whenever.
  */
 export function splitPinned<T>(items: readonly T[], pins: readonly string[], idOf: (item: T) => string) {
-  const top = pins.flatMap((id) => items.filter((item) => idOf(item) === id));
-  return { top, rest: items.filter((item) => !top.includes(item)) };
+  const byId = new Map<string, T[]>();
+  for (const item of items) {
+    const id = idOf(item);
+    const same = byId.get(id);
+    if (same) same.push(item);
+    else byId.set(id, [item]);
+  }
+  const top = pins.flatMap((id) => byId.get(id) ?? []);
+  const pinned = new Set(top);
+  return { top, rest: items.filter((item) => !pinned.has(item)) };
 }
 
 /**
@@ -81,7 +91,8 @@ export function splitPinned<T>(items: readonly T[], pins: readonly string[], idO
  * by hand lands where they put it, not on top of the group as a pinned one would.
  */
 export function unpinAgents(view: SidebarView, ids: readonly string[]): SidebarView | null {
-  const agents = view.pins?.agents.filter((id) => !ids.includes(id));
+  const unpinned = new Set(ids);
+  const agents = view.pins?.agents.filter((id) => !unpinned.has(id));
   if (!view.pins || !agents || agents.length === view.pins.agents.length) return null;
   return { ...view, pins: { ...view.pins, agents } };
 }
@@ -213,7 +224,8 @@ export function addSection(
   beforeSectionId: string | null = null,
 ): { sections: SidebarChannelSection[]; id: string } {
   const id = newSectionId();
-  const out = sections.map((s) => ({ ...s, channelIds: s.channelIds.filter((c) => !channelIds.includes(c)) }));
+  const moved = new Set(channelIds);
+  const out = sections.map((s) => ({ ...s, channelIds: s.channelIds.filter((c) => !moved.has(c)) }));
   const at = beforeSectionId ? out.findIndex((s) => s.id === beforeSectionId) : -1;
   out.splice(at < 0 ? out.length : at, 0, {
     id,

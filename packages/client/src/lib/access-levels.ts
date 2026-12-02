@@ -97,7 +97,8 @@ function connectorResource(c: AgentAccess["connectors"][number]): AccessResource
     : c.scopes.filter((s) => isReadScope(s.scope) && !s.tools.some((t) => t.sensitive)).map((s) => s.scope);
   // "Ler" on a connector with no read tool (PostHog's one `exec`) would save nothing and read back as "Sem acesso":
   // it isn't offered. A server not reviewed yet (no tools) keeps every level.
-  const readable = tools.length === 0 || tools.some((t) => readScopes.includes(t.scope));
+  const readSet = new Set(readScopes);
+  const readable = tools.length === 0 || tools.some((t) => readSet.has(t.scope));
   return {
     id: `connector:${c.connectionId}`,
     kind: "connector",
@@ -160,7 +161,10 @@ export function resourcesOf(access: AgentAccess): AccessResource[] {
 /** The tools a level gives (sensitive ones included: they still ask). */
 export function toolsAt(r: Pick<AccessResource, "tools" | "readScopes">, level: LevelState): AccessTool[] {
   if (level === "write") return r.tools;
-  if (level === "read") return r.tools.filter((t) => r.readScopes.includes(t.scope));
+  if (level === "read") {
+    const readScopes = new Set(r.readScopes);
+    return r.tools.filter((t) => readScopes.has(t.scope));
+  }
   if (level === "custom") return r.tools.filter((t) => on(t.state));
   return [];
 }
@@ -184,8 +188,9 @@ export function levelOf(r: AccessResource): LevelState {
     if (onlyReads && r.levels.includes("read") && !r.whole) return "read";
     return top;
   }
-  if (r.levels.includes("read") && granted.length === reads.length && granted.every((t) => reads.includes(t))) {
-    return "read";
+  if (r.levels.includes("read") && granted.length === reads.length) {
+    const readTools = new Set(reads);
+    if (granted.every((t) => readTools.has(t))) return "read";
   }
   return "custom";
 }

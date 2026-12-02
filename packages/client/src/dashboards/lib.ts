@@ -72,11 +72,11 @@ export function dashboardAccessOf(
 ): DashboardAccess {
   if (board.ownerUserId === person.userId) return "edits";
   if (board.kind === "home" || board.audience === "private") return "none";
-  const sees =
-    board.audience === "workspace" || person.admin || board.roleIds.some((id) => person.roleIds.includes(id));
+  const personRoles = new Set(person.roleIds);
+  const sees = board.audience === "workspace" || person.admin || board.roleIds.some((id) => personRoles.has(id));
   if (!sees) return "none";
   if (person.admin || board.editPolicy === "viewers") return "edits";
-  const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => person.roleIds.includes(id));
+  const byRole = board.editPolicy === "roles" && (board.editRoleIds ?? []).some((id) => personRoles.has(id));
   return byRole ? "edits" : "sees";
 }
 
@@ -139,7 +139,8 @@ export function editorsSummary(
   roles: readonly { id: string; name: string }[],
 ): EditorsSummary {
   if (draft.editPolicy === "viewers") return { kind: "viewers" };
-  const names = roles.filter((r) => draft.editRoleIds.includes(r.id)).map((r) => r.name);
+  const editRoleIds = new Set(draft.editRoleIds);
+  const names = roles.filter((r) => editRoleIds.has(r.id)).map((r) => r.name);
   if (draft.editPolicy !== "roles" || names.length === 0) return { kind: "owner" };
   return { kind: "roles", names };
 }

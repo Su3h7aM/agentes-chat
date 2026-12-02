@@ -285,8 +285,9 @@ export function seedReceipt(state: ReceiptsState, message: Message, fresh = fals
   }
   // A person's mention: the server resolved it, so that agent will answer (unless the message only references it). An
   // agent's waits for the judge.
+  const referencedIds = new Set(referenced);
   for (const id of mentioned)
-    next = set(next, message.id, id, byAgent || referenced.includes(id) ? "seen" : "picked", false, false);
+    next = set(next, message.id, id, byAgent || referencedIds.has(id) ? "seen" : "picked", false, false);
   return withMentions(next);
 }
 
@@ -531,7 +532,8 @@ export function receiptView(receipt: MessageReceipt | undefined): ReceiptView {
     return { seen: [], status: null, done: false, referenced: [] };
   const decided = receipt.decidedBy ? { decidedBy: receipt.decidedBy } : {};
   const seen = receipt.agents.map(([id]) => id);
-  const referenced = (receipt.referenced ?? []).filter((id) => seen.includes(id));
+  const seenIds = new Set(seen);
+  const referenced = (receipt.referenced ?? []).filter((id) => seenIds.has(id));
   const with_ = (phase: ReceiptPhase) => receipt.agents.filter(([, p]) => p === phase).map(([id]) => id);
   // "Ninguém vai responder: falta uma IA" only while no other agent answers it.
   const noAi = with_("no_ai");
@@ -589,7 +591,8 @@ const ACTED: ReadonlySet<ReceiptPhase> = new Set(["handled", "passed", "canceled
 
 export function receiptTicks(receipt: MessageReceipt | undefined): ReceiptTicks {
   if (!receipt || (receipt.picking && !receipt.routed)) return "clock";
-  const expected = receipt.agents.filter(([id, p]) => p !== "seen" && !receipt.referenced?.includes(id));
+  const referenced = new Set(receipt.referenced);
+  const expected = receipt.agents.filter(([id, p]) => p !== "seen" && !referenced.has(id));
   if (expected.length === 0) return receipt.routed ? "checks" : "clock";
   if (expected.every(([, p]) => ACTED.has(p))) return "checks";
   return expected.some(([, p]) => p !== "picked") ? "check" : "clock";

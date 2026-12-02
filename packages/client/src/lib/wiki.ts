@@ -234,7 +234,8 @@ export const OPEN_WIKI_ACCESS: WikiAccess = { audience: null, agentIds: null, ed
 
 const rowLevels = (seen: string[] | null, editors: string[] | null) => {
   const rows: Record<string, WikiLevel> = {};
-  for (const id of seen ?? []) rows[id] = !editors || editors.includes(id) ? "edit" : "view";
+  const editing = editors ? new Set(editors) : null;
+  for (const id of seen ?? []) rows[id] = !editing || editing.has(id) ? "edit" : "view";
   if (!seen) for (const id of editors ?? []) rows[id] = "edit";
   return rows;
 };
@@ -251,8 +252,10 @@ export function wikiAccessDraft(a: WikiAccess): WikiAccessDraft {
   };
 }
 
-const idsAt = (rows: Record<string, WikiLevel>, levels: WikiLevel[]) =>
-  Object.keys(rows).filter((id) => levels.includes(rows[id] ?? "none"));
+const idsAt = (rows: Record<string, WikiLevel>, levels: WikiLevel[]) => {
+  const wanted = new Set(levels);
+  return Object.keys(rows).filter((id) => wanted.has(rows[id] ?? "none"));
+};
 
 /** The lists a draft saves as. With a list of who sees, an editors' list exists only if someone on it just views. */
 export function wikiAccessOf(d: WikiAccessDraft): WikiAccess {

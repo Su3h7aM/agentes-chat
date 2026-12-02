@@ -1,5 +1,6 @@
 import { type AppLocale, isAppLocale } from "@agenteschat/i18n/locale";
 import { useEffect, useRef } from "react";
+import { useLatest } from "./latest";
 
 /** What a device keeps: the language it shows (or "auto", this device's own) and whether the server has yet to hear it. */
 export interface LocaleState {
@@ -42,8 +43,7 @@ export function useLocaleSync(opts: {
   send: (patch: { locale: AppLocale; auto: boolean }) => Promise<unknown>;
 }) {
   const done = useRef<string | null>(null);
-  const latest = useRef(opts);
-  latest.current = opts;
+  const latest = useLatest(opts);
   const { user } = opts;
   useEffect(() => {
     if (!user || done.current === user.id) return;
@@ -53,5 +53,5 @@ export function useLocaleSync(opts: {
     apply(next.use, next.store);
     // Not sent: the next sign-in tries again (emails stay in the last language the server heard).
     if (next.patch) send(next.patch).catch(() => {});
-  }, [user]);
+  }, [user, latest]);
 }

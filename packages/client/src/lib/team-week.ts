@@ -197,13 +197,17 @@ export function teamWeekRowState(
 ): TeamWeekRowState {
   if (card.skipped?.[row.id]) return "skipped";
   if (card.done[row.id]) return "done";
-  if (row.kind === "waiting")
-    return !live.waiting || row.ids.some((id) => live.waiting?.includes(id)) ? "open" : "done";
+  if (row.kind === "waiting") {
+    if (!live.waiting) return "open";
+    const waiting = new Set(live.waiting);
+    return row.ids.some((id) => waiting.has(id)) ? "open" : "done";
+  }
   if (row.kind === "approvals") {
     if (!live.approvals) return "open";
-    return row.approvalIds.some((id) => live.approvals?.find((a) => a.id === id)?.status === "pending")
-      ? "open"
-      : "done";
+    // The first approval with an id answers for it, as `find` did.
+    const byId = new Map<string, Approval>();
+    for (const a of live.approvals) if (!byId.has(a.id)) byId.set(a.id, a);
+    return row.approvalIds.some((id) => byId.get(id)?.status === "pending") ? "open" : "done";
   }
   if ("proposalId" in row) {
     const p = live.proposals.find((x) => x.id === row.proposalId);

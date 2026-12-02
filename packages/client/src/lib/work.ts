@@ -263,6 +263,7 @@ export function workFromSteps(
   const narration: WorkNarration[] = [];
   const connectors: string[] = [];
   const leftOut: LeftOutServer[] = [];
+  const connectorSeen = new Set<string>();
   // Permission checks waiting on a person, by their request (Claude Code may ask twice while the card is open): the
   // runner asking again brings the answer.
   const waiting = new Map<string, { item: WorkItem; since: number }[]>();
@@ -313,7 +314,10 @@ export function workFromSteps(
     });
     if (unlisted(name, a)) continue;
     const app = a.kind === "consulting" ? a.app : DRIVE.includes(a.kind) ? "Drive" : undefined;
-    if (app && !connectors.includes(app)) connectors.push(app);
+    if (app && !connectorSeen.has(app)) {
+      connectorSeen.add(app);
+      connectors.push(app);
+    }
     const input = (s.data.input ?? {}) as Record<string, unknown>;
     const content = typeof result?.data.content === "string" ? result.data.content : "";
     const check = name === PERMISSION_TOOL ? checkAnswer(content) : null;
