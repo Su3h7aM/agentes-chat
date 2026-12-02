@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -66,11 +67,10 @@ export function useRangeAdjust({
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [blind, setBlind] = useState<string[] | null>(null);
   // The thread's range, once its messages are in the list.
-  useEffect(() => {
-    if (sel || !thread) return;
+  if (!sel && thread) {
     const start = selectionOf(list, thread.context);
     if (start) setSel(start);
-  }, [sel, thread, list]);
+  }
   const info = sel ? selectionInfo(list, sel) : null;
   const change = (next: RangeSelection) => {
     if (mutation.isPending) return;
@@ -144,6 +144,7 @@ export function RangeRows({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const { list, sel, info, open } = adjust;
+  const selectionId = useId();
   const selRef = useRef(sel);
   useLayoutEffect(() => {
     selRef.current = sel;
@@ -257,8 +258,8 @@ export function RangeRows({
           const name = dir.authorName(m.author, m.meta);
           const time = formatTime(i18n.language, m.createdAt);
           const toggle = () => adjust.change(pickRow(list, sel, m.id));
+          const checkId = `${selectionId}-${m.id}`;
           return (
-            // biome-ignore lint/a11y: the checkbox (and the caps) are the keyboard way; a tap anywhere on the row does the same
             <div
               key={m.id}
               data-sid={m.id}
@@ -271,16 +272,21 @@ export function RangeRows({
                 m.id === lastVisible && "is-last",
                 run && "is-collapsed",
               )}
-              onClick={(e) => {
-                if ((e.target as HTMLElement).closest("button, a, [role=checkbox]")) return;
-                toggle();
-              }}
             >
+              <label className="thsel-row__hit" htmlFor={checkId} aria-hidden="true">
+                <span className="ac-visually-hidden">{t("threads.adjust.include", { name, time })}</span>
+              </label>
               {run ? (
-                <ExcludedLine run={run} onOpen={() => adjust.expand(run.map((x) => x.id))} onInclude={toggleRun(run)} />
+                <ExcludedLine
+                  checkId={checkId}
+                  run={run}
+                  onOpen={() => adjust.expand(run.map((x) => x.id))}
+                  onInclude={toggleRun(run)}
+                />
               ) : (
                 <>
                   <Checkbox
+                    id={checkId}
                     className="thsel-row__check"
                     checked={inRange && !left}
                     onCheckedChange={toggle}
@@ -302,7 +308,17 @@ export function RangeRows({
 }
 
 /** Rows left out of the range: one quiet line ("Rafa · deixada de fora"), with Incluir. */
-function ExcludedLine({ run, onOpen, onInclude }: { run: Message[]; onOpen: () => void; onInclude: () => void }) {
+function ExcludedLine({
+  checkId,
+  run,
+  onOpen,
+  onInclude,
+}: {
+  checkId: string;
+  run: Message[];
+  onOpen: () => void;
+  onInclude: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -314,6 +330,7 @@ function ExcludedLine({ run, onOpen, onInclude }: { run: Message[]; onOpen: () =
   return (
     <div className="thsel-left">
       <Checkbox
+        id={checkId}
         className="thsel-row__check"
         checked={false}
         onCheckedChange={onInclude}

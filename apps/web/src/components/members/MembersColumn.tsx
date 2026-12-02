@@ -80,7 +80,7 @@ export function MembersSheet({
   const { t } = useTranslation();
   const [find, setFind] = useState("");
   const touch = useRef<number | null>(null);
-  const sheet = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
   useModalSheet(sheet, ".members-sheet__scrim");
   const settings = t("shell.sidebarMenu.channelSettings");
   useEffect(() => {
@@ -105,12 +105,13 @@ export function MembersSheet({
         aria-label={t("common.close")}
         onClick={onClose}
       />
-      <aside
+      <dialog
         ref={sheet}
+        open
         className="members-sheet"
+        // biome-ignore lint/a11y/noRedundantRoles: the app's overlay and Escape selectors look for [role="dialog"]
         role="dialog"
         aria-modal="true"
-        tabIndex={-1}
         aria-label={t("members.column.label", { channel: channel.name })}
         onTouchStart={(e: TouchEvent) => {
           touch.current = e.touches[0]?.clientX ?? null;
@@ -162,7 +163,7 @@ export function MembersSheet({
             {...(lists.onAdd ? { onAdd: lists.onAdd } : {})}
           />
         </div>
-      </aside>
+      </dialog>
     </>
   );
 }

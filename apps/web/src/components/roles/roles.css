@@ -634,10 +634,16 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
   color: var(--ink);
 }
 .roles-names__more {
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
-  cursor: default;
+  cursor: pointer;
 }
 html:not([data-pointer]) .roles-names__more:focus-visible {
   outline: none;

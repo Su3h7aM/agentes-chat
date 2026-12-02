@@ -491,8 +491,8 @@ function ReasonInput({
       autoFocus={autoFocus}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+        if (composes(e.nativeEvent)) return;
         if (e.key === "Enter") {
-          if (composes(e.nativeEvent)) return;
           e.preventDefault();
           onEnter();
         } else if (e.key === "Escape" && onEscape) {
@@ -622,7 +622,7 @@ export function StopAllInline({
     : t("taskManager.confirm.title", { count, name });
   const confirm = () => onStop(runIds, reason);
   return (
-    <div className={cx("tm-cfm", className)} role="alertdialog" aria-label={title}>
+    <dialog open className={cx("tm-cfm", className)} role="alertdialog" aria-label={title}>
       <span className="tm-cfm__text ac-iconline">
         <WorkingFace agentId={agentId} />
         <span>
@@ -647,7 +647,7 @@ export function StopAllInline({
           {t("taskManager.confirm.stop", { count })}
         </Button>
       </span>
-    </div>
+    </dialog>
   );
 }
 

@@ -223,10 +223,18 @@ html:not([data-pointer]) .members-side__row.profile-trigger:focus-visible {
   top: var(--window-top);
   right: 0;
   bottom: 0;
+  left: auto;
   width: 86%;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
   background: var(--side);
+  color: inherit;
   --presence-ring: var(--side);
   box-shadow: var(--e3);
   border-radius: var(--radius-section) 0 0 var(--radius-section);
