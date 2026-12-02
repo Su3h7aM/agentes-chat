@@ -43,6 +43,8 @@ export function ThreadsScreen() {
   const factsOf = useRowFacts();
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
   const rows = threadRows(list.rows);
+  const sections = threadSections(rows);
+  const folded = new Set(collapsed);
   const pull = usePullRefresh(() => list.refetch());
   const bulk = useBulkClose();
   // The rows' threads as the server sent them: who may close each, and whether work runs there.
@@ -165,7 +167,7 @@ export function ThreadsScreen() {
             </View>
           ) : null}
           {sections.map((s) => {
-            const off = collapsed.includes(s.key);
+            const off = folded.has(s.key);
             return (
               <CollapsibleSection
                 key={s.key}

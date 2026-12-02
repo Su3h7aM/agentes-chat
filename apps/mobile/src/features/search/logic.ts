@@ -182,8 +182,8 @@ export function typeSearch(
 ): { chips: SearchChip[]; q: string } {
   if (!/\s$/.test(value)) return { chips: [...chips], q: value };
   const parsed = parseSearch(value, dir, words);
-  if (parsed.chips.length === 0 || parsed.chips.some((c) => !ops.includes(c.op)))
-    return { chips: [...chips], q: value };
+  const allowed = new Set(ops);
+  if (parsed.chips.length === 0 || parsed.chips.some((c) => !allowed.has(c.op))) return { chips: [...chips], q: value };
   return { chips: dedupe([...chips, ...parsed.chips]), q: parsed.text ? `${parsed.text} ` : "" };
 }
 
