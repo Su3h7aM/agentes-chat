@@ -26,9 +26,10 @@ export function CodingWhereScreen() {
   }, []);
   if (!draft) return null;
   const query = q.trim().replace(/\/+$/, "");
+  const repoNames = new Set(draft.repos);
   const all = [
     ...draft.repos.map((value) => ({ value, local: false })),
-    ...draft.locals.filter((l) => !draft.repos.includes(l)).map((value) => ({ value, local: true })),
+    ...draft.locals.filter((l) => !repoNames.has(l)).map((value) => ({ value, local: true })),
   ];
   const shown = all.filter((r) => !query || r.value.toLowerCase().includes(query.toLowerCase()));
   const listed = all.some((r) => r.value.toLowerCase() === query.toLowerCase());

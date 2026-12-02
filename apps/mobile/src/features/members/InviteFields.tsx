@@ -61,7 +61,8 @@ export function useStartFields(
   const viewer = { userId: meId ?? "" };
   const agentIds = start.agentIds.filter((id) => id !== right?.id);
   const talk = agentLines(t, { roles, roleIds: d.roleIds, agents: dir.agents, agentIds, viewer });
-  const picked = sortRoles(roles.filter((r) => d.roleIds.includes(r.id)));
+  const selectedRoles = new Set(d.roleIds);
+  const picked = sortRoles(roles.filter((r) => selectedRoles.has(r.id)));
   const refused = opts.refused ?? null;
   const open = (what: InvitePick) => (opts.readOnly ? undefined : () => openPick(key, what));
   const roleLabel = personal ? t("invites.rolePersonal") : t("members.role");

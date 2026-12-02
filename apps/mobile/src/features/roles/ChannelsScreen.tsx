@@ -21,6 +21,7 @@ import {
   channelTicked,
   isGeneral,
   peopleNames,
+  roleCounts,
   type WhoSees,
   whoSeesInput,
   whoSeesLines,
@@ -249,6 +250,8 @@ export function ChannelWhoScreen({ roleId, channelId }: { roleId: string; channe
     input.visibility !== channel.visibility ||
     !sameList(input.audienceRoleIds ?? [], now.mode === "roles" ? now.roleIds : []);
   const roles: OrgRole[] = sortRoles(data.roles.filter((r) => !isEveryone(r)));
+  const counts = who.mode === "roles" ? roleCounts(people) : null;
+  const channelLabel = `#${channel.name}`;
   const memberIds = (members.data ?? []).filter((m) => m.type === "person").map((m) => m.id);
   const choice = (mode: WhoSees["mode"], label: string) => (
     <GroupedRow
@@ -286,7 +289,7 @@ export function ChannelWhoScreen({ roleId, channelId }: { roleId: string; channe
           <Note icon="x">{errorText(t, error, i18n.language)}</Note>
         </View>
       ) : null}
-      <GroupedHeader>{`#${channel.name}`}</GroupedHeader>
+      <GroupedHeader>{channelLabel}</GroupedHeader>
       <GroupedList>
         {choice("public", t("rolesPage.everyoneName"))}
         {choice("roles", t("mobile.roles.someRoles"))}
@@ -297,7 +300,7 @@ export function ChannelWhoScreen({ roleId, channelId }: { roleId: string; channe
           <GroupedHeader>{t("settings.section.roles")}</GroupedHeader>
           <GroupedList>
             {roles.map((r) => {
-              const count = people.filter((p) => (p.roleIds ?? []).includes(r.id)).length;
+              const count = counts?.get(r.id) ?? 0;
               return (
                 <GroupedRow
                   key={r.id}

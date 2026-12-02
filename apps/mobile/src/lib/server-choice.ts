@@ -146,12 +146,12 @@ export function serverListFrom(raw: string | null): string[] {
   try {
     const parsed = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
-    const out: string[] = [];
+    const out = new Set<string>();
     for (const v of parsed) {
       const server = typeof v === "string" ? placeFrom(v) : null;
-      if (server && !out.includes(server)) out.push(server);
+      if (server) out.add(server);
     }
-    return out;
+    return [...out];
   } catch {
     return [];
   }

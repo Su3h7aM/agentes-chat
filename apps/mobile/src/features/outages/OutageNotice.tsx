@@ -26,7 +26,8 @@ export const openSwitchComputer = (machineId: string) => router.push(`/switch-co
 export function OutageNotices() {
   const { outages, data } = useMachineOutages();
   const { dismissed, dismiss } = useDismissedOutages(outages, Boolean(data));
-  const shown = outages.filter((o) => !dismissed.includes(outageKey(o)));
+  const dismissedKeys = new Set(dismissed);
+  const shown = outages.filter((o) => !dismissedKeys.has(outageKey(o)));
   if (shown.length === 0) return null;
   return (
     <View style={styles.list}>

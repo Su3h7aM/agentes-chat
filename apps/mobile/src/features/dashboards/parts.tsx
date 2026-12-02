@@ -219,6 +219,39 @@ export function BoardRow({
 
 const IOS = Platform.OS === "ios";
 
+/** Who sees a board, as its meta line says it: the whole workspace, its roles (each with its mark), or only you. */
+export function AudienceLine({ board, after }: { board: Pick<Dashboard, "audience" | "roleIds">; after?: string }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const roles = useCustomRoles();
+  const roleIds = new Set(board.roleIds);
+  const picked = roles.filter((r) => roleIds.has(r.id));
+  return (
+    <View style={styles.audience}>
+      <Icon name={board.audience === "workspace" ? "globe" : "lock"} size={13} color={c.muted} />
+      {board.audience === "roles" ? (
+        picked.map((r) => (
+          <View key={r.id} style={styles.role}>
+            <RoleMark color={r.color} icon={r.icon} size={14} />
+            <Text variant="footnote" tone="muted" style={styles.semibold}>
+              {r.name}
+            </Text>
+          </View>
+        ))
+      ) : (
+        <Text variant="footnote" tone="muted" style={styles.semibold}>
+          {board.audience === "workspace" ? t("dashboards.audience.workspace") : t("dashboards.audience.private")}
+        </Text>
+      )}
+      {after ? (
+        <Text variant="footnote" tone="faint">
+          {`· ${after}`}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * An agent asks to show this board to more people (ADR 0135 §11): only the person it asked decides, here or in
  * Activity. Publish shows it to the workspace (or the roles it named); Keep only for me leaves it private.
