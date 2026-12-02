@@ -434,7 +434,7 @@ describe("the choices pushed over a form", () => {
     // One the form never gave isn't offered.
     expect(rows([], []).map(([label]) => label)).toEqual(["Membro", "Admin", "Suporte"]);
     const picks = src("features/members/InvitePickers.tsx");
-    expect(picks).toContain("const [held] = useState(draft.roleIds);");
+    expect(picks).toContain("const [held] = useState(() => [...draft.roleIds]);");
     expect(picks).toContain("cargoPicks(t, roles, draft.roleIds, personal, held)");
     expect(picks).toMatch(/sub=\{p\.sub\}\s*checked=\{p\.on\}\s*disabled=\{p\.disabled\}/);
   });

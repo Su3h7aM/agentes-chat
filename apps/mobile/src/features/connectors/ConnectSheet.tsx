@@ -469,7 +469,8 @@ function ConnectingStep({
 }) {
   const sheet = useSheet();
   const [connected, setConnected] = useState<{ id: string; name: string } | null>(null);
-  const [mine, setMine] = useState(flow.personal);
+  const [selectedScope, setMine] = useState<boolean | null>(null);
+  const mine = selectedScope ?? flow.personal;
   const own = item ? Boolean(item.ownerUserId) : mine;
   return (
     <View style={styles.body}>

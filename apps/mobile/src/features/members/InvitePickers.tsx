@@ -96,7 +96,7 @@ function CargoPick({ draft, change }: PickProps) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const [query, setQuery] = useState("");
-  const [held] = useState(draft.roleIds);
+  const [held] = useState(() => [...draft.roleIds]);
   const roles = useRoles(orgId).data?.roles ?? [];
   const personal = isPersonal(org);
   const everyone = everyoneOf(roles);

@@ -52,7 +52,8 @@ export function VaultNewScreen({ scope: asked }: { scope: VaultScope }) {
   const [form, setForm] = useState<VaultForm>(() =>
     handed ? { ...emptyForm("key"), keyName: handed.keyName, secret: handed.secret } : emptyForm("login"),
   );
-  const [chosen, setChosen] = useState<VaultScope>(asked);
+  const [selection, setChosen] = useState<VaultScope | null>(null);
+  const chosen = selection ?? asked;
   // The team's only for who may: until the Vault says so, and for anyone else, a new item is personal.
   const scope: VaultScope = chosen === "team" && canTeam ? "team" : "personal";
   // The scope's default access until the person changes an agent (a new scope starts from its own default).

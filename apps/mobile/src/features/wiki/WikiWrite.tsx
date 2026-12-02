@@ -80,6 +80,7 @@ export function WikiWriteScreen(props: { slug: string } | { title: string; folde
   if (slug && !page.data) return <WriterWaiting failed={page.isError} retry={() => void page.refetch()} />;
   return (
     <Writer
+      key={slug ?? "new"}
       page={page.data ?? null}
       title={"title" in props ? props.title : (page.data?.title ?? "")}
       folder={"folder" in props ? props.folder : (page.data?.folder ?? "")}
@@ -127,10 +128,11 @@ function Writer({
   const tree = useWikiTree(orgId);
   const action = useWikiAction(orgId);
   const [mode, setMode] = useState<Mode>("write");
-  const [body, setBody] = useState(page?.body ?? "");
-  // The version this text started from: the page follows edits made elsewhere live, and saving over one of those
-  // without its conflict screen would lose it.
-  const [base] = useState(page?.version);
+  // Keep the version the draft started from so a live edit still triggers the conflict screen.
+  const [draft, setDraft] = useState<{ body: string; baseVersion: number | undefined } | null>(null);
+  const body = draft?.body ?? page?.body ?? "";
+  const setBody = (body: string) =>
+    setDraft((draft) => ({ body, baseVersion: draft ? draft.baseVersion : page?.version }));
   const [sel, setSel] = useState<Sel>({ start: body.length, end: body.length });
   // A selection set by the bar or a suggestion; the field follows it once, then the person's caret again.
   const [pending, setPending] = useState<Sel | null>(null);
@@ -244,7 +246,7 @@ function Writer({
         const saved = await action.mutateAsync({
           type: "update",
           slug: page.slug,
-          input: { body, baseVersion: baseVersion ?? base ?? page.version },
+          input: { body, baseVersion: baseVersion ?? draft?.baseVersion ?? page.version },
         });
         done(saved, false);
       }
