@@ -97,24 +97,19 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
     setOpen(false);
   }, []);
   const show = useCallback(() => {
+    if (!compact) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpen(true);
-  }, []);
+  }, [compact]);
   const toggle = useCallback(() => (open ? close({ restoreFocus: true }) : show()), [open, close, show]);
 
-  // A new page closes it (links, the palette, redirects).
-  const lastPath = useRef(pathname);
-  useEffect(() => {
-    if (lastPath.current === pathname) return;
-    lastPath.current = pathname;
+  // Navigation or a return to the wide layout closes the drawer before paint.
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
     setOpen(false);
-    opener.current = null;
-  }, [pathname]);
-
-  // Wide again: the sidebar is back in the layout.
-  useEffect(() => {
-    if (!compact) setOpen(false);
-  }, [compact]);
+  }
+  if (!compact && open) setOpen(false);
 
   // Esc closes it, before the page sees the key (Esc in a channel would stop an agent). A menu or
   // dialog opened from the drawer closes first.
@@ -147,6 +142,7 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
       for (const el of behind) el.inert = false;
       const back = restore.current;
       restore.current = null;
+      opener.current = null;
       if (back?.isConnected) back.focus();
     };
   }, [open, compact]);
