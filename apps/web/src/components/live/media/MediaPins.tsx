@@ -116,6 +116,17 @@ export function MediaPins({
   );
 }
 
+const clocks = new Map<string, Intl.DateTimeFormat>();
+/** The hour and minute in a language, built once per language. */
+function clockFormat(language: string): Intl.DateTimeFormat {
+  let format = clocks.get(language);
+  if (!format) {
+    format = new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" });
+    clocks.set(language, format);
+  }
+  return format;
+}
+
 /**
  * A pin's words on hover, in the viewer with its comments closed: who, when, what, and that a click opens them there.
  * On the picture's right half it opens to the pin's left.
@@ -125,9 +136,7 @@ function PinPeek({ pin, name }: { pin: MediaPin; name: string }) {
   const mark = pin.selection.mark;
   if (!mark) return null;
   const at = pinAt(mark);
-  const when = new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(
-    new Date(pin.message.createdAt),
-  );
+  const when = clockFormat(i18n.language).format(new Date(pin.message.createdAt));
   const words = pin.message.body.replace(/\s+/g, " ").trim();
   return (
     <div

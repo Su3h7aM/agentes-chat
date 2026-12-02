@@ -241,12 +241,15 @@ export function Spreadsheet(props: LiveEditorProps) {
   /** The caret the inputs should take after a change made here (a reference or a function put in). */
   const caretTo = useRef<number | null>(null);
   const editingAt: CellPos | null = edit && edit.sheet === sheet ? editPos(edit, source) : null;
-  const lastEdit = useRef(0);
-  const [, setEditedTick] = useState(0);
-  const markEdited = () => {
-    lastEdit.current = Date.now();
-    setEditedTick((n) => n + 1);
-  };
+  // A change made here counts as editing for a few seconds (the others' screens show a pencil), each change renewing them.
+  const [edited, setEdited] = useState({ n: 0, recent: false });
+  const recentlyEdited = edited.recent;
+  const markEdited = () => setEdited((e) => ({ n: e.n + 1, recent: true }));
+  useEffect(() => {
+    if (!edited.recent) return;
+    const id = setTimeout(() => setEdited((e) => ({ ...e, recent: false })), EDITED_MS);
+    return () => clearTimeout(id);
+  }, [edited]);
 
   const inspection = useMemo(() => {
     if (!edit?.text.startsWith("=") || !sheet) return null;
@@ -299,7 +302,6 @@ export function Spreadsheet(props: LiveEditorProps) {
       : [];
   const selKey = selIds.join(",");
   const typing = edit !== null;
-  const recentlyEdited = Date.now() - lastEdit.current < EDITED_MS;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `selKey` stands for the ids it is made of
   useEffect(() => {
     if (!sheet) return;
@@ -310,10 +312,6 @@ export function Spreadsheet(props: LiveEditorProps) {
         r1 && c1 && r2 && c2 ? { sheet: { sheet, r1, c1, r2, c2, ...(typing ? { editing: true } : {}) } } : undefined,
       mode: editable && (typing || recentlyEdited) ? "editing" : "viewing",
     });
-    if (!typing && recentlyEdited) {
-      const id = setTimeout(() => setEditedTick((n) => n + 1), EDITED_MS);
-      return () => clearTimeout(id);
-    }
   }, [room, sheet, selKey, typing, recentlyEdited, editable]);
   // Leaving the editor takes the selection away from the others' screens.
   useEffect(() => () => room.setLocal({ sel: undefined, at: undefined }), [room]);
@@ -442,7 +440,9 @@ export function Spreadsheet(props: LiveEditorProps) {
   };
 
   const startEditRef = useRef(startEdit);
-  startEditRef.current = startEdit;
+  useLayoutEffect(() => {
+    startEditRef.current = startEdit;
+  });
 
   const cancelEdit = () => {
     setEdit(null);
@@ -766,7 +766,7 @@ export function Spreadsheet(props: LiveEditorProps) {
         const cut = text.indexOf(IDLE_TEXT);
         if (cut >= 0) {
           text = text.replaceAll(IDLE_TEXT, "");
-          if (caret > cut) caret--;
+          if (caret > cut) caret -= 1;
         }
         if (text === "") return;
       }
@@ -965,6 +965,14 @@ export function Spreadsheet(props: LiveEditorProps) {
     }
   };
 
+  const editRef = useRef(edit);
+  const undoRef = useRef(undo);
+  const redoRef = useRef(redo);
+  useLayoutEffect(() => {
+    editRef.current = edit;
+    undoRef.current = undo;
+    redoRef.current = redo;
+  });
   // The Mac app's Edit menu sends undo and redo to the focused field; the grid's field holds no text of its own.
   useEffect(() => {
     const el = cellInput.current;
@@ -979,13 +987,6 @@ export function Spreadsheet(props: LiveEditorProps) {
     el.addEventListener("beforeinput", onBefore);
     return () => el.removeEventListener("beforeinput", onBefore);
   }, []);
-  const editRef = useRef(edit);
-  editRef.current = edit;
-  const undoRef = useRef(undo);
-  undoRef.current = undo;
-  const redoRef = useRef(redo);
-  redoRef.current = redo;
-
   // ── Pointer ─────────────────────────────────────────────────────────────────────────────────────────────────────
   /**
    * A press and the drag after it: where it started and the selection the press made, so each cell the pointer
@@ -1341,10 +1342,9 @@ export function Spreadsheet(props: LiveEditorProps) {
   const status = stats && stats.count > 0 ? <SelectionStatus stats={stats} locale={locale} /> : null;
 
   // ── Render ──────────────────────────────────────────────────────────────────────────────────────────────────────
-  const editorWidth = edit && editingAt ? editWidth(edit.text, grid.current, activeCell) : undefined;
   const barValue = edit ? edit.text : source ? source.input(sel.active.r, sel.active.c) : "";
   const cellText = edit?.where === "cell" || edit?.where === "bar" ? (edit?.text ?? "") : "";
-  const assistAnchor = edit ? (edit.where === "bar" ? barBox.current : cellBox.current) : null;
+  const assistAnchor = edit ? (edit.where === "bar" ? barBox : cellBox) : null;
   const cellFont = activeCell?.style;
   // What the cell holds goes with its name, so a screen reader says both as the selection moves.
   const cellName = rangeA1({ r1: sel.active.r, c1: sel.active.c, r2: sel.active.r, c2: sel.active.c });
@@ -1452,7 +1452,8 @@ export function Spreadsheet(props: LiveEditorProps) {
         tags={others.tags}
         editing={editingAt}
         readOnly={!editable}
-        editorWidth={editorWidth}
+        editorText={edit && editingAt ? edit.text : undefined}
+        editorCell={activeCell}
         editor={editor}
         errorTip={(cell) => (cell.error ? String(t(errorKey(cell.error.code, cell.error.circular) as never)) : "")}
         moreRows={
@@ -1543,13 +1544,6 @@ function editPos(edit: Edit, source: DocSource | null): CellPos | null {
   const r = source.rowIndex(edit.rowId);
   const c = source.colIndex(edit.colId);
   return r < 0 || c < 0 ? null : { r, c };
-}
-
-/** The editor grows to the right with what is typed. */
-function editWidth(text: string, grid: GridHandle | null, cell: ReturnType<DocSource["cell"]>): number | undefined {
-  if (!grid) return undefined;
-  const longest = text.split("\n").reduce((w, line) => Math.max(w, grid.textWidth(line, cell)), 0);
-  return Math.ceil(longest + 2 * CELL_PAD_X + 12);
 }
 
 function lastFilledInRow(source: DocSource, r: number): number {

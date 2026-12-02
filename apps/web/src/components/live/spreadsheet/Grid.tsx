@@ -11,6 +11,7 @@ import {
   useRef,
 } from "react";
 import {
+  CELL_PAD_X,
   drawGrid,
   fillHandleBox,
   forgetMeasures,
@@ -96,8 +97,10 @@ export interface GridProps {
   /** The cell being typed in (its text is the editor's). */
   editing: CellPos | null;
   readOnly: boolean;
-  /** The editor's own width while it grows with the text (CSS px), else the cell's. */
-  editorWidth?: number | undefined;
+  /** The text being typed: the editor grows to the right with it (up to the screen's edge); else it is the cell's width. */
+  editorText?: string | undefined;
+  /** The cell the editor sits over, for the look of its text. */
+  editorCell?: DrawCell | null | undefined;
   /** The editor, laid over the active cell. */
   editor: ReactNode;
   /** Words for an error cell's tip ("Divisão por zero"). */
@@ -156,7 +159,9 @@ type Gesture =
 
 export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) {
   const latest = useRef(props);
-  latest.current = props;
+  useLayoutEffect(() => {
+    latest.current = props;
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const sizer = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -213,6 +218,17 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
   );
 
   /** The newest `draw`, for a frame that asks for the next one. */
+  const measureText = useCallback((text: string, cell: DrawCell | null): number => {
+    const cv = canvas.current;
+    const ctx = cv?.getContext("2d");
+    if (!ctx) return text.length * 7;
+    theme.current ??= readTheme(cv as HTMLCanvasElement);
+    const font = `${cell?.style?.i ? "italic " : ""}${cell?.style?.b ? 600 : 400} ${
+      cell?.style?.fs ? Math.round(cell.style.fs * 13) / 10 : 13
+    }px ${theme.current.font}`;
+    return measure(ctx, font, text);
+  }, []);
+
   const drawRef = useRef<() => void>(() => {});
   const draw = useCallback(() => {
     frame.current = 0;
@@ -228,7 +244,17 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         const b = range ? rangeBox(range, rows, cols, vw) : null;
         const visible = b !== null && b.x + b.w > HEADER_W && b.y + b.h > HEADER_H && b.x < vw.width && b.y < vw.height;
         if (b && (visible || p.editing)) {
-          const width = Math.max(b.w, Math.min(p.editorWidth ?? 0, Math.max(b.w, vw.width - b.x - 4)));
+          const grown =
+            p.editorText === undefined
+              ? 0
+              : Math.ceil(
+                  p.editorText
+                    .split("\n")
+                    .reduce((w, line) => Math.max(w, measureText(line, p.editorCell ?? null)), 0) +
+                    2 * CELL_PAD_X +
+                    12,
+                );
+          const width = Math.max(b.w, Math.min(grown, Math.max(b.w, vw.width - b.x - 4)));
           host.style.transform = `translate(${b.x}px, ${b.y}px)`;
           host.style.width = `${width}px`;
           host.style.minHeight = `${b.h}px`;
@@ -282,8 +308,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     // A mark fading out (an agent moved on) asks for the next frame until it is gone.
     const fading = p.marks.some((m) => m.fade && markStrength(m, performance.now()) > 0);
     if (fading) frame.current = requestAnimationFrame(drawRef.current);
-  }, [view]);
-  drawRef.current = draw;
+  }, [view, measureText]);
+  useLayoutEffect(() => {
+    drawRef.current = draw;
+  }, [draw]);
 
   const schedule = useCallback(() => {
     if (frame.current) return;
@@ -300,7 +328,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     props.marks,
     props.tags,
     props.editing,
-    props.editorWidth,
+    props.editorText,
+    props.editorCell,
     props.readOnly,
     schedule,
   ]);
@@ -331,9 +360,12 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     // A window moved to a screen of another density.
     let media: MediaQueryList | null = null;
     const watchDpr = () => {
-      media?.removeEventListener("change", onDpr);
-      media = window.matchMedia?.(`(resolution: ${window.devicePixelRatio || 1}dppx)`) ?? null;
-      media?.addEventListener?.("change", onDpr);
+      if (media) media.removeEventListener("change", onDpr);
+      media =
+        typeof window.matchMedia === "function"
+          ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+          : null;
+      if (media) media.addEventListener("change", onDpr);
     };
     const onDpr = () => {
       resize();
@@ -349,13 +381,13 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
       forgetMeasures();
       schedule();
     };
-    fonts?.addEventListener?.("loadingdone", onFonts);
+    if (fonts) fonts.addEventListener("loadingdone", onFonts);
     void fonts?.ready?.then(onFonts);
     return () => {
       observer?.disconnect();
-      media?.removeEventListener?.("change", onDpr);
+      if (media) media.removeEventListener("change", onDpr);
       offTheme();
-      fonts?.removeEventListener?.("loadingdone", onFonts);
+      if (fonts) fonts.removeEventListener("loadingdone", onFonts);
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
       clearTimeout(tipTimer.current);
@@ -400,19 +432,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
         const h = Math.max(0, size.current.height - HEADER_H);
         return Math.max(1, Math.floor(h / Math.max(1, rows.size(0) || 24)) - 1);
       },
-      textWidth(text, cell) {
-        const cv = canvas.current;
-        const ctx = cv?.getContext("2d");
-        if (!ctx) return text.length * 7;
-        theme.current ??= readTheme(cv as HTMLCanvasElement);
-        const font = `${cell?.style?.i ? "italic " : ""}${cell?.style?.b ? 600 : 400} ${
-          cell?.style?.fs ? Math.round(cell.style.fs * 13) / 10 : 13
-        }px ${theme.current.font}`;
-        return measure(ctx, font, text);
-      },
+      textWidth: measureText,
       element: () => scroller.current,
     }),
-    [schedule, view],
+    [schedule, view, measureText],
   );
 
   // ── Pointer ───────────────────────────────────────────────────────────────────────────────────────────────────
