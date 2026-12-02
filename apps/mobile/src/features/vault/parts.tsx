@@ -191,6 +191,7 @@ export function AgentRows({
   );
 }
 
+
 /** A saved password or key, always hidden: once saved, it never comes back to a screen (ADR 0144 §2). */
 export function SavedValue({ label }: { label: string }) {
   const { t } = useTranslation();

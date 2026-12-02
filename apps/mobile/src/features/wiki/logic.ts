@@ -58,21 +58,27 @@ const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
 export function searchWiki(pages: WikiPageSummary[], q: string): WikiPageSummary[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
-  const hay = (p: WikiPageSummary) => fold([p.title, p.folder, p.tags.join(" "), p.excerpt ?? ""].join(" "));
-  const titleHit = (p: WikiPageSummary) => words.every((w) => fold(p.title).includes(w));
-  return pages
-    .filter((p) => {
-      const h = hay(p);
-      return words.every((w) => h.includes(w));
-    })
-    .sort((a, b) => Number(titleHit(b)) - Number(titleHit(a)) || byTitle(a, b));
+  const hits = pages.flatMap((page) => {
+    const text = fold([page.title, page.folder, page.tags.join(" "), page.excerpt ?? ""].join(" "));
+    if (!words.every((word) => text.includes(word))) return [];
+    const title = fold(page.title);
+    return [{ page, titleHit: words.every((word) => title.includes(word)) }];
+  });
+  return hits
+    .sort((a, b) => Number(b.titleHit) - Number(a.titleHit) || byTitle(a.page, b.page))
+    .map(({ page }) => page);
 }
 
 /** Pages whose title starts with (then contains) what follows `[[`, for the editor's suggestions. */
 export function suggestPages(pages: WikiPageSummary[], query: string, limit = 5): WikiPageSummary[] {
   const q = fold(query.trim());
-  const starts = pages.filter((p) => fold(p.title).startsWith(q));
-  const has = q ? pages.filter((p) => !fold(p.title).startsWith(q) && fold(p.title).includes(q)) : [];
+  const starts: WikiPageSummary[] = [];
+  const has: WikiPageSummary[] = [];
+  for (const page of pages) {
+    const title = fold(page.title);
+    if (title.startsWith(q)) starts.push(page);
+    else if (q && title.includes(q)) has.push(page);
+  }
   return [...starts.sort(byTitle), ...has.sort(byTitle)].slice(0, limit);
 }
 

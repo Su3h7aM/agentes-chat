@@ -37,6 +37,7 @@ export function ThreadsScreen() {
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
   const rows = threadRows(list.rows);
   const sections = threadSections(rows);
+  const folded = new Set(collapsed);
   const pull = usePullRefresh(() => list.refetch());
   let live = 0;
   return (
@@ -96,7 +97,7 @@ export function ThreadsScreen() {
         />
       ) : (
         sections.map((s) => {
-          const off = collapsed.includes(s.key);
+          const off = folded.has(s.key);
           return (
             <CollapsibleSection
               key={s.key}
