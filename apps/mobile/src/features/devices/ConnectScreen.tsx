@@ -35,7 +35,7 @@ const finishOn = (machineId: string) => {
 export function ConnectScreen({ kind }: { kind: ConnectKind | null }) {
   const { t } = useTranslation();
   if (kind === "app") return <AppFlow />;
-  if (kind) return <LinkFlow kind={kind} />;
+  if (kind) return <LinkFlow key={kind} kind={kind} />;
   const ios = Platform.OS === "ios";
   return (
     <SettingsPage title={t("mobile.devices.connect.title")}>
@@ -133,9 +133,11 @@ function LinkFlow({ kind }: { kind: "server" | "computer" }) {
   const [shell, setShell] = useState<"unix" | "windows">("unix");
   const make = useDeviceMutation((api, orgId, k: "server" | "computer") => api.devices.createLink(orgId, k));
   const state = useConnectLink(link?.id ?? null).data;
-  const again = () => make.mutate(kind, { onSuccess: setLink });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one link per visit; "Make a new link" asks again
-  useEffect(again, []);
+  const { mutate } = make;
+  const again = () => mutate(kind, { onSuccess: setLink });
+  useEffect(() => {
+    mutate(kind, { onSuccess: setLink });
+  }, [kind, mutate]);
   const title = kind === "server" ? t("mobile.devices.connect.server") : t("mobile.devices.connect.computer");
   const status = state?.status ?? "waiting";
   const name = state?.request ? state.request.name || state.request.hostname : "";

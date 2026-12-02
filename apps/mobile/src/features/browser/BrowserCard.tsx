@@ -31,7 +31,7 @@ import { gradientOf } from "@agenteschat/ui/agent/engine";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused } from "expo-router";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -245,10 +245,13 @@ export const BrowserCard = memo(function BrowserCard({
     !(live.frame && !live.unavailable);
   const stuck = useBrowserStuck(waitingForPage, attempt);
   const note = pageNoteOf(live.unavailable, live.hidden, mine, stuck, noAnswer);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: said each time, also when a try that failed fails again
+  const notifyLost = useEffectEvent((lost: NonNullable<typeof live.lost>) => {
+    if (mine) toast({ title: t(lost.words), icon: "x" });
+  });
+  const lost = live.lost;
   useEffect(() => {
-    if (mine && live.lost) toast({ title: t(live.lost.words), icon: "x" });
-  }, [live.lost]);
+    if (lost) notifyLost(lost);
+  }, [lost]);
   const doneLabel = handoff?.kind === "takeover" ? t("browser.inCard.handBack") : t("browser.inCard.done");
   // Stop here: the card says so until a new page comes, which only its frames tell (the browser is closed meanwhile).
   const latestFrame = useRef(live.frame);

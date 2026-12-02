@@ -67,7 +67,7 @@ import { diffLines } from "@agenteschat/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -1264,8 +1264,7 @@ function InstallSkill({
     );
   };
   // An agent's card: its link or its .zip read once, its skills listed to pick.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
-  useEffect(() => {
+  const readInitialSkill = useEffectEvent(() => {
     if (initialFile) {
       setTab("zip");
       readFile(initialFile.id);
@@ -1274,6 +1273,9 @@ function InstallSkill({
     if (!initialUrl || !isGithubSkillLink(initialUrl)) return;
     setUrl(initialUrl);
     read(initialUrl, true);
+  });
+  useEffect(() => {
+    readInitialSkill();
   }, []);
   const pickRepo = (fullName: string) => {
     const link = githubRepoLink(fullName);

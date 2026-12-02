@@ -23,6 +23,9 @@ import { PushedHeader } from "../shared/parts";
 import { codeDraft } from "./draft";
 import { CODING_WHERE_HREF, isLocalRepo, sessionChatHref } from "./logic";
 
+const NO_SESSIONS: NonNullable<ReturnType<typeof useCodeSessions>["data"]> = [];
+const NO_AGENTS: NonNullable<ReturnType<typeof useCodeStart>["data"]>["agents"] = [];
+
 /**
  * New session (ADR 0215), pushed from Code: the web home's field and its two choices as a grouped form. What to do,
  * then the agent (the app's own picker, faces as the web's select) and where it works ("Where to work", its own
@@ -36,11 +39,11 @@ export function NewCodingScreen() {
   const orgId = useOrgId();
   const dir = useDirectory();
   const start = useCodeStart(orgId);
-  const sessions = useCodeSessions(orgId).data ?? [];
+  const sessions = useCodeSessions(orgId).data ?? NO_SESSIONS;
   const create = useCreateCodeSession(orgId);
   const failed = useErrorToast();
   const [text, setText] = useState("");
-  const agents = start.data?.agents ?? [];
+  const agents = start.data?.agents ?? NO_AGENTS;
   const draft = useSyncExternalStore(codeDraft.subscribe, codeDraft.now, codeDraft.now);
   // The draft lives while this form does: open with the first agent and its first repository, closed when it goes.
   useEffect(() => {

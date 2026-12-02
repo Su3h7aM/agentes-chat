@@ -9,6 +9,8 @@ import { Gap } from "../settings/parts";
 import { goBack, PushedHeader } from "../shared/parts";
 import { chooseOption, PICK_SEARCH_FROM, pickText, useOptionPick } from "./option-pick";
 
+const NO_OPTIONS: NonNullable<ReturnType<typeof useOptionPick>>["options"] = [];
+
 /**
  * One of many, pushed from a form (screens, never a list opened in place): the options in their groups, each with
  * its tile or logo and its quieter line, the one in use checked, a search past a handful of them. Choosing one goes
@@ -25,7 +27,7 @@ export function OptionPickScreen() {
   useEffect(() => {
     if (!pick) goBack();
   }, [pick]);
-  const options = pick?.options ?? [];
+  const options = pick?.options ?? NO_OPTIONS;
   const searchable = Boolean(pick) && (pick?.search ?? options.length >= PICK_SEARCH_FROM);
   const typed = query.trim();
   const groups = useMemo(

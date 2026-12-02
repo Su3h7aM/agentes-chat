@@ -342,10 +342,10 @@ function Kpi({
 }) {
   const { i18n } = useTranslation();
   const { colors: c } = useTheme();
-  const spark = spec.spark ?? [];
+  const spark = spec.spark;
   const trend = useMemo(
     () =>
-      !bleed && spark.length > 1
+      !bleed && spark && spark.length > 1
         ? lineSpec(
             spark.map((_, i) => String(i)),
             spark,

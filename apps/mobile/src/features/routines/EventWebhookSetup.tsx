@@ -51,10 +51,10 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   const name = provider === "github" ? "GitHub" : "Sentry";
   const def = useCatalog().data?.connectors.find((d) => d.id === provider) ?? null;
   const make = setup?.canManage && setup.id === null && !action.isPending && !action.isError;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per provider without a webhook
+  const { mutate: ensure } = action;
   useEffect(() => {
-    if (make) action.mutate({ type: "ensure" });
-  }, [make, provider]);
+    if (make && provider) ensure({ type: "ensure" });
+  }, [make, provider, ensure]);
   const state = webhookTestState(setup, since, now);
   const testing = since !== null && (state === "waiting" || state === "refused");
   useEffect(() => {

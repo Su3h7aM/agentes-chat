@@ -77,11 +77,12 @@ export const TrailStrip = memo(function TrailStrip({
   color: AgentColorName;
 }) {
   const { raised, danger } = useTones();
-  const key = kinds.join(",");
   // By the colors it resolves to: `sky` follows the workspace's accent.
   const [top, bottom] = gradientOf(color);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for the kinds
-  const runs = useMemo(() => stripCells(kinds, [top, bottom], { raised, danger }), [key, top, bottom, raised, danger]);
+  const runs = useMemo(
+    () => stripCells(kinds, [top, bottom], { raised, danger }),
+    [kinds, top, bottom, raised, danger],
+  );
   const w = stripWidth(kinds.length) * TRAIL_CELL;
   const h = STRIP_ROWS * TRAIL_CELL;
   return (

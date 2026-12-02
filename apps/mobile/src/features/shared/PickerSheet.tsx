@@ -22,6 +22,8 @@ import { SheetTitle } from "./PromptForm";
 import { ActionList } from "./parts";
 import { sectionsOf } from "./picker-sections";
 
+const NO_OPTIONS: readonly PickOption[] = [];
+
 /**
  * What leads an option: a person's photo (or initial), an agent's living face, an icon's tile, a mark of the caller's
  * own (a widget kind's glyph), or nothing.
@@ -195,7 +197,7 @@ export function PickerHost() {
     setOpen(false);
   };
 
-  const options = ask?.options ?? [];
+  const options = ask?.options ?? NO_OPTIONS;
   const searchable = Boolean(ask) && ask?.mode === "pick" && (ask.search ?? options.length >= SEARCH_FROM);
   const typed = query.trim();
   // Every typed word, accents and case aside, in the option's name or its line (as the app's other pickers search).

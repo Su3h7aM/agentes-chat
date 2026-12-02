@@ -68,8 +68,7 @@ export function CalendarScreen() {
   const nowMs = useNow(60_000);
   const now = useMemo(() => new Date(nowMs), [nowMs]);
   const todayYmd = toYmd(now);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new day only when the date changes
-  const today = useMemo(() => startOfDay(new Date(nowMs)), [todayYmd]);
+  const today = useMemo(() => new Date(`${todayYmd}T00:00:00`), [todayYmd]);
   const months = useMemo(() => pagerMonths(today), [today]);
   const weeks = useMemo(() => stripWeeks(today), [today]);
   const [selected, setSelected] = useState<Date>(() => dayOfYmd(linked) ?? startOfDay(new Date()));

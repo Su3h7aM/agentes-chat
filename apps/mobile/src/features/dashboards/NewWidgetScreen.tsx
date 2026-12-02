@@ -26,7 +26,7 @@ import {
   WIDGET_SIZES,
   type WidgetSize,
 } from "@agenteschat/ui/widgets/spec";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -252,11 +252,11 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   };
 
   // Once per screen: a status the server still disagrees with can't test again and again.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `runTest` changes each render; once its agent has an AI
+  const testWhenReady = useEffectEvent(() => runTest());
   useEffect(() => {
     if (!aiBack || retested.current) return;
     retested.current = true;
-    runTest();
+    testWhenReady();
   }, [aiBack]);
 
   /** Stop: the build ends (its draft goes, and its run with it) and the ask is back as it was typed. */

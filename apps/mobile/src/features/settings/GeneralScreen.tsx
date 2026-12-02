@@ -16,7 +16,7 @@ import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -155,12 +155,13 @@ export function GeneralScreen() {
     });
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per zone picked on Fuso (the save reads this render)
-  useEffect(() => {
-    if (!picked) return;
+  const saveZone = useEffectEvent((zone: string) => {
     pickZone(null);
-    setTimezone(picked);
-    if (picked !== settings.data?.timezone) save({ timezone: picked });
+    setTimezone(zone);
+    if (zone !== settings.data?.timezone) save({ timezone: zone });
+  });
+  useEffect(() => {
+    if (picked) saveZone(picked);
   }, [picked]);
 
   const changeName = (value: string) => {
