@@ -2,7 +2,7 @@ import type { Agent, PhoneDevice } from "@agenteschat/client";
 import { type ComputerSurface, surfaceOf } from "@agenteschat/client/lib/agent-computer";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button, cx, Icon, Select } from "@agenteschat/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ComputerStage } from "@/components/computer/ComputerDialog";
 import { useAgentComputer } from "@/components/computer/facts";
@@ -91,7 +91,8 @@ function AgentScreen({ agent, sub, acts }: { agent: Agent; sub: HTMLElement | nu
   const view = useAgentComputer(agent, { poll, runs: true });
   const surface: ComputerSurface | null = view.facts ? surfaceOf(view.facts) : null;
   // A live screen streams by itself; anything else (a page, a cover) is asked again now and then.
-  useEffect(() => setPoll(surface === "screen" ? false : 5_000), [surface]);
+  const nextPoll = surface === "screen" ? false : 5_000;
+  if (poll !== nextPoll) setPoll(nextPoll);
   const [full, setFull] = useState(false);
   const picture = useRef<KeptPicture | null>(null);
   const { say } = useSaid();

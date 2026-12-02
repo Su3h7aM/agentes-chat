@@ -2,7 +2,7 @@ import { useAiStatus } from "@agenteschat/client";
 import { teamThinks } from "@agenteschat/client/lib/no-ai";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectAi, useMayConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
@@ -50,15 +50,16 @@ export function Arrival() {
   const status = useAiStatus(org.id);
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per link
-  useEffect(() => {
-    if (asked === null) return;
+  const openFromLink = useEffectEvent((requested: string) => {
     // Shown here already (another tab, the same address again): the mark goes, and nothing opens.
     if (!welcomeSeen(me.user.id, org.id)) {
-      setArrival(asked);
+      setArrival(requested);
       setPaidFirst(paid.moment !== null);
     }
     clear(null);
+  });
+  useEffect(() => {
+    if (asked !== null) openFromLink(asked);
   }, [asked]);
   // Every agent already thinks (a workspace joined with its AI in place): nothing to connect.
   const allThink =

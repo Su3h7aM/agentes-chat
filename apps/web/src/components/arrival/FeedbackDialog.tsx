@@ -9,7 +9,6 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
-  type Expression,
   Icon,
   modKey,
   overLimit,
@@ -19,7 +18,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -92,8 +91,21 @@ interface Added {
   size: number;
   kind: "image" | "video";
   /** A picture's own bytes, shown small. */
-  preview: string | null;
+  preview: File | null;
   id: string | null;
+}
+
+function FeedbackThumbnail({ file }: { file: File }) {
+  const attach = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (!image) return;
+      const url = URL.createObjectURL(file);
+      image.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [file],
+  );
+  return <img className="arrival-files__thumb" ref={attach} alt="" />;
 }
 
 /**
@@ -120,9 +132,9 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
   const lead = rightHandOf(dir.agents) ?? dir.agents[0];
   const [text, setText] = useState("");
   const textLimit = useTextLimit(MAX);
-  const [sent, setSent] = useState(false);
   const [noting, setNoting] = useState(false);
-  const [face, setFace] = useState<Expression>();
+  const [face, setFace] = useState<"star" | "happy" | null>(null);
+  const sent = face !== null;
   // The thing reported, until the form is sent; its words, until the person takes them out.
   const [about, setAbout] = useState(reported);
   const [quoting, setQuoting] = useState(Boolean(reported?.about.text));
@@ -138,25 +150,22 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
     return () => clearTimeout(timer);
   }, [noting]);
   useEffect(() => {
-    if (!sent) return;
-    setFace("star");
+    if (face !== "star") return;
     const timer = setTimeout(() => setFace("happy"), STARS_MS);
     return () => clearTimeout(timer);
-  }, [sent]);
+  }, [face]);
   // Closed without sending: what was uploaded goes now, not in an hour.
-  const held = useRef<Added[]>([]);
+  const held = useRef(new Map<number, string | null>());
+  const mounted = useRef(false);
   useLayoutEffect(() => {
-    held.current = sent ? [] : files;
-  }, [sent, files]);
-  useEffect(
-    () => () => {
-      for (const f of held.current) {
-        if (f.preview) URL.revokeObjectURL(f.preview);
-        if (f.id) void api.system.dropFeedbackFile(f.id).catch(() => {});
-      }
-    },
-    [api],
-  );
+    mounted.current = true;
+    const owned = held.current;
+    return () => {
+      mounted.current = false;
+      for (const id of owned.values()) if (id) void api.system.dropFeedbackFile(id).catch(() => {});
+      owned.clear();
+    };
+  }, [api]);
 
   const refuse = (key: "type" | "large" | "many", file?: File, mb = 0) => {
     const said = {
@@ -167,6 +176,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
     toast.show(t(said[key], { name: file?.name ?? "", mb, images: FILE_LIMITS.images }), "error");
   };
   const add = (list: File[]) => {
+    if (send.isPending) return;
     let images = files.filter((f) => f.kind === "image").length;
     let videos = files.filter((f) => f.kind === "video").length;
     for (const file of list) {
@@ -187,13 +197,21 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
       if (kind === "image") images++;
       else videos++;
       const key = ++keys.current;
-      const preview = kind === "image" && file.type !== "image/heic" ? URL.createObjectURL(file) : null;
+      const preview = kind === "image" && file.type !== "image/heic" ? file : null;
+      held.current.set(key, null);
       setFiles((all) => [...all, { key, name: file.name, size: file.size, kind, preview, id: null }]);
       api.system.uploadFeedbackFile(file).then(
-        (stored) => setFiles((all) => all.map((f) => (f.key === key ? { ...f, id: stored.id, name: stored.name } : f))),
+        (stored) => {
+          if (!held.current.has(key)) {
+            void api.system.dropFeedbackFile(stored.id).catch(() => {});
+            return;
+          }
+          held.current.set(key, stored.id);
+          setFiles((all) => all.map((f) => (f.key === key ? { ...f, id: stored.id, name: stored.name } : f)));
+        },
         (error: unknown) => {
+          if (!held.current.delete(key)) return;
           setFiles((all) => all.filter((f) => f.key !== key));
-          if (preview) URL.revokeObjectURL(preview);
           const code = error instanceof ApiError ? error.code : "";
           if (code === "feedback.file_type") refuse("type");
           else if (code === "feedback.file_too_large") refuse("large", file, mb);
@@ -203,9 +221,10 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
     }
   };
   const remove = (file: Added) => {
+    const id = held.current.get(file.key);
+    held.current.delete(file.key);
     setFiles((all) => all.filter((f) => f.key !== file.key));
-    if (file.preview) URL.revokeObjectURL(file.preview);
-    if (file.id) void api.system.dropFeedbackFile(file.id).catch(() => {});
+    if (id) void api.system.dropFeedbackFile(id).catch(() => {});
   };
 
   /** What the app knows of where the person is, for whoever reads the email. */
@@ -236,7 +255,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
 
   const send = useMutation({
     meta: { silent: true },
-    mutationFn: () =>
+    mutationFn: (attachments: Added[]) =>
       api.system.sendFeedback({
         id,
         text: text.trim(),
@@ -245,17 +264,28 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
         app: "web",
         ...(about ? { about: { ...about.about, text: quoting ? about.about.text : undefined } } : {}),
         facts: facts(),
-        files: files.flatMap((f) => (f.id ? [f.id] : [])),
+        files: attachments.flatMap((f) => (f.id ? [f.id] : [])),
       }),
-    onError: (error) => toast.show(errorText(t, error), "error"),
+    onError: (error, attachments) => {
+      if (mounted.current) {
+        for (const f of attachments) held.current.set(f.key, f.id);
+        toast.show(errorText(t, error), "error");
+      } else {
+        for (const f of attachments) if (f.id) void api.system.dropFeedbackFile(f.id).catch(() => {});
+      }
+    },
     onSuccess: () => {
       setId(newClientId());
-      for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
-      setSent(true);
+      setFace("star");
     },
   });
   const uploading = files.some((f) => f.id === null);
   const ready = text.trim() !== "" && !overLimit(text, textLimit) && !send.isPending && !uploading;
+  const submit = () => {
+    if (!ready) return;
+    for (const f of files) held.current.delete(f.key);
+    send.mutate(files);
+  };
   const title = sent ? t("feedback.thanks") : t("feedback.ask");
   const quote = quoting ? (about?.about.text ?? "") : "";
   return (
@@ -272,12 +302,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
       className="arrival arrival-feedback"
     >
       <div className="arrival-hero">
-        <TeamScene
-          agents={lead ? [lead] : []}
-          lead={lead?.id}
-          writing={noting && !sent}
-          expression={sent ? face : undefined}
-        >
+        <TeamScene agents={lead ? [lead] : []} lead={lead?.id} writing={noting && !sent} expression={face ?? undefined}>
           <Envelope sent={sent} />
         </TeamScene>
         <Button
@@ -309,7 +334,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
               setFiles([]);
               setAbout(null);
               setQuoting(false);
-              setSent(false);
+              setFace(null);
             }}
           >
             {t("feedback.another")}
@@ -322,7 +347,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready) send.mutate();
+            submit();
           }}
         >
           <DialogBody>
@@ -363,9 +388,9 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
                 add(pasted);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey) && ready) {
                   e.preventDefault();
-                  send.mutate();
+                  submit();
                 }
               }}
             />
@@ -374,7 +399,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
                 {files.map((f) => (
                   <li key={f.key}>
                     {f.preview ? (
-                      <img className="arrival-files__thumb" src={f.preview} alt="" />
+                      <FeedbackThumbnail file={f.preview} />
                     ) : (
                       <span className="arrival-files__thumb" aria-hidden="true">
                         <Icon name={f.kind === "video" ? "play" : "image"} />
@@ -394,6 +419,7 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
                       size="sm"
                       iconOnly
                       icon="close"
+                      disabled={send.isPending}
                       aria-label={t("feedback.removeFile", { name: f.name })}
                       onClick={() => remove(f)}
                     />
@@ -413,7 +439,14 @@ export function FeedbackDialog({ reported, onClose }: { reported: Reported | nul
                   e.target.value = "";
                 }}
               />
-              <Button type="button" variant="ghost" size="sm" icon="attach" onClick={() => picker.current?.click()}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                icon="attach"
+                disabled={send.isPending}
+                onClick={() => picker.current?.click()}
+              >
                 {t(relay ? "feedback.attachPhoto" : "feedback.attach")}
               </Button>
               <span className="arrival-feedback__limits">

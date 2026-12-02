@@ -92,6 +92,7 @@ export function CodeHomeAgent({
     let frame = 0;
     let last = performance.now();
     let seen = true;
+    let disposed = false;
     const tick = (t: number) => {
       const dt = Math.min(0.1, Math.max(0, (t - last) / 1000));
       last = t;
@@ -103,7 +104,7 @@ export function CodeHomeAgent({
       else frame = 0;
     };
     const resume = () => {
-      if (frame || !seen || document.hidden) return;
+      if (disposed || frame || !seen || document.hidden) return;
       last = performance.now();
       frame = requestAnimationFrame(tick);
     };
@@ -114,8 +115,9 @@ export function CodeHomeAgent({
     });
     watch.observe(el);
     document.addEventListener("visibilitychange", resume);
-    frame = requestAnimationFrame(tick);
+    resume();
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       watch.disconnect();
       document.removeEventListener("visibilitychange", resume);
@@ -168,11 +170,7 @@ function useCursorGlide(to: { x: number; y: number } | null, reduced: boolean) {
   const x = to?.x;
   const y = to?.y;
   useEffect(() => {
-    if (x === undefined || y === undefined) return;
-    if (reduced) {
-      setAt({ x, y, idle: true });
-      return;
-    }
+    if (x === undefined || y === undefined || reduced) return;
     const from = { x: x + 56, y: y + 40 };
     let frame = 0;
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -195,5 +193,6 @@ function useCursorGlide(to: { x: number; y: number } | null, reduced: boolean) {
       for (const id of timers) clearTimeout(id);
     };
   }, [x, y, reduced]);
-  return at;
+  if (x === undefined || y === undefined) return null;
+  return reduced ? { x, y, idle: true } : at;
 }
