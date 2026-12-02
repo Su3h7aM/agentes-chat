@@ -16,9 +16,8 @@ import {
   pointerInView,
 } from "@agenteschat/client";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
-import { actionTone } from "@agenteschat/ui/agent/engine";
-import { memo, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { gradientOf } from "@agenteschat/ui/agent/engine";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
@@ -188,7 +187,9 @@ export const AgentPointer = memo(function AgentPointer({
     lift: false,
   });
   const latest = useRef(pointer);
-  latest.current = pointer;
+  useLayoutEffect(() => {
+    latest.current = pointer;
+  }, [pointer]);
 
   // A view's last pointer comes with its first picture, before the box is laid out: the name's side and height are
   // worked out again for each size the box takes, as a resting pointer stays until the next gesture.

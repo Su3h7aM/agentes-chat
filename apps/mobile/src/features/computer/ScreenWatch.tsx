@@ -2,7 +2,7 @@ import { type DesktopViewState, keys } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { DEFAULT_DESKTOP, fitScale, type Size } from "@agenteschat/client/lib/screen-view";
 import { useQueryClient } from "@tanstack/react-query";
-import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useDerivedValue } from "react-native-reanimated";
@@ -59,12 +59,16 @@ export function ScreenWatch({
   const [life, setLife] = useState(0);
   const [ready, setReady] = useState(false);
   const readyNow = useRef(ready);
-  readyNow.current = ready;
+  useLayoutEffect(() => {
+    readyNow.current = ready;
+  }, [ready]);
   const [page, setPage] = useState<DesktopViewState>("connecting");
   const [box, setBox] = useState<Size>({ width: 0, height: 0 });
   const [desk, setDesk] = useState<Size>(DEFAULT_DESKTOP);
   const said = useRef(onState);
-  said.current = onState;
+  useLayoutEffect(() => {
+    said.current = onState;
+  }, [onState]);
   const shownAt = useMemo(() => watchView(box, desk), [box, desk]);
   const pointerView = useDerivedValue(() => shownAt);
 

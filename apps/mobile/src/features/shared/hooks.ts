@@ -305,6 +305,7 @@ export function useNow(ms = 30_000): number {
   if (paced !== clock) setClock(paced);
   // The screen's navigation, read without following its state; none outside a screen (it then runs while in use).
   const navigation = useContext(NavigationContext);
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- the interval is cleared in the cleanup below
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
     let shown = navigation?.isFocused() ?? true;
@@ -356,6 +357,7 @@ export function usePushEnded(): boolean {
   const navigation = useContext(NavigationContext) as unknown as TransitionEvents | undefined;
   const inPane = usePane() !== null;
   const [ended, setEnded] = useState(inPane);
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe (`off`), called in the cleanup
   useEffect(() => {
     if (ended) return;
     const end = () => setEnded(true);

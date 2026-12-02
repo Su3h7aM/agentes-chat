@@ -1,7 +1,7 @@
 import { type InvitationPreview, useApi } from "@agenteschat/client";
 import { emailTypoFix, isEmail } from "@agenteschat/client/lib/text";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { firstName } from "@/features/shared/logic";
 import { Button, haptics, Locked } from "@/ui";
@@ -46,7 +46,9 @@ export function LinkSteps({
 
   // What the steps pushed over this screen share with it, under the invitation's token, while it is open.
   const latest = useRef(onAsked);
-  latest.current = onAsked;
+  useLayoutEffect(() => {
+    latest.current = onAsked;
+  }, [onAsked]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per invitation; the address goes over as it's sent on
   useEffect(() => {
     setInviteFlow(token, {

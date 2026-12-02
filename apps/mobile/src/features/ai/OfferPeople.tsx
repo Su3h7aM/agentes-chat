@@ -9,7 +9,7 @@ import {
   rolesAfter,
 } from "@agenteschat/client/lib/action-cards";
 import { can } from "@agenteschat/client/lib/permissions";
-import { useId, useRef } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -43,7 +43,7 @@ function People({ card, id, agentId }: { card: MemberChangesCard; id: string; ag
   const remove = useRemoveFlow();
   const failed = useFailed();
   // A card read while it had rows to apply stays that card once they are done: only one found done is the short pill.
-  const shown = useRef(false);
+  const [shown, setShown] = useState(false);
   // What is done, and who may apply what, is read from the members list, and a row names the roles it gives or takes:
   // nothing to draw, and nothing to apply, before both are here.
   const people = members.data;
@@ -53,8 +53,8 @@ function People({ card, id, agentId }: { card: MemberChangesCard; id: string; ag
   const may = (r: MemberChangeRow) => can(org, memberRowNeeds(r, people));
   const open = card.rows.filter((r) => !done(r));
   const over = open.length === 0;
-  if (!over) shown.current = true;
-  if (over && !shown.current) {
+  if (!over && !shown) setShown(true);
+  if (over && !shown) {
     const names = [...new Set(card.rows.map((r) => r.name))].join(", ");
     return (
       <OfferShell

@@ -3,9 +3,18 @@ import { useChannels, useNotificationAction, useNotificationReply } from "@agent
 import { type IslandItem, islandChannel, islandLead, noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { quickReply, waitingCardOf } from "@agenteschat/client/lib/notifications";
-import { actionTone, bodyTones } from "@agenteschat/ui/agent/engine";
-import { LinearGradient } from "expo-linear-gradient";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { StatusBar } from "expo-status-bar";
+import {
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   AccessibilityInfo,
@@ -128,6 +137,11 @@ export function NoticeIsland() {
   }, [open]);
 
   const { lead, small, others } = islandLead(snap.items);
+  // The last one shown stays drawn while the island folds away.
+  const shown = useRef<IslandItem | null>(null);
+  useLayoutEffect(() => {
+    if (lead) shown.current = lead;
+  }, [lead]);
   useEffect(() => {
     if (!snap.items.length) setOpen(false);
   }, [snap.items.length]);
@@ -158,7 +172,16 @@ export function NoticeIsland() {
     if (!scrolls || replyEnd === null || keyboardHeight === 0) return;
     list.current?.scrollTo({ y: Math.max(0, replyEnd - size.h), animated: !reducedMotion });
   }, [scrolls, replyEnd, keyboardHeight, size.h, reducedMotion]);
-  // Only the height changes. The text keeps the same measure for the entire transition.
+  // What the content is laid out for: this shape, or folding away, the last one shown (it stays drawn while it goes).
+  const lastShown = useRef<Shown | null>(null);
+  useLayoutEffect(() => {
+    if (shape !== "none") lastShown.current = { shape, w: size.w, h: size.h, corner };
+  }, [shape, size.w, size.h, corner]);
+  const drawn: Shown | null = shape !== "none" ? { shape, w: size.w, h: size.h, corner } : lastShown.current;
+
+  // The shape is a backdrop with nothing in it, so its size and corner spring without laying anything out again; the
+  // content sits over it at its final size, behind its own fade (`IslandContent`).
+  const w = useSharedValue(size.w);
   const h = useSharedValue(size.h);
   const drag = useSharedValue(0);
   useEffect(() => {

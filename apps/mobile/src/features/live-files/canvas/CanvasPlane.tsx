@@ -470,7 +470,9 @@ export function CanvasPlane({
   const keep = useMemo(() => new Set<string>([...selected, ...lifted]), [selected, lifted]);
   const visible = useMemo(() => shapesIn(shapes, byId, region, keep), [shapes, byId, region, keep]);
   const visibleRef = useRef(visible);
-  visibleRef.current = visible;
+  useLayoutEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
   const frames = visible.filter((s) => s.type === "frame");
   const items = visible.filter((s) => s.type !== "frame" && s.type !== "arrow");
   const arrows = useMemo(() => arrowDraws(visible, byId), [visible, byId]);

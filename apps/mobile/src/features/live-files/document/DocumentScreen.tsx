@@ -180,7 +180,9 @@ function LiveDocument({
   const caret = useRef<Caret>({ start: 0, end: 0 });
   const input = useRef<TextInputInstance>(null);
   const latest = useRef<Editing | null>(null);
-  latest.current = editing;
+  useLayoutEffect(() => {
+    latest.current = editing;
+  }, [editing]);
   // The marks the format bar turned on with nothing chosen: what the next words typed there take.
   const [pending, setPending] = useState<Marks | null>(null);
   const pendingAt = useRef(-1);
