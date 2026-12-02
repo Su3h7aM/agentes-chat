@@ -58,7 +58,7 @@ import {
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenComputer } from "@/components/computer/open";
@@ -237,20 +237,22 @@ function HostOffRow() {
   );
 }
 
-function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: () => void }) {
+function RenameDialog({ machine, onClose }: { machine: Machine; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useMachineAction(org.id);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(machine.name);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setName(machine?.name ?? "");
+  const [previous, setPrevious] = useState(machine);
+  if (previous !== machine) {
+    setPrevious(machine);
+    setName(machine.name);
     setError(null);
-  }, [machine]);
-  const clean = newName(name, machine?.name);
+  }
+  const clean = newName(name, machine.name);
   return (
     <Dialog
-      open={machine !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("machines.renameTitle")}
       closeLabel={t("common.close")}
@@ -259,7 +261,7 @@ function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!machine || !clean) return;
+          if (!clean) return;
           action.mutate(
             { machineId: machine.id, action: "rename", name: clean },
             {
@@ -305,7 +307,7 @@ function RemoveDialog({
   const host = machine?.kind === "host";
   return (
     <Dialog
-      open={machine !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={host ? t("machines.host.stopTitle") : t("machines.removeTitle", { name: machine?.name ?? "" })}
       description={host ? t("machines.host.stopText") : t("machines.removeText")}
@@ -380,7 +382,7 @@ export function HostComputerCard({ onlyOff = false }: { onlyOff?: boolean } = {}
           />
         </p>
       )}
-      <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />
+      {renaming && <RenameDialog key={renaming.id} machine={renaming} onClose={() => setRenaming(null)} />}
       <RemoveDialog machine={removing} onClose={() => setRemoving(null)} />
     </Card>
   );
@@ -1024,7 +1026,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
       ) : (
         <MachineAccessCards machine={m} />
       )}
-      <RenameDialog machine={renaming} onClose={() => setRenaming(null)} />
+      {renaming && <RenameDialog key={renaming.id} machine={renaming} onClose={() => setRenaming(null)} />}
       <RemoveDialog
         machine={removing}
         onClose={() => setRemoving(null)}

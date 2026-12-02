@@ -1,7 +1,7 @@
 import { useConfirmDevice, useMe } from "@agenteschat/client";
 import { Alert, Button, Icon, type IconName, SettingNote } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { whileBusy } from "@/components/busy";
 import {
@@ -107,19 +107,23 @@ export function ThisMacButton({
   const toast = useToast();
   const qc = useQueryClient();
   const confirm = useConfirmDevice();
-  const [connecting, setConnecting] = useState(false);
-  const mine = useThisMac(orgId, connecting);
+  const [attempt, setAttempt] = useState<{ orgId: string; phase: "pairing" | "connected" } | null>(null);
+  const pairing = attempt?.orgId === orgId && attempt.phase === "pairing";
+  const mine = useThisMac(orgId, pairing);
   const agentsHere = useAgentsHere();
   const orgName = useOrgName(orgId);
   const connected = Boolean(mine.data);
 
-  const machineId = mine.data?.machineId ?? null;
-  useEffect(() => {
-    if (!connecting || !connected) return;
-    setConnecting(false);
+  if (attempt && attempt.orgId !== orgId) setAttempt(null);
+  else if (pairing && connected) setAttempt({ orgId, phase: "connected" });
+  const notifyConnected = useEffectEvent(() => {
     toast.show(t("machines.thisMac.connected"));
+    const machineId = mine.data?.machineId;
     if (machineId) onConnected?.(machineId);
-  }, [connecting, connected, machineId, onConnected, toast, t]);
+  });
+  useEffect(() => {
+    if (attempt?.phase === "connected") notifyConnected();
+  }, [attempt]);
 
   if (!agentsHere || mine.isLoading) return null;
   if (connected) {
@@ -133,13 +137,14 @@ export function ThisMacButton({
   if (!canPair) return null;
 
   const start = async () => {
-    setConnecting(true);
+    if (pairing) return;
+    setAttempt({ orgId, phase: "pairing" });
     try {
       const { userCode } = await thisMac.connect(orgId, orgName);
       if (userCode) await confirm.mutateAsync({ orgId, userCode });
       void qc.invalidateQueries({ queryKey: THIS_MAC_KEY });
     } catch {
-      setConnecting(false);
+      setAttempt((current) => (current?.orgId === orgId && current.phase === "pairing" ? null : current));
       toast.show(t("machines.thisMac.failed"), "error");
     }
   };
@@ -148,7 +153,7 @@ export function ThisMacButton({
       size="sm"
       variant={primary ? "primary" : "default"}
       icon="computer"
-      loading={connecting}
+      loading={pairing}
       onClick={() => void start()}
     >
       {t("machines.thisMac.connect")}

@@ -48,7 +48,7 @@ import {
   Tabs,
   Textarea,
 } from "@agenteschat/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
@@ -200,18 +200,7 @@ const returnHere = (orgId: string, url: string, forAgentId?: string) => {
  * `scope`: where skills split into the team's and each person's, "Para quem" starts there (Equipe only for who manages
  * agents); absent, the team's library as before.
  */
-export function InstallSkillDialog({
-  open,
-  onOpenChange,
-  onInstalled,
-  initialUrl,
-  initialFile,
-  connected = false,
-  returnTo,
-  forAgentId,
-  scope: startScope,
-  only,
-}: {
+type InstallSkillDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onInstalled: (id: string) => void;
@@ -225,7 +214,23 @@ export function InstallSkillDialog({
   scope?: SkillScope;
   /** One way in alone, without the tabs: a GitHub link or a .zip (the Skills page's own links). */
   only?: "github" | "zip";
-}) {
+};
+
+export function InstallSkillDialog({ open, ...props }: InstallSkillDialogProps) {
+  return open ? <OpenInstallSkillDialog {...props} /> : null;
+}
+
+function OpenInstallSkillDialog({
+  onOpenChange,
+  onInstalled,
+  initialUrl,
+  initialFile,
+  connected = false,
+  returnTo,
+  forAgentId,
+  scope: startScope,
+  only,
+}: Omit<InstallSkillDialogProps, "open">) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const admin = can(org, "manage_agents");
@@ -234,9 +239,9 @@ export function InstallSkillDialog({
   const mine = personal ? { personal } : {};
   const toast = useToast();
   const action = useSkillAction(org.id, { silent: true });
-  const repos = useGitHubRepos(org.id, open);
+  const repos = useGitHubRepos(org.id);
   const catalog = useCatalog();
-  const connections = useConnections(org.id, open && connected);
+  const connections = useConnections(org.id, connected);
   const dir = useDirectory(org.id);
   // Only a live agent the server would turn it on for: not one archived or gone since its card.
   const forName = forAgentId ? dir.agentById.get(forAgentId)?.name : undefined;
@@ -258,19 +263,19 @@ export function InstallSkillDialog({
       : sending < 1
         ? t("skills.zipSending", { percent: formatPercent(i18n.language, sending * 100) })
         : t("skills.installStep.saving");
-  const [tab, setTab] = useState<InstallTab>("github");
-  const [url, setUrl] = useState("");
+  const [tab, setTab] = useState<InstallTab>(initialFile ? "zip" : (only ?? "github"));
+  const [url, setUrl] = useState(initialUrl ?? "");
   const [file, setFile] = useState<File | null>(null);
   const tooBig = file !== null && file.size > SKILL_ZIP_BYTES;
   const [form, setForm] = useState({ name: "", description: "", body: "" });
-  const unsaved = useEdited(open, form);
+  const unsaved = useEdited(true, form);
   const [error, setError] = useState<string | null>(null);
   /** A link the workspace's GitHub couldn't read either, and whether GitHub is connected. */
   const [hidden, setHidden] = useState<ReturnType<typeof hiddenRepoOf>>(null);
   /** The skills a link holds when it holds several, those that can't be installed, and the ones picked. */
   const [choices, setChoices] = useState<SkillChoice[] | null>(null);
   const [skipped, setSkipped] = useState<SkillSkipped[]>([]);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState(() => new Set<string>());
   const [via, setVia] = useState<SkillVia | null>(null);
   /** The .zip whose skills are listed to pick (sent again with the picks); null: the list, if any, is a link's. */
   const [zipSent, setZipSent] = useState<string | null>(null);
@@ -362,46 +367,26 @@ export function InstallSkillDialog({
   };
   // Opening starts afresh, on the link it couldn't read when back from connecting GitHub on its site, read once more
   // to pick (once per opening: development runs effects twice).
-  const readAgain = useRef<string | undefined>(undefined);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
+  const started = useRef(false);
+  const readInitial = useEffectEvent(() => {
+    if (initialFile) readFile(initialFile.id);
+    else if (initialUrl) read(initialUrl, true);
+  });
   useEffect(() => {
-    if (!open) {
-      readAgain.current = undefined;
-      stop.current?.abort();
-      return;
-    }
-    setUrl(initialUrl ?? "");
-    if (only) setTab(only);
-    setFile(null);
-    setSending(null);
-    setForm({ name: "", description: "", body: "" });
-    setError(null);
-    setHidden(null);
-    unlist();
-    setBrowsing(false);
-    setTurnOn(true);
-    setScope(startScope ?? "team");
-    if (initialUrl && readAgain.current !== initialUrl) {
-      readAgain.current = initialUrl;
-      read(initialUrl, true);
-    }
-    if (initialFile && readAgain.current !== initialFile.id) {
-      readAgain.current = initialFile.id;
-      setTab("zip");
-      readFile(initialFile.id);
-    }
-  }, [open]);
+    if (started.current) return;
+    started.current = true;
+    readInitial();
+  }, []);
   useEffect(() => () => stop.current?.abort(), []);
   // Signed in on GitHub: its confirmation, as Conectores shows after signing in.
-  const resumed = useRef(false);
-  useEffect(() => {
-    if (!open || !connected || resumed.current || !connections.data || !catalog.data) return;
-    resumed.current = true;
+  const [resumed, setResumed] = useState(false);
+  if (connected && !resumed && connections.data && catalog.data) {
+    setResumed(true);
     const connection = connections.data.find((c) => c.connector === "github" && !c.revokedAt);
-    if (!connection || !can(org, "manage_connectors")) return;
-    const item = fromConnection(connection, catalog.data.connectors);
-    setFlow({ step: "done", item });
-  }, [open, connected, connections.data, catalog.data, org]);
+    if (connection && can(org, "manage_connectors")) {
+      setFlow({ step: "done", item: fromConnection(connection, catalog.data.connectors) });
+    }
+  }
   const submit = async () => {
     setError(null);
     const onError = (e: Error) => setError(errorText(t, e));
@@ -551,7 +536,7 @@ export function InstallSkillDialog({
   const said = hidden ? hiddenRepoText(t, hidden, mayConnect) : null;
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       // Opened for one way in, it is named by the way shown: a .zip too big moves it to a GitHub link.
       title={!only ? t("skills.install") : tab === "zip" ? t("skills.page.fromZip") : t("skills.page.fromLink")}

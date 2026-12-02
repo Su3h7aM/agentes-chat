@@ -51,7 +51,7 @@ import {
   SettingNote,
   UsageSwatch,
 } from "@agenteschat/ui";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { StorageMeter } from "@/components/Limits";
@@ -163,11 +163,14 @@ export function StorageSection() {
   const metered = limits.data ? limits.data.storage.limitBytes !== null : limits.isPending;
   const edition = useComputerEdition(org.id);
   const reveals = useRevealsFiles();
-  const [choice, setChoice] = useState<Choice>("agentes");
+  const [draftChoice, setDraftChoice] = useState<Choice | null>(null);
   const [connect, setConnect] = useState<"new" | "edit" | null>(null);
-  useEffect(() => {
-    if (storage.data) setChoice(storage.data.kind);
-  }, [storage.data]);
+  const [storageSource, setStorageSource] = useState(storage.data);
+  if (storageSource !== storage.data) {
+    setStorageSource(storage.data);
+    setDraftChoice(null);
+  }
+  const choice = draftChoice ?? storage.data?.kind ?? "agentes";
   if (!admin) return null;
   const config = edition ? storage.data : undefined;
   const cloud = edition === "cloud";
@@ -182,7 +185,7 @@ export function StorageSection() {
           <>
             <RadioGroup
               value={choice}
-              onValueChange={(v) => setChoice(v as Choice)}
+              onValueChange={(v) => setDraftChoice(v as Choice)}
               aria-label={t("storage.options")}
               className="stack-4"
               style={{ gap: 8 }}
@@ -239,14 +242,16 @@ export function StorageSection() {
                 </div>
               )
             )}
-            <ConnectDialog
-              open={connect !== null}
-              editing={connect === "edit"}
-              config={config}
-              onOpenChange={(open) => {
-                if (!open) setConnect(null);
-              }}
-            />
+            {connect && (
+              <ConnectDialog
+                key={connect === "edit" ? `edit:${config.s3?.provider}` : connect}
+                editing={connect === "edit"}
+                config={config}
+                onOpenChange={(open) => {
+                  if (!open) setConnect(null);
+                }}
+              />
+            )}
           </>
         )}
       </Card>
@@ -411,30 +416,22 @@ function CopyFiles({ config, place }: { config: StorageConfig; place: string }) 
  * blank (kept until replaced).
  */
 function ConnectDialog({
-  open,
   editing,
   config,
   onOpenChange,
 }: {
-  open: boolean;
   editing: boolean;
   config: StorageConfig;
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const [provider, setProvider] = useState<StorageProvider | null>(null);
-  // Each opening is a fresh form, even on the same service: a new connection starts at the list, an edit on the
-  // saved service with its saved settings.
-  const [opening, setOpening] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    setOpening((n) => n + 1);
-    setProvider(editing ? (config.s3?.provider ?? "other") : null);
-  }, [open, editing, config.s3?.provider]);
+  const [provider, setProvider] = useState<StorageProvider | null>(() =>
+    editing ? (config.s3?.provider ?? "other") : null,
+  );
   if (!provider) {
     return (
       <Dialog
-        open={open}
+        open
         onOpenChange={onOpenChange}
         title={t("storage.connect.pickTitle")}
         description={t("storage.connect.pickText")}
@@ -465,8 +462,8 @@ function ConnectDialog({
   return (
     <ProviderSteps
       // Another service or another opening is another form: nothing typed before carries over.
-      key={`${opening}:${provider}`}
-      open={open}
+      key={provider}
+      open
       onOpenChange={onOpenChange}
       provider={provider}
       editing={editing}
