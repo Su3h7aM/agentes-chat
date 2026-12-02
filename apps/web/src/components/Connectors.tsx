@@ -218,22 +218,77 @@ export function ConnectorsSection({
       );
     } else setReconnecting(account);
   };
-  // Back from Gmail/Outlook: "O que faz" for the mailbox that came in, or why it didn't.
-  const mailReturned = useRef(false);
-  useEffect(() => {
-    if (mailReturned.current || !mail) return;
-    if (mail === "connected" && !mailAccounts.data && !mailAccounts.isError) return;
-    mailReturned.current = true;
+  const mailKey = mail ? JSON.stringify([mail, account]) : null;
+  const [mailReturn, setMailReturn] = useState<{ key: string; notice: "returned" | "failed" | null } | null>(null);
+  if (!mailKey && mailReturn) setMailReturn(null);
+  if (mailKey && mailReturn?.key !== mailKey && (mail !== "connected" || mailAccounts.data || mailAccounts.isError)) {
     const list = (mailAccounts.data ?? []).filter((a) => ownerScopeOf(a, me.user.id) !== "others");
-    // Another mailbox may be newer (one started and left on the provider's page): the one that came back, by its id.
+    // Another mailbox may be newer: use the id of the mailbox that just returned.
     const came = mail !== "connected" ? null : account ? list.find((a) => a.id === account) : newestAccount(list);
+    setMailReturn({ key: mailKey, notice: came ? "returned" : mail !== "connected" ? "failed" : null });
     if (came) {
-      toast.show(t("mail.returned"));
       if (came.ownerUserId === me.user.id) setPicked("personal");
       setMailFlow({ step: 1, account: came });
-    } else if (mail !== "connected") toast.show(t("mail.failed"), "error");
-    window.history.replaceState(null, "", window.location.pathname);
-  }, [mail, account, mailAccounts.data, mailAccounts.isError, me.user.id, t, toast]);
+    }
+  }
+
+  const returnKey = connected || review ? JSON.stringify([connected, outcome, review]) : null;
+  const [oauthReturn, setOauthReturn] = useState<{
+    key: string;
+    notice: { done: Parameters<typeof outcomeText>[1]; item: ConnectedItem } | null;
+  } | null>(null);
+  if (!returnKey && oauthReturn) setOauthReturn(null);
+  // Desktop returns to an existing window, whose cached lists can predate the sign-in.
+  if (
+    returnKey &&
+    oauthReturn?.key !== returnKey &&
+    connections.data &&
+    servers.data &&
+    catalog.data &&
+    !connections.isFetching &&
+    !servers.isFetching
+  ) {
+    const all = connectedItems(connections.data, servers.data, catalog.data.connectors).filter(
+      (i) => ownerScopeOf(i, me.user.id) !== "others",
+    );
+    const latest = (list: ConnectedItem[]) =>
+      list.reduce<ConnectedItem | undefined>(
+        (newest, entry) => (!newest || entry.createdAt > newest.createdAt ? entry : newest),
+        undefined,
+      );
+    const item = connected?.startsWith("custom:")
+      ? all.find((i) => i.custom && i.id === connected.slice("custom:".length))
+      : connected
+        ? latest(all.filter((i) => !i.custom && i.def?.id === connected))
+        : latest(all.filter((i) => i.custom && i.needsReview));
+    const done = outcome === "reconnected" || outcome === "same_account" ? outcome : "connected";
+    const confirms = Boolean(item && connectionActs(item, me.user.id, admin).change) && done === "connected";
+    setOauthReturn({ key: returnKey, notice: item && connected && !confirms ? { done, item } : null });
+    if (item?.ownerUserId) setPicked("personal");
+    const url = item?.server?.serverUrl;
+    const naming =
+      Boolean(url && !item?.server?.accountLabel) &&
+      all.filter((i) => i.server && url && sameServer(i.server.serverUrl, url)).length > 1;
+    if (item && confirms) setFlow({ step: "done", item, naming });
+    if (item?.def?.id === "github" && admin && done === "reconnected")
+      setFlow({ step: 0, def: item.def, mode: "reconnect", item });
+  }
+  const notifiedMail = useRef<typeof mailReturn>(null);
+  const notifiedOauth = useRef<typeof oauthReturn>(null);
+  useEffect(() => {
+    if (notifiedMail.current === mailReturn && notifiedOauth.current === oauthReturn) return;
+    if (notifiedMail.current !== mailReturn) {
+      if (mailReturn?.notice === "returned") toast.show(t("mail.returned"));
+      if (mailReturn?.notice === "failed") toast.show(t("mail.failed"), "error");
+      notifiedMail.current = mailReturn;
+    }
+    if (notifiedOauth.current !== oauthReturn) {
+      if (oauthReturn?.notice) toast.show(outcomeText(t, oauthReturn.notice.done, oauthReturn.notice.item));
+      notifiedOauth.current = oauthReturn;
+    }
+    if (mailReturn || oauthReturn) window.history.replaceState(null, "", window.location.pathname);
+  }, [mailReturn, oauthReturn, toast, t]);
+
   const defs = catalog.data?.connectors ?? [];
   const everything = connectedItems(connections.data ?? [], servers.data ?? [], defs);
   const tabs = connectionTabs({
@@ -259,53 +314,6 @@ export function ConnectorsSection({
     ownerScopeOf(item, me.user.id) === "others"
       ? agentList.filter((a) => item.agentIds.includes(a.id))
       : agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
-
-  // Back from OAuth: the confirmation for the connection that just came in.
-  const returned = useRef(false);
-  const listsFetching = connections.isFetching || servers.isFetching;
-  useEffect(() => {
-    if (returned.current || (!connected && !review) || !connections.data || !servers.data || !catalog.data) return;
-    // The desktop app's window comes back without a reload: the lists cached from before the sign-in don't have
-    // the new connection until they are read again.
-    if (listsFetching) return;
-    returned.current = true;
-    const all = connectedItems(connections.data, servers.data, catalog.data.connectors).filter(
-      (i) => ownerScopeOf(i, me.user.id) !== "others",
-    );
-    const latest = (list: ConnectedItem[]) => [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-    const item = connected?.startsWith("custom:")
-      ? all.find((i) => i.custom && i.id === connected.slice("custom:".length))
-      : connected
-        ? latest(all.filter((i) => !i.custom && i.def?.id === connected))
-        : latest(all.filter((i) => i.custom && i.needsReview));
-    const done = outcome === "reconnected" || outcome === "same_account" ? outcome : "connected";
-    // Signing in elsewhere ends here: say what happened, as connecting with a key does (a toast, or the confirmation).
-    const confirms = Boolean(item && connectionActs(item, me.user.id, admin).change) && done === "connected";
-    if (item?.ownerUserId) setPicked("personal");
-    if (item && connected && !confirms) toast.show(outcomeText(t, done, item));
-    // Only a new account gets the confirmation; "Ajustar" there names another account its provider didn't name.
-    const url = item?.server?.serverUrl;
-    const naming =
-      Boolean(url && !item?.server?.accountLabel) &&
-      all.filter((i) => i.server && url && sameServer(i.server.serverUrl, url)).length > 1;
-    if (item && confirms) setFlow({ step: "done", item, naming });
-    // GitHub comes straight back when nothing is left to ask: the dialog says what it reaches now and where to add more.
-    if (item?.def?.id === "github" && admin && done === "reconnected")
-      setFlow({ step: 0, def: item.def, mode: "reconnect", item });
-    window.history.replaceState(null, "", window.location.pathname);
-  }, [
-    connected,
-    outcome,
-    review,
-    connections.data,
-    servers.data,
-    catalog.data,
-    listsFetching,
-    admin,
-    me.user.id,
-    t,
-    toast,
-  ]);
 
   const loaded = connections.isSuccess && servers.isSuccess;
   const look = useRightHandLook();
@@ -970,7 +978,7 @@ export function ConnectorsSection({
           setRemoving(null);
         }}
       />
-      <RenameDialog item={renaming} onClose={() => setRenaming(null)} />
+      {renaming && <RenameDialog key={renaming.id} item={renaming} onClose={() => setRenaming(null)} />}
       <RemoveServerAppDialog open={removingApp} onClose={() => setRemovingApp(false)} />
       {createApp.dialog}
       {linkGitHub.dialog}
@@ -1009,19 +1017,14 @@ function DatabaseRefresh({ connection }: { connection: DatabaseConnection }) {
 }
 
 /** "Renomear": the account's name, which people and agents tell it apart by (its tools keep their names). */
-function RenameDialog({ item, onClose }: { item: ConnectedItem | null; onClose: () => void }) {
+function RenameDialog({ item, onClose }: { item: ConnectedItem; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const rename = useRenameConnection(org.id);
-  const [label, setLabel] = useState("");
+  const [label, setLabel] = useState(item.label ?? "");
   const [error, setError] = useState<string | null>(null);
-  const name = item ? itemName(t, item) : "";
-  useEffect(() => {
-    setLabel(item?.label ?? "");
-    setError(null);
-  }, [item]);
+  const name = itemName(t, item);
   const submit = () => {
-    if (!item) return;
     const wanted = label.trim();
     if (!wanted || wanted === item.label) return onClose();
     rename.mutate(
@@ -1034,7 +1037,7 @@ function RenameDialog({ item, onClose }: { item: ConnectedItem | null; onClose: 
   };
   return (
     <Dialog
-      open={item !== null}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={t("connectors.renameTitle", { name })}
       closeLabel={t("common.close")}

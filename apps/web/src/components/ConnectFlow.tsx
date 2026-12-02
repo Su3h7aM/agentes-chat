@@ -772,15 +772,16 @@ function OwnClient({
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const saved = own.current.data?.client ?? null;
-  const [clientId, setClientId] = useState("");
+  const [clientId, setClientId] = useState(saved?.clientId ?? "");
   const [secret, setSecret] = useState("");
-  const [scopes, setScopes] = useState("");
+  const [scopes, setScopes] = useState(saved?.scopes ?? "");
   const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    if (!saved) return;
-    setClientId(saved.clientId);
-    setScopes(saved.scopes ?? "");
-  }, [saved]);
+  const [previousClient, setPreviousClient] = useState(saved);
+  if (saved !== previousClient) {
+    setPreviousClient(saved);
+    setClientId(saved?.clientId ?? "");
+    setScopes(saved?.scopes ?? "");
+  }
   if (own.current.isPending || own.current.error) {
     return (
       <div className="cflow__key">
@@ -1451,10 +1452,7 @@ function WhoStep({ item, onBack, onClose }: { item: ConnectedItem; onBack: () =>
   const [who, setWho] = useState<Record<string, LevelState> | null>(null);
   const loaded = agents.isSuccess && !access.loading && !access.fetching;
   // Starts once from each agent's level, read fresh: a connection made a moment ago is already every agent's.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the fresh trees arrive
-  useEffect(() => {
-    if (loaded && who === null) setWho(Object.fromEntries(list.map((a) => [a.id, current(a.id)])));
-  }, [loaded]);
+  if (loaded && who === null) setWho(Object.fromEntries(list.map((a) => [a.id, current(a.id)])));
   const ready = who !== null;
   const picked = (agentId: string) => who?.[agentId] ?? "none";
   const levelLabel = (l: LevelState) => t(`access.level.${l}`);

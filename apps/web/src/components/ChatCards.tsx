@@ -730,9 +730,7 @@ export function SecretCard({
   const expired = useExpired(current.status === "pending" ? current.expiresAt : null);
   const pending = current.status === "pending" && !expired;
   // It ended (an event, its deadline, a refusal): what was typed goes with the field.
-  useEffect(() => {
-    if (!pending) setValue("");
-  }, [pending]);
+  if (!pending && value !== "") setValue("");
   // Refused: the computer can't take it now and the card goes on, or the request ended and the card says how.
   const failed = async (err: unknown) => {
     const away = secretRefusalKey(err);
