@@ -117,15 +117,18 @@ export function MenuEntries({ entries, onRun }: { entries: MenuEntry[]; onRun?: 
     onRun?.();
     fn();
   };
-  return entries.map((e, i) => {
-    const key = e.kind === "item" ? e.id : `${e.kind}-${i}`;
-    if (e.kind === "separator") return <MenuSeparator key={key} />;
-    if (e.kind === "header") return <MenuHeading key={key}>{e.label}</MenuHeading>;
+  return entries.map((e, index) => {
+    if (e.kind === "separator") {
+      const next = entries[index + 1];
+      const nextKey = next?.kind === "item" ? next.id : next?.kind === "header" ? next.label : next?.kind;
+      return <MenuSeparator key={`separator:${nextKey ?? "end"}`} />;
+    }
+    if (e.kind === "header") return <MenuHeading key={`header:${e.label}`}>{e.label}</MenuHeading>;
     if (e.kind === "reactions") {
       const { pick, more } = e;
       return (
         <MenuReactions
-          key={key}
+          key="reactions"
           label={e.label}
           emojis={e.emojis}
           onPick={(emoji) => run(() => pick(emoji))()}
@@ -134,7 +137,7 @@ export function MenuEntries({ entries, onRun }: { entries: MenuEntry[]; onRun?: 
       );
     }
     return (
-      <MenuItem key={key} icon={e.icon} danger={e.danger} disabled={e.disabled} onSelect={run(e.run)}>
+      <MenuItem key={e.id} icon={e.icon} danger={e.danger} disabled={e.disabled} onSelect={run(e.run)}>
         {e.label}
       </MenuItem>
     );

@@ -763,6 +763,7 @@ function WhoStep({
     if (may.gives) return LEVELS;
     return may.removes ? LEVELS.slice(0, LEVELS.indexOf(current(a.id)) + 1) : [current(a.id)];
   };
+  const allowedLevels = new Map(list.map((agent) => [agent.id, new Set(levelsFor(agent))]));
   // Opened for one agent (the onboarding's, ADR 0264): it may write here from the start, as its work needs drafts.
   const forAgent = useConnectHere().agentId;
   const [who, setWho] = useState<Record<string, Level>>(() => (forAgent ? { [forAgent]: "write" } : {}));
@@ -811,7 +812,9 @@ function WhoStep({
                     variant="ghost"
                     aria-label={t("connectFlow.allLevel", { level: levelLabel(l) })}
                     onClick={() =>
-                      setWho(Object.fromEntries(list.filter((a) => levelsFor(a).includes(l)).map((a) => [a.id, l])))
+                      setWho(
+                        Object.fromEntries(list.filter((a) => allowedLevels.get(a.id)?.has(l)).map((a) => [a.id, l])),
+                      )
                     }
                   >
                     {levelLabel(l)}
@@ -838,7 +841,7 @@ function WhoStep({
                       label={t("connectFlow.levelOf", { name: a.name })}
                       value={levelOf(a.id)}
                       onValueChange={(l) => setWho((w) => ({ ...w, [a.id]: l }))}
-                      options={levelsFor(a).map((l) => ({ value: l, label: levelLabel(l) }))}
+                      options={Array.from(allowedLevels.get(a.id) ?? [], (l) => ({ value: l, label: levelLabel(l) }))}
                     />
                   </li>
                 ))}

@@ -140,8 +140,8 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
         e.dataTransfer.setData(`${dragType}-${id.toLowerCase()}`, "");
       },
       onDragOver: (e: DragEvent) => {
-        const { types } = e.dataTransfer;
-        if (!types.includes(dragType) || types.includes(`${dragType}-${id.toLowerCase()}`)) return;
+        const types = new Set(e.dataTransfer.types);
+        if (!types.has(dragType) || types.has(`${dragType}-${id.toLowerCase()}`)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         const r = e.currentTarget.getBoundingClientRect();
