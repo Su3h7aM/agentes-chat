@@ -35,7 +35,7 @@ import { apiProviderOf, isAuto, providerLabel } from "@agenteschat/client/lib/pr
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { limitOffers, planState } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -292,14 +292,13 @@ export function AgentAiScreen({
   useEffect(() => {
     if (armed.current && view && arm()) armed.current = false;
   }, [view !== undefined]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the account, brain or key it thinks with changes
-  useEffect(() => {
+  const accountChanged = useEffectEvent((account: NonNullable<typeof view>["account"]) => {
     const was = adding.current;
     if (!was || !view) return;
     // A key saved for it: on the API now, or on another of the workspace's keys. Else an account a sign-in brought.
     const key = view.brain === "model" && (was.before.brain !== "model" || (view.keyId ?? null) !== was.keyId);
-    const account = view.brain !== "model" && view.account !== was.before.account;
-    if (!account && !key) return;
+    const accChanged = view.brain !== "model" && view.account !== was.before.account;
+    if (!accChanged && !key) return;
     adding.current = null;
     if (key) {
       setSwitched({
@@ -312,10 +311,11 @@ export function AgentAiScreen({
         missed: [],
         // Undo puts back a plan it left; another key it was on, it couldn't.
         undoable: was.before.brain !== "model",
+        target: { brain: view.brain, account },
       });
       return;
     }
-    const now = view.accounts.find((x) => x.id === view.account);
+    const now = view.accounts.find((x) => x.id === account);
     const said = now ? accountInLine(t, now) : "";
     setSwitched({
       line: t("agentPage.work.brain.v2.added", { ...g, account: said }),
@@ -326,7 +326,11 @@ export function AgentAiScreen({
       others: [],
       missed: [],
     });
-  }, [view?.account, view?.brain, view?.keyId]);
+  });
+  const savedAccount = view?.account;
+  useEffect(() => {
+    if (savedAccount !== undefined) accountChanged(savedAccount);
+  }, [savedAccount]);
   const refreshAgents = () => {
     for (const key of [keys.agents(orgId), keys.aiAccounts(orgId), keys.aiStatus(orgId)])
       void qc.invalidateQueries({ queryKey: key });

@@ -186,7 +186,7 @@ function AddAccountFlow({
   // Signed in, but not as the account it was for (the hint): theirs to use or not.
   const [other, setOther] = useState<MachineAccount | null>(null);
   // The sign-in still running and the computer it started on, stopped when this block goes away.
-  const running = useRef<{ machineId: string; loginId: string } | null>(null);
+  const running = useRef<(() => Promise<unknown>) | null>(null);
   const gone = useRef(false);
   const reported = useRef(false);
   const status = useAccountLogin(orgId, machineId, login?.loginId ?? null);
@@ -206,7 +206,7 @@ function AddAccountFlow({
         void api.machines.cancelAccountLogin(orgId, machineId, l.loginId).catch(() => undefined);
         return null;
       }
-      running.current = { machineId, loginId: l.loginId };
+      running.current = () => api.machines.cancelAccountLogin(orgId, machineId, l.loginId);
       setLogin(l);
       return l;
     } catch (error) {
@@ -218,14 +218,13 @@ function AddAccountFlow({
     }
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: one sign-in per mount ("Tentar de novo" remounts)
   useEffect(() => {
     gone.current = false;
     return () => {
       gone.current = true;
       const run = running.current;
       running.current = null;
-      if (run) void api.machines.cancelAccountLogin(orgId, run.machineId, run.loginId).catch(() => undefined);
+      if (run) void run().catch(() => undefined);
     };
   }, []);
 

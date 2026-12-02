@@ -13,7 +13,7 @@ import {
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import Animated from "react-native-reanimated";
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
@@ -193,18 +193,19 @@ function Gate() {
     me.data?.join ?? null,
     leftInvitation,
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per invitation, not again each time the screen changes
+  const openInvitation = useEffectEvent((invitation: string) => {
+    if (!onInvite) router.navigate(`/invite/${invitation}` as Href);
+  });
   useEffect(() => {
-    if (joinFirst && !onInvite) router.navigate(`/invite/${joinFirst}` as Href);
+    if (joinFirst) openInvitation(joinFirst);
   }, [joinFirst]);
   const wasOnInvite = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only leaving the invitation's screen counts
+  const leaveInvitation = useEffectEvent(() => {
+    if (joinFirst) setLeftInvitation(joinFirst);
+  });
   useEffect(() => {
-    if (onInvite) wasOnInvite.current = true;
-    else if (wasOnInvite.current) {
-      wasOnInvite.current = false;
-      if (joinFirst) setLeftInvitation(joinFirst);
-    }
+    if (!onInvite && wasOnInvite.current) leaveInvitation();
+    wasOnInvite.current = onInvite;
   }, [onInvite]);
   const [firstRunBefore, setFirstRunBefore] = useState(false);
   const firstRun = firstRunMounted(

@@ -86,8 +86,7 @@ export function EmailSteps({
   useLayoutEffect(() => {
     latest.current = onSigningIn;
   }, [onSigningIn]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per invitation; the name goes over as it's sent on
-  useEffect(() => {
+  const startFlow = useEffectEvent((token: string) => {
     setInviteFlow(token, {
       kind: "email",
       preview,
@@ -97,6 +96,9 @@ export function EmailSteps({
       joinOnSession: false,
       onSigningIn: () => latest.current(),
     });
+  });
+  useEffect(() => {
+    startFlow(token);
     return () => endInviteFlow(token);
   }, [token]);
   const flow = useInviteFlow(token);
