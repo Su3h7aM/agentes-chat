@@ -32,6 +32,7 @@
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-sans), system-ui, sans-serif;
   line-height: 1.25;
   text-align: left;
+  -webkit-user-select: none;
   user-select: none;
 }
 [data-theme="dark"] .isc {

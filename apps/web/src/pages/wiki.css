@@ -1454,6 +1454,7 @@ html:not([data-pointer]) .wiki-folders-pop__row:focus-visible {
   background: var(--tray, var(--sunken));
   color: var(--muted);
   font-size: 0.9em;
+  -webkit-user-select: all;
   user-select: all;
 }
 p.wiki-rich__raw {

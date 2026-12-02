@@ -2991,6 +2991,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   font-size: 17px;
   cursor: pointer;
   outline: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .ac-menu__reaction[data-highlighted] {
@@ -3041,6 +3042,7 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   cursor: pointer;
   white-space: nowrap;
   outline: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .ac-menu__item:hover,
@@ -16254,6 +16256,7 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   font-weight: 600;
   list-style: none;
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 .ac-disclosure--row > .ac-disclosure__summary {
