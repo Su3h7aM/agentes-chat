@@ -1265,21 +1265,21 @@ export function Spreadsheet(props: LiveEditorProps) {
       target = found;
     }
     if (!target) return false;
-    selectRange(target, parsed);
-    return true;
+    return selectRange(target, parsed);
   };
   /** Chooses a range on a sheet (switching to it) and brings it into view. */
   const selectRange = (target: string, parsed: NonNullable<ReturnType<typeof parseA1Range>>) => {
+    if (!switchSheet(target)) return false;
     const there = target === sheet ? size : sheetSize(doc, target);
     const r1 = Math.min(parsed.r1, there.rows - 1);
     const c1 = Math.min(parsed.c1, there.cols - 1);
     const r2 = Math.min(parsed.r2, there.rows - 1);
     const c2 = Math.min(parsed.c2, there.cols - 1);
-    if (target !== sheet) switchSheet(target);
     const next: SheetSelection = { active: { r: r1, c: c1 }, anchor: { r: r1, c: c1 }, corner: { r: r2, c: c2 } };
     if (parsed.whole === "rows") next.whole = "rows";
     if (parsed.whole === "cols") next.whole = "cols";
     setSel(next, { reveal: { r1, c1, r2, c2 }, sheet: target });
+    return true;
   };
   // A message's line about a range here (ADR 0199): its sheet, the range chosen and in view, once per click.
   const revealPart = props.reveal;
@@ -1291,7 +1291,7 @@ export function Spreadsheet(props: LiveEditorProps) {
     const target = id && sheetById.has(id) ? id : sheet;
     if (!parsed || !target) return;
     revealed.current = part.key;
-    if (edit && !commit()) return;
+    if (target === sheet && edit && !commit()) return;
     selectRange(target, parsed);
   });
   useEffect(() => {
@@ -1300,10 +1300,11 @@ export function Spreadsheet(props: LiveEditorProps) {
 
   // ── Sheets ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const switchSheet = (id: string) => {
-    if (id === sheet) return;
-    if (edit && !commit()) return;
+    if (id === sheet) return true;
+    if (edit && !commit()) return false;
     setPicked(id);
     onSearch({ sheet: id });
+    return true;
   };
   const [deleting, setDeleting] = useState<string | null>(null);
   const addOne = () => {

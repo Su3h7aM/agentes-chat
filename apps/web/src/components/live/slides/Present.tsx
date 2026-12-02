@@ -112,8 +112,9 @@ export function Present({ deck, slideId, onSlide, onExit, following }: PresentPr
     };
   }, [hasSlide]);
 
-  const advanceFromStage = useEffectEvent(() => {
-    if (!showPresenter) go(index + 1);
+  const advanceFromStage = useEffectEvent((event: MouseEvent) => {
+    if (showPresenter || (event.target instanceof Element && event.target.closest("a[href], button"))) return;
+    go(index + 1);
   });
   useEffect(() => {
     if (!hasSlide) return;

@@ -1,5 +1,6 @@
 import { useRenameLiveFile } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { composes } from "@agenteschat/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/lib/toast";
@@ -65,7 +66,8 @@ export function DocTitle({
         onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+          if (composes(e.nativeEvent)) return;
+          if (e.key === "Enter") {
             e.preventDefault();
             e.currentTarget.blur();
             onEnter();

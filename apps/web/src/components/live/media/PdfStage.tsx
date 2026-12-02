@@ -110,10 +110,10 @@ function PdfDocument({ src, zoom, marks, onMark, onPages, onPage }: PdfStageProp
 
   // A comment opened on another page: that page comes into view.
   const focus = marks.pins.find((p) => p.message.id === marks.focusId);
+  const focusPage = focus?.selection.page;
   useEffect(() => {
-    const n = focus?.selection.page;
-    if (n) pages.current.get(n)?.scrollIntoView({ block: "start", behavior: scrollMotion() });
-  }, [marks.focusId, doc]);
+    if (doc && focusPage) pages.current.get(focusPage)?.scrollIntoView({ block: "start", behavior: scrollMotion() });
+  }, [doc, focusPage]);
 
   const onScroll = () => {
     const el = scroller.current;
