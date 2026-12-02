@@ -12,6 +12,27 @@ import { findChrome } from "../geometry/check";
 
 export type Engine = "chromium" | "webkit";
 
+/** A temp folder longer than this pushes Chromium's `SingletonSocket` path past the Unix socket limit. */
+const LONG_TEMP_DIR = 40;
+
+/**
+ * Where Chromium's temporary files go: its profile, and its `SingletonSocket`, which Chromium makes under `TMPDIR`. A
+ * Unix socket path is capped at about 108 bytes, so a long `TMPDIR` (a per-app temp folder, say) makes the browser
+ * refuse to start: "Socket path too long". A short `/tmp` is used then; otherwise the system temp folder.
+ */
+export function profileBase(temp = tmpdir()): string {
+  return temp.length > LONG_TEMP_DIR && existsSync("/tmp") ? "/tmp" : temp;
+}
+
+/**
+ * The media features a desktop Chromium reports: a fine pointer and a hover-capable one. Headless Chromium reports
+ * neither, so `(hover: hover) and (pointer: fine)` fails there and the page draws its touch layout (the classic
+ * scrollbars, the pills that show only on hover shown always).
+ */
+export const DESKTOP_POINTER_FLAGS = [
+  "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2",
+] as const;
+
 /**
  * The browser could not make its viewport the size asked for. WebKitGTK's MiniBrowser has a minimum window width
  * (405 px here), so a phone-width viewport can't be reproduced there; the caller decides whether that is a skip.
@@ -130,7 +151,8 @@ export interface ChromiumOptions {
 
 export async function launchChromium(options: ChromiumOptions = {}): Promise<BrowserDriver> {
   const bin = options.bin ?? process.env.CHROME_BIN ?? findChrome();
-  const profile = mkdtempSync(join(tmpdir(), "parity-chromium-"));
+  const base = profileBase();
+  const profile = mkdtempSync(join(base, "parity-chromium-"));
   const proc = Bun.spawn(
     [
       bin,
@@ -141,11 +163,12 @@ export async function launchChromium(options: ChromiumOptions = {}): Promise<Bro
       "--font-render-hinting=none",
       "--no-first-run",
       "--remote-debugging-port=0",
+      ...DESKTOP_POINTER_FLAGS,
       `--user-data-dir=${profile}`,
       ...(options.hideScrollbars ? ["--hide-scrollbars"] : []),
       "about:blank",
     ],
-    { stdout: "ignore", stderr: "pipe", env: { ...process.env, ...options.env } },
+    { stdout: "ignore", stderr: "pipe", env: { ...process.env, TMPDIR: base, ...options.env } },
   );
 
   let log = "";
