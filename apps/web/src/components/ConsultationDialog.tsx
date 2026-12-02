@@ -22,7 +22,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { anchorsScroll } from "@/chat/anchor";
+import { needsManualAnchor } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
@@ -284,7 +284,7 @@ export function ConsultationDialog({
         <section
           className="channel__messages consult-dialog__list"
           // Its rows are drawn whole where the browser can't hold the place (layout.css): it never marks them sized.
-          data-manual-anchor={anchorsScroll() ? undefined : ""}
+          data-manual-anchor={needsManualAnchor() ? "" : undefined}
           aria-label={label}
         >
           {query.isLoading && <LoadingConversation />}
