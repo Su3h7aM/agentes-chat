@@ -47,9 +47,11 @@ export function useAskControl(offer: boolean) {
     setAsking(false);
     stageEl.current?.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
+  const [offered, setOffered] = useState(offer);
+  if (offer !== offered) {
+    setOffered(offer);
     if (!offer) setAsking(false);
-  }, [offer]);
+  }
   const open = asking && offer;
   const setAsk = head?.setAsk;
   useEffect(() => {

@@ -38,7 +38,7 @@ import {
   Switch,
 } from "@agenteschat/ui";
 import { useQueries } from "@tanstack/react-query";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { composes } from "@/lib/keys";
@@ -100,10 +100,11 @@ export function LookDialog({
   const [draft, setDraft] = useState({ name: role.name, color: role.color, icon: role.icon, hoist: role.hoist });
   const [tried, setTried] = useState(false);
   // Each opening starts from the cargo as it is now; while open, a change by someone else never overwrites the draft.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setDraft({ name: role.name, color: role.color, icon: role.icon, hoist: role.hoist });
-  }, [open]);
+  }
   const name = draft.name.trim();
   const nameError = !base && tried && !name ? t("errors.role.nameRequired") : null;
   const tooLong = !base && name.length > NAME_MAX ? t("errors.role.nameLong", { max: NAME_MAX }) : null;

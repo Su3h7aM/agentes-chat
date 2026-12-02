@@ -291,9 +291,11 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
     return () => clearTimeout(timer);
   }, [saved]);
   // ⌘K's "Criar cargo" while this list is open changes only the URL.
-  useEffect(() => {
+  const [createWas, setCreateWas] = useState(create);
+  if (create !== createWas) {
+    setCreateWas(create);
     if (create) setCreating(true);
-  }, [create]);
+  }
   const list = sortRoles(data.roles);
   const everyone = everyoneOf(list);
   const custom = list.filter((r) => !isEveryone(r));

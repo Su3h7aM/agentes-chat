@@ -20,7 +20,7 @@ import {
   Textarea,
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useConnectAi } from "@/components/connect-ai-context";
@@ -77,17 +77,20 @@ export function TeachSkillDialog({
   // chosen.
   const [noAi, setNoAi] = useState(false);
   const connect = useConnectAi();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh dialog on each opening
-  useEffect(() => {
-    if (!open) return;
-    setWords("");
-    setWho(agentIds);
-    setPersonal(personalOnly);
-    setDraft(null);
-    setChange("");
-    setError(null);
-    setNoAi(false);
-  }, [open]);
+  // A fresh dialog on each opening.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setWords("");
+      setWho(agentIds);
+      setPersonal(personalOnly);
+      setDraft(null);
+      setChange("");
+      setError(null);
+      setNoAi(false);
+    }
+  }
 
   const nameOf = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const whoNames = joinNames(who.map(nameOf), t);
