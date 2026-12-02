@@ -27,7 +27,7 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
-  useLayoutEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -38,7 +38,7 @@ import { type MenuEntry, openContextMenu, tidy } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl } from "../fonts";
-import { PeerFace, type PeerLook, peerWorking, usePeerLooks } from "../peers";
+import { PeerFace, type PeerLook, peerWorking, usePeerLook, usePeerLooks } from "../peers";
 import {
   capsWholeText,
   colorWholeText,
@@ -113,6 +113,76 @@ const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const COPY_STEP = 24;
 
 /** After this layout, a new slide takes the next one people usually want. */
+/** What the toolbar's shape and line controls show for the chosen boxes (null: they aren't all shapes, or all lines). */
+function shapeToolsOf(chosen: readonly ElementView[]): ShapeTools | null {
+  const allOf = (type: ElementView["type"]) => chosen.length > 0 && chosen.every((el) => el.type === type);
+  const first = chosen[0]?.style;
+  if (allOf("shape")) {
+    const firstStroke = first?.stroke && first.stroke !== "none" ? first.stroke : null;
+    return {
+      line: false,
+      fill: first?.fill && first.fill !== "none" ? first.fill : null,
+      stroke: firstStroke,
+      arrow: false,
+      effects: { shadow: first?.shadow, gradient: first?.gradient, dash: first?.dash },
+      border: !!firstStroke,
+    };
+  }
+  if (allOf("line")) {
+    return {
+      line: true,
+      fill: null,
+      stroke: first?.stroke ?? null,
+      arrow: first?.lineEnd === "arrow",
+      effects: null,
+      border: false,
+    };
+  }
+  return null;
+}
+
+/** Fills the screen with `page` when the browser lets it (a frame or an old browser refuses: the window is filled instead). */
+function enterFullscreen(page: HTMLElement): void {
+  try {
+    if (!document.fullscreenElement) page.requestFullscreen?.().catch(() => {});
+  } catch {
+    // Refused.
+  }
+}
+
+function exitFullscreen(): void {
+  try {
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+  } catch {
+    // Already left.
+  }
+}
+
+/** The clipboard's words, trimmed ("" when it has none), or null when the browser won't give them. */
+async function readClipboardText(): Promise<string | null> {
+  try {
+    const clipboard = navigator.clipboard;
+    return (clipboard?.readText ? await clipboard.readText() : "").trim();
+  } catch {
+    return null;
+  }
+}
+
+/** Runs `work`, says a failure to `failed`, and lets go of what it counted (a spinner's tally) however it ends. */
+async function counted(
+  release: () => void,
+  work: () => Promise<void>,
+  failed: (error: unknown) => void,
+): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    failed(error);
+  } finally {
+    release();
+  }
+}
+
 function nextLayout(current: SlideLayout | undefined): SlideLayout {
   if (!current || current === "title" || current === "section" || current === "blank") return "title-body";
   return current;
@@ -160,17 +230,17 @@ export function Slides(props: LiveEditorProps) {
 
   // ── The current slide ──────────────────────────────────────────────────────────────────────────────────────────
 
-  const ids = deck.slides.map((s) => s.id);
+  const ids = useMemo(() => deck.slides.map((s) => s.id), [deck.slides]);
   const [picked, setPicked] = useState<string | null>(() => search.slide ?? null);
-  const lastIndex = useRef(0);
-  let currentId: string | null = picked && ids.includes(picked) ? picked : null;
+  const [lastIndex, setLastIndex] = useState(0);
   // The slide shown was deleted (by anyone): the one now in its place.
-  if (!currentId && ids.length) currentId = ids[Math.min(lastIndex.current, ids.length - 1)] ?? null;
+  const currentId: string | null =
+    (picked && ids.includes(picked) ? picked : null) ??
+    (ids.length ? (ids[Math.min(lastIndex, ids.length - 1)] ?? null) : null);
   const currentIndex = currentId ? ids.indexOf(currentId) : -1;
   const slide: SlideView | null = currentIndex >= 0 ? (deck.slides[currentIndex] ?? null) : null;
-  useLayoutEffect(() => {
-    if (currentIndex >= 0) lastIndex.current = currentIndex;
-  });
+  // Where the slide shown stands is kept, for the day it is deleted.
+  if (currentIndex >= 0 && currentIndex !== lastIndex) setLastIndex(currentIndex);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<EditTarget | null>(null);
@@ -207,7 +277,10 @@ export function Slides(props: LiveEditorProps) {
   }, [props.reveal?.key]);
 
   const byId = useMemo(() => new Map((slide?.elements ?? []).map((el) => [el.id, el])), [slide]);
-  const chosen = selected.map((id) => byId.get(id)).filter((el): el is ElementView => !!el);
+  const chosen = useMemo(
+    () => selected.map((id) => byId.get(id)).filter((el): el is ElementView => !!el),
+    [selected, byId],
+  );
 
   // What was chosen and is gone (deleted, undone, another slide): out of the choice.
   useEffect(() => {
@@ -266,16 +339,13 @@ export function Slides(props: LiveEditorProps) {
   const stageEl = () => root.current?.querySelector<HTMLElement>(".sl-stage") ?? null;
   const focusStage = () => requestAnimationFrame(() => stageEl()?.focus({ preventScroll: true }));
 
-  const go = useCallback(
-    (id: string, opts: { user?: boolean } = {}) => {
-      setPicked(id);
-      setSelected([]);
-      setEditing(null);
-      setTableEdit(null);
-      if (opts.user && following) onStopFollowing();
-    },
-    [following, onStopFollowing],
-  );
+  const go = (id: string, opts: { user?: boolean } = {}) => {
+    setPicked(id);
+    setSelected([]);
+    setEditing(null);
+    setTableEdit(null);
+    if (opts.user && following) onStopFollowing();
+  };
 
   // ── Presence ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -322,9 +392,12 @@ export function Slides(props: LiveEditorProps) {
 
   const followed = following ? (peers.find((p) => p.clientId === following.clientId && !p.self) ?? null) : null;
   const followSlide = followed?.state.presenting?.slide ?? followed?.state.at?.slide;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the followed peer's slide moves this one
+  const followTo = useEffectEvent((slideId: string) => {
+    if (slideId !== currentId && ids.includes(slideId)) go(slideId);
+  });
+  // The followed peer's slide moves this one.
   useEffect(() => {
-    if (followSlide && followSlide !== currentId && ids.includes(followSlide)) go(followSlide);
+    if (followSlide) followTo(followSlide);
   }, [followSlide]);
 
   /** Someone else presenting (the first one), to follow from the bar over the editor. */
@@ -337,21 +410,8 @@ export function Slides(props: LiveEditorProps) {
   }, [peers, watchId]);
 
   /** Fills the screen from inside a press (the browser allows it only there): the page, as when presenting. */
-  const fillScreen = () => {
-    const page = root.current?.closest<HTMLElement>(".lf-page") ?? document.documentElement;
-    try {
-      if (!document.fullscreenElement) page.requestFullscreen?.().catch(() => {});
-    } catch {
-      // Refused (a frame, an old browser): the presentation fills the window instead.
-    }
-  };
-  const leaveScreen = () => {
-    try {
-      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-    } catch {
-      // Already left.
-    }
-  };
+  const fillScreen = () => enterFullscreen(root.current?.closest<HTMLElement>(".lf-page") ?? document.documentElement);
+  const leaveScreen = () => exitFullscreen();
 
   const presentFrom = (id: string) => {
     fillScreen();
@@ -373,7 +433,7 @@ export function Slides(props: LiveEditorProps) {
   const presentSince = useRef<number | null>(null);
   useEffect(() => {
     if (!ownPresenting || !currentId) return;
-    presentSince.current ??= Date.now();
+    if (presentSince.current === null) presentSince.current = Date.now();
     room.setLocal({ presenting: { slide: currentId, since: presentSince.current } });
   }, [room, ownPresenting, currentId]);
   useEffect(() => {
@@ -397,14 +457,15 @@ export function Slides(props: LiveEditorProps) {
       room.undo.off("stack-cleared", update);
     };
   }, [room]);
-  const undo = useCallback(() => {
+  const undo = () => {
     setEditing(null);
     room.undo.undo();
-  }, [room]);
-  const redo = useCallback(() => {
+  };
+  const redo = () => {
     setEditing(null);
     room.undo.redo();
-  }, [room]);
+  };
+  const fromMenu = useEffectEvent((kind: "historyUndo" | "historyRedo") => (kind === "historyUndo" ? undo() : redo()));
 
   // The desktop app's Edit menu sends undo and redo as input events (a text or the notes take their own).
   useEffect(() => {
@@ -415,12 +476,11 @@ export function Slides(props: LiveEditorProps) {
       if (input.inputType !== "historyUndo" && input.inputType !== "historyRedo") return;
       if (e.target instanceof Element && e.target.closest(".rt-editor, textarea, input")) return;
       e.preventDefault();
-      if (input.inputType === "historyUndo") undo();
-      else redo();
+      fromMenu(input.inputType);
     };
     el.addEventListener("beforeinput", onInput);
     return () => el.removeEventListener("beforeinput", onInput);
-  }, [readOnly, undo, redo]);
+  }, [readOnly]);
 
   // ── Slides ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -589,10 +649,7 @@ export function Slides(props: LiveEditorProps) {
   // ── Fonts and text styles (ADR 0220 §8) ─────────────────────────────────────────────────────────────────────────
 
   const ownFonts = useFileFonts(orgId, fileId);
-  const fontChoices: FontChoices = useMemo(
-    () => ({ kind: "slides", roles: roleFonts(theme, deck.fonts), own: ownFonts.data ?? [] }),
-    [theme, deck.fonts, ownFonts.data],
-  );
+  const fontChoices: FontChoices = { kind: "slides", roles: roleFonts(theme, deck.fonts), own: ownFonts.data ?? [] };
   const [fileFontsOpen, setFileFontsOpen] = useState(false);
   const fontFromDrive = useFontFromDrive(orgId, fileId);
 
@@ -680,31 +737,7 @@ export function Slides(props: LiveEditorProps) {
 
   // ── Shapes, lines, tables, charts ─────────────────────────────────────────────────────────────────────────────
 
-  const allOf = (type: ElementView["type"]) => chosen.length > 0 && chosen.every((el) => el.type === type);
-  const firstStroke = chosen[0]?.style?.stroke && chosen[0].style.stroke !== "none" ? chosen[0].style.stroke : null;
-  const shapeTools: ShapeTools | null = allOf("shape")
-    ? {
-        line: false,
-        fill: chosen[0]?.style?.fill && chosen[0].style.fill !== "none" ? chosen[0].style.fill : null,
-        stroke: firstStroke,
-        arrow: false,
-        effects: {
-          shadow: chosen[0]?.style?.shadow,
-          gradient: chosen[0]?.style?.gradient,
-          dash: chosen[0]?.style?.dash,
-        },
-        border: !!firstStroke,
-      }
-    : allOf("line")
-      ? {
-          line: true,
-          fill: null,
-          stroke: chosen[0]?.style?.stroke ?? null,
-          arrow: chosen[0]?.style?.lineEnd === "arrow",
-          effects: null,
-          border: false,
-        }
-      : null;
+  const shapeTools = shapeToolsOf(chosen);
   const tableEl = chosen.length === 1 && chosen[0]?.type === "table" ? chosen[0] : null;
   const chartEl = chosen.length === 1 && chosen[0]?.type === "chart" ? chosen[0] : null;
 
@@ -778,34 +811,35 @@ export function Slides(props: LiveEditorProps) {
     if (fitting.length < pictures.length) toast.show(t("live.slides.image.tooBig"), "error");
     setUploading((n) => n + fitting.length);
     for (const file of fitting) {
-      try {
-        const asset = await api.live.uploadAsset(orgId, fileId, file);
-        const size = asset.width && asset.height ? null : await naturalSize(file);
-        placePicture(
-          size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
-          file.name,
-          at,
-        );
-      } catch (error) {
-        toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-      } finally {
-        setUploading((n) => n - 1);
-      }
+      await counted(
+        () => setUploading((n) => n - 1),
+        async () => {
+          const asset = await api.live.uploadAsset(orgId, fileId, file);
+          const size = asset.width && asset.height ? null : await naturalSize(file);
+          placePicture(
+            size ? { ...asset, width: asset.width ?? size.w, height: asset.height ?? size.h } : asset,
+            file.name,
+            at,
+          );
+        },
+        sayUploadFailed,
+      );
     }
   };
 
   const fromDrive = async (artifact: Artifact) => {
     setDriveOpen(false);
     setUploading((n) => n + 1);
-    try {
-      const asset = await api.live.copyAsset(orgId, fileId, { artifactId: artifact.id });
-      placePicture(asset, artifact.title);
-    } catch (error) {
-      toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
-    } finally {
-      setUploading((n) => n - 1);
-    }
+    await counted(
+      () => setUploading((n) => n - 1),
+      async () => {
+        const asset = await api.live.copyAsset(orgId, fileId, { artifactId: artifact.id });
+        placePicture(asset, artifact.title);
+      },
+      sayUploadFailed,
+    );
   };
+  const sayUploadFailed = (error: unknown) => toast.show(errorText(t, error, i18n.language, { maxMb: 25 }), "error");
 
   const pickPicture = (forId: string | null = null) => {
     pictureFor.current = forId;
@@ -905,12 +939,9 @@ export function Slides(props: LiveEditorProps) {
   };
   const pasteFromMenu = async () => {
     if (memoryClip.current) return void (await pasteClip(memoryClip.current));
-    try {
-      const text = (await navigator.clipboard?.readText?.())?.trim();
-      if (text) addElement({ type: "text", text: text.slice(0, 20_000) });
-    } catch {
-      toast.show(t("live.slides.clipboard.blocked"), "info");
-    }
+    const text = await readClipboardText();
+    if (text === null) toast.show(t("live.slides.clipboard.blocked"), "info");
+    else if (text) addElement({ type: "text", text: text.slice(0, 20_000) });
   };
 
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1049,8 +1080,8 @@ export function Slides(props: LiveEditorProps) {
   // ── Drawing ────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const imageUrl = useCallback((id: string) => api.live.assetUrl(orgId, fileId, id), [api, orgId, fileId]);
-  const presenterLook: PeerLook | null = presenter ? looks(presenter.user) : null;
-  const watchingLook = watching ? looks(watching.user) : null;
+  const presenterLook: PeerLook | null = usePeerLook(presenter?.user);
+  const watchingLook = usePeerLook(watching?.user);
 
   return (
     <SlideImages.Provider value={imageUrl}>
