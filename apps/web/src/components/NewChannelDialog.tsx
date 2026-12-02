@@ -67,7 +67,8 @@ export function ChannelAccessChoice({
   const roles = useRoles(org.id);
   const candidates = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
   const [choosing, setChoosing] = useState(false);
-  const pickedRoles = candidates.filter((r) => value.roleIds.includes(r.id));
+  const roleIds = new Set(value.roleIds);
+  const pickedRoles = candidates.filter((r) => roleIds.has(r.id));
   const modes = ACCESS_MODES.filter(
     (mode) => mode !== "roles" || value.mode === "roles" || rolePicksInSight(org, roles.data?.roles ?? []),
   );

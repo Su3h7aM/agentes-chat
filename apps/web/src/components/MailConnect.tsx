@@ -58,6 +58,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AddressList } from "@/components/AddressList";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { requireSuccessfulWrites } from "@/components/busy";
 import { ConnectedRow } from "@/components/ConnectedRow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
@@ -495,13 +496,14 @@ function useAddressesDraft(account: MailAccount) {
   const suggested = useMailSuggestedAddresses(org.id, account.id);
   const [edited, setEdited] = useState<string[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const found = (suggested.data ?? []).filter((a) => a !== account.address && !account.aliases.includes(a));
+  const savedAliases = new Set(account.aliases);
+  const found = (suggested.data ?? []).filter((a) => a !== account.address && !savedAliases.has(a));
   const aliases = edited ?? [...account.aliases, ...found];
   const addresses = [account.address, ...aliases];
   const chosen = picked ?? account.defaultFrom ?? account.address;
   const defaultFrom = addresses.includes(chosen) ? chosen : account.address;
   const savedFrom = account.defaultFrom ?? account.address;
-  const same = aliases.length === account.aliases.length && aliases.every((a) => account.aliases.includes(a));
+  const same = aliases.length === account.aliases.length && aliases.every((a) => savedAliases.has(a));
   return {
     searching: suggested.isLoading,
     found: edited === null && found.length > 0,
@@ -749,7 +751,8 @@ function WhoStep({
   const toast = useToast();
   const agents = useAgents(org.id);
   const list = agents.data ?? [];
-  const current = (agentId: string) => fromMailLevel(account.agents.find((a) => a.agentId === agentId)?.level);
+  const levelsByAgent = new Map(account.agents.map((agent) => [agent.agentId, agent.level]));
+  const current = (agentId: string) => fromMailLevel(levelsByAgent.get(agentId));
   const levelsFor = (a: Agent): Level[] => {
     const may = mailAccessOf(account, {
       userId: me.user.id,
@@ -773,10 +776,10 @@ function WhoStep({
   const grant = useMutation({
     mutationFn: async () => {
       const changed = list.filter((a) => levelOf(a.id) !== current(a.id));
-      for (const a of changed) await setMailLevel(api, org.id, a.id, account.id, levelOf(a.id));
+      await completeWrites(changed.map((agent) => setMailLevel(api, org.id, agent.id, account.id, levelOf(agent.id))));
     },
+    onSettled: () => void qc.invalidateQueries({ queryKey: keys.mail(org.id) }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.mail(org.id) });
       toast.show(t("connectFlow.saved", { count: granted.length, name: account.address }));
       if (offerTaken(offer)) startRoutine(offer, account.address);
       // The rules are only for who connected the mailbox to set (anyone else's are ignored).
@@ -886,23 +889,29 @@ function RulesStep({
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
-  const agents = (useAgents(org.id).data ?? []).filter((a) => agentIds.includes(a.id));
+  const selectedIds = new Set(agentIds);
+  const agents = (useAgents(org.id).data ?? []).filter((a) => selectedIds.has(a.id));
   const [agentId, setAgentId] = useState(agentIds[0] ?? "");
   const [edits, setEdits] = useState<Record<string, MailPolicy>>({});
   const save = useMutation({
     mutationFn: async () => {
-      for (const [id, policy] of Object.entries(edits)) {
-        const saved = (await api.mail.agent(org.id, id)).find((m) => m.accountId === account.id);
-        if (!saved || saved.level === "none") continue;
-        await api.mail.setAgent(org.id, id, account.id, {
-          level: saved.level,
-          canDelete: saved.canDelete,
-          policy: normalizePolicy(policy),
-        });
-      }
+      const settled = await Promise.allSettled(
+        Object.entries(edits).map(async ([id, policy]) => {
+          const saved = (await api.mail.agent(org.id, id)).find((mailbox) => mailbox.accountId === account.id);
+          if (!saved || saved.level === "none") return;
+          await api.mail.setAgent(org.id, id, account.id, {
+            level: saved.level,
+            canDelete: saved.canDelete,
+            policy: normalizePolicy(policy),
+          });
+        }),
+      );
+      requireSuccessfulWrites(settled);
+    },
+    onSettled: () => {
+      for (const id of Object.keys(edits)) void qc.invalidateQueries({ queryKey: keys.agentMail(org.id, id) });
     },
     onSuccess: () => {
-      for (const id of Object.keys(edits)) void qc.invalidateQueries({ queryKey: keys.agentMail(org.id, id) });
       if (Object.keys(edits).length > 0) toast.show(t("mail.rulesSaved"));
       onClose();
     },

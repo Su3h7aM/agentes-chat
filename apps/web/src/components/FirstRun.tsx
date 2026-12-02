@@ -195,6 +195,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     people: () => invite?.open(),
   };
   const label = thinks ? firstRunAiLabel(thinks, keyMaker ?? thinks.mark) : null;
+  const confirmed = new Set(agent.setup?.done);
   const rows = steps.map((s) => {
     const state = stateOf(s);
     // People, open: an address to send at once in the row, the dialog behind "Mais opções".
@@ -213,7 +214,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
         personal,
       },
       // Nothing about the plan is stored: it is never skipped, it leaves when the hold lifts.
-      s !== "plan" && (agent.setup?.done.includes(s) ?? false),
+      s !== "plan" && confirmed.has(s),
     );
     return {
       key: s,

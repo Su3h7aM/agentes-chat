@@ -28,6 +28,7 @@ export function DatabaseRulesPanel({
   const { org } = useOrg();
   const connectionId = connection.id;
   const whole = connection.wholeServer;
+  const selectedTables = new Set(policy.tables);
   const tables = useDatabaseTables(org.id, connectionId);
   const names = useServerDatabases(org.id, connectionId, whole);
   const [some, setSome] = useState((policy.databases?.length ?? 0) > 0);
@@ -89,14 +90,18 @@ export function DatabaseRulesPanel({
               {(tables.data ?? []).map((table) => {
                 const names = tableRuleNames(table.schema, table.name);
                 const name = names[0] ?? "";
-                const others = policy.tables.filter((x) => !names.includes(x));
+                const checked = names.some((name) => selectedTables.has(name));
                 return (
                   <CheckboxPill
                     key={name}
                     id={id(`table-${name}`)}
                     disabled={disabled}
-                    checked={others.length < policy.tables.length}
-                    onCheckedChange={(on) => set({ tables: on ? [...others, name] : others })}
+                    checked={checked}
+                    onCheckedChange={(on) => {
+                      const aliases = new Set(names);
+                      const others = policy.tables.filter((entry) => !aliases.has(entry));
+                      set({ tables: on ? [...others, name] : others });
+                    }}
                   >
                     {table.schema === "public" ? table.name : `${table.schema}.${table.name}`}
                   </CheckboxPill>

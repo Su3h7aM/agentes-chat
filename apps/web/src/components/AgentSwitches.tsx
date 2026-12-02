@@ -26,7 +26,8 @@ export function AgentSwitches({
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const agents = dir.agents;
-  const every = agents.length > 0 && agents.every((a) => value.includes(a.id));
+  const selected = new Set(value);
+  const every = agents.length > 0 && agents.every((a) => selected.has(a.id));
   const topLabel = all?.label ?? t("browser.profiles.everyone");
   // Each name is its switch's label: a press on it toggles the switch.
   const ids = useId();
@@ -59,7 +60,7 @@ export function AgentSwitches({
             </label>
             <Switch
               id={`${ids}-${a.id}`}
-              checked={all?.checked || value.includes(a.id)}
+              checked={all?.checked || selected.has(a.id)}
               disabled={all?.checked}
               aria-label={a.name}
               onCheckedChange={(on) => onChange(on ? [...value, a.id] : value.filter((id) => id !== a.id))}

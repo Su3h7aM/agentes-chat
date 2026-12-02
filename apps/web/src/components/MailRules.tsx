@@ -41,6 +41,7 @@ export function MailRulesPanel({
   const set = (next: Partial<MailPolicy>) => onChange(normalizePolicy({ ...policy, ...next }));
   const id = (name: string) => `mail-${name}-${accountId}`;
   const addresses = mailboxAddresses(account);
+  const selectedFolders = new Set(policy.folders);
   const unlocked = canSendWithoutAsking(policy);
   const numberOrNull = (v: string) => {
     const n = Number.parseInt(v, 10);
@@ -65,7 +66,7 @@ export function MailRulesPanel({
                   key={f.id}
                   id={id(`folder-${f.id}`)}
                   disabled={disabled}
-                  checked={policy.folders.includes(f.id)}
+                  checked={selectedFolders.has(f.id)}
                   onCheckedChange={(on) =>
                     set({ folders: on ? [...policy.folders, f.id] : policy.folders.filter((x) => x !== f.id) })
                   }

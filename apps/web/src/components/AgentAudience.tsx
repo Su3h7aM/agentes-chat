@@ -332,8 +332,10 @@ export function AudiencePeoplePicker({
   const [query, setQuery] = useState("");
   const picked = new Set(value.userIds);
   const pickedRoles = new Set(value.roleIds ?? []);
+  const allowedPeople = within ? new Set(within.userIds) : null;
+  const allowedRoles = within ? new Set(within.roleIds) : null;
   const candidates = dir.members.filter(
-    (m) => m.userId !== ownerUserId && (!within || within.userIds.includes(m.userId)),
+    (m) => m.userId !== ownerUserId && (!allowedPeople || allowedPeople.has(m.userId)),
   );
   // `everyone` ("Todos") is the first choice, not a role to pick. A personal workspace's family picks people, unless a
   // role is worth it or already picked (ADR 0159).
@@ -342,7 +344,7 @@ export function AudiencePeoplePicker({
   const roleCandidates =
     everyRole || rolePicksInSight(org, allRoles, value.roleIds ?? [])
       ? sortRoles(
-          allRoles.filter((r) => !isEveryone(r) && r.id !== ownerRoleId && (!within || within.roleIds.includes(r.id))),
+          allRoles.filter((r) => !isEveryone(r) && r.id !== ownerRoleId && (!allowedRoles || allowedRoles.has(r.id))),
         )
       : [];
   const q = fold(query.trim());

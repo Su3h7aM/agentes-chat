@@ -69,9 +69,10 @@ export function useAgentsMachineId(agentIds: readonly string[]) {
   const { org } = useOrg();
   const machines = useMachines(org.id, agentIds.length > 0);
   // ponytail: one computer per conversation; a channel whose agents split over several shows the busiest share only.
+  const wanted = new Set(agentIds);
   let best: { id: string; n: number } | null = null;
   for (const m of machines.data ?? []) {
-    const n = m.agents.filter((a) => agentIds.includes(a.id)).length;
+    const n = m.agents.reduce((count, a) => count + Number(wanted.has(a.id)), 0);
     if (n > 0 && (!best || n > best.n)) best = { id: m.id, n };
   }
   return best?.id ?? null;
