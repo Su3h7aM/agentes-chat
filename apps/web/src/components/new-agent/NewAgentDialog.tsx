@@ -58,6 +58,7 @@ import {
   type ReactNode,
   Suspense,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -292,7 +293,8 @@ export function NewAgentDialog({
   const [picking, setPicking] = useState(false);
   // An app being connected from the picker: it lands on the card once it shows as connected.
   const [flow, setFlow] = useState<FlowState | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ id: string; pick: Pick } | null>(null);
+  const [connectedApp, setConnectedApp] = useState<{ applied: boolean } | null>(null);
   const [appOpen, setAppOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addingSkills, setAddingSkills] = useState(false);
@@ -385,7 +387,17 @@ export function NewAgentDialog({
     };
   };
   const draft = drafts[sel] ?? fresh(sel);
-  const update = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [sel]: { ...draft, ...patch } }));
+  const update = (patch: Partial<Draft>) =>
+    setDrafts((all) => ({ ...all, [sel]: { ...(all[sel] ?? draft), ...patch } }));
+  if (pending && connectedApps.has(pending.id)) {
+    if (managesAgents) {
+      const previous = drafts[pending.pick] ?? fresh(pending.pick);
+      const level = cardLevelFor(personal, roleOf(pending.pick), pending.id) ?? "read";
+      setDrafts({ ...drafts, [pending.pick]: { ...previous, apps: { ...previous.apps, [pending.id]: level } } });
+    }
+    setConnectedApp({ applied: managesAgents });
+    setPending(null);
+  }
   const look: Look = preview ? { ...draft.look, ...preview } : draft.look;
   const name = draft.name.trim();
   const g = agentGrammar(name);
@@ -407,13 +419,17 @@ export function NewAgentDialog({
   const suggestedSkills = (pick: Pick) => {
     const titles = (SKILL_SUGGESTIONS[pick] ?? []).flatMap((k) => [k, norm(tt(`teamTemplates.skills.${k}.name`))]);
     return lib
-      .filter((s) => s.defaultForNewAgents || titles.some((x) => x && (norm(s.name) === x || norm(s.name).includes(x))))
+      .filter((s) => {
+        if (s.defaultForNewAgents) return true;
+        const normalized = norm(s.name);
+        return titles.some((title) => title && normalized.includes(title));
+      })
       .map((s) => s.id);
   };
-  const libIds = new Set(lib.map((s) => s.id));
-  const chosenSkills = (draft.skills ?? suggestedSkills(sel)).filter((id) => libIds.has(id));
+  const skillNames = new Map(lib.map((s) => [s.id, s.name]));
+  const chosenSkills = (draft.skills ?? suggestedSkills(sel)).filter((id) => skillNames.has(id));
   const chosenSkillIds = new Set(chosenSkills);
-  const skillName = (id: string) => lib.find((s) => s.id === id)?.name ?? "";
+  const skillName = (id: string) => skillNames.get(id) ?? "";
 
   // Name ideas while an agent from scratch has none: a pool that fits what it will do, else the usual one.
   const takenNames = new Set((agents.data ?? []).map((a) => a.name.trim().toLocaleLowerCase()));
@@ -524,48 +540,52 @@ export function NewAgentDialog({
   };
   // Narrow, each step starts where the other left off: the card on its back arrow (no keyboard pops up on a phone,
   // unless from scratch its words come first), the list on the row it had, in sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on each step change
-  useLayoutEffect(() => {
-    if (!steps) return;
-    if (step === "card") {
+  const focusStep = useEffectEvent((next: "card" | "list") => {
+    if (next === "card") {
       if (!(sel === "zero" && !drafts.zero?.what)) backButton.current?.focus();
       return;
     }
     const row = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     row?.scrollIntoView?.({ block: "nearest" });
     row?.focus();
+  });
+  useLayoutEffect(() => {
+    if (steps) focusStep(step);
   }, [step, steps]);
   /** A row chosen (a tap, a click, Enter on it): picked, and on a narrow screen its card comes next. */
   const choose = (next: Pick, from?: HTMLElement | null) => {
     pick(next, from);
     if (steps) setStep("card");
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: after each pick
-  useLayoutEffect(() => {
+  const animateHop = useEffectEvent((to: HTMLSpanElement) => {
     const from = hopFrom.current;
     hopFrom.current = null;
-    const to = hero;
-    if (!from || !to) return;
+    if (!from) return;
     const r = to.getBoundingClientRect();
     const dx = from.left + from.width / 2 - (r.left + r.width / 2);
     const dy = from.top + from.height / 2 - (r.top + r.height / 2);
     const k = from.width / (r.width || 1);
-    to.animate(
+    const animation = to.animate(
       [
         { transform: `translate(${dx}px, ${dy}px) scale(${k})` },
         { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 26}px) scale(${(1 + k) / 2})`, offset: 0.5 },
         { transform: "none" },
       ],
       { duration: 440, easing: "cubic-bezier(.3,.7,.2,1)" },
-    ).finished.then(react, () => {});
-  }, [sel, step]);
-  // From scratch, the words come first (on a narrow screen, once its card is shown).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when entering or selecting the card, not while editing
+    );
+    void animation.finished.then(react, () => {});
+    return () => animation.cancel();
+  });
+  useLayoutEffect(() => {
+    if (onCard && hero && sel) return animateHop(hero);
+  }, [hero, onCard, sel]);
+  // On entering the from-scratch card, start in its description unless it already has one.
+  const focusDescription = useEffectEvent(() => {
+    if (!drafts.zero?.what && document.activeElement !== nameInput.current) whatInput.current?.focus();
+  });
   useEffect(() => {
-    if (sel === "zero" && !drafts.zero?.what && document.activeElement !== nameInput.current) {
-      whatInput.current?.focus();
-    }
-  }, [sel, step]);
+    if (sel === "zero" && onCard) focusDescription();
+  }, [sel, onCard]);
 
   const setLook = (patch: LookPatch) => {
     update({ look: { ...draft.look, ...patch } });
@@ -667,14 +687,16 @@ export function NewAgentDialog({
         if (Object.keys(chosen).length > 0) await savePart(failures, () => saveLevels(api, org.id, agent.id, chosen));
       }
       // A proposal's mailboxes of mine at the card's levels, with the default rules (every send asks).
-      for (const [accountId, level] of Object.entries(draft.mail ?? {}))
-        await savePart(failures, () =>
+      const mailResults = await Promise.allSettled(
+        Object.entries(draft.mail ?? {}).map(([accountId, level]) =>
           api.mail.setAgent(org.id, agent.id, accountId, {
             level: toMailLevel(level),
             canDelete: false,
             policy: defaultPolicy(),
           }),
-        );
+        ),
+      );
+      for (const result of mailResults) if (result.status === "rejected") failures.push(result.reason);
       const skills = library.data ?? [];
       if (skills.length > 0)
         await savePart(failures, () =>
@@ -702,11 +724,13 @@ export function NewAgentDialog({
       void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: agent.id } });
     } catch (error) {
       toast.show(t("newAgentCard.failed", { reason: failureText(t, error) }), "error");
+    } finally {
       setBusy(false);
     }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
+    if (e.nativeEvent.isComposing) return;
     const target = e.target as HTMLElement;
     const typing = target.matches("input, textarea");
     if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !typing && list.current?.contains(target)) {
@@ -741,16 +765,14 @@ export function NewAgentDialog({
       pending: def.id,
       proposal: review,
     });
-    setPending(def.id);
+    setPending({ id: def.id, pick: sel });
     setFlow({ step: 0, def });
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once the app being connected shows as connected
   useEffect(() => {
-    if (!pending || !connectedApps.has(pending)) return;
-    if (managesAgents) takeApp(pending);
-    setPending(null);
+    if (!connectedApp) return;
     forgetReturn();
-  }, [pending, connectedApps]);
+    if (connectedApp.applied) playAgentReaction(REACTION, "up");
+  }, [connectedApp]);
   const skillsLeft = lib.filter((s) => !chosenSkillIds.has(s.id));
   const appName = (id: string) => {
     const def = defs.get(id);
@@ -762,24 +784,25 @@ export function NewAgentDialog({
   const [importing, setImporting] = useState(false);
 
   // A proposal's channels: the ones it names (public ones I'm not in too) and mine, where I may put an agent.
-  const offered = useMemo(
-    () =>
-      (channels.data ?? []).filter(
-        (c) =>
-          !dmIds.has(c.id) && (c.isMember || proposed?.channelIds.includes(c.id)) && addsAgentsTo(c, me.user.id, org),
-      ),
-    [channels.data, dmIds, proposed, me.user.id, org],
-  );
-  const inChannels = offered.filter((c) => draft.channels?.includes(c.id));
-  const channelsLeft = offered.filter((c) => !draft.channels?.includes(c.id));
+  const offered = useMemo(() => {
+    const proposedChannels = new Set(proposed?.channelIds);
+    return (channels.data ?? []).filter(
+      (c) => !dmIds.has(c.id) && (c.isMember || proposedChannels.has(c.id)) && addsAgentsTo(c, me.user.id, org),
+    );
+  }, [channels.data, dmIds, proposed, me.user.id, org]);
+  const channelIds = new Set(draft.channels);
+  const inChannels = offered.filter((c) => channelIds.has(c.id));
+  const channelsLeft = offered.filter((c) => !channelIds.has(c.id));
   const mailIds = Object.keys(draft.mail ?? {});
-  const mailName = (id: string) =>
-    mailboxes.data?.find((m) => m.id === id)?.address ?? proposed?.mail?.find((m) => m.accountId === id)?.address ?? "";
+  const boxesById = new Map(mailboxes.data?.map((m) => [m.id, m]));
+  const proposedAddresses = new Map(proposed?.mail?.map((m) => [m.accountId, m.address]));
+  const mailName = (id: string) => boxesById.get(id)?.address ?? proposedAddresses.get(id) ?? "";
   const mailIcon = (id: string) => {
-    const box = mailboxes.data?.find((m) => m.id === id);
+    const box = boxesById.get(id);
     return box ? <MailIcon choice={choiceOf(box)} /> : <Icon name="mail" size={14} />;
   };
-  const channelName = (id: string) => (channels.data ?? []).find((c) => c.id === id)?.name ?? "";
+  const channelNames = new Map(channels.data?.map((c) => [c.id, c.name]));
+  const channelName = (id: string) => channelNames.get(id) ?? "";
 
   // What the person changed from the proposal, each with its way back; and what waits for after it is created.
   const changes: ProposalChange[] = [];
@@ -792,8 +815,10 @@ export function NewAgentDialog({
     const removed = tt("newAgentCard.proposal.changes.removed");
     const lines = (now: Record<string, CardLevel>, before: Record<string, CardLevel>) =>
       [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((id) => now[id] !== before[id]);
-    const toggled = (now: string[], before: string[]) =>
-      [...new Set([...before, ...now])].filter((id) => now.includes(id) !== before.includes(id));
+    const toggled = (now: Set<string>, before: Set<string>) => [
+      ...[...before].filter((id) => !now.has(id)),
+      ...[...now].filter((id) => !before.has(id)),
+    ];
     const change = (key: string, icon: ReactNode, label: string, text: string, undo: Partial<Draft>) =>
       changes.push({ key, icon, label, change: text, undo: () => update(undo) });
     if (name !== was.name.trim())
@@ -833,18 +858,18 @@ export function NewAgentDialog({
       );
     }
     const suggestedThen = suggestedSkills("proposal");
-    for (const id of toggled(chosenSkills, suggestedThen))
+    for (const id of toggled(chosenSkillIds, new Set(suggestedThen)))
       change(`skill:${id}`, <Icon name="book" size={16} />, skillName(id), chosenSkillIds.has(id) ? added : removed, {
         skills: chosenSkillIds.has(id) ? chosenSkills.filter((x) => x !== id) : [...chosenSkills, id],
       });
     const nowChannels = draft.channels ?? [];
-    for (const id of toggled(nowChannels, was.channels ?? []))
+    for (const id of toggled(channelIds, new Set(was.channels)))
       change(
         `channel:${id}`,
         <Icon name="channel" size={16} />,
         `#${channelName(id)}`,
-        nowChannels.includes(id) ? added : removed,
-        { channels: nowChannels.includes(id) ? nowChannels.filter((x) => x !== id) : [...nowChannels, id] },
+        channelIds.has(id) ? added : removed,
+        { channels: channelIds.has(id) ? nowChannels.filter((x) => x !== id) : [...nowChannels, id] },
       );
     if (was.routine && !draft.routine && proposed.routine)
       change("routine", <Icon name="routines" size={16} />, proposed.routine.name, removed, { routine: true });
@@ -865,12 +890,13 @@ export function NewAgentDialog({
 
   // Decided or expired meanwhile (someone else, the card in another tab): there is nothing left to review.
   const closed = review !== null && live.data !== undefined && !live.data.canDecide;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once it closes
-  useEffect(() => {
-    if (!closed || busy || deny.isPending || deny.isSuccess) return;
+  const closeExpired = useEffectEvent(() => {
     toast.show(t("newAgent.proposalClosed"), "error");
     onClose();
-  }, [closed]);
+  });
+  useEffect(() => {
+    if (closed && !busy && !deny.isPending && !deny.isSuccess) closeExpired();
+  }, [closed, busy, deny.isPending, deny.isSuccess]);
   const discard = () =>
     review &&
     deny.mutate(review.messageId, {
