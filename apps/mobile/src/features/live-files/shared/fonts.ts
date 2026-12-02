@@ -1,6 +1,6 @@
 import { catalogFont, type FontRef, nearestWeight } from "@agenteschat/live";
 import * as Font from "expo-font";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { TextStyle } from "react-native";
 import { useServer } from "@/lib/server";
 
@@ -77,9 +77,7 @@ export function useNativeFaces(faces: readonly NativeFace[]): void {
   const server = useServer();
   const [, bump] = useState(0);
   const key = faces.map((f) => `${f.ref}:${f.weight}:${f.italic}`).join("|");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is `faces` as a value
-  useEffect(() => {
-    if (!server) return;
+  const loadFaces = useEffectEvent((server: string) => {
     const missing = faces.filter((f) => {
       const named = faceName(f);
       return named && !loaded.has(named.name);
@@ -95,5 +93,8 @@ export function useNativeFaces(faces: readonly NativeFace[]): void {
       alive = false;
       listeners.delete(fn);
     };
+  });
+  useEffect(() => {
+    if (server && key) return loadFaces(server);
   }, [key, server]);
 }

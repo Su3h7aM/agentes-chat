@@ -40,11 +40,7 @@ import { useDeck } from "./useDeck";
 export function ShowScreen({ id, at, follow }: { id: string; at: string | null; follow: number | null }) {
   const live = useLiveDoc(id, { kind: "slides" });
   const closed = liveClosed(live);
-  const sideways = useSideways(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the screen opens.
-  useEffect(() => {
-    sideways.lieDown();
-  }, []);
+  const sideways = useSideways(true, "wide");
   if (closed)
     return (
       <View style={[styles.screen, styles.middle]}>

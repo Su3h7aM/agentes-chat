@@ -256,9 +256,7 @@ function LightboxView({
     },
   );
 
-  // Start just once, from the original tile. Swiping to another item keeps the viewer open.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: opened once, from the tile it opened at
-  useLayoutEffect(() => {
+  const openFromTile = useEffectEvent(() => {
     scheduleOnUI(
       startOpening,
       refs[open.index] ?? null,
@@ -269,6 +267,9 @@ function LightboxView({
       closing,
       animated,
     );
+  });
+  useEffect(() => {
+    openFromTile();
   }, []);
   const requestClose = useCallback(() => {
     scheduleOnUI(startClosing, refs[index] ?? null, hostRef, tileBoxes, index, openProgress, closing, animated);

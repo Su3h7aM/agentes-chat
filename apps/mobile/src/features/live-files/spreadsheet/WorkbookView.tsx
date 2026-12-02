@@ -1,5 +1,5 @@
 import { sheetLocale, type WorkbookData } from "@agenteschat/live/spreadsheet";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,8 +31,11 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
     return { row, col, box: { r1: row, c1: col, r2: row, c2: col } };
   };
   const [selection, setSelection] = useState<GridSelection>(() => start(source));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another sheet starts at its first cell.
-  useEffect(() => setSelection(start(source)), [index]);
+  const [selectedSheet, setSelectedSheet] = useState(sheet);
+  if (selectedSheet !== sheet) {
+    setSelectedSheet(sheet);
+    setSelection(start(source));
+  }
   const input = useRef<TextInputInstance>(null);
   const caret = useRef<Caret>({ start: 0, end: 0 });
   const stats = useMemo(() => {

@@ -98,6 +98,8 @@ export function SpreadsheetScreen({ id, focusId = null }: { id: string; focusId?
   return <LiveSheet live={live} room={live.room} fileId={id} title={title} detail={detail} locale={locale} />;
 }
 
+const NO_TABS: ReturnType<typeof liveSheetTabs> = [];
+
 const sameTabs = (a: GridSheetTab[], b: GridSheetTab[]) =>
   a.length === b.length && a.every((tab, i) => tab.id === b[i]?.id && tab.name === b[i]?.name);
 
@@ -163,7 +165,7 @@ function LiveSheet({
     return () => clearInterval(timer);
   }, [engine]);
 
-  const tabs = useLiveSelector(room, liveSheetTabs, sameTabs) ?? [];
+  const tabs = useLiveSelector(room, liveSheetTabs, sameTabs) ?? NO_TABS;
   const [picked, setPicked] = useState<string | null>(null);
   const sheetId = tabs.some((tab) => tab.id === picked) ? picked : (tabs[0]?.id ?? null);
   const shape = useSheetShape(doc);
@@ -348,11 +350,11 @@ function LiveSheet({
   useEffect(() => {
     if (theirSheet && theirSheet !== sheetId && tabs.some((tab) => tab.id === theirSheet)) setPicked(theirSheet);
   }, [theirSheet, sheetId, tabs]);
-  const theirRing = rings.find((r) => r.key === String(followId));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per move of theirs (`theirKey`).
+  const { r1, c1, r2, c2 } = rings.find((r) => r.key === String(followId))?.box ?? {};
   useEffect(() => {
-    if (theirRing) revealBox(theirRing.box);
-  }, [theirKey, theirRing?.box.r1, theirRing?.box.c1]);
+    if (theirKey && r1 !== undefined && c1 !== undefined && r2 !== undefined && c2 !== undefined)
+      revealBox({ r1, c1, r2, c2 });
+  }, [theirKey, r1, c1, r2, c2, revealBox]);
   const stopFollowing = useCallback(() => {
     if (followId !== null) setFollowing(fileId, null);
   }, [followId, fileId]);

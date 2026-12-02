@@ -187,14 +187,14 @@ function LiveCanvas({
   const [chosen, setChosen] = useState<string[]>([]);
   // What someone else deleted leaves the selection.
   const selected = useMemo(() => chosen.filter((id) => byId.has(id)), [chosen, byId]);
-  const selKey = selected.join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per change of the chosen ids (`selKey`).
+  const selectionKey = JSON.stringify(selected);
   useEffect(() => {
+    const ids = JSON.parse(selectionKey) as string[];
     room.setLocal({
-      mode: selected.length > 0 && !readOnly ? "editing" : "viewing",
-      sel: selected.length > 0 ? { canvas: selected } : undefined,
+      mode: ids.length > 0 && !readOnly ? "editing" : "viewing",
+      sel: ids.length > 0 ? { canvas: ids } : undefined,
     });
-  }, [room, selKey, readOnly]);
+  }, [room, selectionKey, readOnly]);
   useEffect(
     () => () => {
       if (!room.destroyed) room.setLocal({ cursor: undefined, sel: undefined, view: undefined, mode: "viewing" });
