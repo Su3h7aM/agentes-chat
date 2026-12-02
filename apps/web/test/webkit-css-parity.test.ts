@@ -88,3 +88,34 @@ test("the probe learns nothing where nothing is laid out, and stays quiet withou
   expect(none.documentElement.dataset.gutter).toBeUndefined();
   expect(() => markScrollbarGutter(undefined)).not.toThrow();
 });
+
+/** The one declaration block whose selector list contains `selector`, comments removed. */
+async function blockOf(selector: string) {
+  for (const { css } of await sheets()) {
+    const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      // A comma inside parentheses (`:not(:hover, :focus)`) does not split the list.
+      if ((m[1] ?? "").split(/,(?![^()]*\))/).some((s) => s.trim() === selector)) return m[2] ?? "";
+    }
+  }
+  return undefined;
+}
+
+test("a number field loses the platform's stepper arrows (WebKitGTK paints GTK's all the time, Blink on hover)", async () => {
+  expect(await blockOf(':where(input[type="number"])')).toMatch(/appearance:\s*textfield/);
+  const arrows = await blockOf(':where(input[type="number"])::-webkit-inner-spin-button');
+  expect(arrows).toMatch(/appearance:\s*none/);
+  expect(await blockOf(':where(input[type="number"])::-webkit-outer-spin-button')).toBe(arrows);
+});
+
+test("a search field's own × is ours, quiet until hover or focus, and a field with a clear of its own still hides it", async () => {
+  const clear = await blockOf(':where(input[type="search"])::-webkit-search-cancel-button');
+  expect(clear).toMatch(/appearance:\s*none/);
+  expect(clear).toMatch(/mask:/);
+  expect(await blockOf(':where(input[type="search"]:not(:hover, :focus))::-webkit-search-cancel-button')).toMatch(
+    /opacity:\s*0/,
+  );
+  // Zero specificity, so the fields that draw a × of their own win with a plain class.
+  expect(await blockOf(".ac-searchfield__input::-webkit-search-cancel-button")).toMatch(/display:\s*none/);
+  expect(await blockOf(".search-box__input::-webkit-search-cancel-button")).toMatch(/display:\s*none/);
+});
