@@ -25,6 +25,7 @@ export function useSettled(peeking: boolean): boolean {
   const now = peeking || inPane;
   const navigation = useContext(NavigationContext) as unknown as (TransitionEvents & object) | undefined;
   const [settled, setSettled] = useState(() => now || (navigation !== undefined && landed.has(navigation)));
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe (`off`), called in the cleanup
   useEffect(() => {
     if (settled) return;
     if (now) {
