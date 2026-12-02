@@ -54,10 +54,16 @@ export function RenameDeviceDialog({
       width={440}
     >
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!clean) return;
-          onSave(clean).then(onClose, (err) => setError(errorText(t, err)));
+          try {
+            await onSave(clean);
+          } catch (err) {
+            setError(errorText(t, err));
+            return;
+          }
+          onClose();
         }}
       >
         <Locked when={saving}>

@@ -62,9 +62,8 @@ import {
   Segmented,
   Select,
   SettingsPath,
-  useNow,
 } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
@@ -213,10 +212,15 @@ function CableSteps({ host, stage }: { host: ComputerDevice; stage: AndroidStage
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
   const steps = androidSteps(stage, ticked, asked?.at === stage.kind ? asked.step : null);
   const waiting = stage.kind === "looking" && steps.now === "plug";
-  const [since, setSince] = useState<number | null>(null);
-  if (waiting !== (since !== null)) setSince(waiting ? Date.now() : null);
-  const now = useNow(waiting ? 1000 : false);
-  const slow = since !== null && Math.max(now, Date.now()) - since >= ANDROID_SLOW_MS;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), ANDROID_SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [waiting]);
   const linux = computerKind(host.os) === "linux";
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
@@ -556,10 +560,9 @@ export function AndroidFlow({
   const pairedId = wifi.pairing?.phoneId;
   const paired = pairedId ? host?.phones.find((p) => p.id === pairedId) : undefined;
   // The phones each computer had when the dialog opened: only a new one (or one still asking) is the one being plugged.
-  const known = useRef<Set<string> | null>(null);
-  if (!known.current && devices.data)
-    known.current = new Set(devices.data.devices.flatMap((d) => d.phones.map((p) => p.id)));
-  const stage = androidStage(host, known.current ?? new Set());
+  const [known, setKnown] = useState<Set<string> | null>(null);
+  if (!known && devices.data) setKnown(new Set(devices.data.devices.flatMap((d) => d.phones.map((p) => p.id))));
+  const stage = androidStage(host, known ?? new Set());
   useLookForPhones(
     org.id,
     host?.id ?? null,
