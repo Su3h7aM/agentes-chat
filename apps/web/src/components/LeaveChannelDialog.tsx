@@ -3,8 +3,9 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Dialog, DialogFooter } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useKept } from "@/components/when-changed";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "./org-context";
 
@@ -75,15 +76,13 @@ export function LeaveChannelDialog() {
   const { run, pending } = useLeave();
   const roster = useRoster(org.id, channel?.id ?? "", channel !== null);
   // The channel asked about stays drawn while the dialog closes.
-  const last = useRef<Leaving | null>(channel);
-  if (channel) last.current = channel;
+  const shown = useKept(channel);
   useEffect(() => {
     const onAsk = (e: Event) => setChannel((e as CustomEvent<Leaving>).detail);
     window.addEventListener(EVENT, onAsk);
     return () => window.removeEventListener(EVENT, onAsk);
   }, []);
   const alone = (roster.data ?? []).filter((m) => m.type !== "agent").length === 1;
-  const shown = last.current;
   return (
     <Dialog
       open={channel !== null}

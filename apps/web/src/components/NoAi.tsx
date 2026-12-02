@@ -43,7 +43,7 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { brainLinkFor, useAgentBrainOpener, useAnswerOnceConnected } from "@/components/agent-brain-opener";
 import type { AgentPanelOpener } from "@/components/agent-panel-context";
@@ -53,6 +53,7 @@ import { type ConnectAiRequest, useConnectAi } from "@/components/connect-ai-con
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestNote, RequestOpen } from "@/components/RequestCard";
 import { TeamTemplatesDialog } from "@/components/TeamPlan";
+import { useKept } from "@/components/when-changed";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePaidReturn } from "@/lib/paid-return";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
@@ -289,12 +290,14 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
   const asked = `${STORAGE_KEYS.noAiOpened}.answer.${message.id}`;
   const starts =
     state === "answer" && mayAnswer && replied === false && !answer && connect !== null && !sessionStore.get(asked);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `connect` changes with each answer; once per card here
-  useEffect(() => {
-    if (!starts) return;
+  // `connect` changes with each answer: once per card here.
+  const startAnswer = useEffectEvent(() => {
     sessionStore.set(asked, "1");
     void connect?.answer(message.id);
-  }, [starts, message.id]);
+  });
+  useEffect(() => {
+    if (starts) startAnswer();
+  }, [starts]);
   // Not known yet: no moment of "Plano ativo" on a card an AI has long answered.
   if (state === "connect" && !status.data) return null;
   if (state === "answer") {
@@ -674,9 +677,7 @@ export function KeyGuardDialog({
   const held = usePlanHold() !== null;
   const [vault, setVault] = useState<FoundKey | null>(null);
   // The last key asked about: the dialog keeps its title and width while it animates closed.
-  const last = useRef(ask);
-  if (ask) last.current = ask;
-  const found = last.current?.found;
+  const found = useKept(ask)?.found;
   const ai = found?.ai === true && connect !== null && can(org, "manage_credentials") && !held;
   return (
     <>

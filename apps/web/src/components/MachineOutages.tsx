@@ -37,7 +37,7 @@ import {
 } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useConnectAi } from "@/components/ConnectAi";
@@ -46,6 +46,7 @@ import { ReportProblem } from "@/components/ReportProblem";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { ReconnectThisMacButton, useIsThisMac } from "@/components/ThisMac";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useKept, useWhenChanged } from "@/components/when-changed";
 import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
@@ -66,22 +67,23 @@ export function OutageNotices() {
   const [dismissed, setDismissed] = useState(() => storedStrings(STORAGE_KEYS.outagesDismissed));
   // Forget the closed ones whose computer came back (or whose agents moved away).
   const liveKeys = list.map(outageKey).join(",");
-  useEffect(() => {
-    if (!outages.data) return;
-    const live = new Set(liveKeys ? liveKeys.split(",") : []);
+  useWhenChanged(outages.data ? liveKeys : null, null, (keys) => {
+    if (keys === null) return;
+    const live = new Set(keys ? keys.split(",") : []);
     setDismissed((d) => {
       const kept = d.filter((k) => live.has(k));
-      if (kept.length === d.length) return d;
-      storage.set(STORAGE_KEYS.outagesDismissed, JSON.stringify(kept));
-      return kept;
+      return kept.length === d.length ? d : kept;
     });
-  }, [outages.data, liveKeys]);
-  const shown = list.filter((o) => o.agents.length > 0 && !dismissed.includes(outageKey(o)));
+  });
+  // What the person closed is kept for the next visit.
+  useEffect(() => {
+    storage.set(STORAGE_KEYS.outagesDismissed, JSON.stringify(dismissed));
+  }, [dismissed]);
+  const closed = new Set(dismissed);
+  const shown = list.filter((o) => o.agents.length > 0 && !closed.has(outageKey(o)));
   if (!manage || shown.length === 0 || !outages.data) return null;
   const dismiss = (o: MachineOutage) => {
-    const next = [...dismissed, outageKey(o)];
-    storage.set(STORAGE_KEYS.outagesDismissed, JSON.stringify(next));
-    setDismissed(next);
+    setDismissed([...dismissed, outageKey(o)]);
   };
   return (
     <section className="outages" aria-label={t("outage.region")} data-count={shown.length}>
@@ -219,7 +221,8 @@ export function SwitchComputerDialog({
   const move = useMoveAgents(org.id);
   const id = useId();
   const [picked, setPicked] = useState<string[]>(() => o.agents.map((a) => a.agentId));
-  const chosenAgents = o.agents.filter((a) => picked.includes(a.agentId));
+  const pickedIds = new Set(picked);
+  const chosenAgents = o.agents.filter((a) => pickedIds.has(a.agentId));
   // A target must run every brain of the agents chosen (all of them while none is chosen).
   const brains = brainsOf(chosenAgents.length > 0 ? chosenAgents : o.agents);
   // Which rows show doesn't change with the checks: only whether each can take who is checked.
@@ -312,7 +315,7 @@ export function SwitchComputerDialog({
                   <Checkbox
                     id={check}
                     aria-label={a.name}
-                    checked={picked.includes(a.agentId)}
+                    checked={pickedIds.has(a.agentId)}
                     onCheckedChange={(on) =>
                       setPicked((p) => (on ? [...p, a.agentId] : p.filter((x) => x !== a.agentId)))
                     }
@@ -419,9 +422,8 @@ function useWaitState(notice: BrainUnavailable, agentId: string | null) {
       ? "back"
       : "waiting";
   // The name it had while offline stays once it is back (the computers list may not have it).
-  const seen = useRef<string | null>(null);
-  if (outage) seen.current = outage.name;
-  const name = outage?.name ?? machine?.name ?? seen.current ?? t("outage.someComputer");
+  const seen = useKept(outage?.name ?? null);
+  const name = outage?.name ?? machine?.name ?? seen ?? t("outage.someComputer");
   // Away for what we do to it (a move, a restart…): the outages say it to who manages the agent, the computers list
   // to anyone.
   const fromList = machine && !machine.online ? maintenanceOf(machine) : null;

@@ -46,9 +46,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { whileBusy } from "@/components/busy";
 import { isReviewing, ProposalAction, proposalOutcome } from "@/components/ChatCards";
 import { useOrg } from "@/components/org-context";
-import { WaitMark } from "@/components/RequestCard";
+import { useExpired, WaitMark } from "@/components/RequestCard";
 import { CardApproval } from "@/components/RightHandApprovalsCard";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -133,16 +134,15 @@ export function TeamWeekCardView({ message, card }: { message: Message; card: Te
       messageId: message.id,
       act: { rowId: row.id, text: teamWeekRowMessage(t, row, names, locale) },
     });
-  const applyMarked = async () => {
-    setApplying(true);
-    try {
-      for (const row of marked) await apply(row);
-    } catch (e) {
-      failed(e);
-    } finally {
-      setApplying(false);
-    }
-  };
+  // One after the other: each posts its own message, in the order of the rows.
+  const applyMarked = () =>
+    whileBusy(
+      setApplying,
+      async () => {
+        for (const row of marked) await apply(row);
+      },
+      failed,
+    );
   const skip = (row: TeamWeekRow) =>
     act.mutateAsync({ messageId: message.id, act: { rowId: row.id, skip: true } }).catch(failed);
   const less = (row: TeamWeekRow) =>
@@ -506,6 +506,8 @@ function MarkRow({
   const toast = useToast();
   const [skipping, setSkipping] = useState(false);
   const id = useId();
+  const receipt = proposal?.undoActionId ? message.actions?.find((a) => a.id === proposal.undoActionId) : undefined;
+  const undoPassed = useExpired(receipt && !receipt.undoneAt ? receipt.undoableUntil : null);
   // Weighed by the agents, or put back since (a row a person applied keeps its receipt's Undo, below). Its why is at
   // most three lines and its action goes under the words (`data-stack`): beside them, a long why squeezed the words.
   if (change && (!proposal || isReviewing(proposal) || proposal.reviewed || proposal.status === "undone")) {
@@ -572,9 +574,7 @@ function MarkRow({
         </span>
       </div>
     );
-  const receipt = proposal?.undoActionId ? message.actions?.find((a) => a.id === proposal.undoActionId) : undefined;
-  const undoable =
-    receipt && !receipt.undoneAt && receipt.undoableUntil && Date.parse(receipt.undoableUntil) > Date.now();
+  const undoable = receipt && !receipt.undoneAt && receipt.undoableUntil && !undoPassed;
   return (
     <div className="tw__item" data-ended="">
       <div className="tw__mark">

@@ -29,6 +29,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { ProfilePhotoDialog } from "@/components/ProfilePhoto";
+import { useWhenChanged } from "@/components/when-changed";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
@@ -296,16 +297,13 @@ export function AvatarBuilderDialog({
   const [trying, setTrying] = useState<Partial<PersonRecipe> | null>(null);
   const [pop, setPop] = useState(0);
   // Opens on the portrait the person has now, else on the plain start.
-  const [wasOpen, setWasOpen] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setDraft(recipeOfUrl(mine) ?? PERSON_DEFAULT);
-      setTab("face");
-      setAll(false);
-      setTrying(null);
-    }
-  }
+  useWhenChanged(open, false, (now) => {
+    if (!now) return;
+    setDraft(recipeOfUrl(mine) ?? PERSON_DEFAULT);
+    setTab("face");
+    setAll(false);
+    setTrying(null);
+  });
   const { set, setBuild, shuffle } = useMoves(
     open,
     draft,

@@ -41,6 +41,7 @@ import { AuthShell } from "@/components/AuthLayout";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { useOrg } from "@/components/org-context";
 import { PlanMoveButtons, PlanMoveHow } from "@/components/PlanMove";
+import { useExpired } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignOut } from "@/hooks/useSignOut";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -210,7 +211,8 @@ function Deleting({ org, deletion }: { org: OrgSummary; deletion: OrgDeletion })
   const plan = usePlanMove(org.id);
   useClosingMe();
   const owner = restorable(org);
-  const due = !!deletion.dueAt && Date.parse(deletion.dueAt) > Date.now();
+  const passed = useExpired(deletion.dueAt);
+  const due = !!deletion.dueAt && !passed;
   const by = deletedByText(t, i18n.language, deletion, me.user.id);
   const moves = due && plan.targets.length > 0 && !plan.movedTo;
   return (
@@ -329,7 +331,8 @@ export function AccountDeletingScreen({ dueAt }: { dueAt: string | null }) {
   const leave = useSignOut();
   const billing = Boolean(useAuthConfig().data?.billingUrl);
   useClosingMe();
-  const due = !!dueAt && Date.parse(dueAt) > Date.now();
+  const passed = useExpired(dueAt);
+  const due = !!dueAt && !passed;
   return (
     <ClosedScreen
       title={t("accountDeleting.title")}

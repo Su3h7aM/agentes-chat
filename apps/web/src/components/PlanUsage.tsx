@@ -11,6 +11,8 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+
+import { whileBusy } from "@/components/busy";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { accountName, type accountShares, accountWhose, shareCells } from "@/lib/plan-usage";
@@ -242,20 +244,24 @@ export function RemoveGrokLogins({ logins }: { logins: AiAccounts["accounts"] })
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const computers = joinNames([...new Set(logins.map((l) => l.computer))], t);
-  const remove = async () => {
-    setBusy(true);
-    try {
-      for (const l of logins) await api.machines.removeAccount(org.id, l.machineId, l.id);
-      toast.show(t("aiAccounts.page.removeAllDone", { n: logins.length }));
-      setOpen(false);
-      for (const key of [keys.planUsage(org.id), keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
-        void qc.invalidateQueries({ queryKey: key });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
+  const remove = () =>
+    whileBusy(
+      setBusy,
+      async () => {
+        // One computer at a time within itself, the computers side by side.
+        const byComputer = Map.groupBy(logins, (l) => l.machineId);
+        await Promise.all(
+          [...byComputer.values()].map(async (list) => {
+            for (const l of list) await api.machines.removeAccount(org.id, l.machineId, l.id);
+          }),
+        );
+        toast.show(t("aiAccounts.page.removeAllDone", { n: logins.length }));
+        setOpen(false);
+        for (const key of [keys.planUsage(org.id), keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
+          void qc.invalidateQueries({ queryKey: key });
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   return (
     <>
       <Button size="sm" variant="link" className="ac-link--danger" disabled={busy} onClick={() => setOpen(true)}>
