@@ -30,7 +30,8 @@ interface Option {
 }
 
 /** The ones the empty box offers first; the rest under "Mais filtros". */
-const MAIN_OPS: SearchOp[] = ["from", "in", "has", "mentions"];
+const MAIN_OPS = new Set<SearchOp>(["from", "in", "has", "mentions"]);
+const TRAILING_SPACE = /\s$/;
 const DATE_OPS = new Set<SearchOp>(["before", "after", "during"]);
 /** The compact menu's mark for each filter. */
 const OP_ICONS: Record<SearchOp, IconName> = {
@@ -103,6 +104,7 @@ export function SearchBox({
   className,
   ops = SEARCH_OPS,
   onEscape,
+  onFocus,
   onLeave,
 }: {
   chips: SearchChip[];
@@ -131,6 +133,7 @@ export function SearchBox({
   ops?: readonly SearchOp[];
   /** Escape with its menu already closed. */
   onEscape?: () => void;
+  onFocus?: () => void;
   /** The focus left the box and its menu. */
   onLeave?: () => void;
 }) {
@@ -221,7 +224,7 @@ export function SearchBox({
     }
   } else if (!text.trim() && compact) {
     for (const op of ops) {
-      const main = MAIN_OPS.includes(op);
+      const main = MAIN_OPS.has(op);
       if (!main && !more) continue;
       options.push({
         key: op,
@@ -267,7 +270,7 @@ export function SearchBox({
         key: op,
         label: `${words.ops[op]}:`,
         description: t(`searchPage.option.${op}`),
-        group: MAIN_OPS.includes(op) ? t("searchPage.options") : t("searchPage.moreFilters"),
+        group: MAIN_OPS.has(op) ? t("searchPage.options") : t("searchPage.moreFilters"),
         pick: () => insertOp(op),
       });
     }
@@ -286,7 +289,7 @@ export function SearchBox({
 
   const commit = (value: string) => {
     // Complete operators become chips once a space follows them.
-    if (!/\s$/.test(value)) return onTextChange(value);
+    if (!TRAILING_SPACE.test(value)) return onTextChange(value);
     const parsed = parseSearch(value, directory, words);
     if (parsed.chips.length === 0) return onTextChange(value);
     onChipsChange(dedupe([...chips, ...parsed.chips]));
@@ -294,13 +297,14 @@ export function SearchBox({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" && shown && options.length) {
       e.preventDefault();
       setActive((current + 1) % options.length);
     } else if (e.key === "ArrowUp" && shown && options.length) {
       e.preventDefault();
       setActive(current < 0 ? options.length - 1 : (current - 1 + options.length) % options.length);
-    } else if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+    } else if (e.key === "Enter") {
       e.preventDefault();
       const option = shown && current >= 0 ? options[current] : undefined;
       if (option) return option.pick();
@@ -332,9 +336,12 @@ export function SearchBox({
         onLeave?.();
       }}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on the field's padding focuses its input. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the input inside takes the keys. */}
-      <div className="search-box__field" onClick={() => focusInput()}>
+      <div
+        className="search-box__field"
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) focusInput();
+        }}
+      >
         <Icon name="search" size={16} className="search-box__icon" />
         {chips.map((c) => {
           const label = searchChipLabel(t, i18n.language, c);
@@ -370,7 +377,10 @@ export function SearchBox({
             setOpen(true);
             setActive(-1);
           }}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setOpen(true);
+            onFocus?.();
+          }}
           onKeyDown={onKeyDown}
         />
         {onClear && (chips.length > 0 || text) && (
