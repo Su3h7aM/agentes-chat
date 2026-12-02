@@ -76,6 +76,12 @@ html[data-desktop="linux"] .ac-toast {
     var(--e3),
     inset 0 0 0 1px var(--line);
 }
+/* Menus and floating glass can cover live content too; keep their solid fallback on Linux WebKitGTK. */
+html[data-desktop="linux"] :is(.ac-menu, .ac-glass) {
+  background-color: var(--glass-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Over a conversation wallpaper, a solid `--bg` fade band would cut across the artwork. */
 html[data-desktop="linux"] .channel__col[data-wallpaper] > .channel__fade,
 html[data-desktop-renderer="cpu"] .channel__col[data-wallpaper] > .channel__fade {
