@@ -33,7 +33,7 @@ import {
 } from "@agenteschat/ui";
 import { mix } from "@agenteschat/ui/sky/math";
 import { WALLPAPER_PAGE, wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { whileBusy } from "@/components/busy";
 import { SAMPLE_AGENT, type SampleLine, SampleMini, SampleRows } from "@/components/ChatSamples";
@@ -152,7 +152,7 @@ export function WallpaperDialog({
       size="lg"
       className="wallpaper-dialog"
     >
-      <WallpaperPicker conversation={conversation} onDone={() => onOpenChange(false)} />
+      <WallpaperPicker key={conversation?.channelId} conversation={conversation} onDone={() => onOpenChange(false)} />
     </Dialog>
   );
 }
@@ -176,15 +176,16 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
   const input = useRef<HTMLInputElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; from: Draft } | null>(null);
+  const cancelLoad = useRef<(() => void) | null>(null);
+  const releaseDraft = useRef<(() => void) | null>(null);
   useUnsavedInDialog(draft !== null);
 
-  // A picked file's address lives as long as its draft.
-  const fileUrl = draft?.file ? draft.url : null;
-  useEffect(
+  useLayoutEffect(
     () => () => {
-      if (fileUrl && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(fileUrl);
+      cancelLoad.current?.();
+      releaseDraft.current?.();
     },
-    [fileUrl],
+    [],
   );
 
   const prefs = org.chatPrefs;
@@ -218,11 +219,44 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
     const value = w ?? NO_WALLPAPER;
     setPrefs.mutate({ wallpaper: value }, { onError: failed });
   };
-  const pick = (w: Wallpaper | null) => {
+  const clearDraft = () => {
+    cancelLoad.current?.();
+    cancelLoad.current = null;
+    releaseDraft.current?.();
+    releaseDraft.current = null;
+    drag.current = null;
     setDraft(null);
+  };
+  const pick = (w: Wallpaper | null) => {
+    clearDraft();
     apply(w);
   };
 
+  const loadPhoto = (photo: Omit<Photo, "kind">, file: File | null, release?: () => void) => {
+    cancelLoad.current?.();
+    const img = new Image();
+    const detach = () => {
+      img.onload = null;
+      img.onerror = null;
+      cancelLoad.current = null;
+    };
+    cancelLoad.current = () => {
+      detach();
+      release?.();
+    };
+    img.onload = () => {
+      detach();
+      releaseDraft.current?.();
+      releaseDraft.current = release ?? null;
+      drag.current = null;
+      setDraft({ ...photo, file, w: img.naturalWidth, h: img.naturalHeight, img });
+    };
+    img.onerror = () => {
+      cancelLoad.current?.();
+      toast.show(t("errors.wallpaper.type"), "error");
+    };
+    img.src = photo.url;
+  };
   const choose = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") {
@@ -230,21 +264,10 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
       return;
     }
     const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () =>
-      setDraft({ file, url, x: 0.5, y: 0.5, dim: DEFAULT_PHOTO_DIM, w: img.naturalWidth, h: img.naturalHeight, img });
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      toast.show(t("errors.wallpaper.type"), "error");
-    };
-    img.src = url;
+    loadPhoto({ url, x: 0.5, y: 0.5, dim: DEFAULT_PHOTO_DIM }, file, () => URL.revokeObjectURL(url));
   };
   /** The photo in use, framed again (its tile pressed once more). */
-  const reframe = (photo: Photo) => {
-    const img = new Image();
-    img.onload = () => setDraft({ ...photo, file: null, w: img.naturalWidth, h: img.naturalHeight, img });
-    img.src = photo.url;
-  };
+  const reframe = (photo: Photo) => loadPhoto(photo, null);
   /** A drag of (dx, dy) points from `from`: the point of interest moves the other way, as far as the cover reaches. */
   const moved = (from: Draft, dx: number, dy: number): Draft => {
     const el = preview.current;
@@ -267,7 +290,7 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
       async () => {
         const url = d.file ? (await upload.mutateAsync(await shrinkPhoto(d.file, d.img))).url : d.url;
         apply({ kind: "photo", url, dim: d.dim, x: d.x, y: d.y });
-        setDraft(null);
+        clearDraft();
       },
       (e) => toast.show(errorText(t, e), "error"),
     );
@@ -418,7 +441,7 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
                     </label>
                   )}
                   <div className="wallpaper-dialog__photo-acts">
-                    <Button size="sm" onClick={() => setDraft(null)}>
+                    <Button size="sm" onClick={clearDraft}>
                       {t("common.cancel")}
                     </Button>
                     <Button size="sm" variant="primary" loading={sending} onClick={() => void savePhoto()}>

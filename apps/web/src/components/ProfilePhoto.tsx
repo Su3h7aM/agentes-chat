@@ -14,7 +14,7 @@ import {
 } from "@agenteschat/ui";
 import { hasLightInk } from "@agenteschat/ui/org-logo";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
@@ -118,8 +118,11 @@ interface ImageCropProps {
 }
 
 /** A square image: drop or pick an image, zoom and drag to frame the square, then Salvar (or Remover). */
-export function ImageCropDialog({
-  open,
+export function ImageCropDialog({ open, ...props }: ImageCropProps) {
+  return open ? <OpenImageCropDialog {...props} /> : null;
+}
+
+function OpenImageCropDialog({
   onClose,
   title,
   help,
@@ -131,7 +134,7 @@ export function ImageCropDialog({
   remove: drop,
   onSaved,
   onRemoved,
-}: ImageCropProps) {
+}: Omit<ImageCropProps, "open">) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const img = useRef<HTMLImageElement>(null);
@@ -142,30 +145,34 @@ export function ImageCropDialog({
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; crop: Crop } | null>(null);
+  const releasePreview = useRef<(() => void) | null>(null);
 
-  useEffect(() => {
-    if (open) return;
-    setFile(null);
-    setUrl(null);
-    setCrop({ zoom: 1, x: 0, y: 0 });
-    setError(null);
-  }, [open]);
-  useEffect(
-    () => () => {
-      if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url);
-    },
-    [url],
-  );
+  useLayoutEffect(() => () => releasePreview.current?.(), []);
 
   const choose = async (f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith("image/")) return setError(t("photo.notImage"));
     if (f.size > MAX_PHOTO_BYTES) return setError(t("photo.tooBig"));
+    releasePreview.current?.();
+    const objectUrl = typeof URL.createObjectURL === "function" ? URL.createObjectURL(f) : null;
+    let cancelled = false;
+    releasePreview.current = () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
     setError(null);
-    setFile(f);
-    setCrop({ zoom: 1, x: 0, y: 0 });
-    setSize({ w: 0, h: 0 });
-    setUrl(typeof URL.createObjectURL === "function" ? URL.createObjectURL(f) : await readAsDataUrl(f));
+    setFile(null);
+    setUrl(null);
+    try {
+      const nextUrl = objectUrl ?? (await readAsDataUrl(f));
+      if (cancelled) return;
+      setFile(f);
+      setCrop({ zoom: 1, x: 0, y: 0 });
+      setSize({ w: 0, h: 0 });
+      setUrl(nextUrl);
+    } catch {
+      if (!cancelled) setError(t("photo.notImage"));
+    }
   };
   const save = useMutation({
     mutationFn: async () => {
@@ -191,7 +198,7 @@ export function ImageCropDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => !o && onClose()}
       title={title}
       description={help}
@@ -233,8 +240,15 @@ export function ImageCropDialog({
                 onPointerUp={() => {
                   drag.current = null;
                 }}
+                onLostPointerCapture={() => {
+                  drag.current = null;
+                }}
+                onPointerCancel={() => {
+                  drag.current = null;
+                }}
               >
                 <img
+                  key={url}
                   ref={img}
                   src={url}
                   alt=""
