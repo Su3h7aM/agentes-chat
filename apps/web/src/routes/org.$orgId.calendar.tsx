@@ -11,9 +11,14 @@ export const Route = createFileRoute("/org/$orgId/calendar")({
     // value that the check leaves out.
     day: typeof search.day === "string" && toYmd(dateOnly(search.day)) === search.day ? search.day : undefined,
   }),
-  component: () => (
-    <main className="shell__main shell__main--chat">
-      <CalendarPage day={Route.useSearch().day} />
-    </main>
-  ),
+  component: CalendarRoute,
 });
+
+function CalendarRoute() {
+  const { day } = Route.useSearch();
+  return (
+    <main className="shell__main shell__main--chat">
+      <CalendarPage day={day} />
+    </main>
+  );
+}

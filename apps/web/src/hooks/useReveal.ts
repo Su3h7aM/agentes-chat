@@ -18,11 +18,13 @@ export function useReveal(box: RefObject<HTMLElement | null>, open: boolean) {
     from.current = null;
     if (!open || !el || start === null) return;
     // Focusable only for this: a click on the words later doesn't focus them.
-    el.tabIndex = -1;
-    el.addEventListener("blur", () => el.removeAttribute("tabindex"), { once: true });
+    el.setAttribute("tabindex", "-1");
+    const blur = () => el.removeAttribute("tabindex");
+    el.addEventListener("blur", blur, { once: true });
     el.focus({ preventScroll: true });
+    const done = () => el.removeEventListener("blur", blur);
     const end = el.offsetHeight;
-    if (end <= start || prefersReducedMotion() || typeof el.animate !== "function") return;
+    if (end <= start || prefersReducedMotion() || typeof el.animate !== "function") return done;
     el.animate(
       [
         { maxHeight: `${start}px`, overflow: "clip" },
@@ -30,6 +32,7 @@ export function useReveal(box: RefObject<HTMLElement | null>, open: boolean) {
       ],
       { duration: REVEAL_MS, easing: "ease-out" },
     );
+    return done;
   }, [box, open]);
   return () => {
     from.current = box.current?.offsetHeight ?? 0;

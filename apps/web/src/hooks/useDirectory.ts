@@ -17,22 +17,22 @@ export type Directory = ReturnType<typeof useDirectory>;
  */
 export function useDirectory(orgId: string) {
   const { t } = useTranslation();
-  const agents = useAllAgents(orgId);
-  const former = useFormerAgents(orgId);
-  const members = useMembers(orgId);
-  const roles = useRoles(orgId);
+  const { data: agentList, isPending: agentsPending } = useAllAgents(orgId);
+  const { data: formerList } = useFormerAgents(orgId);
+  const { data: memberList, isPending: membersPending } = useMembers(orgId);
+  const { data: roleData } = useRoles(orgId);
   return useMemo(() => {
-    const roleList = roles.data?.roles ?? [];
+    const roleList = roleData?.roles ?? [];
     const roleById = new Map<string, OrgRole>(roleList.map((r) => [r.id, r]));
     /** A role's name, for whom an agent answers ("Suporte"). */
     const roleName = (id: string) => roleById.get(id)?.name;
-    const agentById = new Map<string, Agent>((agents.data ?? []).map((a) => [a.id, a]));
-    const gone = formerById(former.data);
+    const agentById = new Map<string, Agent>((agentList ?? []).map((a) => [a.id, a]));
+    const gone = formerById(formerList);
     /** The team's agent, or one no longer in it (archived or deleted): what it left still names it. */
     const anyAgent = (id: string) => agentById.get(id) ?? gone.get(id);
-    const agentByHandle = agentsByAnyHandle(agents.data ?? []);
+    const agentByHandle = agentsByAnyHandle(agentList ?? []);
     // The uploaded photo wins over the sign-in image (`image` is what every avatar reads).
-    const people = (members.data ?? []).map((m) => (m.avatarUrl ? { ...m, image: m.avatarUrl } : m));
+    const people = (memberList ?? []).map((m) => (m.avatarUrl ? { ...m, image: m.avatarUrl } : m));
     const memberById = new Map<string, Member>(people.map((m) => [m.userId, m]));
     /**
      * The roles a member holds (not `everyone`): an agent one of them answers for is theirs too (ADR 0085, addendum of
@@ -43,7 +43,7 @@ export function useDirectory(orgId: string) {
     const ownerName = (a: AgentOwnerLike) =>
       ownerNameOf(a, { person: (id) => memberById.get(id)?.name, role: roleName });
     const memberByHandle = new Map<string, Member>(
-      (members.data ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
+      (memberList ?? []).filter((m) => m.handle).map((m) => [m.handle.toLowerCase(), m]),
     );
     /** An integration app's name (ADR 0251) is in its message's `meta.app`: pass `meta` where one may be an app's. */
     const authorName = (author: Message["author"], meta?: Record<string, unknown>) =>
@@ -55,7 +55,7 @@ export function useDirectory(orgId: string) {
     // Agents sharing a first letter get two (Ada "A", Atlas "At").
     const initials = new Map<string, string>();
     const used = new Set<string>();
-    for (const a of agents.data ?? []) {
+    for (const a of agentList ?? []) {
       const first = (a.name.trim()[0] ?? "?").toUpperCase();
       const value = used.has(first) ? `${first}${a.name.trim()[1] ?? ""}` : first;
       used.add(first);
@@ -75,13 +75,13 @@ export function useDirectory(orgId: string) {
       const color =
         author.type === "agent"
           ? (lookOf(anyAgent(author.id ?? ""))?.color ?? "sky")
-          : memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roles.data?.roles ?? []);
+          : memberRoleColor(memberById.get(author.id ?? "") ?? { role: "member" }, roleData?.roles ?? []);
       if (!color) return undefined;
       const [top, deep] = agentGradient(color as AgentColor);
       return [deep, top] as const;
     };
     return {
-      agents: (agents.data ?? []).filter((a) => a.listed !== false),
+      agents: (agentList ?? []).filter((a) => a.listed !== false),
       members: people,
       agentById,
       anyAgent,
@@ -98,7 +98,7 @@ export function useDirectory(orgId: string) {
       roleById,
       rolesOf,
       ownerName,
-      loading: agents.isPending || members.isPending,
+      loading: agentsPending || membersPending,
     };
-  }, [agents.data, former.data, members.data, roles.data, agents.isPending, members.isPending, t]);
+  }, [agentList, formerList, memberList, roleData, agentsPending, membersPending, t]);
 }

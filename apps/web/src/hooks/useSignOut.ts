@@ -22,14 +22,11 @@ export function useSignOut() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
-  const signOut = async () => {
+  const signOut = () => {
     setPending(true);
-    try {
-      await signOutByHand(auth, qc);
-      await navigate({ to: "/login" });
-    } finally {
-      setPending(false);
-    }
+    return signOutByHand(auth, qc)
+      .then(() => navigate({ to: "/login" }))
+      .finally(() => setPending(false));
   };
   return { signOut, pending };
 }

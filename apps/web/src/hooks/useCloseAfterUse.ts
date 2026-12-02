@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent } from "react";
 import { welcomeClock } from "@/lib/welcome";
 
 /** What counts as the person using the page: a press, a key, a scroll by wheel or finger. */
@@ -18,14 +18,13 @@ const elsewhere = (e: Event) => {
  * (the person left the channel) counts as closed too.
  */
 export function useCloseAfterUse(box: RefObject<HTMLElement | null>, close: () => void, on = true) {
-  const latest = useRef(close);
-  latest.current = close;
+  const closeNow = useEffectEvent(close);
   useEffect(() => {
     const el = box.current;
     if (!on || !el) return;
     let over = false;
     const clock = welcomeClock(
-      () => latest.current(),
+      () => closeNow(),
       () => over || el.contains(document.activeElement),
     );
     const used = (e: Event) => {
@@ -55,7 +54,7 @@ export function useCloseAfterUse(box: RefObject<HTMLElement | null>, close: () =
       el.removeEventListener("pointerenter", enter);
       el.removeEventListener("pointerleave", pointerLeave);
       el.removeEventListener("focusout", focusOut);
-      if (clock.running()) latest.current();
+      if (clock.running()) closeNow();
     };
   }, [box, on]);
 }

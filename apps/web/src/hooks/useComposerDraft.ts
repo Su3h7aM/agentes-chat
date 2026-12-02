@@ -1,6 +1,7 @@
 import { type ComposerDraft, readDraftBook, withDraft } from "@agenteschat/client/lib/composer-drafts";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient } from "@/auth/client";
+import { useLatest } from "@/hooks/useLatest";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 
 /** How long typing settles before the text is written down (the last change is also written when leaving). */
@@ -67,8 +68,7 @@ export function useComposerDraft(userId: string, key: string, handed?: string): 
     writeComposerDraft(userId, key, pending.current);
     pending.current = null;
   }, [userId, key]);
-  const flushNow = useRef(flush);
-  flushNow.current = flush;
+  const flushNow = useLatest(flush);
 
   const [store] = useState(() => {
     let text = handed ?? readComposerDraft(userId, key)?.text ?? "";

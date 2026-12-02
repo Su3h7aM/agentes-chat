@@ -1,5 +1,5 @@
 import { createVirtualizer, type VirtualizerOptions } from "@ui-sdk/core";
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 interface VirtualListConfig<Item> {
   items: readonly Item[];
@@ -10,36 +10,50 @@ interface VirtualListConfig<Item> {
   refreshKey?: unknown;
 }
 
+/**
+ * The virtualizer over a config it keeps itself: its callbacks read the latest config, which `sync` swaps after each
+ * commit, so nothing reads a ref while rendering.
+ */
+function virtualListOver<Item>(first: VirtualListConfig<Item>) {
+  let config = first;
+  const options: VirtualizerOptions = {
+    count: () => config.items.length,
+    key: (index) => {
+      const item = config.items[index];
+      return item === undefined ? "" : config.key(item, index);
+    },
+    estimate: (index) => config.estimate(index),
+    overscan: 5,
+    scrollMargin: 0,
+    findable: (index) => {
+      const item = config.items[index];
+      return item === undefined ? "" : (config.findable?.(item, index) ?? "");
+    },
+    keep: () => config.keep?.() ?? [],
+  };
+  const virtual = createVirtualizer(options);
+  return {
+    virtual,
+    /** Takes the committed config; its rows or refresh key changing re-measures. */
+    sync(next: VirtualListConfig<Item>) {
+      const changed = config.items !== next.items || config.refreshKey !== next.refreshKey;
+      config = next;
+      if (changed) virtual.refresh();
+    },
+    setScrollMargin(margin: number) {
+      options.scrollMargin = margin;
+      virtual.refresh();
+    },
+  };
+}
+
 /** A list keeps its measured rows while its data, filter, or copy changes. */
 export function useVirtualList<Item>(config: VirtualListConfig<Item>) {
-  const configRef = useRef(config);
-  const options = useMemo<VirtualizerOptions>(
-    () => ({
-      count: () => configRef.current.items.length,
-      key: (index) => {
-        const item = configRef.current.items[index];
-        return item === undefined ? "" : configRef.current.key(item, index);
-      },
-      estimate: (index) => configRef.current.estimate(index),
-      overscan: 5,
-      scrollMargin: 0,
-      findable: (index) => {
-        const item = configRef.current.items[index];
-        return item === undefined ? "" : (configRef.current.findable?.(item, index) ?? "");
-      },
-      keep: () => configRef.current.keep?.() ?? [],
-    }),
-    [],
-  );
-  const virtual = useMemo(() => createVirtualizer(options), [options]);
+  const [list] = useState(() => virtualListOver(config));
+  const { virtual, setScrollMargin } = list;
   const virtualRows = useSyncExternalStore(virtual.subscribe, virtual.items, virtual.items);
 
-  useLayoutEffect(() => {
-    const rowsChanged = configRef.current.items !== config.items;
-    const refreshChanged = configRef.current.refreshKey !== config.refreshKey;
-    configRef.current = config;
-    if (rowsChanged || refreshChanged) virtual.refresh();
-  });
+  useLayoutEffect(() => list.sync(config));
 
   const connectList = useCallback(
     (list: HTMLElement | null) => {
@@ -51,15 +65,13 @@ export function useVirtualList<Item>(config: VirtualListConfig<Item>) {
         if (overflowY === "auto" || overflowY === "scroll") break;
         scroller = scroller.parentElement;
       }
-      scroller ??= shellMain;
-      if (!scroller) return;
-      const activeScroller = scroller;
+      const activeScroller = scroller ?? shellMain;
+      if (!activeScroller) return;
 
       const updateMargin = () => {
         const listTop = list.getBoundingClientRect().top;
         const scrollerTop = activeScroller.getBoundingClientRect().top + activeScroller.clientTop;
-        options.scrollMargin = listTop - scrollerTop + activeScroller.scrollTop;
-        virtual.refresh();
+        setScrollMargin(listTop - scrollerTop + activeScroller.scrollTop);
       };
       updateMargin();
       const disconnect = virtual.connect(activeScroller, { findable: true });
@@ -71,7 +83,7 @@ export function useVirtualList<Item>(config: VirtualListConfig<Item>) {
         disconnect();
       };
     },
-    [options, virtual],
+    [setScrollMargin, virtual],
   );
 
   return { virtual, virtualRows, connectList };
