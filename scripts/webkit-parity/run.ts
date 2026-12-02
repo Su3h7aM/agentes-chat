@@ -661,7 +661,8 @@ async function runAppEngine(
   console.log(`app: ${engine}`);
   return withDriver(engine, async (driver) => {
     await driver.setViewport(APP_SIZES[0].width, APP_SIZES[0].height);
-    await driver.goto(`${origin}/`);
+    // Load a scriptless page on the origin to attach session cookies without booting the SPA router on `/`.
+    await driver.goto(`${origin}/__parity-blank`);
     for (const pair of ids.cookie.split("; ").filter((p) => p.includes("="))) {
       const at = pair.indexOf("=");
       await driver.setCookie({ name: pair.slice(0, at), value: pair.slice(at + 1), url: origin });
@@ -763,7 +764,12 @@ async function runApp(options: Options, screensDir: string): Promise<Record<stri
   const server = Bun.serve({
     port,
     hostname: "127.0.0.1",
-    fetch: (req, srv) => t.realtime.fetch(req, srv, (r) => withBootScript(t.app.fetch(r), boot)),
+    fetch: (req, srv) => {
+      if (new URL(req.url).pathname === "/__parity-blank") {
+        return new Response("<!doctype html><title>parity</title>", { headers: { "content-type": "text/html" } });
+      }
+      return t.realtime.fetch(req, srv, (r) => withBootScript(t.app.fetch(r), boot));
+    },
     websocket: t.realtime.websocket,
   });
   try {
