@@ -4,7 +4,7 @@ import { INVITATION_MAIL_PARAM } from "@agenteschat/client/lib/guards";
 import { humanCheckHeaders, withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useIsFocused } from "expo-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { firstName } from "@/features/shared/logic";
@@ -65,6 +65,13 @@ export function EmailSteps({
   const [secret, setSecret] = useState(false);
   const [wink, setWink] = useState(false);
   const running = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // A provider's sheet was started here: its session, whenever it comes, ends in `join`.
   const viaProvider = useRef(false);
   const human = useHumanCheck(EMAIL_ACTIONS[step] ?? null);
@@ -109,10 +116,11 @@ export function EmailSteps({
       if (e instanceof CheckCancelled) return;
       const network = networkThrow(e);
       if (deviceFailure(e)) reportError(e, { where: "signIn" });
+      if (!mounted.current) return;
       setError(t(network ? "mobile.auth.errors.network" : "mobile.auth.errors.generic"));
     } finally {
       running.current = false;
-      setPending(false);
+      if (mounted.current) setPending(false);
     }
   };
 
@@ -147,6 +155,7 @@ export function EmailSteps({
           }),
         ),
       );
+      if (!mounted.current) return;
       if (refused) {
         haptics.warning();
         if (refused.status === 401) {
@@ -160,19 +169,19 @@ export function EmailSteps({
       rememberSignIn("email");
       void writeValue(LAST_EMAIL, invited);
       await session.refresh().catch(() => {});
-      await join();
+      if (mounted.current) await join();
     });
 
+  const joinFromSession = useEffectEvent(() => void run(join));
   // A provider's session, or one made on the new password's screen over this one: joining is this screen's, once it
   // is on top again, so the workspace opens in its place.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as a session made away from this screen's form arrives
   useEffect(() => {
     if (!session.signedIn || !focused) return;
     if (!viaProvider.current && !shared?.joinOnSession) return;
     viaProvider.current = false;
     updateEmailInvite(token, { joinOnSession: false });
-    void run(join);
-  }, [session.signedIn, focused, shared?.joinOnSession]);
+    joinFromSession();
+  }, [session.signedIn, focused, shared?.joinOnSession, token]);
 
   const ready = step === "name" ? name.trim() !== "" : step === "password" ? password.length > 0 : false;
 
