@@ -230,16 +230,15 @@ function Form({ routine }: { routine: Routine | undefined }) {
     setZoneTouched(true);
     edit((x) => ({ ...x, rule: { ...x.rule, timezone: zone } }));
   };
-  useEffect(() => {
-    if (followsMyZone && !zoneTouched)
-      setD((x) => (x.rule.timezone === myZone ? x : { ...x, rule: { ...x.rule, timezone: myZone } }));
-  }, [myZone, followsMyZone, zoneTouched]);
+  if (followsMyZone && !zoneTouched && d.rule.timezone !== myZone)
+    setD((x) => ({ ...x, rule: { ...x.rule, timezone: myZone } }));
   // "Fuso horário" is a screen of its own: the zone picked there comes back through its store.
   const picked = useRoutineZone();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new pick applies
-  useEffect(() => {
+  const [lastPicked, setLastPicked] = useState(picked);
+  if (picked !== lastPicked) {
+    setLastPicked(picked);
     if (picked && picked !== d.rule.timezone) setZone(picked);
-  }, [picked]);
+  }
   useEffect(() => () => setRoutineZone(null), []);
   const pickZone = () => {
     setRoutineZone(d.rule.timezone);
@@ -247,14 +246,10 @@ function Form({ routine }: { routine: Routine | undefined }) {
   };
 
   // The first agent and channel until the person picks.
-  useEffect(() => {
-    const first = agents[0];
-    if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
-  }, [d.agentId, agents]);
-  useEffect(() => {
-    const first = channels.data?.[0];
-    if (!d.target && first) setD((x) => ({ ...x, target: first.id }));
-  }, [d.target, channels.data]);
+  const first = agents[0];
+  if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
+  const firstChannel = channels.data?.[0]?.id;
+  if (!d.target && firstChannel) setD((x) => ({ ...x, target: firstChannel }));
 
   // What the person typed, in any language: the server reads it (never the phone) and it becomes the rule.
   const [phrase, setPhrase] = useState(() => phraseOf(routine));
@@ -273,11 +268,12 @@ function Form({ routine }: { routine: Routine | undefined }) {
   const once = d.rule.freq === "once";
   const parsed = useRuleParse(orgId, typed, schedule && phraseTyped && typed.length > 0, d.rule.timezone);
   const parsedRule = parsed.data?.ok ? parsed.data.rule : null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: apply each new parse once
-  useEffect(() => {
+  const [lastParsedRule, setLastParsedRule] = useState<typeof parsedRule>(null);
+  if (parsedRule !== lastParsedRule) {
+    setLastParsedRule(parsedRule);
     if (parsedRule && phraseTyped)
       setD((x) => ({ ...x, rule: { ...fromApiRule(parsedRule, x.rule.start), timezone: x.rule.timezone } }));
-  }, [parsedRule]);
+  }
   const described = useRuleDescribe(orgId, schedule && !once ? toApiRule(d.rule) : null);
   const info = described.data?.ok ? described.data : null;
   const upcoming = info?.nextRuns.length
@@ -408,14 +404,10 @@ function Form({ routine }: { routine: Routine | undefined }) {
   const mailList = mailPick.options;
   const firstMailbox = d.agentId && allMail.length > 0 && reads.isPending ? undefined : mailList[0]?.id;
   const folders = useMailFolders(orgId, d.kind === "email" && d.email.accountId ? d.email.accountId : null);
-  useEffect(() => {
-    if (d.kind === "email" && !d.email.accountId && firstMailbox)
-      setD((x) => ({ ...x, email: { ...x.email, accountId: firstMailbox, folder: "" } }));
-  }, [d.kind, d.email.accountId, firstMailbox]);
-  useEffect(() => {
-    if (d.email.accountId && !d.email.folder && (folders.data || folders.isError))
-      setD((x) => ({ ...x, email: { ...x.email, folder: inboxOf(folders.data) } }));
-  }, [d.email.accountId, d.email.folder, folders.data, folders.isError]);
+  if (d.kind === "email" && !d.email.accountId && firstMailbox)
+    setD((x) => ({ ...x, email: { ...x.email, accountId: firstMailbox, folder: "" } }));
+  if (d.email.accountId && !d.email.folder && (folders.data || folders.isError))
+    setD((x) => ({ ...x, email: { ...x.email, folder: inboxOf(folders.data) } }));
   const folderName = (id: string, name?: string, role?: string) =>
     isInbox(id) || role === "inbox" ? t("mail.routine.inbox") : (name ?? id);
   const folderOptions = folders.data?.length
@@ -443,10 +435,8 @@ function Form({ routine }: { routine: Routine | undefined }) {
     d.connector.connectionId,
   );
   const firstConnection = d.agentId && grants.isPending ? undefined : connectionPick.options[0]?.id;
-  useEffect(() => {
-    if (d.kind === "connector" && !d.connector.connectionId && firstConnection)
-      setD((x) => ({ ...x, connector: { ...x.connector, connectionId: firstConnection } }));
-  }, [d.kind, d.connector.connectionId, firstConnection]);
+  if (d.kind === "connector" && !d.connector.connectionId && firstConnection)
+    setD((x) => ({ ...x, connector: { ...x.connector, connectionId: firstConnection } }));
   const [msFromText, setMsFromText] = useState(() => (d.connector.filter.from ?? []).join(", "));
   const msFrom = splitAddresses(msFromText);
   const setConnectorFilter = (patch: { to?: string; from?: string[]; subject?: string }) =>
