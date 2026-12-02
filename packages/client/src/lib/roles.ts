@@ -101,9 +101,9 @@ export function levelOn(keys: readonly string[], row: string): number {
 
 /** `keys` with `row` at `level` (the computers: its step's key alone), the rest untouched (`withRowLevel`). */
 export function withRow(keys: readonly string[], row: string, level: number): string[] {
-  const rowKeys = row === COMPUTERS_ROW ? COMPUTER_KEYS : [row];
+  const rowKeys = new Set(row === COMPUTERS_ROW ? COMPUTER_KEYS : [row]);
   const key = row === COMPUTERS_ROW ? COMPUTER_KEYS[level - 1] : level > 0 ? row : undefined;
-  return [...keys.filter((k) => !rowKeys.includes(k)), ...(key ? [key] : [])];
+  return [...keys.filter((k) => !rowKeys.has(k)), ...(key ? [key] : [])];
 }
 
 /**
@@ -134,15 +134,17 @@ export function withRowHolders(roles: readonly OrgRole[], row: string, holders: 
 }
 
 /** A person's level on a row: an owner's is the highest, anyone else's the most `everyone` or a role of theirs gives. */
-const personLevel = (p: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[], row: string) =>
-  p.role === "owner"
-    ? rowMax(row)
-    : Math.max(
-        0,
-        ...roles
-          .filter((r) => isEveryone(r) || (p.roleIds ?? []).includes(r.id))
-          .map((r) => (isAdmin(r) ? rowMax(row) : levelOn(r.permissions, row))),
-      );
+function personLevel(p: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[], row: string) {
+  if (p.role === "owner") return rowMax(row);
+  const ids = new Set(p.roleIds);
+  let level = 0;
+  for (const role of roles) {
+    if (!isEveryone(role) && !ids.has(role.id)) continue;
+    if (isAdmin(role)) return rowMax(row);
+    level = Math.max(level, levelOn(role.permissions, row));
+  }
+  return level;
+}
 
 /**
  * Who a "Quem pode" change takes the row from, or lowers on the computers' ladder, and who it gives it to
@@ -280,20 +282,14 @@ export function deleteLeavers<P extends Pick<Person, "userId" | "roleIds">>(
   people: readonly P[],
 ) {
   const out = new Set<P>();
+  const affected = people.filter((p) => p.roleIds?.includes(role.id));
   for (const c of channels) {
     const ids = c.audienceRoleIds ?? [];
     if (c.visibility !== "private" || !ids.includes(role.id)) continue;
-    const kept = ids.filter((id) => id !== role.id);
+    const kept = new Set(ids.filter((id) => id !== role.id));
     const members = new Set(membersOf(c.id));
-    for (const p of people) {
-      const mine = p.roleIds ?? [];
-      if (
-        members.has(p.userId) &&
-        p.userId !== c.createdByUserId &&
-        mine.includes(role.id) &&
-        !kept.some((id) => mine.includes(id))
-      )
-        out.add(p);
+    for (const p of affected) {
+      if (members.has(p.userId) && p.userId !== c.createdByUserId && !p.roleIds?.some((id) => kept.has(id))) out.add(p);
     }
   }
   return [...out];
@@ -342,30 +338,27 @@ export function channelLeavers<P extends Pick<Person, "userId" | "role" | "roleI
   people: readonly P[],
   roles: readonly OrgRole[],
 ) {
-  const before = channel.audienceRoleIds ?? [];
-  const dropped = before.filter((id) => !next.audienceRoleIds.includes(id));
-  const holds = (p: P, ids: readonly string[]) => ids.some((id) => (p.roleIds ?? []).includes(id));
-  const admin = (p: P) => p.role === "owner" || roles.some((r) => isAdmin(r) && (p.roleIds ?? []).includes(r.id));
-  const sees = (p: P, c: { visibility: string; audienceRoleIds: readonly string[] }) =>
-    c.visibility === "public" || admin(p) || (c.visibility === "private" && holds(p, c.audienceRoleIds));
+  const before = new Set(channel.audienceRoleIds);
+  const after = new Set(next.audienceRoleIds);
+  const dropped = new Set([...before].filter((id) => !after.has(id)));
+  const admins = new Set(roles.filter(isAdmin).map((r) => r.id));
+  const holds = (p: P, ids: ReadonlySet<string>) => (p.roleIds ?? []).some((id) => ids.has(id));
   const members = new Set(memberIds);
   const limited = next.visibility === "private" && next.audienceRoleIds.length > 0;
   return {
     leave: limited
       ? people.filter(
-          (p) =>
-            members.has(p.userId) &&
-            p.userId !== channel.createdByUserId &&
-            holds(p, dropped) &&
-            !holds(p, next.audienceRoleIds),
+          (p) => members.has(p.userId) && p.userId !== channel.createdByUserId && holds(p, dropped) && !holds(p, after),
         )
       : [],
-    unsee: people.filter(
-      (p) =>
-        !members.has(p.userId) &&
-        sees(p, { visibility: channel.visibility, audienceRoleIds: before }) &&
-        !sees(p, next),
-    ),
+    unsee:
+      next.visibility === "public"
+        ? []
+        : people.filter((p) => {
+            if (members.has(p.userId) || p.role === "owner" || holds(p, admins)) return false;
+            const saw = channel.visibility === "public" || (channel.visibility === "private" && holds(p, before));
+            return saw && !(next.visibility === "private" && holds(p, after));
+          }),
   };
 }
 
@@ -453,7 +446,8 @@ export function levelOptions(role: OrgRole, area: PermissionArea, everyone: OrgR
 export function withLevel(role: OrgRole, area: PermissionArea, level: AreaLevel): string[] {
   if (level === "custom") return role.permissions;
   const keys = areaKeys(area);
-  const keep = role.permissions.filter((k) => !keys.includes(k));
+  const controlled = new Set<string>(keys);
+  const keep = role.permissions.filter((k) => !controlled.has(k));
   const add = level === "use" ? area.use : level === "manage" ? keys : [];
   return [...keep, ...add];
 }
@@ -513,8 +507,12 @@ export function roleSummary(t: TFunction, locale: string, role: OrgRole, everyon
 /** A person's rank: their highest role's position (an owner above all, `Infinity` with none). */
 export function rankOf(person: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[]) {
   if (person.role === "owner") return -1;
-  const mine = roles.filter((r) => !isEveryone(r) && (person.roleIds ?? []).includes(r.id));
-  return mine.length ? Math.min(...mine.map((r) => r.position)) : Number.POSITIVE_INFINITY;
+  const mine = new Set(person.roleIds);
+  let rank = Number.POSITIVE_INFINITY;
+  for (const role of roles) {
+    if (!isEveryone(role) && mine.has(role.id)) rank = Math.min(rank, role.position);
+  }
+  return rank;
 }
 
 /** Whether the viewer may touch this person's roles (the server checks it again): someone below them, or themselves. */
@@ -553,8 +551,10 @@ export function holdsAll(viewer: { role: string; permissions?: readonly string[]
 }
 
 /** A person's roles, top first. */
-export const rolesOf = (person: Pick<Person, "roleIds">, roles: readonly OrgRole[]) =>
-  sortRoles(roles.filter((r) => !isEveryone(r) && (person.roleIds ?? []).includes(r.id)));
+export function rolesOf(person: Pick<Person, "roleIds">, roles: readonly OrgRole[]) {
+  const ids = new Set(person.roleIds);
+  return sortRoles(roles.filter((r) => !isEveryone(r) && ids.has(r.id)));
+}
 
 /** Who holds a role (`everyone`: everybody). */
 export const peopleWith = <P extends Pick<Person, "roleIds">>(role: OrgRole, people: readonly P[]) =>
@@ -567,9 +567,9 @@ export function holdersOf<P extends Pick<Person, "role" | "roleIds">>(
   permission: RolePermission,
 ): P[] {
   const granting = roles.filter((r) => grants(r.permissions).has(permission));
-  return people.filter(
-    (p) => p.role === "owner" || granting.some((r) => isEveryone(r) || (p.roleIds ?? []).includes(r.id)),
-  );
+  if (granting.some(isEveryone)) return [...people];
+  const ids = new Set(granting.map((r) => r.id));
+  return people.filter((p) => p.role === "owner" || p.roleIds?.some((id) => ids.has(id)));
 }
 
 /** Why the viewer can't change a role (`rolesPage.locked.*`), or null when they can. */
@@ -624,8 +624,9 @@ export async function giveRole(
 ) {
   let added = 0;
   let failed: unknown = null;
+  const byUser = new Map(people.map((p) => [p.userId, p]));
   for (const userId of userIds) {
-    const p = people.find((x) => x.userId === userId);
+    const p = byUser.get(userId);
     if (!p) continue;
     try {
       await set({ userId, roleIds: [...(p.roleIds ?? []), roleId] });

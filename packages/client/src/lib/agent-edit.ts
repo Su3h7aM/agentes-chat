@@ -165,7 +165,8 @@ export function channelsAfter(
   saved: string[],
   wanted: string[],
 ): { channelId: string; autoReply?: boolean }[] {
-  const removed = new Set(saved.filter((id) => !wanted.includes(id)));
+  const selected = new Set(wanted);
+  const removed = new Set(saved.filter((id) => !selected.has(id)));
   const kept = current.filter((c) => !removed.has(c.id)).map((c) => ({ channelId: c.id, autoReply: c.autoReply }));
   const have = new Set(kept.map((c) => c.channelId));
   return [...kept, ...wanted.filter((id) => !have.has(id)).map((channelId) => ({ channelId }))];

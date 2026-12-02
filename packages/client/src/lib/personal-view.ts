@@ -68,9 +68,10 @@ export function personalSettingsNav<T extends { id: string }>(
 ): { main: T[]; advanced: T[] } {
   const ids = new Set(open.map((s) => s.id));
   const short = personalSettingsShort(others);
+  const inMain = new Set(short);
   return {
     main: short.flatMap((id) => open.filter((s) => s.id === id)),
-    advanced: open.filter((s) => !short.includes(s.id) && personalSettingsHost(s.id, ids) === null),
+    advanced: open.filter((s) => !inMain.has(s.id) && personalSettingsHost(s.id, ids) === null),
   };
 }
 

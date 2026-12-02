@@ -2060,10 +2060,9 @@ export function useAgentsBulk(orgId: string) {
         const result = settled(ids, all);
         const saved = all.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
         const aiMoved = saved.flatMap((a) => (a.aiBefore ? [{ agentId: a.id, setup: a.aiBefore }] : []));
-        const onApi = aiMoved.flatMap((m) =>
-          saved.find((a) => a.id === m.agentId)?.brain?.kind === "model" ? [m.agentId] : [],
-        );
-        const setups = (action.setups ?? []).filter((s) => result.done.includes(s.agentId));
+        const onApi = saved.flatMap((a) => (a.aiBefore && a.brain?.kind === "model" ? [a.id] : []));
+        const doneIds = new Set(result.done);
+        const setups = (action.setups ?? []).filter((s) => doneIds.has(s.agentId));
         if (setups.length === 0) return { ...result, aiMoved, onApi };
         const back = await putBack(setups);
         const ai = setupsOutcome(
@@ -2071,9 +2070,10 @@ export function useAgentsBulk(orgId: string) {
           back.results,
           true,
         );
+        const partialIds = new Set(ai.partial);
         return {
           ...result,
-          done: result.done.filter((id) => !ai.partial.includes(id)),
+          done: result.done.filter((id) => !partialIds.has(id)),
           partial: ai.partial,
           error: result.error ?? back.error,
         };
@@ -2104,7 +2104,8 @@ export function useAgentsBulk(orgId: string) {
           error ??= e;
         }
       }
-      const grouped = action.changes.filter((c) => c.groupId && done.includes(c.agentId)).map((c) => c.agentId);
+      const doneIds = new Set(done);
+      const grouped = action.changes.filter((c) => c.groupId && doneIds.has(c.agentId)).map((c) => c.agentId);
       if (grouped.length > 0) setView((now) => unpinAgents(now, grouped) ?? now);
       return { done, failed, error };
     },
@@ -3502,10 +3503,11 @@ const decidingKey = (orgId: string) => ["approval-decision", orgId];
 
 /** These approvals changed by `patch` in every read of them (the list, a card's, each one's own) before the answer. */
 function approvalEdits(orgId: string, ids: readonly string[], patch: (a: Approval) => Approval): CacheEdit[] {
-  const one = (a: Approval) => (ids.includes(a.id) ? patch(a) : a);
+  const wanted = new Set(ids);
+  const one = (a: Approval) => (wanted.has(a.id) ? patch(a) : a);
   return [
     editAll<Approval[] | Approval>(keys.approvals(orgId), (data) =>
-      Array.isArray(data) ? (data.some((a) => ids.includes(a.id)) ? data.map(one) : data) : one(data),
+      Array.isArray(data) ? (data.some((a) => wanted.has(a.id)) ? data.map(one) : data) : one(data),
     ),
   ];
 }
@@ -3523,11 +3525,12 @@ function decidedBy(qc: QueryClient, decision: "approve" | "refuse", reason?: str
 
 /** Whether any of these requests is being decided: each of a card's buttons runs its own mutation. */
 export function useApprovalsDeciding(orgId: string, ids: readonly string[]) {
+  const wanted = new Set(ids);
   const deciding = useIsMutating({
     mutationKey: decidingKey(orgId),
     predicate: (mutation) => {
       const input = mutation.state.variables as { id?: string; ids?: string[] } | undefined;
-      return (input?.ids ?? [input?.id]).some((id) => id !== undefined && ids.includes(id));
+      return (input?.ids ?? [input?.id]).some((id) => id !== undefined && wanted.has(id));
     },
   });
   return deciding > 0;
@@ -4342,7 +4345,15 @@ export function undoWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: str
       if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level: before.workspace });
       const saved: Agent[] = [];
       // ponytail: one request per agent that had its own choice, a batch call if workspaces with many appear.
-      for (const a of before.agents) saved.push(await api.agents.update(orgId, a.id, { approvalsLevel: a.level }));
+      const batchSize = 8;
+      for (let i = 0; i < before.agents.length; i += batchSize) {
+        const results = await Promise.allSettled(
+          before.agents.slice(i, i + batchSize).map((a) => api.agents.update(orgId, a.id, { approvalsLevel: a.level })),
+        );
+        const refused = results.find((result) => result.status === "rejected");
+        if (refused) throw refused.reason;
+        for (const result of results) if (result.status === "fulfilled") saved.push(result.value);
+      }
       return saved;
     },
     onSuccess: (saved: Agent[], { before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
@@ -5505,14 +5516,17 @@ export function applyReactions(
   next: ReactionCount[],
   onAgentReaction?: AgentReactionEffect,
 ) {
-  const before = knownReactions(qc, orgId, messageId);
-  for (const [reaction, kind] of [
-    ["+1", "up"],
-    ["-1", "down"],
-  ] as const) {
-    const had = new Set(before.find((r) => r.reaction === reaction)?.userIds ?? []);
-    if (onAgentReaction && next.find((r) => r.reaction === reaction)?.userIds.some((u) => !had.has(u)))
-      onAgentReaction(messageId, kind);
+  if (onAgentReaction) {
+    const before = knownReactions(qc, orgId, messageId);
+    const beforeByReaction = new Map(before.map((r) => [r.reaction, r.userIds]));
+    const nextByReaction = new Map(next.map((r) => [r.reaction, r.userIds]));
+    for (const [reaction, kind] of [
+      ["+1", "up"],
+      ["-1", "down"],
+    ] as const) {
+      const had = new Set(beforeByReaction.get(reaction));
+      if (nextByReaction.get(reaction)?.some((id) => !had.has(id))) onAgentReaction(messageId, kind);
+    }
   }
   qc.setQueryData(keys.reactions(orgId, messageId), next);
 }
@@ -5877,7 +5891,10 @@ export function useCardProposals(orgId: string, ids: string[]) {
     queryKey: keys.cardProposals(orgId, ids),
     queryFn: () => api.proposals.list(orgId, { ids }),
   });
-  return (query.data ?? []).filter((p) => ids.includes(p.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const order = new Map([...new Set(ids)].map((id, index) => [id, index]));
+  return (query.data ?? [])
+    .filter((p) => order.has(p.id))
+    .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
 }
 
 /**
@@ -6089,15 +6106,16 @@ export function useDriveArrange(orgId: string) {
     move: useMutation({
       mutationFn: (input: { ids: string[]; folderId: string | null }) =>
         api.artifacts.move(orgId, input.ids, input.folderId),
-      ...optimistic(qc, ({ ids, folderId }: { ids: string[]; folderId: string | null }) =>
-        driveListEdits(qc, orgId, (list, filters) =>
+      ...optimistic(qc, ({ ids, folderId }: { ids: string[]; folderId: string | null }) => {
+        const moved = new Set(ids);
+        return driveListEdits(qc, orgId, (list, filters) =>
           list.flatMap((a) => {
-            if (!ids.includes(a.id)) return [a];
+            if (!moved.has(a.id)) return [a];
             if (filters.folderId !== undefined && filters.folderId !== folderId) return [];
             return [{ ...a, folderId }];
           }),
-        ),
-      ),
+        );
+      }),
       ...options,
     }),
     rename: useMutation({
@@ -6588,6 +6606,7 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  */
 function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
   const { criteria: _criteria, columnId, projectId, removeFiles, afterIssueId, ...same } = patch;
+  const removed = removeFiles?.length ? new Set(removeFiles) : null;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
   return (issue: Issue): Issue => {
@@ -6601,7 +6620,7 @@ function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
     }
     if (projectId === null) next.project = null;
     else if (projectId !== undefined) next.project = projects.find((p) => p.id === projectId) ?? issue.project;
-    if (removeFiles?.length) next.artifacts = issue.artifacts.filter((f) => !removeFiles.includes(f.id));
+    if (removed) next.artifacts = issue.artifacts.filter((f) => !removed.has(f.id));
     // Taking the order off shows at once; a new one waits for the server, which names the task it waits on.
     if (afterIssueId === null) next.after = null;
     return next;
@@ -9155,14 +9174,24 @@ export function useRightHandWave(orgId: string, agentId: string): boolean {
   const dms = useQuery({ ...dmsQuery(useApi(), orgId), select: pick });
   const markRead = useMarkChannelRead(orgId).mutate;
   const first = dms.data?.first;
-  const [wave, setWave] = useState(first);
   const channelId = dms.data?.channelId;
+  const [visit, setVisit] = useState({ orgId, agentId, wave: first });
   // Kept for the visit: the first answer settles it, a later one never changes it.
-  if (wave === undefined && first !== undefined) setWave(first);
+  if (visit.orgId !== orgId || visit.agentId !== agentId || (visit.wave === undefined && first !== undefined)) {
+    setVisit({ orgId, agentId, wave: first });
+  }
+  const read = useRef<{ orgId: string; channelId: string } | null>(null);
   useEffect(() => {
-    if (first && channelId) markRead(channelId);
-  }, [first, channelId, markRead]);
-  return wave === true;
+    if (!first || !channelId || (read.current?.orgId === orgId && read.current.channelId === channelId)) return;
+    const request = { orgId, channelId };
+    read.current = request;
+    markRead(channelId, {
+      onError: () => {
+        if (read.current === request) read.current = null;
+      },
+    });
+  }, [first, channelId, markRead, orgId]);
+  return visit.agentId === agentId && visit.orgId === orgId && visit.wave === true;
 }
 
 /**

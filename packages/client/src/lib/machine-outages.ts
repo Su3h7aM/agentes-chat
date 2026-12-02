@@ -149,9 +149,9 @@ export interface TargetOption {
 /** The brains the chosen agents need. */
 export function brainsNeeded(o: Pick<OutageLike, "agents">, agentIds: Iterable<string>): ComputerBrain[] {
   const ids = new Set(agentIds);
-  const out: ComputerBrain[] = [];
-  for (const a of o.agents) if (ids.has(a.agentId) && !out.includes(a.brain)) out.push(a.brain);
-  return out;
+  const out = new Set<ComputerBrain>();
+  for (const a of o.agents) if (ids.has(a.agentId)) out.add(a.brain);
+  return [...out];
 }
 
 /**
