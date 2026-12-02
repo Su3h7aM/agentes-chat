@@ -2,7 +2,7 @@ import { useAgentMergeRepos, useAgentRepos, useGitHubRepos, useSetAgentMergeRepo
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { mergeChoices } from "@agenteschat/client/lib/repos";
 import { matchesWords } from "@agenteschat/ui/search";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
@@ -75,7 +75,7 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
   const listing = useGitHubRepos(orgId);
   const [q, setQ] = useState("");
   // The repositories whose switch was flipped and whose save is on its way: each waits for its own.
-  const [flipping, setFlipping] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingRepos = useRef<Set<string> | null>(null);
   // The list as the last save sends it, while it is on its way (each save sends the whole list): a switch flips on
   // the tap, and a refused save goes back to what is saved.
   const list = (save.isPending ? save.variables : undefined) ?? merge.data ?? [];
@@ -83,18 +83,16 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
   const choices = mergeChoices(listing.data, reach.data ?? []);
   const shown = choices.filter((repo) => !q.trim() || matchesWords(repo, q));
   const toggle = (repo: string) => {
+    pendingRepos.current ??= new Set();
+    const flipping = pendingRepos.current;
     if (flipping.has(repo)) return;
-    setFlipping((now) => new Set(now).add(repo));
+    flipping.add(repo);
     void save
       .mutateAsync(enabledRepos.has(repo) ? list.filter((r) => r !== repo) : [...list, repo])
       .catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }))
-      .finally(() =>
-        setFlipping((now) => {
-          const left = new Set(now);
-          left.delete(repo);
-          return left;
-        }),
-      );
+      .finally(() => {
+        flipping.delete(repo);
+      });
   };
   const failed = (merge.isError && !merge.data) || (reach.isError && !reach.data);
   const loading = !merge.data || !reach.data || listing.isPending;

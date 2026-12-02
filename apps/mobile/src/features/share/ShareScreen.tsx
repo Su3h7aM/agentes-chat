@@ -323,8 +323,12 @@ function Preview({ shared }: { shared: Shared }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const files = shared.files.slice(0, SHARE_MAX_FILES);
-  const pictures = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-  const others = files.filter((f) => !pictures.includes(f));
+  const pictures: typeof files = [];
+  const others: typeof files = [];
+  for (const file of files) {
+    const group = file.type.startsWith("image/") || file.type.startsWith("video/") ? pictures : others;
+    group.push(file);
+  }
   const shown = pictures.slice(0, THUMBS);
   const extra = pictures.length - shown.length;
   return (

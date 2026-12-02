@@ -97,12 +97,12 @@ export function waitingStack(items: WaitingItem[]) {
   const first = items[0] ?? null;
   const count = waitingCount(items);
   const rest = first ? Math.max(0, count - first.weight) : 0;
-  const faces: string[] = [];
-  for (const i of items.slice(1)) {
-    if (i.agentId && !faces.includes(i.agentId)) faces.push(i.agentId);
-    if (faces.length === MORE_FACES) break;
+  const faces = new Set<string>();
+  for (let i = 1; i < items.length && faces.size < MORE_FACES; i++) {
+    const agentId = items[i]?.agentId;
+    if (agentId) faces.add(agentId);
   }
-  return { first, count, rest, stacked: rest > 0, faces };
+  return { first, count, rest, stacked: rest > 0, faces: [...faces] };
 }
 
 /** The i18n keys of an item's verb ("precisa do seu ok") and its chip ("Aprovar", "Pergunta", "Missão"). */
