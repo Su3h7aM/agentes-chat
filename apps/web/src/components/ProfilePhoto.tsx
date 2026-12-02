@@ -122,9 +122,9 @@ export function ImageCropDialog({ open, ...props }: ImageCropProps) {
   return open ? <OpenImageCropDialog {...props} /> : null;
 }
 
-function photoPreview(file: File) {
+function showObjectPreview(file: File, show: (url: string, release: () => void) => void) {
   const url = URL.createObjectURL(file);
-  return { url, release: () => URL.revokeObjectURL(url) };
+  show(url, () => URL.revokeObjectURL(url));
 }
 
 function OpenImageCropDialog({
@@ -168,9 +168,10 @@ function OpenImageCropDialog({
       setUrl(nextUrl);
     };
     if (typeof URL.createObjectURL === "function") {
-      const preview = photoPreview(f);
-      releasePreview.current = preview.release;
-      show(preview.url);
+      showObjectPreview(f, (url, release) => {
+        releasePreview.current = release;
+        show(url);
+      });
       return;
     }
     let cancelled = false;
