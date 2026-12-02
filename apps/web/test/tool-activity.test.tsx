@@ -6,7 +6,7 @@ setupDom();
 import type { LiveWork, Message } from "@agenteschat/client";
 import { CodeConversation } from "@agenteschat/client/lib/work-context";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { LiveTools, SavedTools } from "@/components/ToolCalls";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
@@ -89,7 +89,9 @@ async function openChannel(showActivity: boolean | undefined) {
 let finish: () => void = () => {};
 function Live({ work }: { work: LiveWork[] }) {
   const [done, setDone] = useState(false);
-  finish = () => setDone(true);
+  useLayoutEffect(() => {
+    finish = () => setDone(true);
+  }, []);
   return <LiveTools work={work} agentName="Ada" done={done} />;
 }
 

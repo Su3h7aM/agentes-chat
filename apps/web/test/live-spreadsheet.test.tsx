@@ -17,7 +17,7 @@ import {
 } from "@agenteschat/live/spreadsheet";
 import { isApple } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type * as Y from "yjs";
 import type { LiveEditorSearch, LiveSelection } from "@/components/live/editor";
 import { Spreadsheet, WorkbookView } from "@/components/live/spreadsheet";
@@ -93,8 +93,10 @@ function Harness({
   const view = useLiveRoomWeb(ORG_ID, artifact.id);
   const peers = useLivePeers(view.room);
   const [search, setSearch] = useState<LiveEditorSearch>({});
+  useLayoutEffect(() => {
+    if (view.room && view.loaded) onRoom(view.room);
+  }, [view.room, view.loaded, onRoom]);
   if (!view.room || !view.loaded) return <p>carregando</p>;
-  onRoom(view.room);
   return (
     <Spreadsheet
       room={view.room}

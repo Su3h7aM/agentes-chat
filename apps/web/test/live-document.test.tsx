@@ -16,7 +16,7 @@ import {
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import * as Y from "yjs";
 import { DocumentEditor, docSchema, docViewOf, tableAt } from "@/components/live/document";
 import { DocCover } from "@/components/live/document/DocCover";
@@ -54,12 +54,12 @@ interface Seen {
 
 function Harness({
   artifact,
-  seen,
+  onSeen,
   readOnly = false,
   ask = false,
 }: {
   artifact: Artifact;
-  seen: Seen;
+  onSeen: (patch: Partial<Seen>) => void;
   readOnly?: boolean;
   ask?: boolean;
 }) {
@@ -67,8 +67,9 @@ function Harness({
   const dir = useDirectory(org.id);
   const live = useLiveRoomWeb(org.id, artifact.id, { kind: "document" });
   const [reveal, setReveal] = useState<LiveReveal | null>(null);
-  seen.room = live.room;
-  seen.reveal = setReveal;
+  useLayoutEffect(() => {
+    onSeen({ room: live.room, reveal: setReveal });
+  }, [live.room, onSeen]);
   if (!live.room || !live.loaded) return <p>…</p>;
   return (
     <FileAgentContext.Provider value={ask ? (dir.agentById.get(ATLAS_ID) ?? null) : null}>
@@ -84,17 +85,17 @@ function Harness({
           following={null}
           onStopFollowing={() => {}}
           onSelection={(selection) => {
-            seen.selection = selection;
+            onSeen({ selection });
           }}
           onAsk={
             ask
               ? () => {
-                  seen.asked++;
+                  onSeen({ asked: 1 });
                 }
               : undefined
           }
           onQuote={(text) => {
-            seen.quoted.push(text);
+            onSeen({ quoted: [text] });
           }}
           reveal={reveal}
         />
@@ -123,7 +124,14 @@ async function setup(options: { blocks?: DocBlock[]; readOnly?: boolean; ask?: b
     init: (doc) => void writeDocument(doc, blocks, SYSTEM),
   });
   const seen: Seen = { room: null, selection: null, asked: 0, quoted: [], reveal: () => {} };
-  await renderPage(<Harness artifact={file} seen={seen} readOnly={options.readOnly} ask={options.ask} />, {
+  const onSeen = (patch: Partial<Seen>) => {
+    if ("room" in patch) seen.room = patch.room ?? null;
+    if ("selection" in patch) seen.selection = patch.selection ?? null;
+    if ("quoted" in patch && patch.quoted) seen.quoted.push(...patch.quoted);
+    if ("reveal" in patch && patch.reveal) seen.reveal = patch.reveal;
+    if ("asked" in patch && patch.asked) seen.asked += patch.asked;
+  };
+  await renderPage(<Harness artifact={file} onSeen={onSeen} readOnly={options.readOnly} ask={options.ask} />, {
     api,
     org: true,
   });

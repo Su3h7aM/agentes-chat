@@ -9,7 +9,7 @@ import type { PeerState } from "@agenteschat/live/awareness";
 import { addSlide, deckTheme, deleteSlides, readSlide, slideIdsOf } from "@agenteschat/live/slides";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { TextSelection } from "prosemirror-state";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type * as Y from "yjs";
 import type { LiveEditorSearch, LiveSelection } from "@/components/live/editor";
 import { richViewOf } from "@/components/live/rich";
@@ -42,20 +42,21 @@ interface Seen {
 
 function Harness({
   artifact,
-  seen,
+  onSeen,
   readOnly = false,
   initial = {},
 }: {
   artifact: Artifact;
-  seen: Seen;
+  onSeen: (patch: Partial<Seen>) => void;
   readOnly?: boolean;
   initial?: LiveEditorSearch;
 }) {
   const { org } = useOrg();
   const live = useLiveRoomWeb(org.id, artifact.id, { kind: "slides" });
   const [search, setSearch] = useState<LiveEditorSearch>(initial);
-  seen.room = live.room;
-  seen.search = search;
+  useLayoutEffect(() => {
+    onSeen({ room: live.room, search });
+  }, [live.room, search, onSeen]);
   if (!live.room || !live.loaded) return <p>…</p>;
   return (
     <div className="lf-page">
@@ -69,10 +70,10 @@ function Harness({
         onSearch={(patch) => setSearch((s) => ({ ...s, ...patch }))}
         following={null}
         onStopFollowing={() => {
-          seen.stopped++;
+          onSeen({ stopped: 1 });
         }}
         onSelection={(selection) => {
-          seen.selection = selection;
+          onSeen({ selection });
         }}
       />
     </div>
@@ -94,7 +95,13 @@ async function setup(options: { readOnly?: boolean; initial?: LiveEditorSearch }
   if (!live) throw new Error("no live fake");
   const file = await live.addFile(ORG_ID, { kind: "slides", title: "Pitch", init: threeSlides });
   const seen: Seen = { room: null, search: {}, selection: null, stopped: 0 };
-  await renderPage(<Harness artifact={file} seen={seen} readOnly={options.readOnly} initial={options.initial} />, {
+  const onSeen = (patch: Partial<Seen>) => {
+    if ("room" in patch) seen.room = patch.room ?? null;
+    if ("search" in patch && patch.search) seen.search = patch.search;
+    if ("selection" in patch) seen.selection = patch.selection ?? null;
+    if ("stopped" in patch && patch.stopped) seen.stopped += patch.stopped;
+  };
+  await renderPage(<Harness artifact={file} onSeen={onSeen} readOnly={options.readOnly} initial={options.initial} />, {
     api,
     org: true,
   });
