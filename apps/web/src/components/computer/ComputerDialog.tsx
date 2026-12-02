@@ -201,8 +201,10 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
   const [sub, setSub] = useState<HTMLElement | null>(null);
   const [acts, setActs] = useState<HTMLElement | null>(null);
   const [full, setFull] = useState(false);
-  const [dismissAsk, setDismissAsk] = useState<(() => void) | null>(null);
-  const setAsk = useCallback((dismiss: (() => void) | null) => setDismissAsk(() => dismiss), []);
+  const dismissAsk = useRef<(() => void) | null>(null);
+  const setAsk = useCallback((dismiss: (() => void) | null) => {
+    dismissAsk.current = dismiss;
+  }, []);
   const picture = useRef<KeptPicture | null>(null);
   useFullScreen(full, setFull);
   // Its shared place says so wherever the dialog names whose computer it is.
@@ -268,9 +270,9 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         else if (full) {
           e.preventDefault();
           setFull(false);
-        } else if (dismissAsk) {
+        } else if (dismissAsk.current) {
           e.preventDefault();
-          dismissAsk();
+          dismissAsk.current();
         } else if (mine) e.preventDefault();
       }}
     >

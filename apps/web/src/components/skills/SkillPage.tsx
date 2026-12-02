@@ -129,7 +129,7 @@ export function SkillPage({ id }: { id: string }) {
   const [mode, setMode] = useState<"read" | "edit">("read");
   const [draft, setDraft] = useState<SkillText | null>(null);
   // The skill's text the draft was begun on (kept through every refused save), and what changed past it since.
-  const [base, setBase] = useState<SkillText | null>(null);
+  const base = useRef<SkillText | null>(null);
   const [meanwhile, setMeanwhile] = useState<{ before: SkillText; after: SkillText } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<(SkillProposal & { words: string }) | null>(null);
@@ -231,7 +231,7 @@ export function SkillPage({ id }: { id: string }) {
   };
   const edit = (from?: SkillText) => {
     if (from || !draft) {
-      setBase(skillTextOn(s));
+      base.current = skillTextOn(s);
       setMeanwhile(null);
     }
     setDraft(from ?? draft ?? skillTextOn(s));
@@ -239,7 +239,7 @@ export function SkillPage({ id }: { id: string }) {
   };
   const stopEditing = () => {
     setDraft(null);
-    setBase(null);
+    base.current = null;
     setMeanwhile(null);
     setSaveError(null);
     setMode("read");
@@ -264,7 +264,7 @@ export function SkillPage({ id }: { id: string }) {
         setSaveError(errorText(t, e as Error));
         const fresh = await moved(e);
         if (!fresh) return;
-        if (base) setMeanwhile({ before: base, after: fresh });
+        if (base.current) setMeanwhile({ before: base.current, after: fresh });
         setDraft((d) => d && { ...d, version: fresh.version });
       },
     });
