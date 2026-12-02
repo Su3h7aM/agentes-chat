@@ -148,7 +148,8 @@ describe("connectors gallery", () => {
 
   test("the gallery: what is connected a grouped list, the catalog in shelves of rows that open the service", () => {
     const gallery = readFileSync(join(import.meta.dir, "../../src/features/connectors/ConnectorsScreen.tsx"), "utf8");
-    expect(gallery).toMatch(/<GroupedHeader>\{`\$\{t\("mobile\.connectors\.connected"\)\} · \$\{connectedCount\}`\}/);
+    expect(gallery).toContain('const connectedHeading = `${t("mobile.connectors.connected")} · ${connectedCount}`;');
+    expect(gallery).toContain("<GroupedHeader>{connectedHeading}</GroupedHeader>");
     expect(gallery).toContain("const shelves = useMemo(() => catalogShelves(offered), [offered]);");
     // The suggested services are featured cards above what is connected: those that open here, six at most, each
     // opening its page (no button of their own).

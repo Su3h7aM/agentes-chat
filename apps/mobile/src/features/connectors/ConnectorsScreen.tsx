@@ -271,6 +271,8 @@ function Gallery() {
   // The team's installed plugins are a group of their own, as the web's Settings › Connectors has them.
   const installed = !personal && manages ? (installs.data ?? []) : [];
   const connectedCount = items.length + rowMail.length;
+  const mailHeading = `${t("connectors.personal.mailTitle")} · ${mailboxes.length}`;
+  const connectedHeading = `${t("mobile.connectors.connected")} · ${connectedCount}`;
   const words = useStoreWords();
   const { name } = words;
   const searching = q.trim().length > 0;
@@ -352,12 +354,19 @@ function Gallery() {
   // Back from a sign-in that finished on the link route (`?connected=<id>`): the confirmation, as the web shows
   // for the connection that just came in (admins; anyone else had the toast).
   const returned = useRef<string | null>(null);
+  const returnedItem =
+    !frozen && connected && connections.data && servers.data && catalog.data
+      ? everything.find((i) => i.id === connected && connectionActs(i, me, manages).change)
+      : undefined;
+  const [personalReturn, setPersonalReturn] = useState<string | null>(null);
+  if (returnedItem?.ownerUserId && returnedItem.id !== personalReturn) {
+    setPersonalReturn(returnedItem.id);
+    setPicked("personal");
+  }
   useEffect(() => {
-    if (!connected || returned.current === connected || !connections.data || !servers.data || !catalog.data) return;
-    returned.current = connected;
-    const item = everything.find((i) => i.id === connected);
-    if (!item || frozen || !connectionActs(item, me, manages).change) return;
-    if (item.ownerUserId) setPicked("personal");
+    const item = returnedItem;
+    if (!item || returned.current === item.id) return;
+    returned.current = item.id;
     sheet.open(
       item.def ? (
         <ConnectSheet def={item.def} item={item} start="done" personal={Boolean(item.ownerUserId)} />
@@ -365,7 +374,7 @@ function Gallery() {
         <ServerSheet item={item} start="done" />
       ),
     );
-  }, [connected, connections.data, servers.data, catalog.data, everything, me, manages, frozen, sheet]);
+  }, [returnedItem, sheet]);
   const shelfTitle = (shelf: Shelf<StoreDef>) => t(`connectors.category.${shelf.key}`);
   // As a section sheet's first screen (the iPhone's toolbar) the sheet's close leads the bar (`SheetClose`).
   const bar: HeaderAction[] = mayAdd
@@ -457,7 +466,7 @@ function Gallery() {
               under them as the group's footer, in the header's column. */}
           {personal && mailboxes.length > 0 ? (
             <View style={styles.group}>
-              <GroupedHeader>{`${t("connectors.personal.mailTitle")} · ${mailboxes.length}`}</GroupedHeader>
+              <GroupedHeader>{mailHeading}</GroupedHeader>
               <GroupedList>{mailboxes.map(mailRow)}</GroupedList>
               <GroupedFooter>{t("connectors.personal.mailNote")}</GroupedFooter>
             </View>
@@ -470,7 +479,7 @@ function Gallery() {
           ) : null}
           {connectedCount > 0 ? (
             <View style={styles.group}>
-              <GroupedHeader>{`${t("mobile.connectors.connected")} · ${connectedCount}`}</GroupedHeader>
+              <GroupedHeader>{connectedHeading}</GroupedHeader>
               <GroupedList>
                 {/* Mailboxes first, as on the web, by their name ("Suporte"). */}
                 {rowMail.map(mailRow)}
@@ -676,9 +685,10 @@ function OthersPersonal({
     holders(ids)
       .map((a) => a.name)
       .join(", ");
+  const heading = `${t("connectors.personal.others")} · ${items.length + mailboxes.length}`;
   return (
     <>
-      <GroupedHeader>{`${t("connectors.personal.others")} · ${items.length + mailboxes.length}`}</GroupedHeader>
+      <GroupedHeader>{heading}</GroupedHeader>
       <View style={styles.others}>
         <GroupedList>
           {mailboxes.map((m) => {

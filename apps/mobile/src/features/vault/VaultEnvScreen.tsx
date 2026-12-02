@@ -119,7 +119,8 @@ function EnvReview({ draft }: { draft: EnvDraft }) {
   const vault = useVault(orgId);
   const save = useImportVaultKeys(orgId);
   const canTeam = vault.data?.canManageTeam ?? false;
-  const [chosen, setChosen] = useState<VaultScope>(draft.scope);
+  const [selection, setChosen] = useState<VaultScope | null>(null);
+  const chosen = selection ?? draft.scope;
   const scope: VaultScope = chosen === "team" && canTeam ? "team" : "personal";
   const [touched, setTouched] = useState<VaultAccess | null>(null);
   const access = touched ?? defaultAccess(scope);

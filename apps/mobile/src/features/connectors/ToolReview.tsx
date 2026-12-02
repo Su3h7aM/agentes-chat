@@ -146,11 +146,12 @@ function ServerReview({
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { save, refresh } = useCustomServerAction(orgId);
-  const [server, setServer] = useState(first);
+  const [refreshed, setServer] = useState<CustomServer | null>(null);
+  const server = refreshed ?? first;
   const [state, setState] = useState<ReviewState>(emptyReview);
   // Saved with Continuar, beside the tools' levels. An older server leaves it out: on.
   // Kept from when the screen opened: a refetched list must not move it under the draft.
-  const [startedOn] = useState(first.useInstructions ?? true);
+  const [startedOn] = useState(() => first.useInstructions ?? true);
   const [useInstructions, setUseInstructions] = useState(startedOn);
   const [failed, setFailed] = useState<string | null>(null);
   const tools = useMemo(() => reviewToolsOf(t, server), [t, server]);
@@ -462,9 +463,10 @@ function ToolList({
       {LEVEL_ORDER.map((level) => {
         const these = rest.filter((h) => levelOf(h.tool) === level);
         if (these.length === 0) return null;
+        const heading = `${t(`toolReview.choice.${level}`)} · ${these.length}`;
         return (
           <View key={level}>
-            <GroupedHeader>{`${t(`toolReview.choice.${level}`)} · ${these.length}`}</GroupedHeader>
+            <GroupedHeader>{heading}</GroupedHeader>
             <GroupedList>{these.map((h) => row(h))}</GroupedList>
           </View>
         );

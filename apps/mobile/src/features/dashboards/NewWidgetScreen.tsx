@@ -117,7 +117,8 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const [schedule, setSchedule] = useState<WidgetSchedule>("hour");
   const [alert, setAlert] = useState(false);
   const [condition, setCondition] = useState("");
-  const [dest, setDest] = useState(dashboardId);
+  const [chosenDestination, setDest] = useState<string | null>(null);
+  const dest = chosenDestination ?? dashboardId;
   // The test: the draft it made (as it came back, until its live view loads), and what it was asked with.
   const [tested, setTested] = useState<{ widget: Widget; key: string } | null>(null);
   // The person's title; null keeps the agent's (it names the draft when the test is done).
