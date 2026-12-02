@@ -13,6 +13,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -374,7 +375,8 @@ export function useListPlacement({
     if (!state) return;
     // A list opening at "Novas" updates this once it lands. Before that the button never flashes on open.
     setAtEnd(true);
-    return state.listen("isFollowingEnd", setAtEnd);
+    const off = state.listen("isFollowingEnd", setAtEnd);
+    return () => off();
   }, [showList, listRef, setAtEnd]);
 
   // On a cached page, have the list measure the screen at "Novas" directly. Mounting the end first and
@@ -622,7 +624,8 @@ export function useListPlacement({
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    return state.listen("totalSize", checkReading);
+    const off = state.listen("totalSize", checkReading);
+    return () => off();
   }, [showList, checkReading, listRef]);
   // A reply is judged against the room it landed in. One that fit with the keyboard down is never judged again over
   // the keyboard: a row changing size while the person types pulled the conversation up to that old reply's first line.
@@ -637,7 +640,8 @@ export function useListPlacement({
     if (!showList) return;
     const state = listRef.current?.getState();
     if (!state) return;
-    return state.listen("totalSize", watchList);
+    const off = state.listen("totalSize", watchList);
+    return () => off();
   }, [showList, watchList, listRef]);
 
   return {
@@ -1277,11 +1281,12 @@ const UnseenLine = memo(function UnseenLine() {
   );
 });
 
+let versionsGiven = 0;
+
 /** A number that moves each time `value` is another one (by identity): what a list compares to redraw its rows. */
 function useVersionOf(value: unknown): number {
-  const seen = useRef({ value, version: 0 });
-  if (seen.current.value !== value) seen.current = { value, version: seen.current.version + 1 };
-  return seen.current.version;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another `value` is the version's whole reason
+  return useMemo(() => ++versionsGiven, [value]);
 }
 
 /** The floating date (`DatePill`) with the day at the top of the list, which it reads itself. */

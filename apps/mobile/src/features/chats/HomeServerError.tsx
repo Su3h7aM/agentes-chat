@@ -1,6 +1,6 @@
 import { checkServer, isTailnet, type ServerCheck, serverHost } from "@agenteschat/client/lib/server";
 import { useNetworkState } from "expo-network";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { AgentAvatar } from "@/agent/AgentAvatar";
@@ -26,7 +26,9 @@ function useServerTrouble(retry: () => Promise<unknown>) {
   const [nextRetryAt, setNextRetryAt] = useState(() => Date.now() + RETRY_EVERY_MS);
 
   const latest = useRef(retry);
-  latest.current = retry;
+  useLayoutEffect(() => {
+    latest.current = retry;
+  }, [retry]);
 
   useEffect(() => {
     let alive = true;

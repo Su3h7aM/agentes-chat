@@ -138,18 +138,27 @@ function GifTab({ onSend }: { onSend: (media: MessageMedia) => void }) {
   const gifs = useMemo(() => gifsOfPages(search.data?.pages), [search.data]);
   const [room, setRoom] = useState({ width: 0, height: 0 });
   const [top, setTop] = useState(0);
+  const topNow = useRef(0);
   const { places, height } = useMemo(() => masonryPlaces(gifs, room.width), [gifs, room.width]);
   const list = useRef<ScrollViewInstance>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new search starts at the top
   useEffect(() => {
     list.current?.scrollTo({ y: 0, animated: false });
+    topNow.current = 0;
     setTop(0);
   }, [q, category]);
 
   const onLayout = (e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout);
+  // Redrawn only when the scroll crosses a step, never on every event.
+  const moveTop = (step: number) => {
+    if (step === topNow.current) return;
+    topNow.current = step;
+    setTop(step);
+  };
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
-    setTop(Math.round(contentOffset.y / SCROLL_STEP) * SCROLL_STEP);
+    const step = Math.round(contentOffset.y / SCROLL_STEP) * SCROLL_STEP;
+    moveTop(step);
     const more = search.hasNextPage && !search.isFetchingNextPage;
     if (more && nearEnd(contentOffset.y, layoutMeasurement.height, contentSize.height)) void search.fetchNextPage();
   };
