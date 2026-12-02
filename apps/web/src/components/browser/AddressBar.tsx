@@ -63,18 +63,21 @@ export function AddressBar({
     if (busy || readOnly) return;
     setBusy(true);
     setError(null);
+    let opened = false;
     try {
       await onOpen(to);
+      opened = true;
       setDraft(null);
-      // Unlocked first: `Locked` hands the focus back, and a page that opened takes it away from the bar.
-      flushSync(() => setBusy(false));
-      input.current?.blur();
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
       setError(t(openRefusalKey(code, cloud), { ...grammar, computer }));
       setGetChrome(refusalGetsChrome(code));
-      setBusy(false);
+    } finally {
+      // Unlock before blurring: `Locked` can restore focus to the input.
+      if (opened) flushSync(() => setBusy(false));
+      else setBusy(false);
     }
+    if (opened) input.current?.blur();
   };
   return (
     <form
@@ -127,7 +130,7 @@ export function AddressBar({
               if (!busy) setDraft(null);
             }}
             onKeyDown={(e) => {
-              if (e.key !== "Escape" || draft === null) return;
+              if (e.nativeEvent.isComposing || e.key !== "Escape" || draft === null) return;
               e.preventDefault();
               e.stopPropagation();
               setDraft(null);

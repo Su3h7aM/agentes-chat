@@ -15,14 +15,20 @@ const loading = import("@agenteschat/adapters/site-domain").then((m) => {
  * loads, the empty tile; with none, the site's first letter, or `fallback` (a globe where one stood), asking again a
  * little later in case the server was still fetching it. One 18px tile whatever it shows, so the line never shifts.
  */
-export function SiteIcon({ host, fallback }: { host: string; fallback?: ReactNode }) {
+export function SiteIcon({ host, fallback, letterOnly = false }: { host: string; fallback?: ReactNode; letterOnly?: boolean }) {
   const [psl, setPsl] = useState(rule);
   useEffect(() => {
     if (!psl) void loading.then(setPsl);
   }, [psl]);
   const domain = psl?.siteDomain(host.replace(/:\d+$/, "")) ?? null;
-  const { waiting, missed } = useSiteIconRetry(domain);
-  if (psl && (!domain || waiting)) {
+  if (letterOnly) {
+    return (
+      <span className="brw-site-icon brw-site-icon--letter" aria-hidden="true">
+        {siteName(host).charAt(0)}
+      </span>
+    );
+  }
+  if (psl && (!domain || failed.has(domain))) {
     return fallback ? (
       fallback
     ) : (

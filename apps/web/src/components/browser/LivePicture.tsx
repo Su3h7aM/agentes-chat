@@ -1,11 +1,5 @@
 import { type BrowserFrame, browserFrameDataUrl } from "@agenteschat/client";
-import { memo, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-
-/** A frame's picture as an image address: its bytes as a new `blob:` URL (freed by whoever made it), else `data:`. */
-function pictureUrl(frame: BrowserFrame): string | null {
-  if (frame.jpeg) return URL.createObjectURL(new Blob([frame.jpeg], { type: "image/jpeg" }));
-  return browserFrameDataUrl(frame);
-}
+import { memo, type RefObject, useLayoutEffect, useRef } from "react";
 
 /**
  * The live page's picture (ADR 0040 §7.1), a component of its own so that a new frame redraws only this image. Its
@@ -30,14 +24,6 @@ export const LivePicture = memo(function LivePicture({
   useLayoutEffect(() => {
     const img = imgRef.current;
     if (!img) return;
-    const src = pictureUrl(frame);
-    if (!src) return;
-    if (src.startsWith("blob:")) made.current.push(src);
-    img.src = src;
-  }, [frame, imgRef]);
-  useEffect(() => {
-    const img = imgRef.current;
-    if (!img) return;
     const settled = () => {
       const shown = img.getAttribute("src");
       for (const url of made.current) if (url !== shown) URL.revokeObjectURL(url);
@@ -52,5 +38,20 @@ export const LivePicture = memo(function LivePicture({
       made.current = [];
     };
   }, [imgRef]);
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    const src = frame.jpeg
+      ? URL.createObjectURL(new Blob([frame.jpeg], { type: "image/jpeg" }))
+      : browserFrameDataUrl(frame);
+    if (!src) return;
+    img.src = src;
+    if (frame.jpeg) made.current.push(src);
+    // Frames skipped by the decoder never fire load or error. Keep the oldest displayed URL and the newest request.
+    while (made.current.length > 2) {
+      const [skipped] = made.current.splice(1, 1);
+      if (skipped) URL.revokeObjectURL(skipped);
+    }
+  }, [frame, imgRef]);
   return <img ref={imgRef} alt={alt} draggable={false} />;
 });
