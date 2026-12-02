@@ -1,25 +1,22 @@
-import { type RefCallback, useCallback, useEffect, useRef, useState } from "react";
+import { type RefCallback, useCallback, useRef, useState } from "react";
 
 /** An element's size in page pixels, kept up to date (0×0 until measured, and where nothing is laid out). */
 export function useBoxSize<T extends HTMLElement>(): [RefCallback<T>, { w: number; h: number }] {
-  const [el, setEl] = useState<T | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const last = useRef(size);
-  useEffect(() => {
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: T | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
     if (!el) return;
     const measure = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
-      if (w === last.current.w && h === last.current.h) return;
-      last.current = { w, h };
-      setSize({ w, h });
+      setSize((last) => (last.w === w && last.h === h ? last : { w, h }));
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [el]);
-  const ref = useCallback((node: T | null) => setEl(node), []);
+    observer.current = new ResizeObserver(measure);
+    observer.current.observe(el);
+  }, []);
   return [ref, size];
 }

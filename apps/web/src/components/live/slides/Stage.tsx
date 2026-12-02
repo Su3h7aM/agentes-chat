@@ -162,6 +162,13 @@ export function Stage(props: StageProps) {
   const { room, deck, slide, theme, readOnly, selected, editing, peers, looks } = props;
   const [measure, size] = useBoxSize<HTMLDivElement>();
   const wrap = useRef<HTMLDivElement | null>(null);
+  const placeStage = useCallback(
+    (el: HTMLDivElement | null) => {
+      wrap.current = el;
+      measure(el);
+    },
+    [measure],
+  );
   const roomW = size.w || 960;
   const roomH = size.h || 540;
   const margin = roomW < 600 ? MARGIN_NARROW : MARGIN;
@@ -579,10 +586,7 @@ export function Stage(props: StageProps) {
 
   return (
     <div
-      ref={(el) => {
-        wrap.current = el;
-        measure(el);
-      }}
+      ref={placeStage}
       className="sl-stage"
       data-active={active ? "true" : undefined}
       role="application"

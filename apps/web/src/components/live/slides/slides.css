@@ -702,13 +702,22 @@ html:not([data-pointer]) .sl-notes__head:focus-visible {
   position: fixed;
   inset: var(--window-top) 0 0;
   z-index: var(--z-dialog);
-  display: flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  width: auto;
+  height: auto;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   outline: none;
   background: #000;
   color: var(--on-dark);
+}
+.sl-present[open] {
+  display: flex;
 }
 .sl-present[data-bar="false"] {
   cursor: none;
@@ -719,6 +728,10 @@ html:not([data-pointer]) .sl-notes__head:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.sl-present__stage:focus,
+.sl-present__presenter:focus {
+  outline: none;
 }
 .sl-present__bar {
   position: absolute;
@@ -867,12 +880,11 @@ html:not([data-pointer]) .sl-pick:focus-visible {
   display: grid;
   grid-template-columns: repeat(8, 20px);
   gap: var(--space-1);
+  margin: 0;
   padding: var(--space-1);
+  border: 0;
   border-radius: var(--radius-sm);
   outline: none;
-}
-html:not([data-pointer]) .sl-tablepick__grid:focus-visible {
-  box-shadow: var(--focus-ring);
 }
 .sl-tablepick__cell {
   width: 20px;
