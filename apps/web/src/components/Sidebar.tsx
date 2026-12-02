@@ -243,6 +243,15 @@ export function Sidebar() {
   const { org, me } = useOrg();
   const orgId = org.id;
   const personal = isPersonal(org);
+  // A team's column layout, on <html> for desktop.css (a `:root:has()` would recheck the whole document on every DOM change).
+  useEffect(() => {
+    if (personal) return;
+    const root = document.documentElement;
+    root.dataset.sidebarLayout = "column";
+    return () => {
+      delete root.dataset.sidebarLayout;
+    };
+  }, [personal]);
   // How people and agents are listed (the chat settings): the faces' size follows it (`data-list`).
   const listStyle: ChatListStyle = listStyleOf(org.chatPrefs);
   const dir = useDirectory(orgId);

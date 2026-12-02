@@ -597,6 +597,7 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  -webkit-user-select: none;
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -652,6 +653,7 @@ html:not([data-pointer]) .brw-ac__tt:focus-visible {
    drag past its edge selects nothing around it. */
 .brw-ac__page.is-control {
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .brw-ac__page.is-control img {

@@ -414,6 +414,7 @@ a.dv-row__detail {
   font-size: var(--text-xs);
   color: var(--ink-muted);
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .dv-mac-ask > b {
@@ -1194,6 +1195,7 @@ html:not([data-pointer]) .dv-screen:focus-visible {
   opacity: 0;
   transition: opacity var(--dur-base) ease;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .dv-screen__canvas[data-shown] {

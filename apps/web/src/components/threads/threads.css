@@ -714,6 +714,7 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
   color: var(--ink2);
   cursor: ns-resize;
   touch-action: none;
+  -webkit-user-select: none;
   user-select: none;
   transition:
     transform 0.2s var(--spring),

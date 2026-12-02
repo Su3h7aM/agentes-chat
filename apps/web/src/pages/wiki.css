@@ -1457,6 +1457,7 @@ html:not([data-pointer]) .wiki-outline__item:focus-visible {
   background: var(--sunken);
   color: var(--muted);
   font-size: 0.9em;
+  -webkit-user-select: all;
   user-select: all;
 }
 p.wiki-rich__raw {

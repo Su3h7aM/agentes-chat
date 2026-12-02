@@ -219,6 +219,7 @@
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 .lf-doc__body p[data-list="bullet"]::before {
@@ -311,6 +312,7 @@
   padding-inline-start: inherit;
   color: var(--faint);
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -357,6 +359,7 @@
   font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
+  -webkit-user-select: none;
   user-select: none;
 }
 /* An agent's: its face and name on the tag of its pointer elsewhere, over the caret. */
@@ -370,6 +373,7 @@
   border-radius: 9px 9px 9px 3px;
   font-family: var(--font-sans);
   font-style: normal;
+  -webkit-user-select: none;
   user-select: none;
 }
 .lf-doc-peer-sel {

@@ -55,6 +55,7 @@ import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from 
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { showReturnNotices } from "./lib/return-notices";
+import { markScrollbarGutter } from "./lib/scrollbar-gutter";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
@@ -130,6 +131,8 @@ if (platform) {
   if (renderer) document.documentElement.dataset.desktopRenderer = renderer;
   if (renderer === "cpu") holdSkies();
 }
+// A WebKit that says it supports `scrollbar-gutter` and keeps no room (WebKitGTK 2.54): layout.css keeps it by hand.
+markScrollbarGutter();
 // Nobody looking (hidden, in the background with the pointer elsewhere, or no input for a while): skies, agents and
 // the stylesheets' loops stand still (`data-sight`, ADR 0228).
 watchSight();
