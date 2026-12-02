@@ -506,16 +506,24 @@ export function Composer({
   const glass = useFieldGlass();
   const emptyCap = Platform.OS === "ios" ? { maxHeight: oneLineIos(fontScale) } : null;
   const toast = useToast();
-  const [text, setText] = useState(() => (draftKey ? (DRAFTS.get(draftKey) ?? "") : ""));
+  const [text, setRenderedText] = useState(() => (draftKey ? (DRAFTS.get(draftKey) ?? "") : ""));
   const tooLong = tooLongToSend(text);
-  // Every change of the words is the draft too; an empty field leaves none behind.
-  useEffect(() => {
+  // Record edits when they happen so leaving the field in the same frame keeps the draft.
+  const setText = (next: string) => {
+    setRenderedText(next);
     if (!draftKey) return;
-    if (text.trim()) DRAFTS.set(draftKey, text);
+    if (next.trim()) DRAFTS.set(draftKey, next);
     else DRAFTS.delete(draftKey);
-  }, [draftKey, text]);
+  };
   // A draft put back on opening counts too, and so does the screen's own reading changing (agents loaded later).
   useEffect(() => onText?.(text), [text, onText]);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   // The words as the keys left them, and where the caret and the selection are: read by what the next key, a pick or
   // a format does, never drawn themselves. The field's own events keep them current, in whichever order they come.
   const textRef = useRef(text);
@@ -623,7 +631,7 @@ export function Composer({
       if (tooLong) return;
       clear();
       void take(value).then((sent) => {
-        if (!sent && value) put(joinDrafts(value, textRef.current));
+        if (!sent && value && mounted.current) put(joinDrafts(value, textRef.current));
       });
       return;
     }
