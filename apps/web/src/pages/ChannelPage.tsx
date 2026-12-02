@@ -267,6 +267,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -277,7 +278,6 @@ import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import {
   anchorShift,
-  anchorsScroll,
   isWebKitGTK,
   listMover,
   markDrawn,
@@ -1088,9 +1088,12 @@ function ChannelView({
     () => new Set((channelMessages.data ?? []).flatMap((m) => (m.threadId ? [] : [m.id]))),
     [channelMessages.data],
   );
-  const runVisible = useRef<(r: { threadId: string | null; provisional?: boolean }) => boolean>(() => true);
-  runVisible.current = thread ? (r) => r.threadId === thread.id : (r) => inMainTimeline(r, topLevelIds);
-  const scopedRuns = (s: StreamsState) => runsInChannel(s, channel.id).filter((r) => runVisible.current(r));
+  const threadIdHere = thread?.id;
+  const runVisible = useCallback<RunVisible>(
+    (r) => (threadIdHere ? r.threadId === threadIdHere : inMainTimeline(r, topLevelIds)),
+    [threadIdHere, topLevelIds],
+  );
+  const scopedRuns = (s: StreamsState) => runsInChannel(s, channel.id).filter((r) => runVisible(r));
   const live = useLiveStore();
   const join = useJoinChannel(org.id, channel.id);
   // A newcomer's first #general greets them (ADR 0090), in the place of the day's greeting.
@@ -1202,7 +1205,9 @@ function ChannelView({
     [agentPlace, profileAsk],
   );
   const profileNow = useRef(profile);
-  profileNow.current = profile;
+  useInsertionEffect(() => {
+    profileNow.current = profile;
+  });
   // Closed by the URL (Back, a thread taking its place): a close asked before would close it again on Forward.
   const profileShown = agentPlace?.agentId;
   useEffect(() => {
@@ -1560,7 +1565,9 @@ function ChannelView({
   const olderScope = `${org.id}:${channel.id}`;
   // Handlers and in-flight callbacks read the current scope during render, before an effect can run.
   const olderScopeRef = useRef(olderScope);
-  olderScopeRef.current = olderScope;
+  useInsertionEffect(() => {
+    olderScopeRef.current = olderScope;
+  });
   // The cleanup effect still resets once per scope change.
   const olderResetScope = useRef(olderScope);
   const cachedOlder: OlderWindow = {
@@ -1599,7 +1606,9 @@ function ChannelView({
   // pages come as the person scrolls down, until they reach it.
   const [gap, setGap] = useState(false);
   const gapRef = useRef(gap);
-  gapRef.current = gap;
+  useInsertionEffect(() => {
+    gapRef.current = gap;
+  });
   const [newerLoading, setNewerLoading] = useState(false);
   const webKitGTK = isWebKitGTK();
   const manualAnchor = webKitGTK || needsManualAnchor();
@@ -1713,7 +1722,8 @@ function ChannelView({
                     commitSlice(remaining, true);
                     return;
                   }
-                  const next = rest[index++];
+                  const next = rest[index];
+                  index += 1;
                   const isLast = index >= rest.length;
                   if (isLast) stop();
                   if (next) commitSlice(next, isLast);
@@ -2115,21 +2125,19 @@ function ChannelView({
   // A trim on its way: how to call it off.
   const trimPending = useRef<(() => void) | null>(null);
   const trimNow = useRef(() => {});
-  trimNow.current = () => {
-    const el = scroller.current;
-    // Off its end, the browser scrolled the list for the person before the page heard of it. Hidden, nobody scrolls,
-    // and a glide down waits for frames: a pinned list stays short of its end there.
-    if (thread || gap || olderState === "loading" || !stick.current || (el && !document.hidden && !nearBottom(el)))
-      return;
-    if (older.length > 0) {
-      cancelOlderChunks();
-      setOlderWindow({ pages: [], joined: null, status: "idle" });
-      qc.removeQueries({ queryKey: olderKey, exact: true });
-    }
-    qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
-      list && list.length > MESSAGES_KEPT ? list.slice(-MESSAGES_KEPT) : list,
-    );
-  };
+  useInsertionEffect(() => {
+    trimNow.current = () => {
+      if (thread || gap || olderState === "loading" || !stick.current) return;
+      if (older.length > 0) {
+        cancelOlderChunks();
+        setOlderWindow({ pages: [], joined: null, status: "idle" });
+        qc.removeQueries({ queryKey: olderKey, exact: true });
+      }
+      qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
+        list && list.length > MESSAGES_KEPT ? list.slice(-MESSAGES_KEPT) : list,
+      );
+    };
+  });
   const trimSoon = () => {
     if (trimPending.current) return;
     let frame = 0;
@@ -2168,7 +2176,9 @@ function ChannelView({
   const landed = useRef(new Set<string>());
   // When the first page arrived (rows before that, and right after, are the conversation opening).
   const readyAt = useRef(0);
-  if (serverRead && !readyAt.current) readyAt.current = Date.now();
+  useEffect(() => {
+    if (serverRead && !readyAt.current) readyAt.current = Date.now();
+  }, [serverRead]);
   const [holding, setHolding] = useState(false);
   const holdingRef = useRef(false);
   const setHold = (on: boolean) => {
@@ -2188,7 +2198,9 @@ function ChannelView({
   };
   const reducedMotion = usePrefersReducedMotion();
   const reducedMotionRef = useRef(reducedMotion);
-  reducedMotionRef.current = reducedMotion;
+  useInsertionEffect(() => {
+    reducedMotionRef.current = reducedMotion;
+  });
   // Scrolled up while things arrive: the first unseen row ("Novas" goes before it), an agent that
   // started meanwhile, and the divider (it fades ~3.5 s after the person gets there).
   const [unseenFrom, setUnseenFrom] = useState<string | null>(null);
@@ -2236,7 +2248,7 @@ function ChannelView({
       }, 4100),
     ];
   };
-  const openedAt = useRef(Date.now());
+  const [openedAt] = useState(() => Date.now());
   // A new message came while the person was scrolled up and idle: go to it once the divider is drawn.
   const catchUp = useRef(false);
   /** Scrolled up but not reading: no gesture on the list for a while, or the window elsewhere; never mid-selection. */
@@ -2247,7 +2259,7 @@ function ChannelView({
     if (typeof document.hasFocus === "function" && !document.hasFocus())
       return Date.now() - lastScrollGesture.current > IDLE_CATCH_UP_MS;
     // Right after opening, the same grace as a fresh scroll.
-    return Date.now() - Math.max(lastGesture.current, openedAt.current) > IDLE_CATCH_UP_MS;
+    return Date.now() - Math.max(lastGesture.current, openedAt) > IDLE_CATCH_UP_MS;
   };
   // The answer its landing was measured for: its row, its id, and whether its words are posted yet. A resize frame
   // asks again only when one of those changed; until then the decision stands and the frame is a plain end-write.
@@ -2301,7 +2313,9 @@ function ChannelView({
     clearUnseen();
   };
   const followRef = useRef(follow);
-  followRef.current = follow;
+  useInsertionEffect(() => {
+    followRef.current = follow;
+  });
   // Listening before the first paint: it draws the rows then on screen.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list only exists for members; re-attach when it appears
   useLayoutEffect(() => (scroller.current ? markDrawn(scroller.current) : undefined), [isMember]);
@@ -2609,7 +2623,7 @@ function ChannelView({
             if (after > 0) measuredRows.add(target);
           }
           if (reading && !restored) {
-            listTop ??= el.getBoundingClientRect().top - scrollTop;
+            if (listTop === undefined) listTop = el.getBoundingClientRect().top - scrollTop;
             resized.push({
               top: target.getBoundingClientRect().top - listTop,
               before,
@@ -2726,7 +2740,7 @@ function ChannelView({
     // Not while the channel is still loading (first page, thread replies): that lands at once.
     const before = previousLastKey.current;
     const newRow = before !== lastKey;
-    const settled = before !== undefined && Date.now() - openedAt.current > 1500;
+    const settled = before !== undefined && Date.now() - openedAt > 1500;
     previousLastKey.current = lastKey;
     const keysBefore = previousKeys.current;
     previousKeys.current = new Set(timeline.map((i) => i.key));
@@ -3196,7 +3210,9 @@ function ChannelView({
   }, [canAttach, commands.length, t, i18n.language]);
   const column = useRef<HTMLDivElement>(null);
   const addFilesNow = useRef(addFiles);
-  addFilesNow.current = addFiles;
+  useInsertionEffect(() => {
+    addFilesNow.current = addFiles;
+  });
   // A picture pasted after a click in the history (focus on the page, not the box) still joins the draft. The
   // composer's own paste runs first and takes its files.
   useEffect(() => {
@@ -3282,19 +3298,21 @@ function ChannelView({
   // A GIF or a sticker from the picker (ADR 0091): one click sends it here, as a message of its own (no text), shown
   // at once like any message I send. The tabs read the latest handler, so they stay the same across keystrokes.
   const sendMediaNow = useRef<(media: MessageMedia) => void>(() => {});
-  sendMediaNow.current = (media) => {
-    toBottom(true);
-    const meta: Record<string, unknown> = {
-      ...localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", []),
-      media,
+  useInsertionEffect(() => {
+    sendMediaNow.current = (media) => {
+      toBottom(true);
+      const meta: Record<string, unknown> = {
+        ...localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", []),
+        media,
+      };
+      setQuote(null);
+      if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
+      withAbout((liveRef) => {
+        if (liveRef) meta.liveRef = liveRef;
+        send("", thread ? thread.id : null, meta);
+      });
     };
-    setQuote(null);
-    if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
-    withAbout((liveRef) => {
-      if (liveRef) meta.liveRef = liveRef;
-      send("", thread ? thread.id : null, meta);
-    });
-  };
+  });
   const sendMedia = useCallback((media: MessageMedia) => sendMediaNow.current(media), []);
   const mediaTabs = useMediaTabs(sendMedia);
   // Voice messages (ADR 0100), where this person can write and the workspace has them; a reply to a mission goes in
@@ -3536,103 +3554,105 @@ function ChannelView({
   // The rows read these through context: the value stays the same object across renders (a keystroke
   // in the composer must not redraw every message); each call reaches this render's handlers.
   const latestActions = useRef<Required<ChannelActions>>(null as never);
-  latestActions.current = {
-    insertMention: (handle) => {
-      setDraft((d) => `${d.trim() ? `${d.trim()} ` : ""}@${handle} `);
-      composer.current?.focus();
-    },
-    quote: (passage, source) => {
-      const box = composer.current;
-      if (!box) return;
-      const now = draft.get();
-      if (draftQuotes(quoteKey, now).length >= MAX_QUOTES) {
-        toast.show(t("channel.quoteFull", { max: MAX_QUOTES }), "error");
-        return;
-      }
-      // At the caret the box kept; a box never typed in (its caret at 0 with words) takes it at the end.
-      const caret = box.selectionEnd === 0 && now ? now.length : box.selectionEnd;
-      const next = insertQuote(now, caret, passage);
-      rememberQuote(quoteKey, passage, source);
-      setDraft(next.text);
-      requestAnimationFrame(() => {
-        box.focus({ preventScroll: true });
-        box.setSelectionRange(next.caret, next.caret);
-      });
-    },
-    retry: (local) => {
-      stick.current = true;
-      // A recording goes again from this tab's copy of it, never as text.
-      if (voiceOf(local.meta)) {
-        if (!retryVoice(local.clientId)) dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
-        return;
-      }
-      retry(local);
-    },
-    editUnsent: (local) => {
-      if (voiceOf(local.meta)) {
-        dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
-        // What was attached to the take comes back to the box too (thumbnails as icons: theirs were freed).
-        const back = artifactRefs(local.meta).flatMap((ref) => {
-          const f = sentWithVoice.current.get(ref.id);
-          sentWithVoice.current.delete(ref.id);
-          return f ? [{ ...f, preview: undefined }] : [];
-        });
-        if (back.length > 0) setFiles((now) => [...back, ...now]);
-      }
-      qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
-        list?.filter((m) => m.id !== local.id),
-      );
-      setDraft((now) => joinDrafts(local.body, now));
-      composer.current?.focus();
-    },
-    resend: (body) => send(body),
-    focusComposer: () => composer.current?.focus(),
-    fillComposer: (text) => {
-      setDraft(text);
-      composer.current?.focus();
-    },
-    followBottom: () => {
-      if (stick.current && Date.now() >= autoScrollUntil.current) follow();
-    },
-    letGo,
-    channelAgents,
-    channelName: channel.name,
-    // "Responder": in a thread view the next message answers this one (there are no threads in a thread); in a
-    // channel, the message's thread opens in the panel (a reply there starts it).
-    reply: thread
-      ? (message) => {
-          setMissionReply(null);
-          setQuote(message);
-          composer.current?.focus();
+  useInsertionEffect(() => {
+    latestActions.current = {
+      insertMention: (handle) => {
+        setDraft((d) => `${d.trim() ? `${d.trim()} ` : ""}@${handle} `);
+        composer.current?.focus();
+      },
+      quote: (passage, source) => {
+        const box = composer.current;
+        if (!box) return;
+        const now = draft.get();
+        if (draftQuotes(quoteKey, now).length >= MAX_QUOTES) {
+          toast.show(t("channel.quoteFull", { max: MAX_QUOTES }), "error");
+          return;
         }
-      : (message) => {
-          if (profileKeeps()) return;
-          setSearchOpen(false);
-          setPanel({ id: message.threadId ?? message.id, reply: true });
-        },
-    openThread: (id, focus) => {
-      if (profileKeeps()) return;
-      setSearchOpen(false);
-      setPanel({ id, reply: false, focus });
-    },
-    openConsultation: (id, group) => setConsult({ id, group }),
-    seeRequest: (id) => seeAsk(id),
-    requestCorrection: (message, text) => {
-      const handle = message.author.type === "agent" ? dir.agentById.get(message.author.id ?? "")?.handle : undefined;
-      toBottom(true);
-      send(
-        handle ? `@${handle} ${text}` : text,
-        thread ? thread.id : (message.threadId ?? null),
-        localMeta(message, dir.authorName(message.author, message.meta), []),
-      );
-    },
-    jumpTo,
-    replyToMission: (missionId, label) => {
-      setQuote(null);
-      setMissionReply({ missionId, label });
-      composer.current?.focus();
-    },
-  };
+        // At the caret the box kept; a box never typed in (its caret at 0 with words) takes it at the end.
+        const caret = box.selectionEnd === 0 && now ? now.length : box.selectionEnd;
+        const next = insertQuote(now, caret, passage);
+        rememberQuote(quoteKey, passage, source);
+        setDraft(next.text);
+        requestAnimationFrame(() => {
+          box.focus({ preventScroll: true });
+          box.setSelectionRange(next.caret, next.caret);
+        });
+      },
+      retry: (local) => {
+        stick.current = true;
+        // A recording goes again from this tab's copy of it, never as text.
+        if (voiceOf(local.meta)) {
+          if (!retryVoice(local.clientId)) dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
+          return;
+        }
+        retry(local);
+      },
+      editUnsent: (local) => {
+        if (voiceOf(local.meta)) {
+          dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
+          // What was attached to the take comes back to the box too (thumbnails as icons: theirs were freed).
+          const back = artifactRefs(local.meta).flatMap((ref) => {
+            const f = sentWithVoice.current.get(ref.id);
+            sentWithVoice.current.delete(ref.id);
+            return f ? [{ ...f, preview: undefined }] : [];
+          });
+          if (back.length > 0) setFiles((now) => [...back, ...now]);
+        }
+        qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
+          list?.filter((m) => m.id !== local.id),
+        );
+        setDraft((now) => joinDrafts(local.body, now));
+        composer.current?.focus();
+      },
+      resend: (body) => send(body),
+      focusComposer: () => composer.current?.focus(),
+      fillComposer: (text) => {
+        setDraft(text);
+        composer.current?.focus();
+      },
+      followBottom: () => {
+        if (stick.current && Date.now() >= autoScrollUntil.current) follow();
+      },
+      letGo,
+      channelAgents,
+      channelName: channel.name,
+      // "Responder": in a thread view the next message answers this one (there are no threads in a thread); in a
+      // channel, the message's thread opens in the panel (a reply there starts it).
+      reply: thread
+        ? (message) => {
+            setMissionReply(null);
+            setQuote(message);
+            composer.current?.focus();
+          }
+        : (message) => {
+            if (profileKeeps()) return;
+            setSearchOpen(false);
+            setPanel({ id: message.threadId ?? message.id, reply: true });
+          },
+      openThread: (id, focus) => {
+        if (profileKeeps()) return;
+        setSearchOpen(false);
+        setPanel({ id, reply: false, focus });
+      },
+      openConsultation: (id, group) => setConsult({ id, group }),
+      seeRequest: (id) => seeAsk(id),
+      requestCorrection: (message, text) => {
+        const handle = message.author.type === "agent" ? dir.agentById.get(message.author.id ?? "")?.handle : undefined;
+        toBottom(true);
+        send(
+          handle ? `@${handle} ${text}` : text,
+          thread ? thread.id : (message.threadId ?? null),
+          localMeta(message, dir.authorName(message.author, message.meta), []),
+        );
+      },
+      jumpTo,
+      replyToMission: (missionId, label) => {
+        setQuote(null);
+        setMissionReply({ missionId, label });
+        composer.current?.focus();
+      },
+    };
+  });
   const inThread = Boolean(thread);
   // A thread with no composer (archived, read only here) has nothing for "Responder" to do.
   const replies =
@@ -4734,7 +4754,7 @@ const Timeline = memo(function Timeline({
   divider: { key: string; fading: boolean } | null;
   /** This conversation's channel, and which runs' threads it shows (a held browser card's place). */
   channelId: string;
-  runVisible: { current: (r: { threadId: string | null; provisional?: boolean }) => boolean };
+  runVisible: RunVisible;
   /** A DM with this person: my turns' time lines keep the slot of their face (`SeenMark`). */
   dmPersonId?: string;
   /** The agents' questions to other agents: inside the replies that asked, and how their answers draw. */
@@ -4775,11 +4795,21 @@ const Timeline = memo(function Timeline({
   const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
   const markUnshown = (key: string | null) => key !== null && setUnshown((s) => (s.has(key) ? s : new Set(s).add(key)));
   // Keys of the first load (idempotent, so a double render in StrictMode agrees).
-  const initialKeys = useRef<Set<string> | null>(null);
-  if (ready && initialKeys.current === null) initialKeys.current = new Set(items.map((i) => i.key));
-  const initial = initialKeys.current;
+  const [initial, setInitial] = useState<Set<string> | null>(null);
+  if (ready && initial === null) setInitial(new Set(items.map((i) => i.key)));
   // A block slides in once, when it first shows (not the ones already working when the page opened).
-  const blockEnters = useRef(new Map<string, boolean>());
+  // Decided the first time each block is seen: whether the view had been open 1.5 s by then.
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOpened(true), Math.max(0, mountedAt + 1500 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [mountedAt]);
+  const [blockEnters, setBlockEnters] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  if (slots.some((slot) => !blockEnters.has(slot.key))) {
+    const next = new Map(blockEnters);
+    for (const slot of slots) if (!next.has(slot.key)) next.set(slot.key, ready && opened);
+    setBlockEnters(next);
+  }
   const threadsView = useChannelThreadsView();
   // Threads a mission link card already points to (the agent's reply): their start marker stays out.
   const linked = useMemo(
@@ -4908,7 +4938,7 @@ const Timeline = memo(function Timeline({
     () =>
       heldRowsIn(heldPlaces, {
         channelId,
-        visible: (threadId) => runVisible.current({ threadId: threadId ?? null }),
+        visible: (threadId) => runVisible({ threadId: threadId ?? null }),
         live: new Set(slots.map((x) => x.runId)),
         landed: new Set(lastByRun.keys()),
       }),
@@ -4942,14 +4972,13 @@ const Timeline = memo(function Timeline({
   const rows: ReactElement<{ message?: MessageType }>[] = [];
   const afterUnshown = () => unshown.has(rows.at(-1)?.key ?? "");
   const blockRow = (slot: RunSlot) => {
-    if (!blockEnters.current.has(slot.key)) blockEnters.current.set(slot.key, ready && Date.now() - mountedAt > 1500);
     return (
       <RunBlock
         key={slot.key}
         runId={slot.runId}
         directory={directory}
         grouped={false}
-        entering={blockEnters.current.get(slot.key) ?? false}
+        entering={blockEnters.get(slot.key) ?? false}
         modelLabels={modelLabels}
       />
     );
@@ -5164,17 +5193,25 @@ function RunBlock({
   answer?: boolean;
 }) {
   const run = useStreams((s) => (message ? undefined : s.runs[runId]), undefined, [liveTopics.run(runId)]);
-  const last = useRef<LiveRun | undefined>(undefined);
-  if (run) last.current = run;
-  const live = message ? undefined : (run ?? last.current);
+  const [last, setLast] = useState<LiveRun | undefined>(run);
+  if (run && run !== last) setLast(run);
+  const live = message ? undefined : (run ?? last);
   const liveId = live?.runId;
   const liveAgent = live?.agentId;
   const liveChannel = live?.channelId;
   const liveThread = live?.threadId;
   const liveStart = live?.startedAt;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the placeholder only depends on who and when
   const placeholder = useMemo(
-    () => (live ? liveMessageOf(live) : null),
+    () =>
+      liveId && liveAgent
+        ? liveMessageOf({
+            runId: liveId,
+            agentId: liveAgent,
+            channelId: liveChannel,
+            threadId: liveThread,
+            startedAt: liveStart,
+          } as LiveRun)
+        : null,
     [liveId, liveAgent, liveChannel, liveThread, liveStart],
   );
   // At work the bar above the composer speaks for it, and the block draws only for something to show (`rowShows`): in
@@ -5195,8 +5232,8 @@ function RunBlock({
   useLayoutEffect(() => {
     if (drawnRun) rowDrawn?.();
   }, [drawnRun, rowDrawn]);
-  const wasDrawn = useRef(false);
-  if (drawnRun) wasDrawn.current = true;
+  const [wasDrawn, setWasDrawn] = useState(false);
+  if (drawnRun && !wasDrawn) setWasDrawn(true);
   if (!shown || hidden) return null;
   // At work it never groups under the agent's own message: it starts as the waiting row with its face, and taking the
   // face away when the words arrive would move the row. Its saved message groups as any other.
@@ -5206,10 +5243,10 @@ function RunBlock({
       message={shown}
       live={live ?? null}
       failureSaid={failureSaid}
-      seenLive={message ? last.current : undefined}
+      seenLive={message ? last : undefined}
       grouped={together}
       {...rest}
-      entering={rest.entering || Boolean(message && !wasDrawn.current)}
+      entering={rest.entering || Boolean(message && !wasDrawn)}
     />
   );
 }
@@ -5566,13 +5603,16 @@ function useAsksOutOfView(scroller: { current: HTMLElement | null }, registry: A
   return out;
 }
 
+/** Which runs a view shows (a thread view only its own). */
+type RunVisible = (r: { threadId: string | null; provisional?: boolean }) => boolean;
+
 /** Where the people and agents at work here are read from: the conversation's view, for the tail and the bar alike. */
 interface WorkHere {
   channelId: string;
   /** A thread view: who types there (null: who types in the conversation itself). */
   threadId: string | null;
   /** Which runs belong here (a thread view shows only its own). */
-  visible?: { current: (r: { threadId: string | null; provisional?: boolean }) => boolean };
+  visible?: RunVisible;
   /** Every request waiting for the viewer here, in view or not: a hand-off whose agent asks them says so. */
   pendingAsks: readonly PendingAsk[];
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
@@ -5590,20 +5630,18 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.current(r) ?? true), sameRuns, [
+  const all = useStreams((s) => runsInChannel(s, channelId).filter((r) => visible?.(r) ?? true), sameRuns, [
     liveTopics.channelRuns(channelId),
   ]);
   const runs = all.filter((r) => r.status !== "failed");
   const typing = useLive((s) => s.typing[channelId], undefined, [liveTopics.typingIn(channelId)]);
   // Ticks while someone is on it (a question out counts: seen on the last render).
-  const asking = useRef(false);
-  const now = useSecond(runs.length > 0 || Boolean(typing) || asking.current);
+  const [asking, setAsking] = useState(false);
+  const now = useSecond(runs.length > 0 || Boolean(typing) || asking);
   // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
-  const heard = useLive(
-    (s) => consultsIn(s.consults, channelId, now).filter((c) => visible?.current(c) ?? true),
-    sameList,
-    [liveTopics.consultsIn(channelId)],
-  );
+  const heard = useLive((s) => consultsIn(s.consults, channelId, now).filter((c) => visible?.(c) ?? true), sameList, [
+    liveTopics.consultsIn(channelId),
+  ]);
   // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
   // handed off (ADR 0095 addendum) stays for as long as it is out, wherever its divider is. Neither shows here while
   // its work's line under the reply that handed it is on screen: that line says the same with its own Ver. One whose card waits on the reader
@@ -5626,8 +5664,8 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
         (id) => lineStep(t, agentLines.get(id)),
       ),
     }))
-    .filter((c) => c.yours || !c.id || !handoffsInView.has(c.id));
-  asking.current = consults.length > 0;
+    .filter((c) => !(c.kind === "note" && !c.yours && c.id && handoffsInView.has(c.id)));
+  if (asking !== consults.length > 0) setAsking(consults.length > 0);
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now - TYPING_LINGER_MS, me.user.id, threadId);
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const personName = (id: string) => dir.memberById.get(id)?.name;
@@ -6010,8 +6048,11 @@ export const TimelineMessage = memo(function TimelineMessage({
   // it answers on demand (that report's own line folds into this message).
   const routine = routineReplyOf(m);
   const [reportOpen, setReportOpen] = useState(false);
+  // A browser card still worth offering: the message is recent, read once when it is drawn (`HELD_RECENT_MS`).
+  const [heldRecent] = useState(() => Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS);
   // The other message it shows a piece of: its routine's report.
-  const shownIds = useMemo(() => (routine?.noticeId ? [routine.noticeId] : []), [routine?.noticeId]);
+  const routineNotice = routine?.noticeId;
+  const shownIds = useMemo(() => (routineNotice ? [routineNotice] : []), [routineNotice]);
   const shown = useCachedMessages(org.id, m.channelId, m.threadId, shownIds);
   const report = routine?.noticeId ? routineReportText(shown, routine.noticeId) : null;
   // A short reply it gave while its task kept working (the talker): its message, "enquanto trabalha".
@@ -6320,7 +6361,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   const askOnly =
     !live &&
     !own &&
-    !(grouped && !waiting && !pair) &&
+    !(grouped && !waiting) &&
     rowLook?.style !== "compact" &&
     !bodyShown &&
     !media &&
@@ -6591,7 +6632,7 @@ export const TimelineMessage = memo(function TimelineMessage({
                   name={name}
                   steps={browserTrail}
                   stopped={stopped.canceled ? stopped : null}
-                  recent={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
+                  recent={heldRecent}
                 />
               )}
               {desktopTrail.length > 0 && m.author.id && !m.local && (
@@ -6608,12 +6649,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               {m.author.type === "agent" && !m.local && <SavedPhoneLines meta={m.meta} />}
               {captures.length > 0 && <PhoneMediaLine refs={captures} />}
               {lastOfRun && m.author.type === "agent" && m.author.id && replyRun && !m.local && (
-                <HeldBrowserCard
-                  agentId={m.author.id}
-                  runId={replyRun}
-                  name={name}
-                  enabled={Date.now() - Date.parse(m.createdAt) < HELD_RECENT_MS}
-                />
+                <HeldBrowserCard agentId={m.author.id} runId={replyRun} name={name} enabled={heldRecent} />
               )}
               {missionPlan && <MissionPlanCard plan={missionPlan} />}
               {missionReview && <MissionReviewCard message={missionReview} />}
