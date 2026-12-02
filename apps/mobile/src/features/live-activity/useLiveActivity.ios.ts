@@ -76,20 +76,20 @@ export function useLiveActivity(
     // server sent again while the first one's token hadn't reached it) ends, the newest staying.
     const sync = async () => {
       const running = AgentsActivity.getInstances();
-      for (const extra of running.slice(0, -1)) await extra.end("immediate").catch(() => undefined);
-      for (const activity of running.slice(-1)) {
-        const activityId = activity.getId();
-        if (!watched.has(activityId)) {
-          watched.add(activityId);
-          subscriptions.push(
-            activity.addPushTokenListener((event) => {
-              void register({ activity: { id: event.activityId, token: event.pushToken } });
-            }),
-          );
-        }
-        const token = await activity.getPushToken().catch(() => null);
-        if (token && live) await register({ activity: { id: activityId, token } });
+      await Promise.all(running.slice(0, -1).map((extra) => extra.end("immediate").catch(() => undefined)));
+      const activity = running.at(-1);
+      if (!activity || !live) return;
+      const activityId = activity.getId();
+      if (!watched.has(activityId)) {
+        watched.add(activityId);
+        subscriptions.push(
+          activity.addPushTokenListener((event) => {
+            void register({ activity: { id: event.activityId, token: event.pushToken } });
+          }),
+        );
       }
+      const token = await activity.getPushToken().catch(() => null);
+      if (token && live) await register({ activity: { id: activityId, token } });
     };
     subscriptions.push(
       addPushToStartTokenListener((event) => {

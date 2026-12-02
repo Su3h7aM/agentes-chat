@@ -207,6 +207,8 @@ export function EndpointForm({
 
   if (saved) {
     const models = saved.key.endpoint?.models ?? [];
+    const probing = probe.isPending ? probe.variables : null;
+    const probingModels = new Set(probing?.models);
     return (
       <View style={styles.gap}>
         {saved.key.reused ? (
@@ -226,31 +228,34 @@ export function EndpointForm({
             />
           ))}
         </GroupedList>
-        {models.map((model) => (
-          <GroupedList key={model.id}>
-            {ENDPOINT_ATTACHMENTS.map((field) => {
-              const testing =
-                probe.isPending &&
-                probe.variables.models?.includes(model.id) &&
-                pendingAttachments(model, probe.variables.force).includes(field);
-              return (
+        {models.map((model) => {
+          const testing = new Set(
+            probing && probingModels.has(model.id) ? pendingAttachments(model, probing.force) : [],
+          );
+          return (
+            <GroupedList key={model.id}>
+              {ENDPOINT_ATTACHMENTS.map((field) => (
                 <GroupedRow
                   key={field}
                   label={`${model.id} · ${t(`endpoint.capabilities.${field}`)}`}
-                  value={t(testing ? "endpoint.capabilities.testing" : attachmentLabel(attachmentValue(model, field)))}
+                  value={t(
+                    testing.has(field)
+                      ? "endpoint.capabilities.testing"
+                      : attachmentLabel(attachmentValue(model, field)),
+                  )}
                 />
-              );
-            })}
-            <GroupedRow
-              label={t("endpoint.capabilities.retest")}
-              onPress={
-                probe.isPending || !pendingAttachments(model, true).length
-                  ? undefined
-                  : () => testAttachments(saved.key.id, [model.id], true)
-              }
-            />
-          </GroupedList>
-        ))}
+              ))}
+              <GroupedRow
+                label={t("endpoint.capabilities.retest")}
+                onPress={
+                  probe.isPending || !pendingAttachments(model, true).length
+                    ? undefined
+                    : () => testAttachments(saved.key.id, [model.id], true)
+                }
+              />
+            </GroupedList>
+          );
+        })}
         {probe.isError && (
           <Note icon="x" live inset>
             {t("endpoint.capabilities.failed")}

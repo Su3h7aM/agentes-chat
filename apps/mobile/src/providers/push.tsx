@@ -118,8 +118,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
     void ensureAndroidChannel(t("mobile.push.channel"), t("mobile.push.channelDescription"));
     void ensureCallsChannel(t("mobile.phoneCall.channel"), t("mobile.phoneCall.channelDescription"));
     const check = async () => {
-      const now = await pushPermission();
-      const off = await pushTurnedOff();
+      const [now, off] = await Promise.all([pushPermission(), pushTurnedOff()]);
       if (!alive) return;
       setPermission(now);
       setTurnedOff(off);
