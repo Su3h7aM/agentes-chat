@@ -12444,6 +12444,7 @@
     "add": {
       "paste": "Pegar",
       "pasteFailed": "El navegador no nos dejó pegar. Usa Ctrl+V (⌘V en una Mac).",
+      "linkCopyFailed": "El navegador no nos dejó copiar el enlace. Selecciónalo aquí y cópialo con Ctrl+C (⌘C en una Mac):",
       "titleKey": "Conectar {{plan}}",
       "keyStep": "Crea la clave de tu plan",
       "openKeys": "Abrir {{site}}",

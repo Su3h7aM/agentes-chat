@@ -12766,6 +12766,7 @@ export const ptBR = {
     add: {
       paste: "Colar",
       pasteFailed: "O navegador não deixou colar. Cole com Ctrl+V (⌘V no Mac).",
+      linkCopyFailed: "O navegador não deixou copiar o link. Selecione-o aqui e copie com Ctrl+C (⌘C no Mac):",
       titleKey: "Conectar {{plan}}",
       keyStep: "Crie a chave do seu plano",
       openKeys: "Abrir {{site}}",

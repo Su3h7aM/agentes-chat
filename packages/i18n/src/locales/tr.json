@@ -11988,6 +11988,7 @@
     "add": {
       "paste": "Yapıştır",
       "pasteFailed": "Tarayıcı yapıştırmamıza izin vermedi. Ctrl+V (Mac'te ⌘V) kullanın.",
+      "linkCopyFailed": "Tarayıcı bağlantıyı kopyalamamıza izin vermedi. Buradan seçip Ctrl+C (Mac'te ⌘C) ile kopyalayın:",
       "titleKey": "{{plan}} bağla",
       "keyStep": "Planınızın anahtarını oluşturun",
       "openKeys": "{{site}} aç",

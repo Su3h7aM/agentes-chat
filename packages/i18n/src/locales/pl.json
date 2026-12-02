@@ -12938,6 +12938,7 @@
     "add": {
       "paste": "Wklej",
       "pasteFailed": "Przeglądarka nie pozwoliła wkleić. Użyj Ctrl+V (⌘V na Macu).",
+      "linkCopyFailed": "Przeglądarka nie pozwoliła skopiować linku. Zaznacz go tutaj i skopiuj Ctrl+C (⌘C na Macu):",
       "titleKey": "Połącz {{plan}}",
       "keyStep": "Utwórz klucz swojego planu",
       "openKeys": "Otwórz {{site}}",

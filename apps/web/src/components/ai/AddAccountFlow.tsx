@@ -337,6 +337,8 @@ function AddAccountFlow({
   // "Copy link": the sign-in's link on its way to the clipboard (it may begin the sign-in first), then copied.
   const [copyingLink, setCopyingLink] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  /** The link the browser wouldn't copy (WebKit refuses a write once the click's gesture is spent), shown to copy by hand. */
+  const [linkToCopy, setLinkToCopy] = useState<string | null>(null);
   // Signed in, but not as the account it was for (the hint): theirs to use or not.
   const [other, setOther] = useState<MachineAccount | null>(null);
   // "Usar" on another account a sign-in again came back as (`keptSignIn`): on its way, or why it didn't go.
@@ -573,14 +575,20 @@ function AddAccountFlow({
           if (!l) throw new Error("no sign-in");
           return l.url;
         });
+    setLinkToCopy(null);
     const done = () => {
       setLinkCopied(true);
       setOpened(true);
     };
     const later = () =>
       url
-        .then((u) => navigator.clipboard.writeText(u))
-        .then(done, () => undefined)
+        .then((u) =>
+          navigator.clipboard.writeText(u).then(done, () => {
+            setLinkToCopy(u);
+            setOpened(true);
+          }),
+        )
+        .catch(() => undefined)
         .finally(() => setCopyingLink(false));
     try {
       const blob = url.then((u) => new Blob([u], { type: "text/plain" }));
@@ -656,6 +664,11 @@ function AddAccountFlow({
         )}
       </span>
       {pasteFailed && <SettingNote icon="alert">{t("aiAccounts.add.pasteFailed")}</SettingNote>}
+      {linkToCopy && (
+        <SettingNote icon="alert">
+          {t("aiAccounts.add.linkCopyFailed")} <code>{linkToCopy}</code>
+        </SettingNote>
+      )}
       {sendFailed && (
         <SettingNote icon="alert">
           {sendFailed === "insecure"

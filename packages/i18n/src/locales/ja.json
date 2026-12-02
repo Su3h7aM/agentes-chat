@@ -11565,6 +11565,7 @@
     "add": {
       "paste": "貼り付け",
       "pasteFailed": "ブラウザで貼り付けが許可されませんでした。Ctrl+V（Macでは⌘V）を使ってください。",
+      "linkCopyFailed": "ブラウザでリンクのコピーが許可されませんでした。ここで選択して Ctrl+C（Macでは⌘C）でコピーしてください：",
       "titleKey": "{{plan}}を接続",
       "keyStep": "プランのキーを作成",
       "openKeys": "{{site}}を開く",

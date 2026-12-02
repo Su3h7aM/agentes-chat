@@ -12503,6 +12503,7 @@
     "add": {
       "paste": "Coller",
       "pasteFailed": "Le navigateur ne nous a pas laissé coller. Utilisez Ctrl+V (⌘V sur Mac).",
+      "linkCopyFailed": "Le navigateur ne nous a pas laissé copier le lien. Sélectionnez-le ici et copiez-le avec Ctrl+C (⌘C sur Mac) :",
       "titleKey": "Connecter {{plan}}",
       "keyStep": "Créez la clé de votre abonnement",
       "openKeys": "Ouvrir {{site}}",

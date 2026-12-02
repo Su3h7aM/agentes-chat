@@ -12060,6 +12060,7 @@
     "add": {
       "paste": "Einfügen",
       "pasteFailed": "Der Browser hat das Einfügen nicht erlaubt. Nutze Strg+V (⌘V auf dem Mac).",
+      "linkCopyFailed": "Der Browser hat das Kopieren des Links nicht erlaubt. Markiere ihn hier und kopiere ihn mit Strg+C (⌘C auf dem Mac):",
       "titleKey": "{{plan}} verbinden",
       "keyStep": "Erstelle den Schlüssel deines Abos",
       "openKeys": "{{site}} öffnen",

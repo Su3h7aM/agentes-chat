@@ -29173,6 +29173,9 @@
   "aiAccounts.add.pasteFailed": {
     "value": "The browser didn't let us paste. Use Ctrl+V (⌘V on a Mac)."
   },
+  "aiAccounts.add.linkCopyFailed": {
+    "value": "The browser didn't let us copy the link. Select it here and copy it with Ctrl+C (⌘C on a Mac):"
+  },
   "aiAccounts.add.titleKey": {
     "value": "Connect {{plan}}"
   },
