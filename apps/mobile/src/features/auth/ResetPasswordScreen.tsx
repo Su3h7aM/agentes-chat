@@ -28,7 +28,8 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
   const session = useSession();
   const [password, setPassword] = useState("");
   const [state, setState] = useState<"form" | "done" | "expired">(token ? "form" : "expired");
-  const [pending, setPending] = useState(false);
+  const [pendingRequest, setPendingRequest] = useState<symbol | null>(null);
+  const pending = pendingRequest !== null;
   const [secret, setSecret] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef<symbol | null>(null);
@@ -43,7 +44,7 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
     if (!token || !ready || request.current !== null) return;
     const submit = Symbol();
     request.current = submit;
-    setPending(true);
+    setPendingRequest(submit);
     setError(null);
     try {
       const refused = refusalOf(await authClient().resetPassword({ newPassword: password, token }));
@@ -64,10 +65,8 @@ export function ResetPasswordScreen({ token }: { token: string | null }) {
       haptics.warning();
       setError(t(network ? "mobile.auth.errors.network" : "mobile.auth.errors.generic"));
     } finally {
-      if (request.current === submit) {
-        request.current = null;
-        setPending(false);
-      }
+      if (request.current === submit) request.current = null;
+      setPendingRequest((owner) => (owner === submit ? null : owner));
     }
   };
   const toSignIn = () => landOn("/sign-in");

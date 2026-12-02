@@ -50,11 +50,14 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
   const setup = query.data;
   const name = provider === "github" ? "GitHub" : "Sentry";
   const def = useCatalog().data?.connectors.find((d) => d.id === provider) ?? null;
-  const make = setup?.canManage && setup.id === null && !action.isPending && !action.isError;
+  const missingProvider =
+    setup?.provider === provider && setup.canManage && setup.id === null && !action.isPending && !action.isError
+      ? setup.provider
+      : null;
   const { mutate: ensure } = action;
   useEffect(() => {
-    if (make && provider) ensure({ type: "ensure" });
-  }, [make, provider, ensure]);
+    if (missingProvider) ensure({ type: "ensure" });
+  }, [missingProvider, ensure]);
   const state = webhookTestState(setup, since, now);
   const testing = since !== null && (state === "waiting" || state === "refused");
   useEffect(() => {

@@ -10,7 +10,7 @@ import {
   useDesktopStatus,
 } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -50,6 +50,14 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
   const when = useWhen();
   const fresh = useBrowserHandoff(orgId, fromMessage.id);
   const h: BrowserHandoff = fresh.data ?? fromMessage;
+  const handoffId = h.id;
+  const activeHandoff = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    activeHandoff.current = handoffId;
+    return () => {
+      activeHandoff.current = null;
+    };
+  }, [handoffId]);
   const state = cardStateOf(h, meId);
   const desktop = handoffScreen(h) === "desktop";
   // A browser request whose window is on the agent's screen, for someone who may drive the screen: helped there.
@@ -130,7 +138,15 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
     );
   }
   if (state === "waiting") {
-    return <HandoffAsk handoff={h} desktop={desktop} opensScreen={opensScreen} claim={openId === h.id} />;
+    return (
+      <HandoffAsk
+        handoff={h}
+        desktop={desktop}
+        opensScreen={opensScreen}
+        claim={openId === h.id}
+        activeHandoff={activeHandoff}
+      />
+    );
   }
   const name = dir.agentById.get(h.agentId)?.name ?? t("channel.unknownAgent");
   const helper = h.controllerUserId ? dir.memberById.get(h.controllerUserId)?.name : undefined;
@@ -182,12 +198,14 @@ function HandoffAsk({
   desktop,
   opensScreen,
   claim,
+  activeHandoff,
 }: {
   handoff: BrowserHandoff;
   desktop: boolean;
   /** Helped on the agent's whole screen (`drivesOnDesktop`): Open goes to the computer's full view. */
   opensScreen: boolean;
   claim: boolean;
+  activeHandoff: RefObject<string | null>;
 }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
@@ -228,13 +246,6 @@ function HandoffAsk({
   // A push or the inbox opened this request: it takes the control once (first one wins), when it is the person's.
   const claimed = useRef<string | null>(null);
   const { id, status } = h;
-  const activeHandoff = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    activeHandoff.current = id;
-    return () => {
-      activeHandoff.current = null;
-    };
-  }, [id]);
   const claimControl = useEffectEvent((id: string, opensScreen: boolean) => {
     const { agentId, seat } = h;
     void actions.takeControl(id).then(
