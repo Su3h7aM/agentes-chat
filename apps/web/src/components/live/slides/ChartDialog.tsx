@@ -25,7 +25,7 @@ interface Draft {
 /** How the person's language writes 1234.5: its group and decimal marks. */
 function marks(locale: string): { group: string; decimal: string } {
   try {
-    const parts = new Intl.NumberFormat(locale).formatToParts(1234.5);
+    const parts = numberFormat(locale).formatToParts(1234.5);
     return {
       group: parts.find((p) => p.type === "group")?.value ?? ",",
       decimal: parts.find((p) => p.type === "decimal")?.value ?? ".",
@@ -54,7 +54,7 @@ export function parseTypedNumber(text: string, locale: string): number | null {
 /** A number written the person's way, for the fields. */
 function typed(n: number, locale: string): string {
   try {
-    return new Intl.NumberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(n);
+    return numberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(n);
   } catch {
     return String(n);
   }
@@ -326,3 +326,5 @@ export function ChartDialog({
     </Dialog>
   );
 }
+
+import { numberFormat } from "@agenteschat/client/lib/format";
