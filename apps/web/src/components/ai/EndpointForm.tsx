@@ -59,7 +59,7 @@ import {
 } from "@agenteschat/ui";
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { SignInHostContext } from "./sign-in-host";
+import { finallyDo } from "./settle";
 
 /**
  * "Outro provedor" (ADR 0146): a workspace's own OpenAI- or Anthropic-compatible endpoint. The admin names it, picks
@@ -282,11 +282,10 @@ export function EndpointForm({
             disabled={closing}
             onClick={async () => {
               setClosing(true);
-              try {
-                await onDone(saved.cred);
-              } finally {
-                setClosing(false);
-              }
+              await finallyDo(
+                () => onDone(saved.cred),
+                () => setClosing(false),
+              );
             }}
           >
             {t("endpoint.done")}
