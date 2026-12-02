@@ -122,6 +122,11 @@ export function ImageCropDialog({ open, ...props }: ImageCropProps) {
   return open ? <OpenImageCropDialog {...props} /> : null;
 }
 
+function photoPreview(file: File) {
+  const url = URL.createObjectURL(file);
+  return { url, release: () => URL.revokeObjectURL(url) };
+}
+
 function OpenImageCropDialog({
   onClose,
   title,
@@ -154,22 +159,29 @@ function OpenImageCropDialog({
     if (!f.type.startsWith("image/")) return setError(t("photo.notImage"));
     if (f.size > MAX_PHOTO_BYTES) return setError(t("photo.tooBig"));
     releasePreview.current?.();
-    const objectUrl = typeof URL.createObjectURL === "function" ? URL.createObjectURL(f) : null;
-    let cancelled = false;
-    releasePreview.current = () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
+    releasePreview.current = null;
     setError(null);
-    setFile(null);
-    setUrl(null);
-    try {
-      const nextUrl = objectUrl ?? (await readAsDataUrl(f));
-      if (cancelled) return;
+    const show = (nextUrl: string) => {
       setFile(f);
       setCrop({ zoom: 1, x: 0, y: 0 });
       setSize({ w: 0, h: 0 });
       setUrl(nextUrl);
+    };
+    if (typeof URL.createObjectURL === "function") {
+      const preview = photoPreview(f);
+      releasePreview.current = preview.release;
+      show(preview.url);
+      return;
+    }
+    let cancelled = false;
+    releasePreview.current = () => {
+      cancelled = true;
+    };
+    setFile(null);
+    setUrl(null);
+    try {
+      const nextUrl = await readAsDataUrl(f);
+      if (!cancelled) show(nextUrl);
     } catch {
       if (!cancelled) setError(t("photo.notImage"));
     }
