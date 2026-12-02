@@ -408,9 +408,9 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
    * the bundle first (onboarding sets the models the chosen key can run). The
    * agents' files go to the Drive after the first apply, when chosen.
    */
-  const apply = async (prepare?: (bundle: MigrationBundle) => MigrationBundle) => {
+  const apply = async (prepare?: (bundle: MigrationBundle) => MigrationBundle, selection = pick) => {
     if (!orgId || !planned) return [];
-    const ids = picksOf(planned.items, pick, blockedItems(planned.bundle, planned.items, pick));
+    const ids = picksOf(planned.items, selection, blockedItems(planned.bundle, planned.items, selection));
     if (ids.length === 0) return [];
     setProgress({ done: 0, total: ids.length });
     return afterwards(
@@ -425,7 +425,7 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
         focusRef.current = "report";
         setReport(items);
         arrivals.add(madeByImport(items));
-        const arrived = agentsArrived(planned.items, items, pick, sent.current);
+        const arrived = agentsArrived(planned.items, items, selection, sent.current);
         knowAgents(new Map([...agentIdsRef.current, ...arrived]));
         setSeen((s) => s && new Set([...s, ...arrived.values()]));
         const theirs = planned.files.filter((f) => arrived.has(f.agent));
@@ -441,9 +441,6 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
       },
     );
   };
-
-  /** Picks exactly these, the rest unpicked: the onboarding's one agent and what is its own (`agentOwn`). */
-  const only = useCallback((ids: Iterable<string>) => setPick(new Set(ids)), []);
 
   const toggle = (ids: string[], on: boolean, set = setPick) =>
     set((p) => {
@@ -495,7 +492,6 @@ export function useImportFlow(orgId: string | null, startCard: ImportCard | null
     apply,
     load,
     toggle: (ids: string[], on: boolean) => toggle(ids, on),
-    only,
     copyFiles,
     setCopyFiles,
     copy,

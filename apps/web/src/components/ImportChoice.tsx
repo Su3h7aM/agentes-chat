@@ -15,7 +15,7 @@ import {
   RadioGroup,
 } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { failedOffline } from "@/chat/offline";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -47,8 +47,11 @@ export interface ChoiceSheet {
   foot: ReactNode;
   /** How far along the crossing the team stands. */
   at: number;
-  /** The onboarding's one agent (`one`): the one picked, and the others that can come, for later. */
-  one?: { chosen: string; others: string[] };
+}
+
+export interface OneAgentSelection {
+  pick: Set<string>;
+  others: string[];
 }
 
 /** Up to this many of the others are named in the line under the choice; more are counted. */
@@ -72,7 +75,7 @@ export function useChoiceSheet({
 }: {
   flow: ImportFlowState;
   todos: ReactNode;
-  apply: { mutate: () => void; isPending: boolean; isError: boolean; error: unknown };
+  apply: { mutate: (selection?: OneAgentSelection) => void; isPending: boolean; isError: boolean; error: unknown };
   onClose: () => void;
   one?: boolean;
 }): ChoiceSheet | null {
@@ -91,16 +94,15 @@ export function useChoiceSheet({
   }
   const canCome = (planned?.items ?? []).filter((i) => i.kind === "agent" && choosable(i)).map((i) => i.key);
   const chosenKey = one ? ((chosen && canCome.includes(chosen) ? chosen : canCome[0]) ?? null) : null;
-  // Only the one picked comes, with what is its own: the pick follows the choice.
-  const { only } = flow;
-  useEffect(() => {
-    if (!planned || !chosenKey) return;
+  const onePick = useMemo(() => {
+    if (!planned || !chosenKey) return null;
     const own = agentOwn(planned.bundle, chosenKey);
-    only(planned.items.filter((i) => choosable(i) && own.has(itemId(i))).map(itemId));
-  }, [planned, chosenKey, only]);
+    return new Set(planned.items.filter((i) => choosable(i) && own.has(itemId(i))).map(itemId));
+  }, [planned, chosenKey]);
+  const pick = onePick ?? flow.pick;
   const blocked = useMemo(
-    () => (planned ? blockedItems(planned.bundle, planned.items, flow.pick) : new Map<string, ImportSkipReason>()),
-    [planned, flow.pick],
+    () => (planned ? blockedItems(planned.bundle, planned.items, pick) : new Map<string, ImportSkipReason>()),
+    [planned, pick],
   );
   if (!planned || flow.report) return null;
 
@@ -114,7 +116,7 @@ export function useChoiceSheet({
   const fromFlow = new Set(workflows.map((w) => itemId(w.item)));
   const rowsOf = (kind: ImportItemKind) => items.filter((i) => i.kind === kind && !fromFlow.has(itemId(i)));
   const free = (i: ImportItemResult) => choosable(i) && !blocked.has(itemId(i));
-  const picks = picksOf(items, flow.pick, blocked);
+  const picks = picksOf(items, pick, blocked);
   const nothing = !items.some(choosable);
 
   const agents = rowsOf("agent");
@@ -329,14 +331,13 @@ export function useChoiceSheet({
             block
             disabled={picks.length === 0 || apply.isPending}
             loading={apply.isPending}
-            onClick={() => apply.mutate()}
+            onClick={() => apply.mutate({ pick, others })}
           >
             {t("onboarding.import.one.bring", agentGrammar(nameOf(chosenKey)))}
           </Button>
         </DialogFooter>
       ),
       at: atStep(0, 1),
-      one: { chosen: chosenKey, others },
     };
   }
 
