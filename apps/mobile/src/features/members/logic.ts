@@ -441,16 +441,18 @@ export function cargoPicks(
   held: readonly string[] = [],
 ): { id: string | null; label: string; on: boolean; above?: boolean; sub?: string; disabled?: boolean }[] {
   const helper = personal ? personalHelperRole(roles) : null;
-  const listed = sortRoles(roles.filter((r) => !isEveryone(r) && (r.givable || held.includes(r.id))));
+  const heldRoles = new Set(held);
+  const selected = new Set(roleIds);
+  const listed = sortRoles(roles.filter((r) => !isEveryone(r) && (r.givable || heldRoles.has(r.id))));
   return [
     { id: null, label: personal ? t("members.dialog.role.uses") : t("roles.member"), on: roleIds.length === 0 },
     ...[...(helper ? [helper] : []), ...listed.filter((r) => r.id !== helper?.id)].map((r) => ({
       id: r.id,
       label: r.id === helper?.id ? t("members.dialog.role.helps") : r.name,
-      on: roleIds.includes(r.id),
+      on: selected.has(r.id),
       ...(r.givable || r.id === helper?.id
         ? {}
-        : { above: true, sub: t("rolesPage.aboveYou"), disabled: !roleIds.includes(r.id) }),
+        : { above: true, sub: t("rolesPage.aboveYou"), disabled: !selected.has(r.id) }),
     })),
   ];
 }
@@ -490,8 +492,13 @@ export function channelPicks(
   },
 ): { title: string | null; picks: ChannelPick[] }[] {
   const { roles, draft } = args;
-  const picked = roles.filter((r) => draft.roleIds.includes(r.id));
-  const viaCargo = (c: Pick<Channel, "audienceRoleIds">) => picked.find((r) => c.audienceRoleIds?.includes(r.id));
+  const roleIds = new Set(draft.roleIds);
+  const picked = roles.filter((r) => roleIds.has(r.id));
+  const viaCargo = (c: Pick<Channel, "audienceRoleIds">) => {
+    if (!c.audienceRoleIds?.length) return undefined;
+    const audience = new Set(c.audienceRoleIds);
+    return picked.find((r) => audience.has(r.id));
+  };
   const offered = args.channels.filter(
     (c) =>
       (c.name === "general" || c.visibility === "public" || c.isMember || viaCargo(c)) &&

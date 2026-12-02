@@ -200,9 +200,13 @@ export const accountLabel = (target: string): string | null =>
  * A place for one more account on `server`, with nobody signed in yet: the one an earlier "add account" there left
  * empty, when there is one, so backing out of the sign-in leaves nothing behind twice.
  */
-export const newAccountPlace = (server: string) =>
-  Object.keys(prefixes).find((p) => p !== server && serverOf(p) === server && !signedIn.includes(p)) ??
-  placeFor(server, randomUUID());
+export function newAccountPlace(server: string) {
+  const occupied = new Set(signedIn);
+  return (
+    Object.keys(prefixes).find((p) => p !== server && serverOf(p) === server && !occupied.has(p)) ??
+    placeFor(server, randomUUID())
+  );
+}
 
 /** Where `userId` is already signed in on the server of `target`, when that is another place (`twinPlace`). */
 export const accountTwin = (target: string, userId: string) => twinPlace(target, userId, signedIn, accounts);

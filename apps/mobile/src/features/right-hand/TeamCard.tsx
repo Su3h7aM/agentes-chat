@@ -221,6 +221,7 @@ export function TeamRows({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const channelOf = (a: TeamAgentDraft) => (personal ? "" : a.channel);
+  const newChannels = new Set(plan.newChannels);
   return (
     <View style={styles.rows}>
       {plan.agents.map((a, i) => (
@@ -240,7 +241,7 @@ export function TeamRows({
                 {channelOf(a) ? (
                   <Text variant="footnote" tone="muted" style={styles.fill}>
                     #{a.channel}
-                    {plan.newChannels.includes(a.channel) ? (
+                    {newChannels.has(a.channel) ? (
                       <Text variant="footnote" style={[styles.bold, { color: c.info }]}>
                         {` ${t("teamPlan.card.new")}`}
                       </Text>

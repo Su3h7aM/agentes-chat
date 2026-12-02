@@ -563,14 +563,15 @@ export function accessPerson(
   roles: readonly Pick<OrgRole, "id" | "permissions">[],
 ): { userId: string; roleIds: string[]; admin: boolean } {
   const roleIds = member.roleIds ?? [];
-  const admin =
-    member.role === "owner" || roles.some((r) => roleIds.includes(r.id) && r.permissions.includes("administrator"));
+  const held = new Set(roleIds);
+  const admin = member.role === "owner" || roles.some((r) => held.has(r.id) && r.permissions.includes("administrator"));
   return { userId: member.userId, roleIds, admin };
 }
 
 /** The names of a board's roles, in the workspace's order (unknown ones left out). */
 export function roleNamesOf(roleIds: readonly string[], roles: readonly Pick<OrgRole, "id" | "name">[]): string[] {
-  return roles.filter((r) => roleIds.includes(r.id)).map((r) => r.name);
+  const picked = new Set(roleIds);
+  return roles.filter((r) => picked.has(r.id)).map((r) => r.name);
 }
 
 // ── Pin from a message ───────────────────────────────────────────────────────

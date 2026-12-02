@@ -28,6 +28,7 @@ import {
   agentWhoPatch,
   audienceValid,
   listedAgents,
+  roleCounts,
   talkGate,
 } from "./logic";
 import { CargoMark, Gone, rolesHref, useFail, useRolesData, Waiting } from "./parts";
@@ -180,7 +181,8 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
   const intent = agentIntent(from, agent, data.roles);
   const start: AgentAudience = intent.kind === "who" ? intent.start : audienceOf(agent);
   const who: AgentAudience = { ...start, ...edit };
-  const roleIds = who.roleIds ?? [];
+  const roleIds = new Set(who.roleIds);
+  const userIds = new Set(who.userIds);
   const owner = agent.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name : undefined;
   // A role that answers for it (ADR 0085, addendum of 2026-11-21): whoever holds it always talks to it, so "only its
   // owner" names them and the role is no pick of its own.
@@ -190,7 +192,8 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
   const changed = !sameAudience(next, saved);
   const valid = audienceValid(who, agent);
   const roles = sortRoles(data.roles.filter((r) => !isEveryone(r) && r.id !== agent.ownerRoleId));
-  const picked = people.filter((p) => who.userIds.includes(p.userId));
+  const counts = who.mode === "people" ? roleCounts(people) : null;
+  const picked = people.filter((p) => userIds.has(p.userId));
   const flipRole = (id: string) => {
     tapHaptic();
     setEdit((e) => {
@@ -201,7 +204,7 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
   const setPeople = (userIds: string[]) => setEdit((e) => ({ ...e, userIds }));
   // Adicionar pessoa: the people not on the list yet, on their own screen; the one chosen joins the list as it is then.
   const addPerson = () => {
-    const left = people.filter((p) => !who.userIds.includes(p.userId) && p.userId !== agent.ownerUserId);
+    const left = people.filter((p) => !userIds.has(p.userId) && p.userId !== agent.ownerUserId);
     const before = start.userIds;
     openPersonChoose({
       title: t("mobile.roles.agents.addPerson"),
@@ -262,7 +265,7 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
               <GroupedHeader>{t("settings.section.roles")}</GroupedHeader>
               <GroupedList>
                 {roles.map((r) => {
-                  const count = people.filter((p) => (p.roleIds ?? []).includes(r.id)).length;
+                  const count = counts?.get(r.id) ?? 0;
                   return (
                     <GroupedRow
                       key={r.id}
@@ -271,7 +274,7 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
                       labelLines={0}
                       sub={count ? t("rolesPage.people", { count }) : t("mobile.roles.nobody")}
                       media
-                      checked={roleIds.includes(r.id)}
+                      checked={roleIds.has(r.id)}
                       onPress={() => flipRole(r.id)}
                     />
                   );

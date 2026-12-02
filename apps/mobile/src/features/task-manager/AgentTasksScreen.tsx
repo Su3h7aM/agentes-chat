@@ -52,7 +52,8 @@ function AgentTasks({ agentId, from }: { agentId: string; from: Place | null }) 
   );
   const hidden = hiddenCount(data?.hidden, agentId);
   const stoppable = view?.stoppable ?? [];
-  const helpers = helpersOf(mine.tasks.filter((task) => stoppable.includes(task.runId)));
+  const stoppableIds = new Set(stoppable);
+  const helpers = helpersOf(mine.tasks.filter((task) => stoppableIds.has(task.runId)));
   // One alert, the system's: how many stop, and that what was done stays; helpers stop with them.
   const askStopAll = () =>
     Alert.alert(

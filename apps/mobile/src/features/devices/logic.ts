@@ -189,7 +189,9 @@ export function audienceText(
 export function narrowsAudience(from: DeviceAudience, to: DeviceAudience): boolean {
   if (to.mode === "owner" || from.mode === "everyone") return true;
   if (to.mode === "everyone" || from.mode === "owner") return false;
-  return to.userIds.every((id) => from.userIds.includes(id)) && to.roleIds.every((id) => from.roleIds.includes(id));
+  const users = new Set(from.userIds);
+  const roles = new Set(from.roleIds);
+  return to.userIds.every((id) => users.has(id)) && to.roleIds.every((id) => roles.has(id));
 }
 
 /** A computer or a phone by id, with the computer it's on. */

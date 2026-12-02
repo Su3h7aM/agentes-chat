@@ -400,6 +400,7 @@ function Form({ agent }: { agent: Agent }) {
   const g = agentGrammar(agent.name);
   const audience = audienceOf(agent);
   const picked = audience.mode === "people" ? audience.roleIds : [];
+  const pickedRoles = new Set(picked);
   const save = (patch: Parameters<typeof update.mutate>[0], saved?: string) =>
     update.mutate(patch, {
       onError: failed,
@@ -488,7 +489,7 @@ function Form({ agent }: { agent: Agent }) {
               onPress={() => !everyone && save({ audience: audiencePatch({ ...audience, mode: "everyone" }) })}
             />
             {roles.map((r) => (
-              <GroupedRow key={r.id} label={r.name} checked={picked.includes(r.id)} onPress={() => toggleRole(r.id)} />
+              <GroupedRow key={r.id} label={r.name} checked={pickedRoles.has(r.id)} onPress={() => toggleRole(r.id)} />
             ))}
           </GroupedList>
           <GroupedFooter>
