@@ -62,7 +62,7 @@ export function VideoStage({
     to: { x: number; y: number };
     rect: DOMRect;
   } | null>(null);
-  const stopWatchingVideo = useRef<(() => void) | null>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -75,17 +75,18 @@ export function VideoStage({
     return () => ro.disconnect();
   }, []);
 
-  // The listener on the video and the handle the page gets go when the video changes or goes.
+  const readAspect = useCallback((el: HTMLVideoElement) => {
+    if (el.videoWidth && el.videoHeight) setRatio(el.videoWidth / el.videoHeight);
+  }, []);
   const placeVideo = useCallback(
     (el: HTMLVideoElement | null) => {
-      stopWatchingVideo.current?.();
-      stopWatchingVideo.current = null;
       video.current = el;
-      if (!el) return;
-      const sized = () => el.videoWidth && el.videoHeight && setRatio(el.videoWidth / el.videoHeight);
-      sized();
-      el.addEventListener("loadedmetadata", sized);
-      el.addEventListener("resize", sized);
+      setVideoEl(el);
+      if (!el) {
+        onHandle?.(null);
+        return;
+      }
+      readAspect(el);
       onHandle?.({
         seek: (s) => {
           el.currentTime = Math.max(0, Number.isFinite(el.duration) ? Math.min(el.duration, s) : s);
@@ -93,14 +94,19 @@ export function VideoStage({
         pause: () => el.pause(),
         now: () => el.currentTime,
       });
-      stopWatchingVideo.current = () => {
-        el.removeEventListener("loadedmetadata", sized);
-        el.removeEventListener("resize", sized);
-        onHandle?.(null);
-      };
     },
-    [onHandle],
+    [onHandle, readAspect],
   );
+  useEffect(() => {
+    if (!videoEl) return;
+    const sized = () => readAspect(videoEl);
+    videoEl.addEventListener("loadedmetadata", sized);
+    videoEl.addEventListener("resize", sized);
+    return () => {
+      videoEl.removeEventListener("loadedmetadata", sized);
+      videoEl.removeEventListener("resize", sized);
+    };
+  }, [videoEl, readAspect]);
   const onTime = useCallback((s: number, d: number) => {
     setTime(s);
     if (Number.isFinite(d) && d > 0) setDuration(d);
