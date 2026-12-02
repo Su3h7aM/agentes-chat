@@ -2,13 +2,13 @@ import { useEffect } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   interpolate,
-  runOnJS,
   type SharedValue,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withTiming,
 } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import { AgentAvatar } from "@/agent/AgentAvatar";
 import { motion, SCREEN_X, useReducedMotion } from "@/ui";
 import { fullLook } from "../agents/edit";
@@ -70,11 +70,12 @@ function Face({
 }) {
   const p: SharedValue<number> = useSharedValue(0);
   useEffect(() => {
+    const landed = teamArrivals.landed;
     p.set(
       withDelay(
         delay,
         withTiming(1, { duration: FLY_MS, easing: motion.easeInOut }, (done) => {
-          if (done && last) runOnJS(teamArrivals.landed)();
+          if (done && last) scheduleOnRN(landed);
         }),
       ),
     );

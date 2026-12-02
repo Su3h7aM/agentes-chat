@@ -1,7 +1,7 @@
 import { type LiveKind, type LiveRoom, type LiveRoomView, useLiveRoom } from "@agenteschat/client";
 import type { PeerUser } from "@agenteschat/live/awareness";
 import { useIsFocused } from "expo-router";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 import { lastCookie, readCookie } from "@/lib/auth";
 import { useServer } from "@/lib/server";
@@ -134,7 +134,7 @@ export function useLiveDoc(fileId: string, options: { kind?: LiveKind | null; aw
   // On screen: on top (its conversation pushed over it lets the room go after `awayMs`, as any screen over it).
   const focused = useIsFocused();
   const active = useAppActive(INACTIVE_GRACE_MS);
-  const who = useRef(Symbol("live-screen")).current;
+  const [who] = useState(() => Symbol("live-screen"));
   const awayMs = options.awayMs ?? LIVE_AWAY_MS;
   useEffect(() => {
     if (!room) return;

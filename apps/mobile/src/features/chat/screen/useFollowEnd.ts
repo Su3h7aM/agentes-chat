@@ -252,7 +252,7 @@ export function useFollowEnd({
   // sends right after opening (messages written before it opened, `arrivesNow`) don't.
   const prevKeysRef = useRef<string[]>([]);
   const freshRef = useRef(new Map<string, number>());
-  const openedAt = useRef(Date.now());
+  const [openedAt] = useState(Date.now);
   const rowKeys = useMemo(() => rows.map(rowKey), [rows]);
   useMemo(() => {
     const now = Date.now();
@@ -260,11 +260,11 @@ export function useFollowEnd({
     const byKey = appended.length > 0 ? new Map(rows.map((r) => [rowKey(r), r])) : null;
     for (const key of appended) {
       const row = byKey?.get(key);
-      if (row?.kind === "message" && !arrivesNow(row.message.createdAt, openedAt.current)) continue;
+      if (row?.kind === "message" && !arrivesNow(row.message.createdAt, openedAt)) continue;
       freshRef.current.set(key, now);
     }
     for (const [key, t0] of freshRef.current) if (now - t0 > FRESH_MS) freshRef.current.delete(key);
-  }, [rowKeys, rows]);
+  }, [rowKeys, rows, openedAt]);
   useEffect(() => {
     prevKeysRef.current = rowKeys;
   }, [rowKeys]);

@@ -253,7 +253,7 @@ export function AgentScreen({
   const shown: DesktopViewState = blocked ?? page;
   const live = shown === "live";
 
-  const line = useRef(new PointerLine((x, y, buttons) => web.current?.call("pointer", x, y, buttons))).current;
+  const [line] = useState(() => new PointerLine((x, y, buttons) => web.current?.call("pointer", x, y, buttons)));
   useEffect(() => () => line.stop(), [line]);
 
   useEffect(() => {

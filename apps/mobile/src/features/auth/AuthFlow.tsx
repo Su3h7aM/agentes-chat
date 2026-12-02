@@ -72,7 +72,7 @@ export function AuthFlow({
   const emailField = useRef<ComponentRef<typeof TextInput>>(null);
   const [offline, setOffline] = useState(false);
   // The server's last answer: a new password's link asked from here (a provider's unconfirmed account) carries its pass.
-  const [options, setOptions] = useState<SignInOptions | null>(null);
+  const options = useRef<SignInOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const human = useHumanCheck("email-lookup");
@@ -112,7 +112,7 @@ export function AuthFlow({
       );
       if (!mounted.current) return;
       setOffline(false);
-      setOptions(found);
+      options.current = found;
       // No password and no provider this server signs in with (the owner's account made by the desktop
       // app): the web's "noPassword" step says where to add one, instead of an empty provider list.
       const on = config.data?.socialProviders as Partial<Record<SignInProvider, boolean>> | undefined;
@@ -236,7 +236,7 @@ export function AuthFlow({
 
       {/* A provider refused an unconfirmed account: a new password by email, never a new confirmation (ADR 0006). */}
       {canReset && error === t("auth.unconfirmed") && isEmail(email) ? (
-        <Quiet label={t("auth.unconfirmedReset")} onPress={() => open("forgot", email.trim(), options)} />
+        <Quiet label={t("auth.unconfirmedReset")} onPress={() => open("forgot", email.trim(), options.current)} />
       ) : null}
 
       {/* Continue is always on screen, gray until the address is whole, beside the keyboard's blue key that does the
