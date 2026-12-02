@@ -9,7 +9,6 @@ import {
   useSetShowActivity,
   useSettings,
 } from "@agenteschat/client";
-import { formatTimeLeft } from "@agenteschat/client/lib/actions";
 import {
   authErrorText,
   emailChangeRefusal,
@@ -41,7 +40,6 @@ import {
   ProviderLogo,
   Segmented,
   Switch,
-  useNow,
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -58,8 +56,10 @@ import { PrefRow } from "@/components/NoticePrefs";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
+import { ResendCodeButton } from "@/components/ResendCodeButton";
 import { SignInMethods } from "@/components/SignInMethods";
 import { StartChoice } from "@/components/StartChoice";
+import { useWhenChanged } from "@/components/when-changed";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useSignInAgain } from "@/hooks/useSignInAgain";
@@ -419,19 +419,6 @@ class AuthRefused extends Error {
   }
 }
 
-/** "Send again", counting down to when another code may go (a fresh one is mounted for each code sent). */
-function ResendButton({ resendAt, pending, onResend }: { resendAt: number; pending: boolean; onResend: () => void }) {
-  const { t } = useTranslation();
-  // A repaint every second while the countdown runs.
-  const now = useNow((at) => (resendAt > at ? 1000 : false));
-  const left = Math.max(0, resendAt - now);
-  return (
-    <button type="button" className="ac-link ac-link--muted small" disabled={left > 0 || pending} onClick={onResend}>
-      {left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
-    </button>
-  );
-}
-
 /**
  * "E-mail": the same account under a new address (ADR 0088 §2, addendum 2026-11-13). The new address, then the code
  * emailed to the current one, or for someone who can't open that inbox a sign-in again, which comes back here with the
@@ -475,17 +462,14 @@ export function EmailDialog({ open, onClose }: { open: boolean; onClose: () => v
   });
   const { reset } = change;
   // Each time it opens it starts over, with the address typed before signing in again (read here, spent below).
-  const [wasOpen, setWasOpen] = useState(false);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setValue(sessionStore.get(STORAGE_KEYS.emailChangeAsk) ?? "");
-      setCode("");
-      setSent(null);
-      setDone(null);
-      setReauth(false);
-    }
-  }
+  useWhenChanged(open, false, (now) => {
+    if (!now) return;
+    setValue(sessionStore.get(STORAGE_KEYS.emailChangeAsk) ?? "");
+    setCode("");
+    setSent(null);
+    setDone(null);
+    setReauth(false);
+  });
   useEffect(() => {
     if (!open) return;
     sessionStore.remove(STORAGE_KEYS.emailChangeAsk);
@@ -564,7 +548,7 @@ export function EmailDialog({ open, onClose }: { open: boolean; onClose: () => v
                   example={t("proof.sent", { email: sent.email })}
                   error={codeError ?? undefined}
                   labelAside={
-                    <ResendButton
+                    <ResendCodeButton
                       key={sent.resendAt}
                       resendAt={sent.resendAt}
                       pending={change.isPending}
@@ -647,17 +631,14 @@ export function ProfileDialog({ focus, onClose }: { focus: "name" | "timezone" |
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   // Each time it opens it starts over from the profile as it is then.
-  const [seenFocus, setSeenFocus] = useState<typeof focus>(null);
-  if (focus !== seenFocus) {
-    setSeenFocus(focus);
-    if (focus) {
-      setName(me.user.name);
-      setHandle(mine?.handle ?? "");
-      setZone(mine?.timezone || browserTimezone() || "UTC");
-      setUseOrgZone(false);
-      setError(null);
-    }
-  }
+  useWhenChanged(focus, null, (now) => {
+    if (!now) return;
+    setName(me.user.name);
+    setHandle(mine?.handle ?? "");
+    setZone(mine?.timezone || browserTimezone() || "UTC");
+    setUseOrgZone(false);
+    setError(null);
+  });
   const zoneOk = useOrgZone || isTimeZone(zone.trim());
   const nameOk = name.trim() !== "";
   const save = useMutation({

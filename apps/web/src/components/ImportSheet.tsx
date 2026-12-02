@@ -33,7 +33,7 @@ import {
 } from "@agenteschat/ui";
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { GuideExtras, GuideInstalls, GuideNotes, GuideWords } from "@/components/AiApps";
@@ -41,6 +41,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { useChoiceSheet } from "@/components/ImportChoice";
 import { ImportFailureNote } from "@/components/ImportFailure";
 import type { ImportFlowState } from "@/components/ImportFlow";
+import { useWhenChanged } from "@/components/when-changed";
 import { EXPORT_PROMPT, IMPORT_ACCEPT } from "@/lib/import";
 import {
   cardName,
@@ -92,9 +93,10 @@ export function useFocusOn<T extends HTMLElement>(
   when = true,
 ) {
   const el = useRef<T>(null);
+  const { focusRef } = flow;
   useEffect(() => {
-    if (!when || flow.focus.current !== target) return;
-    flow.focus.current = null;
+    if (!when || focusRef.current !== target) return;
+    focusRef.current = null;
     (el.current ?? instead?.current)?.focus();
   });
   return el;
@@ -133,11 +135,12 @@ const STUCK_MS = 2 * 60_000;
 export function useImportMethod(
   flow: ImportFlowState,
   orgId: string,
-  of: ImportCard | null = flow.card,
+  ofCard?: ImportCard | null,
   /** The onboarding's one agent: the ways that read first and make nothing until asked, never MCP. */
   noMcp = false,
 ) {
   const { t } = useTranslation();
+  const of = ofCard === undefined ? flow.card : ofCard;
   const apps = useApps(orgId);
   const standing = useMe().data?.organizations.find((o) => o.id === orgId)?.standing;
   const mcp = aiAppImport(t, apps.data, standing);
@@ -196,9 +199,9 @@ export function ImportSheet({
 }) {
   const { t, i18n } = useTranslation();
   // What was last open stays on the sheet while it closes.
-  const last = useRef<ImportSheetKind>("file");
-  if (sheet) last.current = sheet;
-  const shown = sheet ?? last.current;
+  const [last, setLast] = useState<ImportSheetKind>("file");
+  if (sheet && sheet !== last) setLast(sheet);
+  const shown = sheet ?? last;
   // The onboarding's agent and the others, as the first step picks them: what `onBrought` hands on once it came.
   const picked = useRef<{ chosen: string; others: string[] } | null>(null);
   const apply = useMutation({
@@ -211,7 +214,10 @@ export function ImportSheet({
   });
   // Choosing what comes, a step at a time, once there is a plan.
   const choice = useChoiceSheet({ flow, todos, apply, onClose, one: Boolean(one) });
-  picked.current = choice?.one ?? null;
+  const chosenOne = choice?.one ?? null;
+  useLayoutEffect(() => {
+    picked.current = chosenOne;
+  }, [chosenOne]);
   const card = shown === "file" ? null : shown;
   const { mcp, method, paths } = useImportMethod(flow, orgId, card, Boolean(one));
   const client = card ? mcpClient(card) : undefined;
@@ -221,7 +227,10 @@ export function ImportSheet({
   const viaMcp = !planned && method === "mcp" && mcp?.available === true && client !== undefined;
   const arrived = viaMcp ? flow.arrived : [];
   const stage = planned ? (flow.report ? "here" : "go") : arrived.length > 0 ? "here" : "wait";
-  const names = new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" });
+  const names = useMemo(
+    () => new Intl.ListFormat(i18n.language, { style: "long", type: "conjunction" }),
+    [i18n.language],
+  );
   const app = card === null ? "" : isComputerCard(card) ? computerApp(card) : cardName(t, card);
 
   let title =
@@ -976,8 +985,7 @@ function ComputerAsk({ flow, card, app }: { flow: ImportFlowState; card: Compute
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const text = byHand ? migrateCommand(publicOrigin(), card, os) : migratePrompt(publicOrigin(), card, os);
   // The mark goes back to "Copiar" on its own, and at once when what there is to copy changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `text` is what resets it
-  useEffect(() => setCopied(null), [text]);
+  useWhenChanged(text, text, () => setCopied(null));
   useEffect(() => {
     if (copied !== "ok") return;
     const timer = setTimeout(() => setCopied(null), 2000);

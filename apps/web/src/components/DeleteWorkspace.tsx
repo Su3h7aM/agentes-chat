@@ -8,7 +8,6 @@ import {
   usePlanMove,
   useResetWorkspace,
 } from "@agenteschat/client";
-import { formatTimeLeft } from "@agenteschat/client/lib/actions";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { deletionDueFrom, deletionProof, proofToSend } from "@agenteschat/client/lib/deletion";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
@@ -34,7 +33,9 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AddPasswordDialog } from "@/components/AddPassword";
 import { PlanMoveLine } from "@/components/PlanMove";
+import { ResendCodeButton } from "@/components/ResendCodeButton";
 import { useLocalServerHere } from "@/components/ThisMac";
+import { useWhenChanged } from "@/components/when-changed";
 import { useNow } from "@/hooks/useNow";
 import { thisMac } from "@/lib/desktop";
 import {
@@ -71,10 +72,9 @@ export function DeleteWorkspaceDialog({
   const pending = del.isPending || proof.thisMac.pending;
   const [name, setName] = useState("");
   const { reset } = del;
+  useWhenChanged(open, false, (now) => now && setName(""));
   useEffect(() => {
-    if (!open) return;
-    setName("");
-    reset();
+    if (open) reset();
   }, [open, reset]);
   const edition = computerEdition(undefined, config?.workspaceComputer);
   const due = deletionDueFrom();
@@ -179,10 +179,9 @@ export function ResetWorkspaceDialog({
   const pending = reset.isPending || proof.thisMac.pending;
   const [name, setName] = useState("");
   const { reset: clear } = reset;
+  useWhenChanged(open, false, (now) => now && setName(""));
   useEffect(() => {
-    if (!open) return;
-    setName("");
-    clear();
+    if (open) clear();
   }, [open, clear]);
   const named = matchesName(name, org.name);
   return (
@@ -280,13 +279,16 @@ export function useDeletionProof(open: boolean, orgId: string | null, refused: u
     },
   });
   const { reset } = send;
-  useEffect(() => {
-    // A dialog closed never comes back by itself after a sign-in it had asked for.
-    if (!open) return void takeReturnOnThisMac();
+  useWhenChanged(open, false, (now) => {
+    if (!now) return;
     setPassword("");
     setCode("");
     setSent(null);
     setSignInFailed(false);
+  });
+  useEffect(() => {
+    // A dialog closed never comes back by itself after a sign-in it had asked for.
+    if (!open) return void takeReturnOnThisMac();
     reset();
   }, [open, reset]);
   const why = errorCode(refused);
@@ -311,9 +313,9 @@ export function useDeletionProof(open: boolean, orgId: string | null, refused: u
     }
   };
   // Each refusal of a code empties the field for the next try.
-  useEffect(() => {
-    if (errorCode(refused)?.startsWith("reauth.code")) setCode("");
-  }, [refused]);
+  useWhenChanged(refused, undefined, (now) => {
+    if (errorCode(now)?.startsWith("reauth.code")) setCode("");
+  });
   return {
     kind,
     email: me?.user.email ?? "",
@@ -340,9 +342,6 @@ type DeletionProofState = ReturnType<typeof useDeletionProof>;
  */
 export function DeletionProofField({ proof }: { proof: DeletionProofState }) {
   const { t } = useTranslation();
-  const left = proof.sent ? Math.max(0, proof.sent.resendAt - Date.now()) : 0;
-  // A repaint every second while the countdown runs; the time itself is read just above.
-  useNow(left > 0 ? 1000 : false);
   const said = proof.refused ? errorText(t, proof.refused) : undefined;
   if (proof.kind === "addPassword")
     return (
@@ -391,14 +390,12 @@ export function DeletionProofField({ proof }: { proof: DeletionProofState }) {
       example={t("proof.sent", { email: proof.sent.email })}
       error={said}
       labelAside={
-        <button
-          type="button"
-          className="ac-link ac-link--muted small"
-          disabled={left > 0 || proof.send.isPending}
-          onClick={() => proof.send.mutate()}
-        >
-          {left > 0 ? t("proof.resendIn", { time: formatTimeLeft(left) }) : t("proof.resend")}
-        </button>
+        <ResendCodeButton
+          key={proof.sent.resendAt}
+          resendAt={proof.sent.resendAt}
+          pending={proof.send.isPending}
+          onResend={() => proof.send.mutate()}
+        />
       }
     >
       <Input

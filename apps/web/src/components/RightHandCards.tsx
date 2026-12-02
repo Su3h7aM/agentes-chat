@@ -65,7 +65,7 @@ import {
 } from "@/components/ChatCards";
 import { useOrg } from "@/components/org-context";
 import { RemoveMemberDialog } from "@/components/RemoveMember";
-import { type RequestAnswer, RequestCard, RequestOpen } from "@/components/RequestCard";
+import { type RequestAnswer, RequestCard, RequestOpen, useExpired } from "@/components/RequestCard";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
@@ -112,21 +112,26 @@ function RemovalCard({
   const toast = useToast();
   const qc = useQueryClient();
   const [first] = rows;
+  // What the agent's review decided, or was put back since, has Undo on its own row.
+  const reviewed = rows.some((p) => p.reviewed || p.status === "undone");
+  const receipts = reviewed ? [] : (message?.actions ?? []).filter((a) => rows.some((p) => p.undoActionId === a.id));
+  // The latest deadline among the receipts still open to undo; the card is drawn again when it passes.
+  const undoUntil = receipts
+    .flatMap((a) => (!a.undoneAt && a.undoableUntil ? [a.undoableUntil] : []))
+    .reduce<string | null>((latest, at) => (latest && Date.parse(latest) >= Date.parse(at) ? latest : at), null);
+  const undoPassed = useExpired(undoUntil);
   if (!first) return null;
   const del = removal === "delete";
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
   const nameOf = (p: Proposal) => dir.anyAgent(p.agentId)?.name ?? t("channel.unknownAgent");
   const label = t(del ? "rightHand.remove.deleteTitle" : "rightHand.remove.archiveTitle", { count: rows.length });
   const reviewing = rows.some(isReviewing);
-  // What the agent's review decided, or was put back since, has Undo on its own row.
-  const reviewed = rows.some((p) => p.reviewed || p.status === "undone");
 
   // Decided: the same card, its rows saying how each ended, and how it ended, when and Undo in the footer.
   let answer: RequestAnswer | undefined;
   if (!reviewing) {
     const outcome = proposalsOutcome(t, rows, me.user.id);
-    const receipts = reviewed ? [] : (message?.actions ?? []).filter((a) => rows.some((p) => p.undoActionId === a.id));
-    const undoable = receipts.some((a) => !a.undoneAt && a.undoableUntil && Date.parse(a.undoableUntil) > Date.now());
+    const undoable = undoUntil !== null && !undoPassed;
     const undone = receipts.length > 0 && receipts.every((a) => a.undoneAt);
     const at = proposalEndedAt(first);
     answer = {
@@ -244,16 +249,16 @@ function SettingsRow({
   const label = t("proposals.titleSettings", g);
   const delegated = useDelegateLine(delegate);
   const byRightHand = delegated && (delegate?.state === "approved" || delegate?.state === "undone");
+  // The agent's review decided it, or it was put back since: its why, and its own Undo (ADR 0219).
+  const reviewed = !byRightHand && (p.reviewed || p.status === "undone");
+  const receipt = reviewed ? undefined : message?.actions?.find((a) => a.id === p.undoActionId);
+  const undoPassed = useExpired(receipt && !receipt.undoneAt ? receipt.undoableUntil : null);
 
   // Decided: the same card, the lines it changed still there, and how it ended, when and Undo in the footer.
   let answer: RequestAnswer | undefined;
   if (p.status !== "pending") {
-    // The agent's review decided it, or it was put back since: its why, and its own Undo (ADR 0219).
-    const reviewed = !byRightHand && (p.reviewed || p.status === "undone");
-    const receipt = reviewed ? undefined : message?.actions?.find((a) => a.id === p.undoActionId);
     const who = byRightHand ? delegated : proposalOutcome(t, p, me.user.id);
-    const undoable =
-      receipt && !receipt.undoneAt && receipt.undoableUntil && Date.parse(receipt.undoableUntil) > Date.now();
+    const undoable = receipt && !receipt.undoneAt && receipt.undoableUntil && !undoPassed;
     const at = proposalEndedAt(p);
     const undoChange = <ProposalAction p={p} />;
     const undoReceipt = undoable && (

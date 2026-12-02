@@ -12,7 +12,7 @@ import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Icon, SearchField } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
 import {
@@ -89,8 +89,8 @@ export function ConnectorStorePage({ service }: { service?: string }) {
     void navigate({ to: "/org/$orgId/connectors", params: { orgId: org.id }, search: key ? { service: key } : {} });
   const entry = service ? (entries.find((e) => e.key === service) ?? null) : null;
   // The dialog keeps the service it showed while it closes.
-  const shown = useRef<CatalogEntry | null>(null);
-  if (entry) shown.current = entry;
+  const [shown, setShown] = useState<CatalogEntry | null>(null);
+  if (entry && entry.key !== shown?.key) setShown(entry);
   const needle = q.trim();
   const found = needle ? matchEntries(t, entries, needle) : [];
   // Any service by its address: the connect dialog itself says what to paste.
@@ -157,7 +157,7 @@ export function ConnectorStorePage({ service }: { service?: string }) {
         ) : (
           <StoreEmpty query="" onOther={other} />
         )}
-        <ServiceDialog entry={entry ?? shown.current} open={entry !== null} onClose={() => open()} />
+        <ServiceDialog entry={entry ?? shown} open={entry !== null} onClose={() => open()} />
         <ConnectFlow flow={flow} onChange={setFlow} onClose={() => setFlow(null)} />
         <MailConnectFlow flow={mailFlow} onChange={setMailFlow} onClose={() => setMailFlow(null)} />
         <DatabaseConnectFlow flow={dbFlow} onChange={setDbFlow} onClose={() => setDbFlow(null)} />

@@ -77,15 +77,17 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, Fragment, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { fileSaver } from "@/components/artifacts/fileSaver";
+import { whileBusy } from "@/components/busy";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { colorOf } from "@/components/Sky";
+import { useWhenChanged } from "@/components/when-changed";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
@@ -117,9 +119,7 @@ export function UsageTabs({ accounts, summary, person }: { accounts: ReactNode; 
   const { solo } = usePersonalView();
   const money = can(org, "view_usage");
   const [tab, setTab] = useState<"accounts" | "summary" | "people">(person ? "people" : "accounts");
-  useEffect(() => {
-    if (person) setTab("people");
-  }, [person]);
+  useWhenChanged(person, person, (now) => now && setTab("people"));
   const people = !solo || Boolean(person);
   return (
     <Tabs
@@ -216,9 +216,7 @@ function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; perso
   const [chips, setChips] = useState<PeopleChip[]>([]);
   const [sort, setSort] = useState<{ by: PeopleSort; desc: boolean }>({ by: "usage", desc: true });
   const [open, setOpen] = useState<string | null>(person ?? null);
-  useEffect(() => {
-    if (person) setOpen(person);
-  }, [person]);
+  useWhenChanged(person, person, (now) => now && setOpen(now));
   const range = usagePeriod(period);
   const usage = usePeopleUsage(org.id, range);
   if (usage.isLoading) return <LoadingList count={6} avatar trailing />;
@@ -823,6 +821,17 @@ function PersonDrawer({ userId, onClose }: { userId: string | null; onClose: () 
 
 type Choice = "default" | "none" | "amount";
 /** What a limit's select shows: the default where it may follow it, else "Sem limite" or an amount, never an empty box. */
+/** One number format per language, built once. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function numberFormat(language: string) {
+  let format = numberFormats.get(language);
+  if (!format) {
+    format = new Intl.NumberFormat(language);
+    numberFormats.set(language, format);
+  }
+  return format;
+}
+
 const choiceOf = (v: number | null | undefined, has: boolean, allowDefault: boolean): Choice =>
   !has && allowDefault ? "default" : v === null || v === undefined ? "none" : "amount";
 
@@ -844,7 +853,7 @@ function LimitPick({
 }) {
   const { t, i18n } = useTranslation();
   const choice = choiceOf(value, has, allowDefault);
-  const [text, setText] = useState(value ? new Intl.NumberFormat(i18n.language).format(value) : "");
+  const [text, setText] = useState(() => (value ? numberFormat(i18n.language).format(value) : ""));
   return (
     <span className="pu-pick">
       {choice === "amount" && (
@@ -899,9 +908,7 @@ function LimitsView({ switcher }: { switcher: ReactNode }) {
   const toast = useToast();
   const editable = can(org, "configure");
   const [draft, setDraft] = useState<PersonLimits | null>(null);
-  useEffect(() => {
-    if (limits.data && !draft) setDraft(limits.data);
-  }, [limits.data, draft]);
+  if (limits.data && !draft) setDraft(limits.data);
   if (!draft) {
     return limits.isError ? (
       <ErrorState error={limits.error} onRetry={() => void limits.refetch()} />
@@ -1128,18 +1135,16 @@ export function PersonLimitCardView({ card }: { message: Message; card: PersonLi
   const date = formatShortDate(i18n.language, card.renewsAt);
   const by = card.byUserId ? (dir.memberById.get(card.byUserId)?.name ?? t("channel.unknownPerson")) : "";
   const who = card.userId ? (dir.memberById.get(card.userId)?.name ?? t("channel.unknownPerson")) : "";
-  const ask = async () => {
-    setPending(true);
-    try {
-      await api.orgs.requestMoreUsage(org.id);
-      setAsked(true);
-      void qc.invalidateQueries({ queryKey: keys.personUsage(org.id, me.user.id) });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setPending(false);
-    }
-  };
+  const ask = () =>
+    whileBusy(
+      setPending,
+      async () => {
+        await api.orgs.requestMoreUsage(org.id);
+        setAsked(true);
+        void qc.invalidateQueries({ queryKey: keys.personUsage(org.id, me.user.id) });
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   if (card.state === "raised") {
     const text = mine ? t("peopleUsage.card.raised", { name: by }) : t("peopleUsage.card.raisedOther", { name: by });
     return (

@@ -13,7 +13,7 @@ import { dayLabel, joinNames, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { buildTimeline } from "@agenteschat/client/lib/timeline";
 import { AvatarStack, Button, cx, DayDivider, Dialog, DialogFooter, Icon, Segmented } from "@agenteschat/ui";
-import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { needsManualAnchor } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
@@ -102,7 +102,9 @@ export function ConsultationDialog({
   // The cards keep their buttons (a question answers in its own field); nothing else acts
   // here: no reply, no thread, no quote (the messages live in the agents' DM). Stable: rows don't redraw for it.
   const latest = useRef({ onTalk, onAnswer });
-  latest.current = { onTalk, onAnswer };
+  useLayoutEffect(() => {
+    latest.current = { onTalk, onAnswer };
+  }, [onTalk, onAnswer]);
   const actions = useMemo<ChannelActions>(
     () => ({
       insertMention: (handle) => latest.current.onTalk(handle),

@@ -72,7 +72,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import {
@@ -98,6 +98,7 @@ import { AudienceCard } from "@/components/arrival/AudienceCard";
 import { ConnectChoices } from "@/components/arrival/ConnectChoices";
 import { bestHave, ConnectHave, haveId } from "@/components/arrival/ConnectHave";
 import { ConnectScene, isScenePlan, type SceneAgent, TeamScene, useDawn } from "@/components/arrival/TeamScene";
+import { whileBusy } from "@/components/busy";
 import { NEW_AGENT_EVENT } from "@/components/new-agent/events";
 import type { NewAgentRequest } from "@/components/new-agent/new-agent-context";
 import { useOrg } from "@/components/org-context";
@@ -198,13 +199,10 @@ function BandDialog({
 }) {
   const { t } = useTranslation();
   // The first screen comes with the dialog's own entrance; only a change slides.
-  const last = useRef<{ screen: string; dir?: "fwd" | "back" }>({ screen });
-  if (last.current.screen !== screen)
-    last.current = {
-      screen,
-      dir: (DEPTH[screen] ?? 0) < (DEPTH[last.current.screen] ?? 0) ? "back" : "fwd",
-    };
-  const { dir } = last.current;
+  const [last, setLast] = useState<{ screen: string; dir?: "fwd" | "back" }>({ screen });
+  if (last.screen !== screen)
+    setLast({ screen, dir: (DEPTH[screen] ?? 0) < (DEPTH[last.screen] ?? 0) ? "back" : "fwd" });
+  const { dir } = last;
   const { mark } = scene;
   return (
     <Dialog
@@ -397,12 +395,9 @@ export function ConnectAiDialog({
   };
   const [chatKept, setChatKept] = useState<typeof chatNow>();
   const [teamKept, setTeamKept] = useState<typeof teamNow>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the agents and their AI load
-  useEffect(() => {
-    if (!loaded) return;
-    setChatKept((kept) => kept ?? chatNow);
-    setTeamKept((kept) => kept ?? teamNow);
-  }, [loaded]);
+  // Kept once, as the agents and their AI load.
+  if (loaded && !chatKept) setChatKept(chatNow);
+  if (loaded && !teamKept) setTeamKept(teamNow);
   const chat = chatKept ?? chatNow;
   const { ids: teamIds, hand: handAlone } = teamKept ?? teamNow;
   const asked = askedFor ?? (handAlone ? dir.agentById.get(handAlone) : undefined);
@@ -584,19 +579,17 @@ export function ConnectAiDialog({
       toast.show(errorText(t, error), "error");
     }
   };
-  const keyForAll = async (key: Credential) => {
-    setMakingDefault(true);
-    try {
-      await api.agents.makeDefaultCredential(org.id, key.id);
-      setSavedKey({ key, outcome: { kind: "all" } });
-      void qc.invalidateQueries({ queryKey: keys.settings(org.id) });
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
-    } catch (error) {
-      toast.show(errorText(t, error), "error");
-    } finally {
-      setMakingDefault(false);
-    }
-  };
+  const keyForAll = (key: Credential) =>
+    whileBusy(
+      setMakingDefault,
+      async () => {
+        await api.agents.makeDefaultCredential(org.id, key.id);
+        setSavedKey({ key, outcome: { kind: "all" } });
+        void qc.invalidateQueries({ queryKey: keys.settings(org.id) });
+        void qc.invalidateQueries({ queryKey: keys.aiStatus(org.id) });
+      },
+      (error) => toast.show(errorText(t, error), "error"),
+    );
   const savedLine = savedKey ? (
     keyThinks(savedKey.key) ? (
       <SettingNote
@@ -821,6 +814,7 @@ export function ConnectAiDialog({
     );
     const choosing = draftPick !== null;
     const pickDraft = draftPick ?? [];
+    const drafted = new Set(pickDraft);
     const picking = ready && !chosen && rows.length > 0 && !adding && !choosing;
     const selected = picking ? rows.find((r) => haveId(r) === (haveSel ?? bestHave(rows, dims))) : undefined;
     const account = selected?.kind === "account" ? selected.choice.login : undefined;
@@ -893,7 +887,7 @@ export function ConnectAiDialog({
     const back = choosing || stepping || listing || (adding && rows.length > 0 && !chosen);
     // The sky shows whom it is for: the list as it is being ticked, then those who woke.
     const cast = rowsOf(
-      choosing ? teamIds.filter((id) => pickDraft.includes(id)) : finished && woke.length > 0 ? woke : forTeam,
+      choosing ? teamIds.filter((id) => drafted.has(id)) : finished && woke.length > 0 ? woke : forTeam,
     );
     const drawn = sceneTeam(
       cast,
@@ -905,7 +899,7 @@ export function ConnectAiDialog({
     const perAgent = (c: PlanChoice) =>
       planAgents.length >= 2 && !isPlanId(c) && signsInPerAgent(c) && !signsInOnce(c, computer);
     const applyPick = () => {
-      const kept = teamIds.filter((id) => pickDraft.includes(id));
+      const kept = teamIds.filter((id) => drafted.has(id));
       // The right hand alone is one agent alone: its own Connect, as anywhere else.
       const [first] = kept;
       if (first !== undefined && kept.every(handOf)) return connect?.open({ agentId: first });
@@ -1020,7 +1014,7 @@ export function ConnectAiDialog({
           // biome-ignore lint/a11y/useSemanticElements: a list of checkboxes, not a native fieldset
           <div className="arrival-picks" role="group" aria-label={t("connectAi.team.pickTitle")}>
             {rowsOf(teamIds).map((a) => {
-              const on = pickDraft.includes(a.id);
+              const on = drafted.has(a.id);
               return (
                 <label key={a.id} htmlFor={`${dom}-${a.id}`} className="arrival-pick ac-iconline" data-checked={on}>
                   <Checkbox
@@ -1212,6 +1206,7 @@ export function ConnectAiDialog({
             : adding && rows.length > 0
               ? "other"
               : "pick";
+    const inChat = new Set(chat.set);
     return (
       <BandDialog
         title={title}
@@ -1233,7 +1228,7 @@ export function ConnectAiDialog({
         scene={{
           agents: wide
             ? sceneTeam(
-                mine.filter((a) => chat.set.includes(a.id)),
+                mine.filter((a) => inChat.has(a.id)),
                 asked,
               )
             : [asked],

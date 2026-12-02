@@ -3,7 +3,7 @@ import { useArtifact, useIssueAction } from "@agenteschat/client";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { whenAt } from "@agenteschat/client/lib/format";
 import { Button, EmptyState, Icon, pastedFiles, Segmented, Spinner } from "@agenteschat/ui";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
@@ -68,11 +68,12 @@ export function useIssueFileAdd(issue: Issue, onSent?: (count: number) => void) 
   const adding = useComposerFiles(issue.channelId);
   const sending = useRef(false);
   const sentNow = useRef(onSent);
-  sentNow.current = onSent;
+  useLayoutEffect(() => {
+    sentNow.current = onSent;
+  }, [onSent]);
   const doneIds = !adding.uploading && adding.attached.length > 0 ? adding.attached.map((f) => f.id).join(",") : "";
   // Once every picked file is in the Drive, they go as one comment (no text): the box empties after.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: fires when the uploaded set settles, not on each render
-  useEffect(() => {
+  const sendDone = useEffectEvent(() => {
     if (!doneIds || sending.current) return;
     sending.current = true;
     const sent = adding.items.map((f) => f.key);
@@ -91,6 +92,10 @@ export function useIssueFileAdd(issue: Issue, onSent?: (count: number) => void) 
         },
       },
     );
+  });
+  // Fires when the uploaded set settles, not on each render.
+  useEffect(() => {
+    if (doneIds) sendDone();
   }, [doneIds]);
   return adding;
 }
@@ -103,7 +108,9 @@ export function useIssueFileAdd(issue: Issue, onSent?: (count: number) => void) 
  */
 export function useIssueFilePaste(root: RefObject<HTMLElement | null>, onFiles: (files: File[]) => void) {
   const filesNow = useRef(onFiles);
-  filesNow.current = onFiles;
+  useLayoutEffect(() => {
+    filesNow.current = onFiles;
+  }, [onFiles]);
   useEffect(() => {
     const paste = (e: globalThis.ClipboardEvent) => {
       const target = e.target;

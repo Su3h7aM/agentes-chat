@@ -56,7 +56,16 @@ import {
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AudienceChoice, audienceValid } from "@/components/AgentAudience";
@@ -128,14 +137,19 @@ export function ProfileTrigger({
   // its hooks (the directory, conversations, pins, live runs…) cost every trigger on every render, and a conversation
   // draws two triggers a message, nearly all of them never right-clicked.
   const [menuWanted, setMenuWanted] = useState(false);
-  const build = useRef<(() => MenuEntry[]) | null>(null);
-  const menu = entityMenu(() => {
-    if (!build.current) flushSync(() => setMenuWanted(true));
-    return build.current?.() ?? [];
-  });
+  const buildRef = useRef<(() => MenuEntry[]) | null>(null);
+  const entries = () => {
+    if (!buildRef.current) flushSync(() => setMenuWanted(true));
+    return buildRef.current?.() ?? [];
+  };
+  // Made as the event comes, so nothing here reads the builder while the card draws.
+  const menu = {
+    onContextMenu: (e: MouseEvent) => entityMenu(entries).onContextMenu(e),
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => entityMenu(entries).onKeyDown(e),
+  };
   return (
     <>
-      {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
+      {menuWanted && <ProfileMenuBuilder actor={actor} buildRef={buildRef} openCard={() => button.current?.click()} />}
       <Popover
         hover={card}
         label={t("profile.cardLabel")}
@@ -175,11 +189,11 @@ export function ProfileTrigger({
 /** The entries of a trigger's right click, as the agent's or the person's menu has them (`ProfileTrigger`). */
 function ProfileMenuBuilder({
   actor,
-  build,
+  buildRef,
   openCard,
 }: {
   actor: Actor;
-  build: RefObject<(() => MenuEntry[]) | null>;
+  buildRef: RefObject<(() => MenuEntry[]) | null>;
   openCard: () => void;
 }) {
   const { org } = useOrg();
@@ -187,7 +201,7 @@ function ProfileMenuBuilder({
   const agentEntries = useAgentMenu();
   const personEntries = usePersonMenu();
   useLayoutEffect(() => {
-    build.current = () => {
+    buildRef.current = () => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
         return agent ? agentEntries(agent) : [];
@@ -255,6 +269,19 @@ function CardShell({
       <div className="profile-card__body">{children}</div>
     </>
   );
+}
+
+/** The clock of a time zone as `language` writes it; none for a zone the browser doesn't know. */
+function clockIn(language: string, timezone: string | undefined) {
+  try {
+    return new Intl.DateTimeFormat(language, {
+      hour: clockHour(language),
+      minute: "2-digit",
+      ...(timezone ? { timeZone: timezone } : {}),
+    });
+  } catch {
+    return null;
+  }
 }
 
 /** "Mensagem para Caio": Enter opens the DM (made if new) with the text sent. */
@@ -368,16 +395,9 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
     setRoles.mutate({ userId, roleIds: next }, { onError: (e) => toast.show(errorText(t, e), "error") });
   // The person's own zone (the API falls back to the workspace's).
   const timezone = person?.timezone ?? member?.timezone ?? settings.data?.timezone;
-  let localTime: string | null = null;
-  try {
-    localTime = new Intl.DateTimeFormat(i18n.language, {
-      hour: clockHour(i18n.language),
-      minute: "2-digit",
-      ...(timezone ? { timeZone: timezone } : {}),
-    }).format(new Date());
-  } catch {
-    localTime = null;
-  }
+  const language = i18n.language;
+  const clock = useMemo(() => clockIn(language, timezone), [language, timezone]);
+  const localTime = clock ? clock.format(new Date()) : null;
   return (
     <CardShell
       sky={<ProfileSky color="sky" person />}
