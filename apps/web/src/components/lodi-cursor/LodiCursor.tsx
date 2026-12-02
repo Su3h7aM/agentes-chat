@@ -1,7 +1,7 @@
 import { glidePoint } from "@agenteschat/client";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { gradientOf, prefersReducedMotion } from "@agenteschat/ui";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CursorMark } from "@/components/browser/AgentCursor";
 import { NAV_ID, PHONE_QUERY, useNavDrawer } from "@/components/NavDrawer";
@@ -59,7 +59,12 @@ export function LodiCursor() {
   const at = useRef<Point>({ x: 0, y: 0 });
   const [shown, setShown] = useState(false);
   const live = useRef({ drawerOpen: false, compact: false, lodi: false });
-  live.current = { drawerOpen: drawer?.open ?? false, compact: drawer?.compact ?? false, lodi: Boolean(lodi) };
+  const drawerOpen = drawer?.open ?? false;
+  const compact = drawer?.compact ?? false;
+  const hasLodi = Boolean(lodi);
+  useLayoutEffect(() => {
+    live.current = { drawerOpen, compact, lodi: hasLodi };
+  }, [drawerOpen, compact, hasLodi]);
 
   // The cursor the script drives: it glides on the product's arc (`glidePoint`) and shrinks a moment on a press.
   const cursor = useRef<CursorHandle>({
@@ -175,7 +180,10 @@ export function LodiCursor() {
       setShown(false);
       arrivals.done();
     });
-    return () => stop.abort();
+    return () => {
+      window.removeEventListener("keydown", esc);
+      stop.abort();
+    };
   }, [state.waiting]);
 
   if (!lodi) return null;

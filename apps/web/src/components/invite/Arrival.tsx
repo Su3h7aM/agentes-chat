@@ -10,6 +10,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WelcomeCard } from "@/components/WelcomeCard";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 
 /** How long after joining someone is still arriving. */
@@ -33,7 +34,8 @@ export function useArrival(channel: Pick<Channel, "name">) {
   const dir = useDirectory(org.id);
   const [closed, setClosed] = useState(() => storage.get(closedKey(me.user.id, org.id)) !== null);
   const joinedAt = dir.memberById.get(me.user.id)?.joinedAt;
-  const arriving = !!joinedAt && Date.now() - new Date(joinedAt).getTime() < ARRIVING_MS;
+  const now = useNow(false);
+  const arriving = !!joinedAt && now - new Date(joinedAt).getTime() < ARRIVING_MS;
   return {
     show: channel.name === "general" && org.role !== "owner" && arriving && !closed,
     close: () => {

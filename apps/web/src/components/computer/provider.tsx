@@ -1,6 +1,6 @@
 import { type Seat, screenId } from "@agenteschat/client/lib/seat";
 import { SeatContext } from "@agenteschat/client/lib/seat-context";
-import { type ReactNode, Suspense, useCallback, useMemo, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useState } from "react";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lazyDialog } from "@/lib/lazy-dialog";
@@ -20,10 +20,7 @@ export function ComputerDialogProvider({ children }: { children: ReactNode }) {
   const agent = opened ? dir.agentById.get(opened.agentId) : undefined;
   const open = useCallback<OpenComputer>((agentId, seat) => setOpened({ agentId, ...(seat ? { seat } : {}) }), []);
   const close = useCallback(() => setOpened(null), []);
-  const seatOf = useMemo(
-    () => (opened?.seat ? { agentId: opened.agentId, seat: opened.seat } : undefined),
-    [opened?.agentId, opened?.seat],
-  );
+  const seatOf = opened?.seat ? { agentId: opened.agentId, seat: opened.seat } : undefined;
   return (
     <OpenComputerContext.Provider value={open}>
       <OpenedComputerContext.Provider value={agent ? agent.id : null}>{children}</OpenedComputerContext.Provider>

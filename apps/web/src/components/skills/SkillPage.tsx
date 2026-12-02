@@ -144,7 +144,9 @@ export function SkillPage({ id }: { id: string }) {
   const s = skill.data;
   const dirty = Boolean(s && draft && (draft.description !== s.description || draft.body !== s.body));
   const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  useLayoutEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => dirtyRef.current && current.pathname !== next.pathname,
     enableBeforeUnload: () => dirtyRef.current,
@@ -197,9 +199,8 @@ export function SkillPage({ id }: { id: string }) {
       void skill.refetch();
     } catch {
       // The app's error toast says why; the dialog stays open on what was picked.
-    } finally {
-      setSavingWho(false);
     }
+    setSavingWho(false);
   };
   const undo = () =>
     action.mutate(
@@ -329,7 +330,7 @@ export function SkillPage({ id }: { id: string }) {
   };
 
   /** Where a skill was used: the words that asked and the place, opening the conversation at that message. */
-  const useLine = (u: SkillUse, i: number) => {
+  const usedLine = (u: SkillUse, i: number) => {
     const agent = nameOf(u.agentId);
     const place =
       u.channelKind === "channel" && u.channelName
@@ -687,7 +688,7 @@ export function SkillPage({ id }: { id: string }) {
             <section aria-labelledby="sk-uses">
               <h2 id="sk-uses">{t("skills.one.lastTimes")}</h2>
               {uses.length > 0 ? (
-                <ul className="sk-lines">{uses.map(useLine)}</ul>
+                <ul className="sk-lines">{uses.map(usedLine)}</ul>
               ) : (
                 <p className="small muted">{t("skills.one.noUses")}</p>
               )}

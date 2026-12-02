@@ -173,6 +173,8 @@ export function HandBackFoot({
   // The note that was held back for looking like a code or a password; changing it lifts that.
   const [held, setHeld] = useState<string | null>(null);
   const keysWere = useRef<HTMLElement | null>(null);
+  // Opened by a click (not from the start): the note takes the keys.
+  const [opened, setOpened] = useState(false);
   const noted = writing && note !== undefined;
   const warned = noted && held !== null && held === note;
   const limit = useTextLimit(MAX_MESSAGE_LENGTH);
@@ -211,7 +213,7 @@ export function HandBackFoot({
               rows={1}
               autoGrow
               className="brw-ac__note"
-              autoFocus={keysWere.current !== null}
+              autoFocus={opened}
               value={note}
               onChange={(e) => onNote?.(e.target.value)}
               placeholder={t("browser.inCard.backPlaceholder", grammar)}
@@ -236,6 +238,7 @@ export function HandBackFoot({
                   className="ac-link ac-link--muted brw-ac__add"
                   onClick={() => {
                     keysWere.current = document.activeElement as HTMLElement | null;
+                    setOpened(true);
                     setWriting(true);
                   }}
                 >

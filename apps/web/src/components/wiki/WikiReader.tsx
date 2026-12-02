@@ -1141,9 +1141,8 @@ export function WikiReader({
                   void navigate({ to: "/org/$orgId/wiki", params: { orgId: org.id } });
                 } catch (e) {
                   toast.show(errorText(t, e, i18n.language), "error");
-                } finally {
-                  setDeleting(false);
                 }
+                setDeleting(false);
               }}
             >
               {t("wiki.delete")}

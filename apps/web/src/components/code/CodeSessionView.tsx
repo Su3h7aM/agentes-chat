@@ -276,7 +276,9 @@ function useSessionTabs(sessionId: string): Tabs {
 /** The session's tabs, under its header: the conversation, the open files and terminals, and "+" for a new one (a terminal). */
 function SessionTabs({ session, tabs }: { session: CodeSession; tabs: Tabs }) {
   const { t } = useTranslation();
-  let terminals = 0;
+  // Each terminal tab is numbered in the order it opened.
+  const terminalNo = new Map<string, number>();
+  for (const key of tabs.open) if (isTerminal(key)) terminalNo.set(key, terminalNo.size + 1);
   return (
     <div className="code-tabs" role="tablist" aria-label={t("codeSessions.tabs.label")}>
       <button
@@ -290,8 +292,8 @@ function SessionTabs({ session, tabs }: { session: CodeSession; tabs: Tabs }) {
         <span className="code-tabs__name">{t("codeSessions.tabs.talk")}</span>
       </button>
       {tabs.open.map((key) => {
-        const term = isTerminal(key);
-        if (term) terminals += 1;
+        const terminals = terminalNo.get(key) ?? 0;
+        const term = terminals > 0;
         const diff = tabs.diffs.get(key);
         const name = diff
           ? diff.kind === "change"

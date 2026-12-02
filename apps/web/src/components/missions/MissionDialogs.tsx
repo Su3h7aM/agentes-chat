@@ -573,9 +573,8 @@ export function ShareMissionDialog({
       if (done) toast.show(done);
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const roleOptions = [
     { value: "decide" as const, label: t("missions.share.decide") },
@@ -601,9 +600,8 @@ export function ShareMissionDialog({
       );
     } catch (error) {
       toast.show(errorText(t, error), "error");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   return (
     <>

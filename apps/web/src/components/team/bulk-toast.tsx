@@ -32,11 +32,7 @@ export function useUndoToast() {
       error ? errorText(t, error, i18n.language) : undefined,
     );
   /** `undone`: what Desfazer says when every agent came back (default: all as it was). */
-  const show = (
-    text: string,
-    undo: (() => Promise<AgentsBulkResult>) | null,
-    undone: (done: string[]) => string = () => t("team.list.bulk.undone"),
-  ) =>
+  const show = (text: string, undo: (() => Promise<AgentsBulkResult>) | null, undone?: (done: string[]) => string) =>
     toast.show(
       text,
       "success",
@@ -47,7 +43,7 @@ export function useUndoToast() {
               void undo().then(
                 (r) => {
                   for (const { key, ids, error } of undoToasts(r)) {
-                    if (key === "undone") toast.show(undone(ids));
+                    if (key === "undone") toast.show(undone ? undone(ids) : t("team.list.bulk.undone"));
                     else if (key === "undoneSome")
                       toast.show(t("team.list.bulk.undoneSome", { count: ids.length, names: names(ids) }));
                     else failed(ids, error, key);

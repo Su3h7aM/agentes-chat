@@ -55,7 +55,7 @@ export function useGiveRole() {
         await set.mutateAsync({ userId, roleIds: [...(p.roleIds ?? []), role.id], mailLossSeen: seen });
         added++;
       } catch (e) {
-        failed ??= e;
+        if (failed === null) failed = e;
       }
     }
     return { added, failed };
@@ -395,9 +395,8 @@ export function AddPeopleDialog({
                   if (await onAdd([...picked], ask)) close(false);
                 } catch (e) {
                   toast.show(errorText(t, e), "error");
-                } finally {
-                  setBusy(false);
                 }
+                setBusy(false);
               }}
             >
               {picked.size ? t("rolesPage.addCount", { count: picked.size }) : t("rolesPage.add")}

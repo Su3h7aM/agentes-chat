@@ -112,6 +112,7 @@ type BarShown = "all" | "head" | "none";
  */
 function useBar(on: boolean, control: boolean): BarShown {
   const [shown, setShown] = useState<BarShown>("all");
+  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- both timers (`timer`, `edge`) are cleared in the cleanup below
   useEffect(() => {
     setShown("all");
     if (!on) return;
@@ -337,10 +338,10 @@ export function ComputerStage({
   const mine = controlledBy(f?.handoff, me.user.id);
   const watching = f ? liveSubLine(t, f, { name: agent.name, person, nowMs: now }) : t("agentComputer.sub.watching");
   // A picture kept for a view that doesn't come (a cover took the stage) is for none that comes later.
-  const kept = slots.picture;
+  const keptRef = slots.picture;
   useLayoutEffect(() => {
-    if (surface !== "screen" && surface !== "page") kept.current = null;
-  }, [surface, kept]);
+    if (surface !== "screen" && surface !== "page") keptRef.current = null;
+  }, [surface, keptRef]);
   const head: DialogHeadSlots = { ...slots, watching };
   const refused = (err: unknown) =>
     slots.say((err as { status?: number }).status === 409 ? t("browser.card.busy") : t("browser.card.openFailed"));

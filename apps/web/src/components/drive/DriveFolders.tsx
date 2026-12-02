@@ -330,10 +330,9 @@ export function useFolderActions() {
     } catch (e) {
       // A folder's refusal was said by the app's own handler (a mutation); a file's is said here.
       if (stage === "files") failed(e);
-    } finally {
-      setRemoving(false);
-      if (target.files.length > 0) void qc.invalidateQueries({ queryKey: keys.artifacts(org.id) });
     }
+    setRemoving(false);
+    if (target.files.length > 0) void qc.invalidateQueries({ queryKey: keys.artifacts(org.id) });
   };
 
   const nameDialog = naming && (
