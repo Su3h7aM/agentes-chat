@@ -1298,36 +1298,39 @@ function AskSteps({
     else go("code");
   };
 
-  const ask = async () => {
+  const ask = () => {
     if (asking.current) return;
     const verified = proof.current;
     if (!verified || verified.email !== key) return go("email");
     asking.current = true;
     setPending(true);
     setError(null);
-    try {
-      const result = await api.invites.ask(token, {
+    return api.invites
+      .ask(token, {
         name: name.trim(),
         email: email.trim(),
         ...(note.trim() ? { note: note.trim() } : {}),
         code: verified.code,
         password,
+      })
+      .then((result) => {
+        if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
+        else setSent(result);
+      })
+      .catch((e: unknown) => {
+        // The proof ran out (30 minutes) or was used: a new code, from the email.
+        if (errorCode(e)?.startsWith("join.code_")) {
+          proof.current = null;
+          codes.forget();
+          setWrong(false);
+          setStep("email");
+        }
+        setError(errorText(t, e));
+      })
+      .finally(() => {
+        asking.current = false;
+        setPending(false);
       });
-      if (result.key) onAsked({ key: result.key, name: name.trim(), email: result.email || key });
-      else setSent(result);
-    } catch (e) {
-      // The proof ran out (30 minutes) or was used: a new code, from the email.
-      if (errorCode(e)?.startsWith("join.code_")) {
-        proof.current = null;
-        codes.forget();
-        setWrong(false);
-        setStep("email");
-      }
-      setError(errorText(t, e));
-    } finally {
-      asking.current = false;
-      setPending(false);
-    }
   };
 
   const ready =

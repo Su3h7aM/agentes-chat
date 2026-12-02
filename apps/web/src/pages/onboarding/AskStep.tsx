@@ -5,7 +5,7 @@ import { aiAppAsk, appMark } from "@agenteschat/client/lib/apps";
 import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { Button, Icon, ProviderLogo, Skeleton, SwapLabel, Textarea } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { GuideExtras, GuideInstalls, GuideWords } from "@/components/AiApps";
@@ -143,14 +143,7 @@ export function AskYourAi({
   const proposals = useFirstAgents(orgId, { poll: PROPOSALS_POLL_MS });
   const latest = proposals.data ?? null;
   const seen = useRef<string | null | undefined>(undefined);
-  const arrived = useRef(onProposal);
-  useLayoutEffect(() => {
-    arrived.current = onProposal;
-  });
-  const clientNow = useRef(client ?? null);
-  useLayoutEffect(() => {
-    clientNow.current = client ?? null;
-  });
+  const reportProposal = useEffectEvent((proposal: FirstAgents) => onProposal(proposal, client ?? null));
   useEffect(() => {
     if (proposals.data === undefined) return;
     const id = latest?.id ?? null;
@@ -160,7 +153,7 @@ export function AskYourAi({
     }
     if (!latest || id === seen.current || latest.picked !== null || latest.options.length === 0) return;
     seen.current = id;
-    arrived.current(latest, clientNow.current);
+    reportProposal(latest);
   }, [proposals.data, latest]);
 
   const [late, setLate] = useState(false);
