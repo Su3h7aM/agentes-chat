@@ -8,7 +8,7 @@ import { nameIsPassword, passwordState, webmailOf } from "@agenteschat/client/li
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Linking, type TextInput, View } from "react-native";
 import { useNow } from "@/features/shared/hooks";
@@ -52,9 +52,11 @@ function useToken() {
 
 /** Opened without its invitation's first screen under it (its address on its own): that screen is the way in. */
 function useOpenedFromInvite(token: string, opened: boolean) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: decided once, as the step opens
-  useEffect(() => {
+  const redirectIfClosed = useEffectEvent(() => {
     if (!opened) goBack(`/invite/${token}` as never);
+  });
+  useEffect(() => {
+    redirectIfClosed();
   }, []);
 }
 

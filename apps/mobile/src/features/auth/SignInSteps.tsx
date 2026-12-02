@@ -3,7 +3,7 @@ import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@agentescha
 import { CODE_LENGTH, CODE_RESEND_MS, typedCode } from "@agenteschat/client/lib/join-requests";
 import { emailTypoFix, isEmail, webmailOf } from "@agenteschat/client/lib/text";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, View } from "react-native";
 import { authClient } from "@/lib/auth";
@@ -42,9 +42,11 @@ function useStep(action: HumanAction | null) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Opened without the e-mail's screen under it (its address on its own): the sign-in starts at the e-mail.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: decided once, as the step opens
-  useEffect(() => {
+  const redirectIfClosed = useEffectEvent(() => {
     if (!opened) goBack("/sign-in");
+  });
+  useEffect(() => {
+    redirectIfClosed();
   }, []);
   return {
     flow,

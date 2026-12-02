@@ -1,7 +1,7 @@
 import { type InvitationPreview, useApi } from "@agenteschat/client";
 import { emailTypoFix, isEmail } from "@agenteschat/client/lib/text";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { firstName } from "@/features/shared/logic";
 import { Button, haptics, Locked } from "@/ui";
@@ -49,8 +49,7 @@ export function LinkSteps({
   useLayoutEffect(() => {
     latest.current = onAsked;
   }, [onAsked]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per invitation; the address goes over as it's sent on
-  useEffect(() => {
+  const startFlow = useEffectEvent((token: string) => {
     setInviteFlow(token, {
       kind: "link",
       preview,
@@ -61,6 +60,9 @@ export function LinkSteps({
       emailError: null,
       onAsked: (asked) => latest.current(asked),
     });
+  });
+  useEffect(() => {
+    startFlow(token);
     return () => endInviteFlow(token);
   }, [token]);
   const flow = useInviteFlow(token);

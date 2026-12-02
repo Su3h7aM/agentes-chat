@@ -96,7 +96,6 @@ export function AskWaiting({ asked }: { asked: Asked }) {
     await session.refresh().catch(() => {});
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each answer once; signing in starts on the first
   useEffect(() => {
     if (answer !== null || got === undefined) return;
     // An account that was already there: its invitation, as its email opens it, where it signs in and joins.
@@ -114,21 +113,22 @@ export function AskWaiting({ asked }: { asked: Asked }) {
       haptics.success();
       void enter(got.orgId, got.signIn);
     } else if (next.state === "denied") haptics.warning();
-  }, [got]);
+  }, [answer, got]);
 
   const orgId = answer?.state === "in" ? answer.orgId : null;
   const arrived = signedIn && session.signedIn;
 
   // The session arrived: into the workspace, its account's only one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the session arrives
+  const openWorkspace = useEffectEvent(async (id: string) => {
+    await qc.invalidateQueries({ queryKey: keys.me });
+    if (!mounted.current) return;
+    gate.choose(id);
+    void arriveIn(api, id);
+  });
   useEffect(() => {
     if (!arrived || !orgId || opened.current) return;
     opened.current = true;
-    void qc.invalidateQueries({ queryKey: keys.me }).then(() => {
-      if (!mounted.current) return;
-      gate.choose(orgId);
-      void arriveIn(api, orgId);
-    });
+    void openWorkspace(orgId);
   }, [arrived, orgId]);
 
   // Never a screen that waits forever: the account exists, and its password is the one just chosen.

@@ -1,6 +1,6 @@
 import { useNotificationAction, useNotificationReply, useNotifications } from "@agenteschat/client";
 import { quickReply } from "@agenteschat/client/lib/notifications";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -46,10 +46,13 @@ export function QuestionScreen({ id }: { id: string }) {
   const [draft, setDraft] = useState("");
   // Opened is read.
   const unread = n ? n.readAt === null : false;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per question, when it is first read
+  const markRead = useEffectEvent(() => {
+    if (n) act({ type: "read", item: n, read: true });
+  });
+  const notificationId = n?.id;
   useEffect(() => {
-    if (n && unread) act({ type: "read", item: n, read: true });
-  }, [n?.id, unread]);
+    if (notificationId && unread) markRead();
+  }, [notificationId, unread]);
 
   if (!n)
     return (
