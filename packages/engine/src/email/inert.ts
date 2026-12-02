@@ -26,6 +26,10 @@ const SEPARATORS = new Set([".", ":", "@", "\\"]);
  * `word-break`: a table cell grows to its longest word, past a phone's screen.
  */
 const RUN_MAX = 30;
+/** A run longer than `RUN_MAX`: no `g` flag, so one shared pattern keeps no position between calls. */
+const LONG_RUN = new RegExp(`\\S{${RUN_MAX + 1}}`, "u");
+/** Stateless, so one segmenter serves every text. */
+const GRAPHEMES = new Intl.Segmenter();
 
 /** Zero-width, bidi and the other format and default-ignorable characters, except those writing uses. */
 const INVISIBLE = /(?!\u200c|\u200d|\ufe0e|\ufe0f)[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
@@ -100,10 +104,10 @@ function maskNumbers(text: string): string {
 
 /** A break after the RUN_MAX-th character of any run with none, cut between whole characters. */
 function breakLongRuns(text: string): string {
-  if (!new RegExp(`\\S{${RUN_MAX + 1}}`, "u").test(text)) return text;
+  if (!LONG_RUN.test(text)) return text;
   let run = 0;
   let out = "";
-  for (const { segment } of new Intl.Segmenter().segment(text)) {
+  for (const { segment } of GRAPHEMES.segment(text)) {
     if (/\s/u.test(segment)) run = 0;
     else if (++run > RUN_MAX) {
       out += BREAK;
@@ -123,7 +127,7 @@ function breakLongRuns(text: string): string {
 export function inertText(value: string, max = 64): string {
   const text = maskNumbers(stripInvisible(value).replace(MARK_FLOOD, "$1"));
   // Cut on grapheme boundaries, so an emoji or an accented letter stays whole.
-  const parts = text.length > max ? Array.from(new Intl.Segmenter().segment(text), (s) => s.segment) : [];
+  const parts = text.length > max ? Array.from(GRAPHEMES.segment(text), (s) => s.segment) : [];
   const cut =
     parts.length > max
       ? `${parts

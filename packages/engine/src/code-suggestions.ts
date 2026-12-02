@@ -38,10 +38,6 @@ const { agentRuns, messages, users } = schema;
 
 export const SUGGEST_CODE_SESSION_TOOL = "suggest_code_session";
 
-/** A call of the tool, by its name as a computer brain's bridge or the gateway records it. */
-export const isSuggestCodeSession = (name: string) =>
-  name === SUGGEST_CODE_SESSION_TOOL || name.endsWith(`__${SUGGEST_CODE_SESSION_TOOL}`);
-
 /** Waiting for the person; being opened (a second click finds it taken); opened as a session; kept in the chat. */
 export type CodeSuggestionStatus = "pending" | "opening" | "opened" | "here";
 

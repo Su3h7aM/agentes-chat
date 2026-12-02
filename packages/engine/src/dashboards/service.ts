@@ -19,7 +19,7 @@ import { type Agent, getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { resolveDashboardProposal, resolveWidgetNotices } from "../notification-producers";
-import { getMembership, type Membership, requireActiveMembership } from "../organizations";
+import { type Membership, requireActiveMembership } from "../organizations";
 import { closedRefusal, orgStanding } from "../standing";
 import {
   type AudienceMember,
@@ -542,29 +542,6 @@ async function summarize(
     });
   }
   return out;
-}
-
-/** The viewer behind a user id (null when they aren't a member). */
-async function viewerFor(db: Executor, orgId: string, userId: string | null): Promise<DashboardViewer | null> {
-  if (!userId) return null;
-  const membership = await getMembership(db, userId, orgId);
-  return membership ? viewerOf(membership, userId) : null;
-}
-
-/**
- * A board row as the views need it, for a viewer (`listDashboards`, `getDashboard` and the tools share it). `viewer`:
- * the viewer already read (skips reading their membership again).
- */
-export async function dashboardSummary(
-  db: Executor,
-  board: DashboardRow,
-  viewerUserId: string | null,
-  viewer?: DashboardViewer | null,
-): Promise<DashboardSummaryView> {
-  const who = viewer !== undefined ? viewer : await viewerFor(db, board.orgId, viewerUserId);
-  const [summary] = await summarize(db, [board], who, await widgetsOf(db, [board.id]));
-  if (!summary) throw new Error("dashboard summary missing");
-  return summary;
 }
 
 /** A whole board for a viewer: its summary, widgets and (home) tiles. */

@@ -14,6 +14,7 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
+import { dateFormat } from "@agenteschat/i18n/format";
 import { isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
 import type { ModelMessage, SystemBlock } from "@agenteschat/providers";
 import { UNDO_WINDOW_MS } from "./agent-actions";
@@ -2120,8 +2121,8 @@ function duration(minutes: number) {
 
 /** A time in a zone: "09:00" on the same local day as `now`, else "Tue, Oct 20, 09:00". */
 function clockTime(d: Date, zone: string, now: Date) {
-  const day = new Intl.DateTimeFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
-  const time = new Intl.DateTimeFormat("en-US", {
+  const day = dateFormat("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric" });
+  const time = dateFormat("en-US", {
     timeZone: zone,
     hour: "2-digit",
     minute: "2-digit",
@@ -2320,7 +2321,7 @@ async function lastSaidBy(db: Database, run: AgentRun, person: string) {
 /** A zone the formatter knows, else "UTC". */
 function safeZone(zone: string) {
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    dateFormat("en-US", { timeZone: zone });
     return zone;
   } catch {
     return "UTC";
@@ -2362,14 +2363,14 @@ export function nowLine(
 ) {
   const timeZone = safeZone(zone);
   // Date and time apart: how ICU joins them ("," or "at") changes between versions.
-  const day = new Intl.DateTimeFormat("en-US", {
+  const day = dateFormat("en-US", {
     timeZone,
     weekday: "short",
     year: "numeric",
     month: "short",
     day: "numeric",
   }).format(now);
-  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const time = dateFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const when = `${day}, ${time.format(now)}`;
   const before = previousAt ? `; the previous message here was ${ago(previousAt, now.getTime())}` : "";
   const zones = elsewhere.length

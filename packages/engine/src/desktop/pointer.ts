@@ -76,5 +76,3 @@ export function createDesktopPointers(deps: {
     },
   };
 }
-
-export type DesktopPointers = ReturnType<typeof createDesktopPointers>;

@@ -1822,8 +1822,3 @@ export async function threadRunInfo(db: Database, orgId: string, rootId: string)
       : null;
   return { range, missionId: row?.missionId ?? null, missionMachineId: row?.missionMachineId ?? null };
 }
-
-/** A thread's context range for the run's context builder (see `threadRunInfo`). */
-export async function threadContextOf(db: Database, orgId: string, rootId: string) {
-  return (await threadRunInfo(db, orgId, rootId)).range;
-}

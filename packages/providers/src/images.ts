@@ -10,11 +10,9 @@ import { type Endpoint, ProviderError } from "./types";
 /** The shapes a picture can take. */
 export type ImageAspect = "1:1" | "3:2" | "2:3" | "4:3" | "3:4" | "16:9" | "9:16";
 export const IMAGE_ASPECTS: readonly ImageAspect[] = ["1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16"];
-export const isImageAspect = (value: unknown): value is ImageAspect => IMAGE_ASPECTS.includes(value as ImageAspect);
 
 /** How large: about a thousand or two thousand pixels on the long side. */
 export type ImageSize = "1K" | "2K";
-export const IMAGE_SIZES: readonly ImageSize[] = ["1K", "2K"];
 
 /** At most this many pictures one request makes (ADR 0197). */
 export const MAX_IMAGES_PER_REQUEST = 4;
@@ -252,12 +250,9 @@ export function imageModelInfo(model: string): ImageModelInfo | undefined {
   };
 }
 
-export const isImageModel = (model: string) => imageModelInfo(model) !== undefined;
-
 /** The most pictures a model starts from: none when it takes none, its own limit, else `MAX_IMAGE_REFERENCES`. */
 export const imageReferencesAtMost = (info: Pick<ImageModelInfo, "refs" | "maxRefs">) =>
   info.refs ? Math.min(MAX_IMAGE_REFERENCES, info.maxRefs ?? MAX_IMAGE_REFERENCES) : 0;
-
 /** The catalog's ids, in the order a workspace's default is picked. */
 export const IMAGE_MODEL_IDS = Object.keys(IMAGE_CATALOG);
 

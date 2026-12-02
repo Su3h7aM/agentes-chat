@@ -50,8 +50,6 @@ export const gitScopes = (host: GitHostId) => ({
   write: connectorScope(host, "git.write"),
 });
 
-export const GIT_SCOPES = gitScopes("github");
-
 export const GIT_LIMITS = {
   /** A push request (commands + pack). */
   pushBytes: 100 * 1024 * 1024,
@@ -84,17 +82,6 @@ type Service = "git-upload-pack" | "git-receive-pack";
 
 const text = (status: number, message: string, extra: Record<string, string> = {}) =>
   new Response(`${message}\n`, { status, headers: { "content-type": "text/plain; charset=utf-8", ...extra } });
-
-const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
-
-/** `owner/repo(.git)/(info/refs|git-upload-pack|git-receive-pack)` → its parts, or null. */
-export function parseGitPath(path: string) {
-  const m = /^([^/]+)\/([^/]+?)(?:\.git)?\/(info\/refs|git-upload-pack|git-receive-pack)$/.exec(path);
-  if (!m) return null;
-  const [, owner, repo, action] = m as unknown as [string, string, string, string];
-  if (!NAME.test(owner) || !NAME.test(repo) || repo === "." || repo === "..") return null;
-  return { owner, repo, action };
-}
 
 /** `{path}(.git)/(info/refs|git-upload-pack|git-receive-pack)` on a host → the repository's path and the action. */
 export function parseHostGitPath(host: GitHostId, path: string) {

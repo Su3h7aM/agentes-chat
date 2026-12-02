@@ -268,9 +268,6 @@ const USES: Partial<Record<ScreenVerb, TargetUse>> = {
   type_secret: "type_secret",
 };
 
-/** Steps that need a target (`type` and `scroll` act on one only when it is given). */
-export const needsTarget = (step: ScreenStep) => step.do in USES;
-
 const COVERED = /covered by|intercept|obscured|another element would receive/i;
 const STALE = /stale|unknown ref|ref\b.*\b(not found|no longer|invalid)|no element (for|matches) ref/i;
 /** Most boxes a code split in one box per character fills (ADR 0144). */

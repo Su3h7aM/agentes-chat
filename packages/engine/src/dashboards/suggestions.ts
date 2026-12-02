@@ -24,11 +24,6 @@ const SOURCES_MAX = 12;
 /** Suggestions per agent and language, kept a day in this process (ADR 0135 §3): asked once a day, not per dialog. */
 const suggestionCache = new TtlCache<WidgetSuggestion[]>(24 * 3600_000, 2000);
 
-/** Forgets the suggestions kept for an agent (tests, or after its role or connections change). */
-export function forgetWidgetSuggestions(orgId: string, agentId?: string) {
-  suggestionCache.deletePrefix(agentId ? `${orgId}:${agentId}:` : `${orgId}:`);
-}
-
 /**
  * The names of the connections an agent may read: those it holds any grant on (a scope, a tool or all of a
  * connection), or every one of the team's when it holds every tool (`*`).

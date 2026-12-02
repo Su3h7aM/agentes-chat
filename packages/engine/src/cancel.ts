@@ -81,9 +81,6 @@ export class RunInterruptedError extends Error {
   }
 }
 
-/** How many runs this process is executing. */
-export const activeRunCount = () => active.size;
-
 /** Whether this process is executing the run. */
 export const executesHere = (runId: string) => active.has(runId);
 

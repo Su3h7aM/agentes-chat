@@ -28,8 +28,6 @@ export const INTEGRATION_LIMITS = {
   webhookUrl: 2048,
 } as const;
 
-export type IntegrationColor = (typeof ROLE_COLORS)[number];
-
 export interface IntegrationAppView {
   id: string;
   name: string;

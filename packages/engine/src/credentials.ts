@@ -1006,17 +1006,6 @@ export async function removeCredentialCopies(
   return { removed: ids.length };
 }
 
-/** How many active agents use each credential. */
-export async function credentialUsage(db: Database, orgId: string) {
-  const rows = await db
-    .select({ credentialId: schema.agents.credentialId })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, orgId), isNull(schema.agents.archivedAt)));
-  const counts = new Map<string, number>();
-  for (const r of rows) if (r.credentialId) counts.set(r.credentialId, (counts.get(r.credentialId) ?? 0) + 1);
-  return counts;
-}
-
 /** Providers this org can call: it has an active key of its own, or the platform offers one. */
 export async function availableProviders(
   db: Database,
