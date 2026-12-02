@@ -21,6 +21,7 @@ const lock = (to: ScreenOrientation.OrientationLock) => {
 export function useSideways(allowed: boolean, initialTurn: "free" | "wide" = "free") {
   const { width, height } = useWindowDimensions();
   const [turn, setTurn] = useState<"free" | "wide" | "tall">(initialTurn);
+  if (!allowed && turn !== "free") setTurn("free");
 
   useEffect(() => {
     if (!allowed) return;
@@ -36,7 +37,6 @@ export function useSideways(allowed: boolean, initialTurn: "free" | "wide" = "fr
     const release = holdOrientation();
     return () => {
       release();
-      setTurn("free");
       lockHome();
     };
   }, [allowed]);
