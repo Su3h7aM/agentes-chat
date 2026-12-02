@@ -406,8 +406,9 @@ function RenameDialog({
             await api.machines.renameAccount(org.id, account.machineId, account.id, name);
           } catch {
             toast.show(t("agentPage.work.failed"), "error");
-            setBusy(false);
             return;
+          } finally {
+            setBusy(false);
           }
           onSaved(name);
         }}
