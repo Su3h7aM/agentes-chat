@@ -21,7 +21,6 @@ export function EditRolesScreen() {
   const insets = useSafeAreaInsets();
   const roles = useCustomRoles();
   const pick = useEditRolesPick();
-  const pickedRoles = new Set(pick?.editRoleIds);
   // Opened with no form under it (its address on its own): nothing to pick for.
   useEffect(() => {
     if (!pick) goBack();
@@ -58,7 +57,8 @@ export function EditRolesScreen() {
                     leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                     label={r.name}
                     {...(sees ? {} : { sub: t("dashboards.edit.cantSee") })}
-                    checked={pickedRoles.has(r.id)}
+                    checked={pick.editRoleIds.includes(r.id)}
+                    many
                     faint={!sees}
                     disabled={!sees}
                     onPress={() => updateEditRoles(toggledEditRoles(pick.editRoleIds, r.id))}

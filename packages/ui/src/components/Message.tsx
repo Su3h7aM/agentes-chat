@@ -7,7 +7,6 @@ import {
   useContext,
   useEffect,
   useId,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -83,6 +82,8 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
   entering?: boolean;
   /** Same author as the previous message: continue in the same column without another header. */
   grouped?: boolean;
+  /** A card's own head: it keeps the name line even in bubbles. */
+  headOnCard?: boolean;
   /** Agent still writing: adds the `agent` cursor at the end of the text. */
   streaming?: boolean;
   /**
@@ -172,6 +173,7 @@ export function Message({
   status,
   entering,
   grouped,
+  headOnCard = false,
   streaming,
   waiting,
   agent,
@@ -205,6 +207,7 @@ export function Message({
   const bubbles = drawn === "bubbles";
   const inBubble = bubbles && !bare;
   const named = look?.names !== false;
+  const cardHead = headOnCard && !grouped && !mine && drawn === "bubbles";
   const quoteInBubble = (inBubble || mine) && !bare;
   const first = !grouped && !waiting && !mine;
   const showName = first && (!bubbles || named);
@@ -250,10 +253,9 @@ export function Message({
   const footed = mine && !bubbles && last;
   // A grouped row's receipt: in the gutter, or with no faces (so no gutter) on the line under the words.
   const groupedAside = Boolean(aside || mark) && grouped && !mine && !bubbles;
-  // Compact keeps the name and the words on one line with nothing between them (ADR 0273, addendum of 2026-12-14,
-  // second round): a receipt ends the words instead, unless there are none (a card alone).
+  // Compact keeps the name and the words on one line: a receipt ends the words instead.
   const wordsAside = drawn === "compact" && !grouped && !mine && !bare;
-  const headAside = !grouped && !mine && !wordsAside && (!bubbles || (named && !waiting));
+  const headAside = !grouped && !mine && (!bubbles || (named && !waiting && !cardHead));
   // In bubbles a receipt never sits on the words: it shows on hover, keyboard focus or a long press. In a bubble's own
   // box when there is one (mine on its left, someone else's on the corner away from their face); mine with no bubble
   // (a file alone) beside what it sent.
@@ -335,117 +337,34 @@ export function Message({
       {note && (
         // Focusable so the reason is reachable without a mouse.
         <Tip
-          className="ac-msg__time ac-msg__time--details"
-          tip={meta}
-          look="ac-msg__tip"
-          align={inBubble ? "end" : "start"}
-          tabIndex={grouped || mine ? -1 : 0}
-          aria-describedby={tipId}
+          className="ac-msg__note"
+          tip={note.tip}
+          look="ac-msg__note-tip ac-glass"
+          align="center"
+          delay={0}
+          tabIndex={grouped ? -1 : 0}
+          aria-describedby={noteId}
         >
-          {time}
-          <span id={tipId} hidden>
-            {meta}
+          {note.label}
+          <span id={noteId} hidden>
+            {note.tip}
           </span>
         </Tip>
-      ) : (
-        <span className="ac-msg__time">{time}</span>
-      ),
-    [meta, inBubble, grouped, mine, tipId, time],
+      )}
+      {/* A run's earlier row of mine has no line under it once sent, so none while it sends: its hidden head
+          reads the state out. */}
+      {headStatus && statusNode}
+      {headAside && !cornerAside && asideNode}
+    </div>
   );
-  const statusNode = useMemo(
-    () =>
-      status && (
-        <span className="ac-msg__status">
-          {status.mark ?? (status.icon ? <Icon name={status.icon} size={14} /> : null)}
-          {status.label}
-        </span>
-      ),
-    [status],
-  );
-  const head = useMemo(
-    () => (
-      <div
-        className={
-          grouped || waiting || mine || cardHead
-            ? "ac-visually-hidden"
-            : inBubble
-              ? "ac-msg__bubble-head"
-              : "ac-msg__head"
-        }
-      >
-        <span className="ac-msg__author">{author}</span>
-        {!inBubble && !grouped && !waiting && !mine && markNode}
-        {/* In a bubble the time is its last thing; my row's hidden head still reads it. */}
-        {(!inBubble || mine) && clock}
-        {note && (
-          // Focusable so the reason is reachable without a mouse.
-          <Tip
-            className="ac-msg__note"
-            tip={note.tip}
-            look="ac-msg__note-tip ac-glass"
-            align="center"
-            delay={0}
-            tabIndex={grouped ? -1 : 0}
-            aria-describedby={noteId}
-          >
-            {note.label}
-            <span id={noteId} hidden>
-              {note.tip}
-            </span>
-          </Tip>
-        )}
-        {/* A run's earlier row of mine has no line under it once sent, so none while it sends: its hidden head
-            reads the state out. */}
-        {!footed && !inBubble && statusNode}
-        {aside && !grouped && !mine && !inBubble && <span className="ac-msg__aside">{aside}</span>}
+  // A delivery mark or a live run’s stop button stays visible without changing how the words wrap.
+  const stamp =
+    bubbles && (mark || (!headStatus && status)) ? (
+      <div className="ac-msg__stamp">
+        {markNode}
+        {!headStatus && statusNode}
       </div>
-    ),
-    [grouped, waiting, mine, inBubble, author, markNode, clock, note, noteId, footed, statusNode, aside],
-  );
-  // What a bubble ends with: the time, what the row is doing (a send in flight stands in the time's place, as under
-  // a bubble of mine), and the receipt's mark.
-  const stamp = useMemo(
-    () =>
-      inBubble ? (
-        <span className="ac-msg__stamp">
-          {markNode}
-          {mine ? (
-            (statusNode ?? (
-              <Tip
-                className="ac-msg__time ac-msg__time--details"
-                tip={meta}
-                look="ac-msg__tip"
-                align="end"
-                aria-hidden="true"
-              >
-                {time}
-              </Tip>
-            ))
-          ) : (
-            <>
-              {clock}
-              {statusNode}
-            </>
-          )}
-          {aside && <span className="ac-msg__aside">{aside}</span>}
-        </span>
-      ) : null,
-    [inBubble, markNode, mine, statusNode, meta, time, clock, aside],
-  );
-  const bubbleValue = useMemo(
-    () =>
-      inBubble || (quote && quoteInBubble)
-        ? { head: inBubble && !mine ? head : null, tail: inBubble ? stamp : null, quote: quoteInBubble && quote }
-        : null,
-    [inBubble, quote, quoteInBubble, mine, head, stamp],
-  );
-  // A time given as words, or as one element around them (`<time>`): the bubble's last line keeps exactly their room.
-  const timeWords =
-    typeof time === "string"
-      ? time
-      : isValidElement<{ children?: ReactNode }>(time) && typeof time.props.children === "string"
-        ? time.props.children
-        : undefined;
+    ) : null;
   const rowVars = {
     ...(mine && drawn === "bubbles" ? { "--msg-mine": look?.mine } : {}),
     ...(nameColor && drawn === "bubbles" ? { "--msg-name": nameColor[0], "--msg-name-dark": nameColor[1] } : {}),

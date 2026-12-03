@@ -25,7 +25,7 @@ import { type Agent, getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { resolveDashboardProposal, resolveWidgetNotices } from "../notification-producers";
-import { type Membership, requireActiveMembership } from "../organizations";
+import { type Membership, requireActiveMembership, requireChangePermission } from "../organizations";
 import { closedRefusal, orgStanding } from "../standing";
 import {
   type AudienceMember,

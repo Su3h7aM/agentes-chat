@@ -146,6 +146,7 @@ interface Switched {
   /** A login taken from other agents: "Undo" gives it back to them once this one lets go of it. */
   giveBack?: () => Promise<void>;
   /** False where "Undo" couldn't put it back (a key saved for it over another key): the change is only said. */
+  undoTo?: AiChoice;
   undoable?: boolean;
 }
 
@@ -282,6 +283,7 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
   const [switched, setSwitched] = useState<Switched | null>(null);
   // A key tapped while its save is on its way: its row is checked on the tap (an account's is `pending.account`).
   const [tapped, setTapped] = useState<string | null>(null);
+  const switchingTeam = useRef(false);
   // "Add account" opened: what it had and the account it left, so the one a sign-in brings is said on coming back.
   const adding = useRef<{ before: Had; left: MachineAccount | undefined; keyId: string | null } | null>(null);
   // Opened under a notice's step: armed with what it has once that loads (`adding`).
@@ -360,6 +362,7 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
         said: label,
         before,
         ...(had ? { undoTo: had } : { undoable: false }),
+        target: { brain: r.brain, account: r.account?.id ?? null },
         team: [],
         from: "",
         others: [],
@@ -486,7 +489,7 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
   /** "Undo": each agent the switch changed back to what it had, and a login it took back to the agents it left. */
   const undo = async () => {
     if (!switched || switchingTeam.current) return;
-    const { before, others, giveBack } = switched;
+    const { before, others, giveBack, undoTo } = switched;
     // The card goes on the tap; the toast says it's back once the server has it (and the login is given back).
     setSwitched(null);
     if (undoTo) {

@@ -4,7 +4,8 @@ import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
 import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
 import type { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import { useSharedValue } from "react-native-reanimated";
 import { useReducedMotion } from "@/ui";
@@ -153,9 +154,7 @@ export function useFollowEnd({
   // A count, so each send starts its own.
   const [glide, setGlide] = useState(0);
   const gliding = useRef(false);
-  useLayoutEffect(() => {
-    gliding.current = glide > 0;
-  }, [glide]);
+  gliding.current = glide > 0;
   // The person's first touch here, anywhere (a scroll, the box, a message): the day's greeting closes a while after.
   // Outside the screen's state (`ValueStore`): that touch, often the first scroll's, redraws the greeting alone.
   const [touched] = useState(() => createValueStore(false));
@@ -190,17 +189,10 @@ export function useFollowEnd({
   // an effect after, they drew the whole conversation a second time for every message that landed.
   const latestSeen = lastSeenKey(scrollRows);
   const postedNow = useMemo(() => lastPostedId(list), [list]);
-  const [seenAt, setSeenAt] = useState<{ key: string | null; posted: string | undefined }>({
-    key: null,
-    posted: undefined,
-  });
-  let seen = seenAt;
-  if (atEnd && (seen.key !== latestSeen || seen.posted !== postedNow)) {
-    seen = { key: latestSeen, posted: postedNow };
-    setSeenAt(seen);
-  }
-  const seenKey = seen.key;
-  const seenPostedId = seen.posted;
+  const seenAt = useRef<{ key: string | null; posted: string | undefined }>({ key: null, posted: undefined });
+  if (atEnd) seenAt.current = { key: latestSeen, posted: postedNow };
+  const seenKey = seenAt.current.key;
+  const seenPostedId = seenAt.current.posted;
   // More than a screen above the end: the round button shows even with nothing new below, and the header's pill
   // closes to the face. Outside the screen's state (`ValueStore`): crossing that line redraws those two alone.
   const [far] = useState(() => createValueStore(false));
@@ -281,19 +273,18 @@ export function useFollowEnd({
   // sends right after opening (messages written before it opened, `arrivesNow`) don't.
   const prevKeysRef = useRef<string[]>([]);
   const freshRef = useRef(new Map<string, number>());
-  const [openedAt] = useState(Date.now);
+  const openedAt = useRef(Date.now());
   const rowKeys = useMemo(() => rows.map(rowKey), [rows]);
   useMemo(() => {
     const now = Date.now();
     const appended = appendedKeys(prevKeysRef.current, rowKeys);
-    const byKey = appended.length > 0 ? new Map(rows.map((r) => [rowKey(r), r])) : null;
-    for (const key of appended) {
-      const row = byKey?.get(key);
-      if (row?.kind === "message" && !arrivesNow(row.message.createdAt, openedAt)) continue;
-      freshRef.current.set(key, now);
+    for (let i = rows.length - appended.length; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || (row.kind === "message" && !arrivesNow(row.message.createdAt, openedAt.current))) continue;
+      freshRef.current.set(row.key, now);
     }
     for (const [key, t0] of freshRef.current) if (now - t0 > FRESH_MS) freshRef.current.delete(key);
-  }, [rowKeys, rows, openedAt]);
+  }, [rowKeys, rows]);
   useEffect(() => {
     prevKeysRef.current = rowKeys;
   }, [rowKeys]);

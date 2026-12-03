@@ -737,8 +737,7 @@ export function useChatSend({
     // The phone's own copies stand in for the server's: the sent pictures never fade out and back in.
     results.forEach((r, i) => {
       const f = files[i];
-      if (r.status === "fulfilled" && f && isLocalMedia(f))
-        rememberLocalCopy(orgId, r.value.id, sentCopyOf(f.uri), r.value.version);
+      if (r.status === "fulfilled" && f && isLocalMedia(f)) rememberLocalCopy(orgId, r.value.id, sentCopyOf(f.uri));
     });
     const meta = Object.fromEntries(Object.entries(local.meta ?? {}).filter(([k]) => k !== LOCAL_FILES));
     // Awaited (its answer or its failure, which marks the row): what waits behind it goes after it (`behindFiles`).

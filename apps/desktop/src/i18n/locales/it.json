@@ -1136,7 +1136,8 @@
     "privateTray": "Tailscale è disattivato su questo {{device}}. Attivalo dalla sua icona nella barra delle applicazioni.",
     "privateElsewhere": "Tailscale è disattivato su questo {{device}}. Attivalo.",
     "useOther": "Usa un altro spazio di lavoro",
-    "getTailscale": "Scarica Tailscale"
+    "getTailscale": "Scarica Tailscale",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Invia una segnalazione",
@@ -1159,7 +1160,8 @@
     "errorRefused": "agentes.chat non ha accettato questa segnalazione (potrebbe venire da una versione precedente). Copia invece la segnalazione.",
     "emailInvalid": "Questa email non sembra corretta. Correggila o lasciala vuota.",
     "oldApp": "L'app agentes.chat di questo computer è troppo vecchia per aggiungere i suoi dettagli. Aggiornala e riprova.",
-    "offApp": "L'invio è disattivato in questa app (PROBLEM_REPORT_URL=off). Copia la segnalazione per condividerla."
+    "offApp": "L'invio è disattivato in questa app (PROBLEM_REPORT_URL=off). Copia la segnalazione per condividerla.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "Informazioni su agentes.chat",

@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "判定サービスはこのモデルを確認できませんでした。もう一度お試しください。" },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "このサーバーはアドレスに接続できませんでした。アドレスと、エンドポイントがオンラインかどうかを確認してください。" },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "エンドポイントが時間内に応答しませんでした。すばやく応答するか確認して、もう一度お試しください。" },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "エンドポイントがこのアカウントのキーを拒否しました。プロバイダーのキーでキーを確認してください。" },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "このアカウントはエンドポイントでクレジットを使い切っています。" },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "このアドレスにはエンドポイントの判定ルートがありません。アドレスを確認してください。" },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "エンドポイントが今リクエストを制限しています。少し待ってから再度お試しください。" },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "エンドポイント側で障害が発生しました。しばらくしてから再度お試しください。" },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "エンドポイントがリクエストを拒否しました。モデルIDを確認してください。" },
+    { "file": "app", "key": "jev.decision.error.format", "value": "エンドポイントは応答しましたが、判定の形式ではありませんでした。その判定ルートはこの形式で応答する必要があります。" },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "エンドポイントはテキストの質問には答えましたが、画像のボックスを返しませんでした。画像を受け付ける画像モデルを選ぶか、なしにしてください。" }
+  ]
+}

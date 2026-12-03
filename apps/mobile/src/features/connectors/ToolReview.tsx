@@ -152,13 +152,10 @@ function ServerTools({
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const { save, refresh } = useCustomServerAction(orgId);
-  const [refreshed, setServer] = useState<CustomServer | null>(null);
-  const server = refreshed ?? first;
-  const [state, setState] = useState<ReviewState>(emptyReview);
-  // Saved with Continuar, beside the tools' levels. An older server leaves it out: on.
-  // Kept from when the screen opened: a refetched list must not move it under the draft.
-  const [startedOn] = useState(() => first.useInstructions ?? true);
-  const [useInstructions, setUseInstructions] = useState(startedOn);
+  const tools = useMemo(() => reviewToolsOf(t, server), [t, server]);
+  // The picks on their way, each with its turn: only a tool's latest pick clears it, once its save is back.
+  const [picks, setPicks] = useState<Record<string, { level: ToolDecision; turn: number }>>({});
+  const turn = useRef(0);
   const [failed, setFailed] = useState<string | null>(null);
   const touched = useMemo(() => new Set(Object.keys(picks)), [picks]);
   const levelOf = (tool: ReviewTool) => picks[tool.name]?.level ?? tool.level;
@@ -595,62 +592,30 @@ function ToolList({
     );
   };
   return (
-    <View>
-      <SearchField
-        value={q}
-        onChangeText={setQ}
-        placeholder={t("toolReview.search")}
-        accessibilityLabel={t("toolReview.search")}
-      />
-      {review && hits.length > 0 ? (
-        <>
-          <GroupedHeader>{t("toolReview.decideTitle", { count: waiting.length })}</GroupedHeader>
-          <GroupedList>{hits.map((h) => row(h, true))}</GroupedList>
-          <GroupedFooter>{t("toolReview.decideHelp")}</GroupedFooter>
-          {searching ? null : (
-            <View style={styles.accept}>
-              <Button
-                variant="secondary"
-                wide
-                label={t("toolReview.acceptAll")}
-                onPress={() =>
-                  review.onChange(
-                    acceptAll(
-                      review.state,
-                      hits.map((h) => h.tool),
-                    ),
-                  )
-                }
-              />
-            </View>
-          )}
-        </>
+    <View style={styles.stack}>
+      {tools.length > SEARCH_ABOVE ? (
+        <SearchField
+          value={q}
+          onChangeText={setQ}
+          placeholder={t("toolReview.search")}
+          accessibilityLabel={t("toolReview.search")}
+        />
       ) : null}
-      {review && waiting.length === 0 && reviewable > 0 && !searching ? (
-        <View style={styles.again}>
-          <GroupedList>
-            <GroupedRow
-              label={t("toolReview.review", { count: reviewable })}
-              chevron
-              onPress={() => review.onChange(reviewAgain(review.state))}
-            />
-          </GroupedList>
-        </View>
-      ) : null}
-      {LEVEL_ORDER.map((level) => {
-        const these = rest.filter((h) => levelOf(h.tool) === level);
-        if (these.length === 0) return null;
-        const heading = `${t(`toolReview.choice.${level}`)} · ${these.length}`;
-        return (
-          <View key={level}>
-            <GroupedHeader>{heading}</GroupedHeader>
-            <GroupedList>{these.map((h) => row(h))}</GroupedList>
-          </View>
-        );
-      })}
-      {rest.length === 0 && hits.length === 0 ? (
-        <GroupedFooter>{t("toolReview.noMatch", { q: query.trim() })}</GroupedFooter>
-      ) : null}
+      {/* A filter only where it splits something: tools at two levels at least. */}
+      {levels.length < 2 ? null : segments <= SEGMENTS_FIT ? (
+        <Segmented wide={withCounts ? true : "fit"} items={items} value={filter} onChange={filterBy} />
+      ) : (
+        <Filters items={items} value={filter} onChange={filterBy} />
+      )}
+      {/* The list and what is said under it, one block: the gap goes around them, never between. */}
+      <View>
+        {rows.length > 0 ? <GroupedList>{rows.map(row)}</GroupedList> : null}
+        {rows.length === 0 && searching ? (
+          <GroupedFooter>{t("toolReview.noMatch", { q: query.trim() })}</GroupedFooter>
+        ) : anyNew ? (
+          <GroupedFooter>{t("mobile.connectors.review.newHelp")}</GroupedFooter>
+        ) : null}
+      </View>
     </View>
   );
 }

@@ -428,14 +428,13 @@ async function boot(
     });
   }
   const base = { config, db: database.db, edition, version: release };
-  const endpointFetch = allowsPrivateEndpoints(config) ? fetch : publicHttpsFetch();
   const { adapters, modelProviders, overridden } = await resolveAdapters(
     modules,
     base,
     defaults,
     // A workspace's own model endpoint (ADR 0146): on agentes.chat Cloud every call connects only to public addresses.
     createModelProviders({
-      endpointFetch,
+      endpointFetch: allowsPrivateEndpoints(config) ? undefined : publicHttpsFetch(),
       version: release,
       progressNotes: config.MODEL_PROGRESS_NOTES,
     }),
@@ -484,7 +483,7 @@ async function boot(
   // OpenRouter's public model list (ADR 0087): read only while a workspace has an OpenRouter key.
   enableOpenRouterModels(fetch);
   // Each workspace key's own model list (openai, anthropic, gemini, deepseek, moonshot), read at most hourly per key.
-  enableModelListing({ keyWrappers: () => [adapters.keyWrapper], fetch, endpointFetch });
+  enableModelListing({ keyWrappers: () => [adapters.keyWrapper], fetch });
   applyBootSwitches(config);
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.

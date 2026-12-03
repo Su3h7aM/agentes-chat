@@ -1,7 +1,13 @@
 import type { Approval } from "../api/types";
+import { approvalTitle } from "./approval-words";
+import { approvalOriginShort, approvalWhy } from "./approval-origin";
 import { aheadPhase, approveAlwaysOffered } from "./approval-kind";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
+const titleKey = (a: Approval) =>
+  approvalTitle(((key: string, values?: object) => key + JSON.stringify(values ?? "")) as never, a);
+
+
 export const APPROVAL_REASON_MAX = 1000;
 
 /** In the order the agent asked: by when, then by id (time-ordered), so two asked in the same instant keep theirs. */
@@ -282,3 +288,36 @@ export const PHASE_STATUS: Record<
   expired: "expired",
   canceled: "canceled",
 };
+
+export function itemOwnWords(a: Approval, lead: Approval) {
+  const why = approvalWhy(a);
+  const origin = approvalOriginShort(a);
+  return {
+    why: why && why !== approvalWhy(lead) ? why : null,
+    origin: origin && JSON.stringify(origin) !== JSON.stringify(approvalOriginShort(lead)) ? origin : null,
+  };
+}
+
+export function runKeys(runs: readonly Approval[][]): string[] {
+  const seen = new Map<string, number>();
+  return runs.map((run) => {
+    const [first] = run;
+    if (!first || run.length < 2) return first?.id ?? "";
+    const kind = kindOf(first) + titleKey(first);
+    const n = seen.get(kind) ?? 0;
+    seen.set(kind, n + 1);
+    return `${kind}#${n}`;
+  });
+}
+
+export function approvalRuns(items: readonly Approval[]): Approval[][] {
+  const runs: Approval[][] = [];
+  for (const a of items) {
+    const run = runs.at(-1);
+    const head = run?.[0];
+    const waiting = a.status === "pending" && head?.status === "pending";
+    if (run && head && waiting && sameKind(head, a) && titleKey(head) === titleKey(a)) run.push(a);
+    else runs.push([a]);
+  }
+  return runs.flatMap((run) => (run.length > 1 && approveAllScope(run).ids.length === 1 ? run.map((a) => [a]) : [run]));
+}

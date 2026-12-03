@@ -32,7 +32,7 @@ import { gradientOf } from "@agenteschat/ui/agent/engine";
 import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { useIsFocused } from "expo-router";
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Pressable, ScrollView, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -196,7 +196,9 @@ export const BrowserCard = memo(function BrowserCard({
   // The screen's view stays loaded while its stream lingers after the conversation goes behind another screen, so
   // coming back reuses the page and its socket; once gone, the next one opens afresh: nothing to drive until it's live.
   const screenMounted = onScreen && (shown || screen.connect);
-  if (!screenMounted && pageState !== "connecting") setPageState("connecting");
+  useEffect(() => {
+    if (!screenMounted) setPageState("connecting");
+  }, [screenMounted]);
   // In the conversation the page is a small picture among the messages: two frames a second follow the agent's work
   // without loading the scroll. Full screen and in control, the stream's own rate (ADR 0040 §7.1).
   const live = useLiveConnection(
@@ -254,26 +256,22 @@ export const BrowserCard = memo(function BrowserCard({
   const waitingForPage =
     !onScreen && watching && live.online && !live.hidden && waitsForPage(missing) && !(page && !missing);
   const stuck = useBrowserStuck(waitingForPage, attempt);
-  const note = pageNoteOf(live.unavailable, live.hidden, mine, stuck, noAnswer);
-  const notifyLost = useEffectEvent((lost: NonNullable<typeof live.lost>) => {
-    if (mine) toast({ title: t(lost.words), icon: "x" });
-  });
-  const lost = live.lost;
+  const note = pageNoteOf(missing, live.hidden, mine, stuck, noAnswer);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said each time, also when a try that failed fails again
   useEffect(() => {
-    if (lost) notifyLost(lost);
-  }, [lost]);
+    if (mine && live.lost) toast({ title: t(live.lost.words), icon: "x" });
+  }, [live.lost]);
   const doneLabel = handoff?.kind === "takeover" ? t("browser.inCard.handBack") : t("browser.inCard.done");
   // Stop here: the card says so until a new page comes, which only its frames tell (the browser is closed meanwhile).
-  const latestFrame = useRef(live.frame);
-  useLayoutEffect(() => {
-    latestFrame.current = live.frame;
+  const [stoppedAt, setStoppedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (live.frame) setStoppedAt(null);
   }, [live.frame]);
-  const [stoppedHere, setStoppedHere] = useState<{ at: string; frame: typeof live.frame } | null>(null);
-  if (stoppedHere && live.frame && live.frame !== stoppedHere.frame) setStoppedHere(null);
-  const stoppedAt = stoppedHere?.at;
   // The steps over the page, opened from what the agent does now; closed when the person takes the control.
   const [hist, setHist] = useState(false);
-  if (mine && hist) setHist(false);
+  useEffect(() => {
+    if (mine) setHist(false);
+  }, [mine]);
   const [taking, setTaking] = useState(false);
 
   // A push or the inbox opened this request: it takes the control (first one wins).
@@ -303,7 +301,7 @@ export const BrowserCard = memo(function BrowserCard({
       }
       // From a run's card: bound to that run, so the card stays in this conversation while the run waits.
       const h = await actions.takeover(agentId, run?.runId);
-      setStoppedHere(null);
+      setStoppedAt(null);
       if (h.kind === "takeover" && h.runId && run) {
         rememberHeldPlace({ runId: h.runId, agentId, channelId: run.channelId, threadId: run.threadId });
       }
@@ -341,10 +339,7 @@ export const BrowserCard = memo(function BrowserCard({
       {
         text: t("browser.watch.stop"),
         style: "destructive",
-        onPress: () =>
-          void actions
-            .stop(agentId)
-            .then(() => setStoppedHere({ at: new Date().toISOString(), frame: latestFrame.current }), failedToast),
+        onPress: () => void actions.stop(agentId).then(() => setStoppedAt(new Date().toISOString()), failedToast),
       },
     ]);
   };

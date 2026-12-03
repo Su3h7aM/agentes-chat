@@ -12,12 +12,11 @@ import { PixelOrbit } from "@/agent/PixelOrbit";
 import { useLaunched } from "@/features/launch/launched";
 import { reportError } from "@/lib/error-reports";
 import { readValueSync } from "@/lib/storage";
-import { signUpHere } from "@/lib/store";
 import { AuthField } from "@/ui/auth/AuthField";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { AuthScaffold, CENTER } from "@/ui/auth/AuthScaffold";
 import { socialProvidersOn } from "@/ui/auth/providers-on";
-import { AuthFootLine } from "@/ui/auth/ServerLine";
+import { ReturnToServer } from "@/ui/auth/ServerLine";
 import { LastUsed, lastSignIn, SocialButtons, useSocialProviders } from "@/ui/auth/SocialButtons";
 import { Button } from "@/ui/Button";
 import { LineIcon } from "@/ui/LineIcon";
@@ -87,6 +86,8 @@ export function AuthFlow({
   const open = (step: SignInStep, address: string, found: SignInOptions | null) => {
     setError(null);
     setSignInFlow(flow, { start, ...(access ? { access } : {}), email: address, options: found });
+    // The password and the new account's name are this screen's own steps, not pushed ones.
+    if (step === "password" || step === "name") return;
     router.push(signInStepHref(step, flow, 1) as never);
   };
 
@@ -117,7 +118,7 @@ export function AuthFlow({
       // app): the web's "noPassword" step says where to add one, instead of an empty provider list.
       const on = config.data?.socialProviders as Partial<Record<SignInProvider, boolean>> | undefined;
       const usable = socialProvidersOn(on, Platform.OS, found.providers).length > 0;
-      open(lookUpStep(found, usable, signUpHere(config.data?.cloud)), value.trim(), found);
+      open(lookUpStep(found, usable), value.trim(), found);
     } catch (e) {
       if (!mounted.current) return;
       // No connection: the e-mail stays, a quiet line says so, and the lookup tries again by itself (below).
@@ -179,7 +180,7 @@ export function AuthFlow({
         <>
           {terms}
           {/* Signed in on another server (this one added from Workspaces), its "Voltar para …" leads back there. */}
-          <AuthFootLine />
+          <ReturnToServer />
         </>
       }
     >

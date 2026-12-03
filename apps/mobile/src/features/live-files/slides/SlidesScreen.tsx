@@ -19,14 +19,7 @@ import {
 } from "@agenteschat/live/slides";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  FlatList,
-  type FlatListInstance,
-  type ListRenderItem,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { FlatList, type FlatListInstance, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import {
   Button,
@@ -266,20 +259,6 @@ function SlideList({
     [deck.slides.length, edit, fileId, doc, attempt, t, present, askLabel, ask],
   );
 
-  const renderSlide = useCallback<ListRenderItem<SlideData>>(
-    ({ item }) => (
-      <SlideRow
-        slide={item}
-        theme={deck.theme}
-        width={width}
-        picture={picture}
-        here={bySlide.get(item.id)}
-        onOpen={open}
-        onHold={hold}
-      />
-    ),
-    [deck.theme, width, picture, bySlide, open, hold],
-  );
   const menu: HeaderMenuItem[] = edit
     ? [
         {
@@ -324,7 +303,17 @@ function SlideList({
             windowSize={7}
             getItemLayout={(_, index) => ({ length: rowH, offset: 16 + rowH * index, index })}
             onScrollBeginDrag={stopFollowing}
-            renderItem={renderSlide}
+            renderItem={({ item }) => (
+              <SlideRow
+                slide={item}
+                theme={deck.theme}
+                width={width}
+                picture={picture}
+                here={bySlide.get(item.id)}
+                onOpen={open}
+                onHold={hold}
+              />
+            )}
           />
         )}
         {followed ? (

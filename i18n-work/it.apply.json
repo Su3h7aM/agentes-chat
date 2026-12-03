@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Il servizio di decisione non è riuscito a verificare questo modello. Riprova." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Questo server non è riuscito a raggiungere l'indirizzo. Controlla l'indirizzo e che l'endpoint sia online." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "L'endpoint non ha risposto in tempo. Controlla che risponda rapidamente, poi riprova." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "L'endpoint ha rifiutato la chiave di questo account. Controllala in Chiavi dei provider." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Questo account non ha più credito sull'endpoint." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "L'endpoint non ha una rotta di decisione a questo indirizzo. Controlla l'indirizzo." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "L'endpoint sta limitando le richieste in questo momento. Riprova tra poco." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "L'endpoint ha avuto un errore dal suo lato. Riprova più tardi." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "L'endpoint ha rifiutato la richiesta. Controlla l'ID del modello." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "L'endpoint ha risposto, ma non nel formato delle decisioni. La sua rotta di decisione deve rispondere in quel formato." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "L'endpoint ha risposto alla domanda di testo, ma non ha restituito un riquadro per l'immagine. Scegli un modello di visione che accetti immagini, o nessuno." }
+  ]
+}

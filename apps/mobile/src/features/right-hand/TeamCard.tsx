@@ -224,6 +224,8 @@ export function TeamRows({
   const { t, i18n } = useTranslation();
   const c = useColors();
   const [open, setOpen] = useState(false);
+  const more = teamRoutines(plan).length > 0 || plan.skills.length > 0 || Boolean(plan.approvals);
+  const shown = !folded || open;
   const channelOf = (a: TeamAgentDraft) => (personal ? "" : a.channel);
   const newChannels = new Set(plan.newChannels);
   return (

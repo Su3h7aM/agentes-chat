@@ -68,7 +68,7 @@ import { diffLines } from "@agenteschat/ui/diff";
 import { useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -169,7 +169,6 @@ export function SkillsScreen() {
     });
   // The search shows by the whole library's size, not the shown scope's, so switching Equipe | Pessoal never moves it.
   const searchable = team.length + mine.length > SKILLS_INLINE;
-  const othersTitle = `${t("skills.personal.others")} · ${others.length}`;
   return (
     <SettingsPage
       title={t("skills.title")}
@@ -277,7 +276,7 @@ export function SkillsScreen() {
           {scope === "personal" && shown.length > 0 ? <GroupedFooter>{t("skills.personal.note")}</GroupedFooter> : null}
           {scope === "team" && others.length > 0 ? (
             <>
-              <GroupedHeader>{othersTitle}</GroupedHeader>
+              <GroupedHeader>{`${t("skills.personal.others")} · ${others.length}`}</GroupedHeader>
               <GroupedList>
                 {others.map((s) => (
                   <GroupedRow
@@ -332,7 +331,7 @@ export function SkillScreen({ id }: { id: string }) {
   const [mode, setMode] = useState<"read" | "edit">("read");
   const [draft, setDraft] = useState<VersionedText | null>(null);
   // The skill's text the draft was begun on (kept through every refused save), and what changed past it since.
-  const base = useRef<VersionedText | null>(null);
+  const [base, setBase] = useState<VersionedText | null>(null);
   const [meanwhile, setMeanwhile] = useState<{ before: VersionedText; after: VersionedText } | null>(null);
   const dirty = Boolean(s && draft && (draft.description !== s.description || draft.body !== s.body));
   const leave = useUnsavedGuard(dirty);
@@ -340,7 +339,7 @@ export function SkillScreen({ id }: { id: string }) {
   const edit = (from?: VersionedText) => {
     if (!s) return;
     if (from || !draft) {
-      base.current = skillTextOn(s);
+      setBase(skillTextOn(s));
       setMeanwhile(null);
     }
     setDraft(from ? skillTextOn(from) : (draft ?? skillTextOn(s)));
@@ -348,7 +347,7 @@ export function SkillScreen({ id }: { id: string }) {
   };
   const stopEditing = () => {
     setDraft(null);
-    base.current = null;
+    setBase(null);
     setMeanwhile(null);
     setMode("read");
   };
@@ -378,7 +377,6 @@ export function SkillScreen({ id }: { id: string }) {
     });
   const saveDraft = () => {
     if (!s || !draft || !dirty || saveText.isPending) return;
-    const before = base.current;
     save(
       skillTextOn(draft),
       t("skills.saved", { name: s.name }),
@@ -388,7 +386,7 @@ export function SkillScreen({ id }: { id: string }) {
       },
       // The typed text stays, moved onto the new version beside what changed, so saving again works.
       (fresh) => {
-        if (before) setMeanwhile({ before, after: fresh });
+        if (base) setMeanwhile({ before: base, after: fresh });
         setDraft((d) => d && { ...d, version: fresh.version });
       },
     );
@@ -1277,7 +1275,8 @@ function InstallSkill({
     );
   };
   // An agent's card: its link or its .zip read once, its skills listed to pick.
-  const readInitialSkill = useEffectEvent(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on opening only
+  useEffect(() => {
     if (initialFile) {
       setTab("zip");
       readFile(initialFile.id);
@@ -1286,9 +1285,6 @@ function InstallSkill({
     if (!initialUrl || !isGithubSkillLink(initialUrl)) return;
     setUrl(initialUrl);
     read(initialUrl, true);
-  });
-  useEffect(() => {
-    readInitialSkill();
   }, []);
   const pickRepo = (fullName: string) => {
     const link = githubRepoLink(fullName);

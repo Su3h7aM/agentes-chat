@@ -26,7 +26,6 @@ import { markRowId, receiptMessageId } from "../agent-receipts";
 import { buildRows, inTimeOrder, keepSameRows, sameItems } from "../logic";
 import type { Unseen } from "../scroll";
 import { movedOnKey, stoppedRunsKey, stoppedRunsOf } from "../stopped-runs";
-import { useChatSnapshot } from "./hooks";
 import { DIVIDER_KEY, isQuietLine, type Row, withLiveRows } from "./rows";
 import type { ChatData } from "./useChatData";
 
@@ -96,15 +95,11 @@ export function useChatRows({
     return conversationWaits(isThread ? list : list.filter((m) => !m.threadId), live.receipts, (id) => ids.has(id));
   }, [isThread, list, live.receipts, liveRunIds]);
   const waitsKey = waitsNow.map((w) => `${w.agentId}:${w.runId}`).join(" ");
-  const waits = useChatSnapshot(waitsKey, waitsNow);
-  // A thread's first line: in a DM, with whom (its channel name is internal, "dm-…"); in a channel, where. Its words and
-  // its count, not the lists' objects: the DM and channel lists are read again with each message, and the rows were
-  // all built again with them.
-  const startedText = isThread
-    ? thread.data?.channelKind === "dm" || dm
-      ? t("mobile.chat.startedWith", { name: dm?.with.name ?? "" })
-      : t("mobile.chat.startedIn", { channel: thread.data?.channelName ?? channel?.name ?? "" })
-    : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new only when the waits change, not on every receipt
+  const waits = useMemo(() => waitsNow, [waitsKey]);
+  // A thread's head: its root and how many replies, never where it started (the bar's line says it: "Thread in
+  // #eng"). Its count, not the lists' objects: the DM and channel lists are read again with each message, and the rows
+  // were all built again with them.
   const replyCount = thread.data?.replyCount;
   // Both the time dividers and which requests join the speaker's turn depend on the look.
   const style = rowLook.style;

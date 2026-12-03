@@ -1,3 +1,4 @@
+import { useChatSnapshot } from "./hooks";
 import {
   type Channel,
   cardsInto,
@@ -32,7 +33,7 @@ import { seenMessageId } from "@agenteschat/client/lib/seen";
 import { makingImage } from "@agenteschat/client/lib/work";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useIsPreview } from "expo-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { frameClock } from "@/agent/clock";
 import { useOrg } from "@/providers/org";
 import type { ComposerWorking } from "@/ui";
@@ -66,7 +67,6 @@ import {
 import { useConversationLook, useConversationWallpaper } from "../look";
 import { useMentionMembers } from "../MentionPicker";
 import { rememberTurn, turnItems, turnRuns, turnSignature } from "../turn";
-import { useChatSnapshot } from "./hooks";
 
 /** A run's messages this recent are asked whether a take over still holds the agent's browser. */
 const HELD_RECENT_MS = 12 * 60 * 60_000;
@@ -105,13 +105,12 @@ export function useChatData({
   // A conversation the loaded lists don't have yet (opened a moment ago, or reached by a link): they load
   // again once, so the header gets its name.
   const unlisted = channels.isSuccess && dms.isSuccess && !channel && !dm;
-  const refetchChannels = channels.refetch;
-  const refetchDms = dms.refetch;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once each time the conversation goes missing
   useEffect(() => {
-    if (!unlisted || !channelId) return;
-    void refetchChannels();
-    void refetchDms();
-  }, [unlisted, channelId, refetchChannels, refetchDms]);
+    if (!unlisted) return;
+    void channels.refetch();
+    void dms.refetch();
+  }, [unlisted]);
   const isThread = Boolean(threadId);
   const thread = useThreadInfo(orgId, threadId);
   const missionQ = useThreadMission(orgId, threadId);
@@ -159,20 +158,22 @@ export function useChatData({
       ),
     [channelThreads.data],
   );
-  const [older, setOlder] = useState<Message[]>([]);
-  const [olderDone, setOlderDone] = useState(false);
-  // A page restored from the snapshot holds fewer messages than a page (`SNAPSHOT_MESSAGES`): asked for older ones
-  // before the server's page lands, that short page read as the conversation's start, for good. A full page since says
-  // there is more above it.
-  const topFull = (top.data?.length ?? 0) >= MESSAGES_PAGE;
-  const [previousPage, setPreviousPage] = useState({ topFull, olderCount: older.length });
-  if (topFull !== previousPage.topFull || older.length !== previousPage.olderCount) {
-    setPreviousPage({ topFull, olderCount: older.length });
-    if (topFull && older.length === 0) setOlderDone(false);
+  // Older pages, or the page around a message gone to: joined to the latest page, or apart from it (`gap`), newer
+  // pages coming as the person scrolls down until they reach it. Decided against the latest page as it is now.
+  const [older, setOlder] = useState<Older>(NO_OLDER);
+  // The latest page replaced by one that starts later: the rows joined to it keep what it showed (`latestReplaced`).
+  // Set as it renders, so no frame draws the rows without it.
+  const [latestWas, setLatestWas] = useState(top.data);
+  if (latestWas !== top.data) {
+    setLatestWas(top.data);
+    setOlder((o) => latestReplaced(o, latestWas, top.data));
   }
-  // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
-  // pages come as the person scrolls down, until they reach it.
-  const [gap, setGap] = useState(false);
+  const latestStart = latestStartOf(top.data);
+  const { gap, above } = useMemo(() => olderView(older, latestStart), [older, latestStart]);
+  // Where scrolling up reads from. None: the conversation's first message is loaded (a thread loads whole), and what
+  // sits above it can show.
+  const before = isThread ? undefined : olderBefore(older, above, top.data, MESSAGES_PAGE);
+  const atStart = before === undefined;
   // Something is pinned here: its lines wait above the first message (`PinnedLines`). Older pages take their pins from
   // it (`pinnedAsListed`): no cache update reaches them.
   const pinsData = usePins(orgId, channelId, member).data;
@@ -238,7 +239,8 @@ export function useChatData({
   // New only when who replies under which message changes: the runs change with every step of every agent here, and the
   // list's rows are drawn again with this map.
   const replyingKey = replyingKeyOf(replyingNow);
-  const replying = useChatSnapshot(replyingKey, replyingNow);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `replyingKey` stands for the map
+  const replying = useMemo(() => replyingNow, [replyingKey]);
 
   // "Parar" in the working line (as on the web): who manages the agent (the server's `canManage`), its owner, or who
   // started it.
@@ -280,10 +282,10 @@ export function useChatData({
   // An agent at work in its browser: its card in the conversation, open on demand. The same array while its runs are
   // the same objects: another agent's step (a new `runs` many times a second) leaves the rows built from it alone.
   const browsingRef = useRef<readonly LiveRun[]>([]);
-  const browsing = useMemo(() => sameItems(browsingRef.current, browsingRuns(runs)), [runs]);
-  useLayoutEffect(() => {
-    browsingRef.current = browsing;
-  }, [browsing]);
+  const browsing = useMemo(() => {
+    browsingRef.current = sameItems(browsingRef.current, browsingRuns(runs));
+    return browsingRef.current;
+  }, [runs]);
   // An agent making a picture: its place in the conversation, as the web's live row. Its row draws only who makes it,
   // so it is new only when that changes.
   const makingNow = runs.filter((r) => r.status !== "failed" && makingImage(r));
@@ -317,16 +319,17 @@ export function useChatData({
     drawnAgents: new Set(browsing.map((r) => r.agentId)),
   });
   const heldKey = heldNow.map((h) => `${h.id}:${h.runId}:${h.controllerUserId ?? ""}`).join(" ");
-  const held = useChatSnapshot(heldKey, heldNow);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the rows change only when what is held changes
+  const held = useMemo(() => heldNow, [heldKey]);
   // Every agent at work here draws nothing in the conversation while it works: the line above the composer says who
   // works, on what and for how long, and its reply shows whole once posted, with the work it did (kept here, so the
   // reply shows it at once, `recentTurn`). A run in its browser has its browser card instead.
   const atWork = useMemo(() => turnRuns(runs, new Set(browsing.map((r) => r.runId))), [runs, browsing]);
   const workKey = useMemo(() => atWork.map((r) => `${r.runId}:${turnSignature(turnItems(r))}`).join("|"), [atWork]);
-  const work = useChatSnapshot(workKey, atWork);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `workKey` stands for the runs' work
   useEffect(() => {
-    for (const run of work) rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
-  }, [work]);
+    for (const run of atWork) rememberTurn(run.runId, { items: turnItems(run, true), at: Date.now() });
+  }, [workKey]);
 
   // ── Older pages (channel view) ──
   // The row above the oldest message shows a page loading and, when one didn't come, the way to ask again (`OlderRow`):

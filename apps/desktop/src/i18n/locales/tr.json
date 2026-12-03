@@ -1131,7 +1131,8 @@
     "privateTray": "Tailscale bu {{device}} üzerinde kapalı. Görev çubuğundaki simgesinden açın.",
     "privateElsewhere": "Tailscale bu {{device}} üzerinde kapalı. Açın.",
     "useOther": "Başka bir çalışma alanı kullan",
-    "getTailscale": "Tailscale'i indir"
+    "getTailscale": "Tailscale'i indir",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Rapor gönder",
@@ -1154,7 +1155,8 @@
     "errorRefused": "agentes.chat bu raporu kabul etmedi (eski bir sürümden olabilir). Bunun yerine raporu kopyalayın.",
     "emailInvalid": "Bu e-posta doğru görünmüyor. Düzeltin veya boş bırakın.",
     "oldApp": "Bu bilgisayardaki agentes.chat uygulaması ayrıntılarını eklemek için çok eski. Güncelleyin ve tekrar deneyin.",
-    "offApp": "Bu uygulamada gönderme kapalı (PROBLEM_REPORT_URL=off). Paylaşmak için raporu kopyalayın."
+    "offApp": "Bu uygulamada gönderme kapalı (PROBLEM_REPORT_URL=off). Paylaşmak için raporu kopyalayın.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "agentes.chat hakkında",

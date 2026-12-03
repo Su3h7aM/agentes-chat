@@ -1131,7 +1131,8 @@
     "privateTray": "Tailscale ist auf diesem {{device}} aus. Schalte es über sein Symbol in der Taskleiste ein.",
     "privateElsewhere": "Tailscale ist auf diesem {{device}} aus. Schalte es ein.",
     "useOther": "Anderen Workspace nutzen",
-    "getTailscale": "Tailscale herunterladen"
+    "getTailscale": "Tailscale herunterladen",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Bericht senden",
@@ -1154,7 +1155,8 @@
     "errorRefused": "agentes.chat hat diesen Bericht nicht angenommen (er stammt vielleicht von einer älteren Version). Kopiere den Bericht stattdessen.",
     "emailInvalid": "Diese E-Mail sieht nicht richtig aus. Korrigiere sie oder lass das Feld leer.",
     "oldApp": "Die agentes.chat-App dieses Computers ist zu alt, um ihre Details mitzuschicken. Aktualisiere sie und versuch es noch einmal.",
-    "offApp": "Senden ist in dieser App aus (PROBLEM_REPORT_URL=off). Kopiere den Bericht, um ihn zu teilen."
+    "offApp": "Senden ist in dieser App aus (PROBLEM_REPORT_URL=off). Kopiere den Bericht, um ihn zu teilen.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "Über agentes.chat",

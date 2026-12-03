@@ -99,8 +99,6 @@ export function Spans({
             // A text inside a text takes no padding. Use a thin space at each side of the code.
             const code = `\u2009${s.text}\u2009`;
             return (
-              // Keep the narrow padding with the code. A breakable thin space paints an empty strip
-              // at the end of the previous line when the first word wraps on iOS.
               <RNText key={key} style={[styles.inlineCode, codeSize, { backgroundColor: c.plate, color: c.ink2 }]}>
                 {code}
               </RNText>
@@ -376,7 +374,11 @@ export function Table({
     },
     [align, kinds, sized],
   );
-  const cellStyle = useCallback((col: number) => [styles.cell, kinds[col] === "index" && styles.count], [kinds]);
+  const cellStyle = (col: number, head = false) => [
+    styles.cell,
+    bare && (head ? styles.flatHead : styles.flatCell),
+    kinds[col] === "index" && styles.count,
+  ];
   const cell = useCallback(
     (inline: Inline[], col: number, head: boolean) =>
       col < standing ? (

@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Usługa decyzji nie mogła zweryfikować tego modelu. Spróbuj ponownie." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Ten serwer nie mógł połączyć się z adresem. Sprawdź adres i czy punkt końcowy jest online." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Punkt końcowy nie odpowiedział na czas. Sprawdź, czy odpowiada szybko, i spróbuj ponownie." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Punkt końcowy odrzucił klucz tego konta. Sprawdź klucz w sekcji Klucze dostawców." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "To konto nie ma już środków w punkcie końcowym." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Punkt końcowy nie ma trasy decyzji pod tym adresem. Sprawdź adres." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Punkt końcowy właśnie ogranicza żądania. Spróbuj ponownie za chwilę." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Punkt końcowy zawiódł po swojej stronie. Spróbuj później." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Punkt końcowy odrzucił żądanie. Sprawdź identyfikator modelu." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Punkt końcowy odpowiedział, ale nie w formacie decyzji. Jego trasa decyzji musi odpowiadać w tym formacie." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Punkt końcowy odpowiedział na pytanie tekstowe, ale nie zwrócił ramki dla obrazu. Wybierz model wizji, który przyjmuje obrazy, albo żaden." }
+  ]
+}

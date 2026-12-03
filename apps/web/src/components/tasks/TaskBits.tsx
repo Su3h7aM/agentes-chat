@@ -39,7 +39,6 @@ import { WaitMark } from "@/components/RequestCard";
 import { useCallLogo } from "@/components/ToolCalls";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
-import { composes } from "@/lib/keys";
 import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
@@ -529,7 +528,6 @@ function ReasonInput({
       autoFocus={autoFocus}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-        if (composes(e.nativeEvent)) return;
         if (e.key === "Enter") {
           e.preventDefault();
           onEnter();
@@ -573,11 +571,9 @@ export function StopAllConfirm({
   const dir = useDirectory(org.id);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const [reason, setReason] = useState("");
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
+  useEffect(() => {
     if (!open) setReason("");
-  }
+  }, [open]);
   const count = runIds.length + helpers;
   const title = helpers
     ? t("taskManager.confirm.chainTitle", { count: helpers, name })
@@ -660,7 +656,7 @@ export function StopAllInline({
     : t("taskManager.confirm.title", { count, name });
   const confirm = () => onStop(runIds, reason);
   return (
-    <dialog open className={cx("tm-cfm", className)} role="alertdialog" aria-label={title}>
+    <div className={cx("tm-cfm", className)} role="alertdialog" aria-label={title}>
       <span className="tm-cfm__text ac-iconline">
         <WorkingFace agentId={agentId} />
         <span>
@@ -685,7 +681,7 @@ export function StopAllInline({
           {t("taskManager.confirm.stop", { count })}
         </Button>
       </span>
-    </dialog>
+    </div>
   );
 }
 

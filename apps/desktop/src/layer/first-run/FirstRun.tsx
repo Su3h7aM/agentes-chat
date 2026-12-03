@@ -16,7 +16,6 @@ import { serverName } from "../../control/server";
 import { devFirstStart } from "../../dev/first-run-start";
 import { useLatest } from "../../hooks";
 import { SheetFrame } from "../sheets/SheetFrame";
-import { useWindowBar } from "../window-bar";
 import { Connect, Install, LinkSheet } from "./Company";
 import { type ServerWays, useDiscovery } from "./discovery";
 import { FirstSky } from "./Flow";
@@ -48,7 +47,7 @@ export function FirstRun({
   linkOnly?: boolean;
 } = {}) {
   const host = useHost();
-  const bar = useWindowBar();
+  const mac = host.platform === "mac";
   // Development only (`?first=`): the state to open on.
   const [dev] = useState(() => devFirstStart(host.fake));
   const [screen, setScreen] = useState<FirstScreen>(() =>
@@ -319,7 +318,7 @@ export function FirstRun({
       ) : (
         <div className="dk-first">
           <FirstSky />
-          <SheetFrame mode="full" bar={bar}>
+          <SheetFrame mode="full" mac={mac}>
             {sheet}
           </SheetFrame>
         </div>

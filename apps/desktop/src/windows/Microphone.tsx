@@ -28,7 +28,6 @@ function MicrophonePrompt({ server, decide }: { server: string; decide: (allow: 
       open
       onOpenChange={(open) => !open && void answer(false)}
       className="dk-microphone"
-      width={440}
       initialFocus={cancel}
       title={t("desktop.microphone.title")}
       description={t("desktop.microphone.body", { server })}

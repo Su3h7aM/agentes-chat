@@ -1,0 +1,557 @@
+[1/2] STEP 1/4: FROM oven/bun:1.4.4-alpine AS build
+[1/2] STEP 2/4: WORKDIR /app
+--> Using cache 69cc54fa13e77be72c56cfbd004aaff9285f073596c34f85b68d0bf9f7c395d0
+--> 69cc54fa13e7
+[1/2] STEP 3/4: COPY . .
+--> f4a7ba8ecfb2
+[1/2] STEP 4/4: RUN bun install --frozen-lockfile  && bun scripts/native-package.ts image --out /build
+bun install v1.4.4 (38afee6c8)
+Resolving dependencies
+Resolved, downloaded and extracted [3]
+
++ @biomejs/biome@2.5.15
++ @types/bun@1.4.3
++ typescript@7.0.2
+
+1004 packages installed [9.61s]
+@agenteschat/web build: (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+@agenteschat/web build:   - import "./vite-locale-preload" without a file extension (vite.config.ts:6:31). Add the file extension
+@agenteschat/web build: Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+@agenteschat/web build: vite v8.3.4 building client environment for production...
+@agenteschat/web build: transforming...
+@agenteschat/web build: [BABEL] Note: The code generator has deoptimised the styling of /app/packages/i18n/src/en.ts as it exceeds the max of 500KB.
+@agenteschat/web build: [BABEL] Note: The code generator has deoptimised the styling of /app/packages/i18n/src/pt-BR.ts as it exceeds the max of 500KB.
+@agenteschat/web build: ✓ 2285 modules transformed.
+@agenteschat/web build: rendering chunks...
+@agenteschat/web build: computing gzip size...
+@agenteschat/web build: dist/screen.html                                                          0.99 kB │ gzip:   0.47 kB
+@agenteschat/web build: dist/assets/doto-latin-ext-CQGP8SV9.woff2                                 4.33 kB
+@agenteschat/web build: dist/assets/mermaid-frame-DzNANSrS.js                                     4.84 kB
+@agenteschat/web build: dist/assets/doto-latin-5gcRxriU.woff2                                     6.02 kB
+@agenteschat/web build: dist/assets/jetbrains-mono-vietnamese-wght-normal-Bt-aOZkq.woff2          7.50 kB
+@agenteschat/web build: dist/assets/jetbrains-mono-greek-wght-normal-Bw9x6K1M.woff2               9.00 kB
+@agenteschat/web build: dist/assets/funnel-display-latin-ext-DG6OVLyQ.woff2                       9.51 kB
+@agenteschat/web build: dist/assets/source-sans-3-greek-ext-wght-normal-BXZfsJY4.woff2            9.74 kB
+@agenteschat/web build: dist/assets/source-sans-3-vietnamese-wght-normal-BDs68eHQ.woff2          10.36 kB
+@agenteschat/web build: dist/assets/onest-cyrillic-ext-wght-normal-DOFToQv1.woff2                10.54 kB
+@agenteschat/web build: dist/assets/source-sans-3-cyrillic-ext-wght-normal-c-5QAGAI.woff2        10.73 kB
+@agenteschat/web build: dist/assets/jetbrains-mono-cyrillic-wght-normal-D73BlboJ.woff2           12.10 kB
+@agenteschat/web build: dist/assets/onest-vietnamese-wght-normal-BBxOatbv.woff2                  12.40 kB
+@agenteschat/web build: dist/assets/source-sans-3-greek-wght-normal-Cc-u-6OI.woff2               14.52 kB
+@agenteschat/web build: dist/assets/jetbrains-mono-latin-ext-wght-normal-DBQx-q_a.woff2          15.19 kB
+@agenteschat/web build: dist/assets/onest-cyrillic-wght-normal-DayYxulF.woff2                    15.86 kB
+@agenteschat/web build: dist/assets/funnel-display-latin-DH2DxX6V.woff2                          17.71 kB
+@agenteschat/web build: dist/assets/onest-symbols-wght-normal-DxQzqQfC.woff2                     18.16 kB
+@agenteschat/web build: dist/assets/source-sans-3-cyrillic-wght-normal-BMDVbyM7.woff2            18.49 kB
+@agenteschat/web build: dist/index.html                                                          21.88 kB │ gzip:   6.85 kB
+@agenteschat/web build: dist/assets/onest-math-wght-normal-Bl4ZGkZl.woff2                        25.48 kB
+@agenteschat/web build: dist/assets/onest-latin-ext-wght-normal-QAhDxQuo.woff2                   28.45 kB
+@agenteschat/web build: dist/assets/source-sans-3-latin-wght-normal-Bo_j9asI.woff2               28.87 kB
+@agenteschat/web build: dist/assets/onest-latin-wght-normal-Dun_Rd-l.woff2                       33.76 kB
+@agenteschat/web build: dist/assets/jetbrains-mono-latin-wght-normal-B9CIFXIH.woff2              40.40 kB
+@agenteschat/web build: dist/assets/source-sans-3-latin-ext-wght-normal-C8iNium2.woff2           60.08 kB
+@agenteschat/web build: dist/assets/pdf.worker.min-CIqJB0yW.mjs                               1,271.91 kB
+@agenteschat/web build: dist/assets/mermaid.min-BZuf2r7K.js                                   3,572.66 kB
+@agenteschat/web build: dist/assets/proposals-BPMSPPlE.css                                        0.76 kB │ gzip:   0.33 kB
+@agenteschat/web build: dist/assets/no-ai-CsT49QAU.css                                            0.78 kB │ gzip:   0.35 kB
+@agenteschat/web build: dist/assets/LegalPage-BAe7s7Q7.css                                        0.87 kB │ gzip:   0.41 kB
+@agenteschat/web build: dist/assets/FileConversation-CczVpy6-.css                                 0.96 kB │ gzip:   0.41 kB
+@agenteschat/web build: dist/assets/WidgetPanel-FEQUcbHY.css                                      1.11 kB │ gzip:   0.53 kB
+@agenteschat/web build: dist/assets/ReportProblem-DRkDqq-I.css                                    1.19 kB │ gzip:   0.44 kB
+@agenteschat/web build: dist/assets/hosting-DZsfVjrE.css                                          1.21 kB │ gzip:   0.48 kB
+@agenteschat/web build: dist/assets/WhoSees-DdBslzm9.css                                          1.27 kB │ gzip:   0.48 kB
+@agenteschat/web build: dist/assets/DeleteWorkspace-BXb_t3HP.css                                  1.38 kB │ gzip:   0.50 kB
+@agenteschat/web build: dist/assets/onboarding-DPYGIK3t.css                                       1.53 kB │ gzip:   0.67 kB
+@agenteschat/web build: dist/assets/ApprovalsPage-DsL4GR_5.css                                    1.62 kB │ gzip:   0.58 kB
+@agenteschat/web build: dist/assets/invite-DYI0Bqw9.css                                           1.91 kB │ gzip:   0.66 kB
+@agenteschat/web build: dist/assets/org._orgId-CHjwr9bM.css                                       2.89 kB │ gzip:   1.03 kB
+@agenteschat/web build: dist/assets/AiApps-Cy5vJ15L.css                                           3.16 kB │ gzip:   1.02 kB
+@agenteschat/web build: dist/assets/markdown-CjmVAJew.css                                         3.18 kB │ gzip:   1.16 kB
+@agenteschat/web build: dist/assets/team-plan-BdiFG5cJ.css                                        3.70 kB │ gzip:   1.08 kB
+@agenteschat/web build: dist/assets/ImportFlow-B2_culjy.css                                       3.91 kB │ gzip:   1.15 kB
+@agenteschat/web build: dist/assets/ActionCard-DJvUH0iS.css                                       4.40 kB │ gzip:   1.35 kB
+@agenteschat/web build: dist/assets/ArtifactViewer-ZNrhKKBB.css                                   5.00 kB │ gzip:   1.49 kB
+@agenteschat/web build: dist/assets/WikiPage-xBoo0OQG.css                                         5.01 kB │ gzip:   1.45 kB
+@agenteschat/web build: dist/assets/org._orgId.threads-DWglhWOT.css                               5.14 kB │ gzip:   1.49 kB
+@agenteschat/web build: dist/assets/org-gGfvbSVd.css                                              5.21 kB │ gzip:   1.70 kB
+@agenteschat/web build: dist/assets/AgentPage-VUw6Kh3O.css                                        5.40 kB │ gzip:   1.65 kB
+@agenteschat/web build: dist/assets/PeopleUsage-Ca7hHQv5.css                                      5.43 kB │ gzip:   1.54 kB
+@agenteschat/web build: dist/assets/SearchBox-oV8MSyQ4.css                                        5.45 kB │ gzip:   1.62 kB
+@agenteschat/web build: dist/assets/AgentSetup-CeNFLHKM.css                                       5.47 kB │ gzip:   1.66 kB
+@agenteschat/web build: dist/assets/WallpaperDialog-DJIegMVY.css                                  5.78 kB │ gzip:   1.59 kB
+@agenteschat/web build: dist/assets/import-flow-BfxsHF5k.css                                      6.03 kB │ gzip:   1.68 kB
+@agenteschat/web build: dist/assets/org._orgId.agents-Dm8w3eFA.css                                6.18 kB │ gzip:   1.87 kB
+@agenteschat/web build: dist/assets/Sidebar-DpRVQnFy.css                                          6.49 kB │ gzip:   1.86 kB
+@agenteschat/web build: dist/assets/AuthLayout-BZbYn4M1.css                                       6.55 kB │ gzip:   1.87 kB
+@agenteschat/web build: dist/assets/UsageQueue-CJavlA4n.css                                       6.68 kB │ gzip:   1.82 kB
+@agenteschat/web build: dist/assets/org._orgId-D7gLQ_JB.css                                       6.73 kB │ gzip:   1.94 kB
+@agenteschat/web build: dist/assets/SettingsPage-BmyYgL02.css                                     9.44 kB │ gzip:   2.40 kB
+@agenteschat/web build: dist/assets/vault-A9N3XSZp.css                                            9.73 kB │ gzip:   2.36 kB
+@agenteschat/web build: dist/assets/ReportsTo-CYbXNptE.css                                        9.97 kB │ gzip:   2.29 kB
+@agenteschat/web build: dist/assets/notifications-CkCvszAw.css                                   11.09 kB │ gzip:   2.97 kB
+@agenteschat/web build: dist/assets/org._orgId-CXikKd_-.css                                      11.22 kB │ gzip:   2.70 kB
+@agenteschat/web build: dist/assets/PlanUsage-CUgih-E6.css                                       11.30 kB │ gzip:   2.60 kB
+@agenteschat/web build: dist/assets/RequestCard-Ca1lv9li.css                                     13.58 kB │ gzip:   3.39 kB
+@agenteschat/web build: dist/assets/approvals-BxYraUSe.css                                       13.70 kB │ gzip:   3.36 kB
+@agenteschat/web build: dist/assets/RoutinesPage-ltZDxdwi.css                                    13.84 kB │ gzip:   3.12 kB
+@agenteschat/web build: dist/assets/dashboards-DpSn00IG.css                                      14.31 kB │ gzip:   3.36 kB
+@agenteschat/web build: dist/assets/new-agent-card-oZn_24dn.css                                  15.96 kB │ gzip:   3.95 kB
+@agenteschat/web build: dist/assets/org._orgId-D8petrxz.css                                      16.52 kB │ gzip:   3.70 kB
+@agenteschat/web build: dist/assets/org._orgId.drive_-BVUTYgs0.css                               17.64 kB │ gzip:   4.23 kB
+@agenteschat/web build: dist/assets/useEscClose-CvREvnXc.css                                     18.05 kB │ gzip:   4.15 kB
+@agenteschat/web build: dist/assets/MessageBody-Es_iEcza.css                                     18.73 kB │ gzip:   4.23 kB
+@agenteschat/web build: dist/assets/TeamScene-odXNUuDN.css                                       18.74 kB │ gzip:   4.33 kB
+@agenteschat/web build: dist/assets/guide-BlT4wlkH.css                                           21.02 kB │ gzip:   5.23 kB
+@agenteschat/web build: dist/assets/devices-ntgTvEq5.css                                         21.28 kB │ gzip:   4.48 kB
+@agenteschat/web build: dist/assets/MissionBits-BcdWFx8d.css                                     23.44 kB │ gzip:   4.94 kB
+@agenteschat/web build: dist/assets/wiki-Ck3kDb45.css                                            25.85 kB │ gzip:   5.29 kB
+@agenteschat/web build: dist/assets/SlideThumb-B0E4d8jS.css                                      26.50 kB │ gzip:   5.48 kB
+@agenteschat/web build: dist/assets/ChannelPage-Dgm8w8cx.css                                     31.03 kB │ gzip:   6.48 kB
+@agenteschat/web build: dist/assets/TeamPlan-DIWFHMNh.css                                        31.45 kB │ gzip:   6.79 kB
+@agenteschat/web build: dist/assets/FileView-Q-xgFVj2.css                                        35.02 kB │ gzip:   6.78 kB
+@agenteschat/web build: dist/assets/issues-CKGT_1fc.css                                          39.00 kB │ gzip:   7.81 kB
+@agenteschat/web build: dist/assets/computer-CXeIehE_.css                                        45.81 kB │ gzip:   9.37 kB
+@agenteschat/web build: dist/assets/main--3CzZ52N.css                                           510.75 kB │ gzip:  95.65 kB
+@agenteschat/web build: dist/assets/IssuePage-CWqHIUdH.js                                         0.05 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/ConnectDialog-Cm697LS5.js                                     0.06 kB │ gzip:   0.06 kB
+@agenteschat/web build: dist/assets/UsageQueue-CDL6etv3.js                                        0.06 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/AddPassword-y7PQ34Gg.js                                       0.06 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/OpenOnPhone-BbFP1vPf.js                                       0.06 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/VaultNewDialog-mBettzbC.js                                    0.06 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/AvatarBuilder-dYsldfml.js                                     0.06 kB │ gzip:   0.08 kB
+@agenteschat/web build: dist/assets/DeleteAccount-fHnZpMlC.js                                     0.06 kB │ gzip:   0.07 kB
+@agenteschat/web build: dist/assets/RoutinesPage-Bzel-q6Y.js                                      0.06 kB │ gzip:   0.08 kB
+@agenteschat/web build: dist/assets/ApprovalsPage-3ep6S_EV.js                                     0.06 kB │ gzip:   0.08 kB
+@agenteschat/web build: dist/assets/AccountSettings-BM5-pWZl.js                                   0.07 kB │ gzip:   0.09 kB
+@agenteschat/web build: dist/assets/events-3dUMoUq7.js                                            0.08 kB │ gzip:   0.10 kB │ map:     0.48 kB
+@agenteschat/web build: dist/assets/arrival-Cq0nK84P.js                                           0.08 kB │ gzip:   0.10 kB │ map:     0.65 kB
+@agenteschat/web build: dist/assets/ComputerDialog-CI3TDcfy.js                                    0.09 kB │ gzip:   0.09 kB
+@agenteschat/web build: dist/assets/ConnectAi-CQtsCYQ5.js                                         0.09 kB │ gzip:   0.10 kB
+@agenteschat/web build: dist/assets/pdf.worker.min-UqOn5EDC.js                                    0.11 kB │ gzip:   0.12 kB │ map:     0.33 kB
+@agenteschat/web build: dist/assets/drafts-mYxVAto5.js                                            0.13 kB │ gzip:   0.14 kB │ map:     0.92 kB
+@agenteschat/web build: dist/assets/media-playback-BnAbUbiE.js                                    0.17 kB │ gzip:   0.15 kB │ map:     1.22 kB
+@agenteschat/web build: dist/assets/just-created-BH8iGEko.js                                      0.18 kB │ gzip:   0.16 kB │ map:     1.38 kB
+@agenteschat/web build: dist/assets/fileSaver-LzrGas_R.js                                         0.19 kB │ gzip:   0.18 kB │ map:     0.83 kB
+@agenteschat/web build: dist/assets/field-limits-CS7eE004.js                                      0.20 kB │ gzip:   0.18 kB │ map:     1.12 kB
+@agenteschat/web build: dist/assets/search-DyBnLKng.js                                            0.20 kB │ gzip:   0.20 kB │ map:     1.04 kB
+@agenteschat/web build: dist/assets/workspace-export-Dpyi4OXc.js                                  0.21 kB │ gzip:   0.20 kB │ map:     0.85 kB
+@agenteschat/web build: dist/assets/about-B9WgZrz1.js                                             0.21 kB │ gzip:   0.18 kB │ map:     1.42 kB
+@agenteschat/web build: dist/assets/useRightHandLook-Bh5-cVQQ.js                                  0.23 kB │ gzip:   0.21 kB │ map:     0.89 kB
+@agenteschat/web build: dist/assets/hold-BTM6IiVi.js                                              0.23 kB │ gzip:   0.21 kB │ map:     0.97 kB
+@agenteschat/web build: dist/assets/navigate-C0qxE-hZ.js                                          0.25 kB │ gzip:   0.20 kB │ map:     1.60 kB
+@agenteschat/web build: dist/assets/useSearch-VJtMUSXk.js                                         0.26 kB │ gzip:   0.20 kB │ map:     1.50 kB
+@agenteschat/web build: dist/assets/Main-Cj_U0CZy.js                                              0.27 kB │ gzip:   0.23 kB │ map:     0.80 kB
+@agenteschat/web build: dist/assets/useRouter-6q7YFwtD.js                                         0.27 kB │ gzip:   0.22 kB │ map:     2.39 kB
+@agenteschat/web build: dist/assets/terms-B-c-HE2Y.js                                             0.29 kB │ gzip:   0.23 kB │ map:     1.09 kB
+@agenteschat/web build: dist/assets/privacy-CeEIm5Xb.js                                           0.30 kB │ gzip:   0.23 kB │ map:     1.11 kB
+@agenteschat/web build: dist/assets/fragment-CgeRxvVy.js                                          0.30 kB │ gzip:   0.24 kB │ map:     1.40 kB
+@agenteschat/web build: dist/assets/agent-panel-context-DQ_d8e28.js                               0.30 kB │ gzip:   0.22 kB │ map:     1.54 kB
+@agenteschat/web build: dist/assets/soft-breaks-DlivehIX.js                                       0.34 kB │ gzip:   0.29 kB │ map:     1.46 kB
+@agenteschat/web build: dist/assets/org._orgId.approvals-CkUajrOL.js                              0.37 kB │ gzip:   0.29 kB │ map:     1.11 kB
+@agenteschat/web build: dist/assets/org._orgId.routines-31uqygvR.js                               0.37 kB │ gzip:   0.29 kB │ map:     1.15 kB
+@agenteschat/web build: dist/assets/useEdited-CieW6lrZ.js                                         0.37 kB │ gzip:   0.29 kB │ map:     1.38 kB
+@agenteschat/web build: dist/assets/org._orgId.settings-CSWZOGjv.js                               0.38 kB │ gzip:   0.29 kB │ map:     1.68 kB
+@agenteschat/web build: dist/assets/return-to-DXEjjle6.js                                         0.38 kB │ gzip:   0.28 kB │ map:     1.92 kB
+@agenteschat/web build: dist/assets/org._orgId.waiting-DP6GPwzz.js                                0.39 kB │ gzip:   0.31 kB │ map:     1.15 kB
+@agenteschat/web build: dist/assets/team-watch-CTjSvCtL.js                                        0.42 kB │ gzip:   0.30 kB │ map:     2.68 kB
+@agenteschat/web build: dist/assets/useMyRoleIds-CPTqQzfX.js                                      0.42 kB │ gzip:   0.32 kB │ map:     1.50 kB
+@agenteschat/web build: dist/assets/org._orgId.wiki-DVmYW4PM.js                                   0.43 kB │ gzip:   0.32 kB │ map:     1.44 kB
+@agenteschat/web build: dist/assets/org._orgId.wiki_._slug-CjQHFjId.js                            0.44 kB │ gzip:   0.32 kB │ map:     1.26 kB
+@agenteschat/web build: dist/assets/useNavigate-C1tZZk0B.js                                       0.44 kB │ gzip:   0.31 kB │ map:     2.55 kB
+@agenteschat/web build: dist/assets/channel-refs-x5bXhE1v.js                                      0.45 kB │ gzip:   0.32 kB │ map:     2.30 kB
+@agenteschat/web build: dist/assets/offline-D5Nb4En1.js                                           0.46 kB │ gzip:   0.30 kB │ map:     1.67 kB
+@agenteschat/web build: dist/assets/signup-BwkbKb3q.js                                            0.46 kB │ gzip:   0.32 kB │ map:     2.15 kB
+@agenteschat/web build: dist/assets/redirect-DznHyzVA.js                                          0.47 kB │ gzip:   0.29 kB │ map:     3.79 kB
+@agenteschat/web build: dist/assets/org._orgId.issues._number-DjHh3SsX.js                         0.47 kB │ gzip:   0.33 kB │ map:     1.52 kB
+@agenteschat/web build: dist/assets/useTextLimit-COSQdk4o.js                                      0.47 kB │ gzip:   0.35 kB │ map:     1.89 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices._deviceId-CaX4w_sa.js            0.49 kB │ gzip:   0.32 kB │ map:     1.40 kB
+@agenteschat/web build: dist/assets/org._orgId.threads._threadId-Batn03wT.js                      0.49 kB │ gzip:   0.34 kB │ map:     2.20 kB
+@agenteschat/web build: dist/assets/useDarkTheme-pYzrnHsL.js                                      0.49 kB │ gzip:   0.33 kB │ map:     1.54 kB
+@agenteschat/web build: dist/assets/login-CseKYw_t.js                                             0.49 kB │ gzip:   0.34 kB │ map:     3.62 kB
+@agenteschat/web build: dist/assets/org._orgId.c._channelId-DDI0zTCR.js                           0.50 kB │ gzip:   0.34 kB │ map:     2.83 kB
+@agenteschat/web build: dist/assets/context-DhpQkZz-.js                                           0.50 kB │ gzip:   0.36 kB │ map:     1.52 kB
+@agenteschat/web build: dist/assets/org._orgId.dm.person._userId-DQd3LpvE.js                      0.51 kB │ gzip:   0.35 kB │ map:     2.31 kB
+@agenteschat/web build: dist/assets/org._orgId.dm.agent._agentId-CK-IJmFc.js                      0.51 kB │ gzip:   0.36 kB │ map:     2.61 kB
+@agenteschat/web build: dist/assets/org._orgId.notifications-B8WKQPqv.js                          0.51 kB │ gzip:   0.33 kB │ map:     1.79 kB
+@agenteschat/web build: dist/assets/useSignInAgain-xzUgSr2T.js                                    0.51 kB │ gzip:   0.38 kB │ map:     1.91 kB
+@agenteschat/web build: dist/assets/SelectionBar-Db6HvBvM.js                                      0.51 kB │ gzip:   0.38 kB │ map:     1.58 kB
+@agenteschat/web build: dist/assets/phone-apps-I_cRNqQE.js                                        0.51 kB │ gzip:   0.38 kB │ map:     2.45 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.phones._phoneId-KEfm_b6O.js      0.52 kB │ gzip:   0.34 kB │ map:     1.44 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.roles._roleId-BBmc8ews.js                0.52 kB │ gzip:   0.35 kB │ map:     1.81 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.iphone-setup-TUYs4boD.js         0.53 kB │ gzip:   0.36 kB │ map:     1.91 kB
+@agenteschat/web build: dist/assets/org._orgId.agents._agentId.memory-DcsJ2Rwr.js                 0.53 kB │ gzip:   0.35 kB │ map:     1.67 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.android-setup-DlczWfTS.js        0.53 kB │ gzip:   0.36 kB │ map:     1.89 kB
+@agenteschat/web build: dist/assets/HelpLink-CKHGxh9b.js                                          0.54 kB │ gzip:   0.40 kB │ map:     1.90 kB
+@agenteschat/web build: dist/assets/useSignOut-0T4L3M3B.js                                        0.56 kB │ gzip:   0.39 kB │ map:     2.35 kB
+@agenteschat/web build: dist/assets/join-requests-D7jf8CPw.js                                     0.59 kB │ gzip:   0.38 kB │ map:     5.67 kB
+@agenteschat/web build: dist/assets/SavedNote-Crj7bZhJ.js                                         0.59 kB │ gzip:   0.44 kB │ map:     1.90 kB
+@agenteschat/web build: dist/assets/error-boundary-DKwIIjON.js                                    0.61 kB │ gzip:   0.37 kB │ map:     2.90 kB
+@agenteschat/web build: dist/assets/open-CXxM85jJ.js                                              0.62 kB │ gzip:   0.43 kB │ map:     3.41 kB
+@agenteschat/web build: dist/assets/useMatch-DNFRldCA.js                                          0.65 kB │ gzip:   0.42 kB │ map:     3.28 kB
+@agenteschat/web build: dist/assets/email-confirmation-BgW843RN.js                                0.66 kB │ gzip:   0.43 kB │ map:     3.61 kB
+@agenteschat/web build: dist/assets/modulepreload-polyfill-P2Xu9kJm.js                            0.67 kB │ gzip:   0.38 kB
+@agenteschat/web build: dist/assets/scopes-DFvNF5gw.js                                            0.68 kB │ gzip:   0.30 kB │ map:     7.72 kB
+@agenteschat/web build: dist/assets/this-mac-proof-YBgr4LGP.js                                    0.69 kB │ gzip:   0.42 kB │ map:     3.75 kB
+@agenteschat/web build: dist/assets/useDawn-C8i70l8J.js                                           0.69 kB │ gzip:   0.45 kB │ map:     2.74 kB
+@agenteschat/web build: dist/assets/useReveal-C0zh9bRC.js                                         0.71 kB │ gzip:   0.47 kB │ map:     2.83 kB
+@agenteschat/web build: dist/assets/rolldown-runtime-XKyaHtl9.js                                  0.72 kB │ gzip:   0.42 kB
+@agenteschat/web build: dist/assets/ProseDiff-CiKJFwqR.js                                         0.79 kB │ gzip:   0.51 kB │ map:     2.32 kB
+@agenteschat/web build: dist/assets/guards-CzccsWqd.js                                            0.80 kB │ gzip:   0.44 kB │ map:     3.77 kB
+@agenteschat/web build: dist/assets/useScrollSides-LmsyMthN.js                                    0.81 kB │ gzip:   0.51 kB │ map:     3.14 kB
+@agenteschat/web build: dist/assets/paid-return-ByW7DPKz.js                                       0.81 kB │ gzip:   0.56 kB │ map:     2.64 kB
+@agenteschat/web build: dist/assets/prefetch-B28_2U4d.js                                          0.84 kB │ gzip:   0.45 kB │ map:     5.42 kB
+@agenteschat/web build: dist/assets/org._orgId.agents._agentId.index-DPoSj9Ac.js                  0.88 kB │ gzip:   0.56 kB │ map:     2.98 kB
+@agenteschat/web build: dist/assets/GitHubMark-CCey2NvW.js                                        0.88 kB │ gzip:   0.58 kB │ map:     1.63 kB
+@agenteschat/web build: dist/assets/scroll-edges-CdK7K-Ci.js                                      0.92 kB │ gzip:   0.56 kB │ map:     3.40 kB
+@agenteschat/web build: dist/assets/entity-menu-BZl9oeuT.js                                       0.95 kB │ gzip:   0.54 kB │ map:     4.58 kB
+@agenteschat/web build: dist/assets/ImportAgentsDialog-BDVXdIsf.js                                0.95 kB │ gzip:   0.62 kB │ map:     3.04 kB
+@agenteschat/web build: dist/assets/conectando-L7Sov21y.js                                        0.97 kB │ gzip:   0.56 kB │ map:     1.22 kB
+@agenteschat/web build: dist/assets/SiteIcon-u4lmFs14.js                                          1.02 kB │ gzip:   0.64 kB │ map:     2.98 kB
+@agenteschat/web build: dist/assets/AskAgentButton-BqwFLZbC.js                                    1.02 kB │ gzip:   0.66 kB │ map:     3.54 kB
+@agenteschat/web build: dist/assets/details-link-DivUjvhd.js                                      1.03 kB │ gzip:   0.66 kB │ map:     3.66 kB
+@agenteschat/web build: dist/assets/email-undo-CAJq9FbY.js                                        1.06 kB │ gzip:   0.61 kB │ map:     1.28 kB
+@agenteschat/web build: dist/assets/Disclosure-DekaukxV.js                                        1.07 kB │ gzip:   0.65 kB │ map:     3.19 kB
+@agenteschat/web build: dist/assets/desktop.handover-mXh5GGSI.js                                  1.09 kB │ gzip:   0.61 kB │ map:     1.13 kB
+@agenteschat/web build: dist/assets/desktop.connector-CYgQ6j9T.js                                 1.09 kB │ gzip:   0.62 kB │ map:     1.53 kB
+@agenteschat/web build: dist/assets/GroupHeading-C0wvSYay.js                                      1.11 kB │ gzip:   0.64 kB │ map:     3.39 kB
+@agenteschat/web build: dist/assets/UsageDays-B8n8VTqy.js                                         1.11 kB │ gzip:   0.62 kB │ map:     3.76 kB
+@agenteschat/web build: dist/assets/LanguageSelect-FyTmEmOf.js                                    1.12 kB │ gzip:   0.73 kB │ map:     3.80 kB
+@agenteschat/web build: dist/assets/useNow-DAUVi_fx.js                                            1.16 kB │ gzip:   0.67 kB │ map:     4.69 kB
+@agenteschat/web build: dist/assets/usePersonalView-r5UnfDiw.js                                   1.18 kB │ gzip:   0.67 kB │ map:     4.40 kB
+@agenteschat/web build: dist/assets/org._orgId.search-DeWTgxiw.js                                 1.19 kB │ gzip:   0.69 kB │ map:     1.09 kB
+@agenteschat/web build: dist/assets/Mention-Bh_bh2DO.js                                           1.20 kB │ gzip:   0.67 kB │ map:     3.29 kB
+@agenteschat/web build: dist/assets/RoleMark-jhCuXYTH.js                                          1.23 kB │ gzip:   0.77 kB │ map:     4.33 kB
+@agenteschat/web build: dist/assets/desktop.sign-in-BJj_FmM0.js                                   1.24 kB │ gzip:   0.70 kB │ map:     2.18 kB
+@agenteschat/web build: dist/assets/useSelector-DZw7kOYT.js                                       1.26 kB │ gzip:   0.69 kB │ map:     7.30 kB
+@agenteschat/web build: dist/assets/approvals-DZLhtIlD.js                                         1.31 kB │ gzip:   0.78 kB │ map:     4.00 kB
+@agenteschat/web build: dist/assets/keys-ClLr_0GF.js                                              1.33 kB │ gzip:   0.69 kB │ map:     5.26 kB
+@agenteschat/web build: dist/assets/org._orgId.agents._agentId.memory-DEED7L0b.js                 1.34 kB │ gzip:   0.77 kB │ map:     1.09 kB
+@agenteschat/web build: dist/assets/download-DOPVJXvO.js                                          1.44 kB │ gzip:   0.80 kB │ map:     1.61 kB
+@agenteschat/web build: dist/assets/actors-BSBawMcW.js                                            1.46 kB │ gzip:   0.87 kB │ map:     5.82 kB
+@agenteschat/web build: dist/assets/error-reports-DNWPVgZX.js                                     1.49 kB │ gzip:   0.84 kB │ map:     6.40 kB
+@agenteschat/web build: dist/assets/guards-DrvhBTNt.js                                            1.49 kB │ gzip:   0.82 kB │ map:     8.77 kB
+@agenteschat/web build: dist/assets/routing-CZ-aRfNB.js                                           1.49 kB │ gzip:   0.74 kB │ map:     7.28 kB
+@agenteschat/web build: dist/assets/preload-helper-BEyK2XXa.js                                    1.52 kB │ gzip:   0.79 kB
+@agenteschat/web build: dist/assets/reset-password-SE6RwTGo.js                                    1.53 kB │ gzip:   0.82 kB │ map:     1.18 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_._section-DbiT7Jxj.js                     1.59 kB │ gzip:   0.85 kB │ map:     5.98 kB
+@agenteschat/web build: dist/assets/conectando-PatOSGPL.js                                        1.60 kB │ gzip:   0.88 kB │ map:     4.91 kB
+@agenteschat/web build: dist/assets/Token-D35XIx4S.js                                             1.63 kB │ gzip:   0.87 kB │ map:     5.24 kB
+@agenteschat/web build: dist/assets/Carousel-CQjNGbWs.js                                          1.66 kB │ gzip:   0.90 kB │ map:     4.79 kB
+@agenteschat/web build: dist/assets/invite._token-YRmIyHZu.js                                     1.68 kB │ gzip:   0.91 kB │ map:     1.74 kB
+@agenteschat/web build: dist/assets/signup-DkD7HEu9.js                                            1.69 kB │ gzip:   0.91 kB │ map:     1.95 kB
+@agenteschat/web build: dist/assets/ConnectorIcon-CSQmEJe5.js                                     1.70 kB │ gzip:   0.88 kB │ map:     5.12 kB
+@agenteschat/web build: dist/assets/PlanReplies-XJCmhszv.js                                       1.77 kB │ gzip:   0.97 kB │ map:     5.64 kB
+@agenteschat/web build: dist/assets/team-CCt0FaJ8.js                                              1.77 kB │ gzip:   1.08 kB │ map:     8.78 kB
+@agenteschat/web build: dist/assets/personal-view-BPFvcEWl.js                                     1.78 kB │ gzip:   0.76 kB │ map:    13.71 kB
+@agenteschat/web build: dist/assets/AdminAsk-B7JpM-v8.js                                          1.85 kB │ gzip:   1.06 kB │ map:     5.89 kB
+@agenteschat/web build: dist/assets/EditInPlace-a1Kr0FGZ.js                                       1.87 kB │ gzip:   1.02 kB │ map:     6.50 kB
+@agenteschat/web build: dist/assets/PageHeader-CeYvyp21.js                                        1.87 kB │ gzip:   0.96 kB │ map:     6.50 kB
+@agenteschat/web build: dist/assets/StepRail-rrjPdGCX.js                                          1.87 kB │ gzip:   0.99 kB │ map:     6.64 kB
+@agenteschat/web build: dist/assets/TeamWeekSchedule-kcG6ebun.js                                  1.90 kB │ gzip:   1.05 kB │ map:     6.35 kB
+@agenteschat/web build: dist/assets/Popover-ByIdPBae.js                                           1.95 kB │ gzip:   1.05 kB │ map:     8.89 kB
+@agenteschat/web build: dist/assets/autorizar-CL0cO-Dl.js                                         2.10 kB │ gzip:   1.13 kB │ map:     1.90 kB
+@agenteschat/web build: dist/assets/login-eqXBawgZ.js                                             2.18 kB │ gzip:   1.11 kB │ map:     4.09 kB
+@agenteschat/web build: dist/assets/useComposerDraft-ZlSb1NdW.js                                  2.19 kB │ gzip:   1.17 kB │ map:    11.07 kB
+@agenteschat/web build: dist/assets/desktop.handover-D3x9V1Hl.js                                  2.25 kB │ gzip:   1.22 kB │ map:     7.43 kB
+@agenteschat/web build: dist/assets/desktop.connector-lhyNpoQR.js                                 2.26 kB │ gzip:   1.22 kB │ map:     8.61 kB
+@agenteschat/web build: dist/assets/Upload-DgBvhb2s.js                                            2.26 kB │ gzip:   1.28 kB │ map:     8.95 kB
+@agenteschat/web build: dist/assets/org._orgId.calendar-arc-LuTB.js                               2.26 kB │ gzip:   1.18 kB │ map:     1.49 kB
+@agenteschat/web build: dist/assets/AgentSwitches-BhBRMXCp.js                                     2.26 kB │ gzip:   1.10 kB │ map:     6.87 kB
+@agenteschat/web build: dist/assets/theme-BwZOJUrL.js                                             2.32 kB │ gzip:   1.21 kB │ map:     9.42 kB
+@agenteschat/web build: dist/assets/apps-BEw3kn7Q.js                                              2.40 kB │ gzip:   1.13 kB │ map:    12.51 kB
+@agenteschat/web build: dist/assets/conectar-DV7-ihIS.js                                          2.45 kB │ gzip:   1.27 kB │ map:     1.41 kB
+@agenteschat/web build: dist/assets/AuthLayout-BS7aoMWT.js                                        2.49 kB │ gzip:   1.16 kB │ map:    18.66 kB
+@agenteschat/web build: dist/assets/ApprovalCard-UftQcvR0.js                                      2.49 kB │ gzip:   1.28 kB │ map:     7.99 kB
+@agenteschat/web build: dist/assets/terms-ksYLsaOv.js                                             2.52 kB │ gzip:   1.28 kB │ map:     0.87 kB
+@agenteschat/web build: dist/assets/privacy-D5huCPp6.js                                           2.53 kB │ gzip:   1.29 kB │ map:     0.88 kB
+@agenteschat/web build: dist/assets/Diff-hroT7SgW.js                                              2.57 kB │ gzip:   1.17 kB │ map:    10.89 kB
+@agenteschat/web build: dist/assets/org._orgId.proposals-taR3wQfA.js                              2.63 kB │ gzip:   1.35 kB │ map:     0.97 kB
+@agenteschat/web build: dist/assets/context-menu-LkcQHVAo.js                                      2.64 kB │ gzip:   1.36 kB │ map:    14.17 kB
+@agenteschat/web build: dist/assets/org._orgId.dashboards._dashboardId-D8w2Fang.js                2.68 kB │ gzip:   1.38 kB │ map:     1.37 kB
+@agenteschat/web build: dist/assets/canvas-DLuYhRtX.js                                            2.80 kB │ gzip:   1.25 kB │ map:    13.85 kB
+@agenteschat/web build: dist/assets/Segmented-UzbI8KNi.js                                         2.82 kB │ gzip:   1.54 kB │ map:    10.94 kB
+@agenteschat/web build: dist/assets/BillingLinkButton-CAinH0rU.js                                 2.84 kB │ gzip:   1.47 kB │ map:    12.29 kB
+@agenteschat/web build: dist/assets/settings-sections-CO54ew4W.js                                 2.89 kB │ gzip:   1.12 kB │ map:    16.60 kB
+@agenteschat/web build: dist/assets/OptionList-BwoVsHR9.js                                        3.02 kB │ gzip:   1.36 kB │ map:    10.79 kB
+@agenteschat/web build: dist/assets/machine-bits-DBfuXLDw.js                                      3.06 kB │ gzip:   1.52 kB │ map:    10.40 kB
+@agenteschat/web build: dist/assets/notifications-BGPSmFKl.js                                     3.16 kB │ gzip:   1.46 kB │ map:    11.45 kB
+@agenteschat/web build: dist/assets/org._orgId.wiki_._slug-CRPphuZp.js                            3.30 kB │ gzip:   1.66 kB │ map:     0.78 kB
+@agenteschat/web build: dist/assets/org._orgId.wiki-BhHl1PM_.js                                   3.33 kB │ gzip:   1.68 kB │ map:     1.03 kB
+@agenteschat/web build: dist/assets/TeamScene-DsVvBM0H.js                                         3.34 kB │ gzip:   1.69 kB │ map:    43.14 kB
+@agenteschat/web build: dist/assets/plan-state-D_UJcOAU.js                                        3.52 kB │ gzip:   1.60 kB │ map:    29.59 kB
+@agenteschat/web build: dist/assets/PlanMeter-Dt9BHukF.js                                         3.63 kB │ gzip:   1.67 kB │ map:    13.78 kB
+@agenteschat/web build: dist/assets/lazyRouteComponent-ZKFlfKZP.js                                3.66 kB │ gzip:   1.38 kB │ map:    26.62 kB
+@agenteschat/web build: dist/assets/desktop.sign-in-jwYNl00D.js                                   3.68 kB │ gzip:   1.73 kB │ map:    12.84 kB
+@agenteschat/web build: dist/assets/reset-password-C5gPR4j0.js                                    3.75 kB │ gzip:   1.82 kB │ map:    12.31 kB
+@agenteschat/web build: dist/assets/Settings-9-0bxxpf.js                                          3.76 kB │ gzip:   1.56 kB │ map:    11.20 kB
+@agenteschat/web build: dist/assets/AddressList-4d8RjItd.js                                       3.91 kB │ gzip:   1.97 kB │ map:    12.97 kB
+@agenteschat/web build: dist/assets/DetailsDialog-Cj-uMNYz.js                                     4.04 kB │ gzip:   1.54 kB │ map:    17.10 kB
+@agenteschat/web build: dist/assets/deletion-C__3_VSV.js                                          4.06 kB │ gzip:   1.72 kB │ map:    22.42 kB
+@agenteschat/web build: dist/assets/app-icon-CT9rJIFu.js                                          4.08 kB │ gzip:   2.04 kB │ map:    26.24 kB
+@agenteschat/web build: dist/assets/Tabs-BsU6dWdS.js                                              4.11 kB │ gzip:   1.87 kB │ map:    18.48 kB
+@agenteschat/web build: dist/assets/useEscClose-Csv3Ve6V.js                                       4.12 kB │ gzip:   1.95 kB │ map:    18.95 kB
+@agenteschat/web build: dist/assets/AddPassword-BF3NL12J.js                                       4.13 kB │ gzip:   2.13 kB │ map:    12.21 kB
+@agenteschat/web build: dist/assets/ApprovalItem-BNVqT7vI.js                                      4.13 kB │ gzip:   2.00 kB │ map:    15.25 kB
+@agenteschat/web build: dist/assets/org._orgId.drive-D0nLQv8I.js                                  4.17 kB │ gzip:   2.08 kB │ map:     2.34 kB
+@agenteschat/web build: dist/assets/skills-CIhYQ--_.js                                            4.22 kB │ gzip:   1.75 kB │ map:    19.94 kB
+@agenteschat/web build: dist/assets/org._orgId.agents.new-BzoZ603h.js                             4.23 kB │ gzip:   2.09 kB │ map:     1.26 kB
+@agenteschat/web build: dist/assets/Loading-CyutpbsH.js                                           4.23 kB │ gzip:   2.01 kB │ map:    15.53 kB
+@agenteschat/web build: dist/assets/dist-DRURF4zU.js                                              4.28 kB │ gzip:   1.90 kB │ map:    19.42 kB
+@agenteschat/web build: dist/assets/KeptRunning-BTYHfRRG.js                                       4.35 kB │ gzip:   1.83 kB │ map:    13.65 kB
+@agenteschat/web build: dist/assets/AppIconPicker-DimnZS0c.js                                     4.37 kB │ gzip:   2.03 kB │ map:    14.72 kB
+@agenteschat/web build: dist/assets/AppsPicker-COOwSxoH.js                                        4.44 kB │ gzip:   2.12 kB │ map:    13.68 kB
+@agenteschat/web build: dist/assets/SearchSelect-y1lRGzv-.js                                      4.45 kB │ gzip:   1.93 kB │ map:    18.25 kB
+@agenteschat/web build: dist/assets/CliMissing-DVmby7Vj.js                                        4.49 kB │ gzip:   2.10 kB │ map:    15.82 kB
+@agenteschat/web build: dist/assets/connected-C3eOTTYw.js                                         4.55 kB │ gzip:   1.97 kB │ map:    26.57 kB
+@agenteschat/web build: dist/assets/MemberPicker-MLpeQw_B.js                                      4.58 kB │ gzip:   2.21 kB │ map:    15.91 kB
+@agenteschat/web build: dist/assets/screen-BTu-JT9M.js                                            4.63 kB │ gzip:   1.98 kB │ map:    19.84 kB
+@agenteschat/web build: dist/assets/owner-CzLWM2ub.js                                             4.76 kB │ gzip:   2.20 kB │ map:    15.44 kB
+@agenteschat/web build: dist/assets/Tip-Bg95CxWA.js                                               4.83 kB │ gzip:   2.28 kB │ map:    19.22 kB
+@agenteschat/web build: dist/assets/ThisMac-DtiklFMa.js                                           4.92 kB │ gzip:   2.12 kB │ map:    17.19 kB
+@agenteschat/web build: dist/assets/AccessDialog-BXDnfbV0.js                                      4.96 kB │ gzip:   2.31 kB │ map:    17.25 kB
+@agenteschat/web build: dist/assets/org._orgId.task-manager-DERMjcKR.js                           5.15 kB │ gzip:   2.47 kB │ map:     1.70 kB
+@agenteschat/web build: dist/assets/message-body-DzB2ldEI.js                                      5.16 kB │ gzip:   2.15 kB │ map:    21.47 kB
+@agenteschat/web build: dist/assets/i18n-CVtIaakv.js                                              5.17 kB │ gzip:   2.45 kB │ map:    24.75 kB
+@agenteschat/web build: dist/assets/email-undo-C6kthvjZ.js                                        5.52 kB │ gzip:   2.29 kB │ map:    16.80 kB
+@agenteschat/web build: dist/assets/NavDrawer-Dtt19kL5.js                                         5.58 kB │ gzip:   2.64 kB │ map:    20.13 kB
+@agenteschat/web build: dist/assets/dist-CRSRsFor.js                                              5.63 kB │ gzip:   2.23 kB │ map:    25.18 kB
+@agenteschat/web build: dist/assets/DesktopMenus-nnZKTjw6.js                                      5.69 kB │ gzip:   2.63 kB │ map:    24.21 kB
+@agenteschat/web build: dist/assets/ZoneSelect-DHyANLZh.js                                        5.71 kB │ gzip:   2.68 kB │ map:    22.86 kB
+@agenteschat/web build: dist/assets/useAgentsAccess-Bi5w2TjI.js                                   5.72 kB │ gzip:   2.32 kB │ map:    26.97 kB
+@agenteschat/web build: dist/assets/ApprovalsLevelDialog-DtuJWoZ2.js                              5.86 kB │ gzip:   2.70 kB │ map:    18.14 kB
+@agenteschat/web build: dist/assets/filters-DxxqFJUZ.js                                           5.99 kB │ gzip:   2.52 kB │ map:    22.34 kB
+@agenteschat/web build: dist/assets/Limits-BL37YXKx.js                                            6.00 kB │ gzip:   2.59 kB │ map:    18.63 kB
+@agenteschat/web build: dist/assets/connect-ai-context-CwvhwDTH.js                                6.13 kB │ gzip:   3.05 kB │ map:    18.32 kB
+@agenteschat/web build: dist/assets/new-agent-context-MXZjLiMq.js                                 6.24 kB │ gzip:   2.89 kB │ map:    13.11 kB
+@agenteschat/web build: dist/assets/open-param-Bo_3zYn5.js                                        6.28 kB │ gzip:   2.82 kB │ map:    34.65 kB
+@agenteschat/web build: dist/assets/Matches-C2sLD7pJ.js                                           6.31 kB │ gzip:   2.52 kB │ map:    36.51 kB
+@agenteschat/web build: dist/assets/queries-q_YCWW4N.js                                           6.60 kB │ gzip:   2.44 kB │ map:    23.61 kB
+@agenteschat/web build: dist/assets/ToolOneClick-i06jd_if.js                                      6.80 kB │ gzip:   3.00 kB │ map:    39.63 kB
+@agenteschat/web build: dist/assets/org._orgId.notifications-Y8JaaVNH.js                          6.86 kB │ gzip:   3.19 kB │ map:     1.19 kB
+@agenteschat/web build: dist/assets/Computer-BH1Cy8Rc.js                                          7.04 kB │ gzip:   3.30 kB │ map:    34.69 kB
+@agenteschat/web build: dist/assets/org._orgId.search-CWKziy5L.js                                 7.22 kB │ gzip:   3.19 kB │ map:    22.15 kB
+@agenteschat/web build: dist/assets/DeleteAgentDialog-DFR5jKsB.js                                 7.23 kB │ gzip:   3.28 kB │ map:    19.82 kB
+@agenteschat/web build: dist/assets/ReportsTo-CX_QHHCv.js                                         7.39 kB │ gzip:   3.06 kB │ map:    35.97 kB
+@agenteschat/web build: dist/assets/Message-ByXtamSN.js                                           7.40 kB │ gzip:   3.02 kB │ map:    33.97 kB
+@agenteschat/web build: dist/assets/org._orgId-CtJ38wEm.js                                        7.42 kB │ gzip:   3.65 kB │ map:    15.33 kB
+@agenteschat/web build: dist/assets/DeleteAccount-Dv4kDilX.js                                     7.43 kB │ gzip:   3.37 kB │ map:    23.90 kB
+@agenteschat/web build: dist/assets/WikiLinks-iM9L5u2m.js                                         7.49 kB │ gzip:   3.31 kB │ map:    32.58 kB
+@agenteschat/web build: dist/assets/org._orgId.agents._agentId.index-KPNqujt2.js                  7.53 kB │ gzip:   3.54 kB │ map:     1.52 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices._deviceId-ZMg1Ujjl.js            7.76 kB │ gzip:   3.62 kB │ map:     0.85 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.phones._phoneId-CL_ZA6j0.js      7.79 kB │ gzip:   3.63 kB │ map:     0.87 kB
+@agenteschat/web build: dist/assets/parts-BlAOVpJA.js                                             7.79 kB │ gzip:   3.50 kB │ map:    27.13 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.roles._roleId-BzFxcMm_.js                7.84 kB │ gzip:   3.67 kB │ map:     1.29 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.iphone-setup-IiPNr0x_.js         7.85 kB │ gzip:   3.67 kB │ map:     1.38 kB
+@agenteschat/web build: dist/assets/actions-DWIulprj.js                                           7.85 kB │ gzip:   3.01 kB │ map:    36.97 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_.devices.android-setup-WAMvfePW.js        7.86 kB │ gzip:   3.67 kB │ map:     1.36 kB
+@agenteschat/web build: dist/assets/DatePicker-B1WY4t9B.js                                        8.09 kB │ gzip:   3.78 kB │ map:    26.34 kB
+@agenteschat/web build: dist/assets/org._orgId.settings_._section-BQSY3y9y.js                     8.16 kB │ gzip:   3.81 kB │ map:     3.57 kB
+@agenteschat/web build: dist/assets/FileConversation-B42UMvlc.js                                  8.17 kB │ gzip:   3.81 kB │ map:    31.83 kB
+@agenteschat/web build: dist/assets/recurrence-CQdzklVH.js                                        8.24 kB │ gzip:   2.93 kB │ map:    32.46 kB
+@agenteschat/web build: dist/assets/proposals-B-nqLJF-.js                                         8.26 kB │ gzip:   2.91 kB │ map:    36.69 kB
+@agenteschat/web build: dist/assets/WhoSees-CpjyJf8F.js                                           8.28 kB │ gzip:   3.69 kB │ map:    30.43 kB
+@agenteschat/web build: dist/assets/download-Brt0qaAE.js                                          8.39 kB │ gzip:   3.56 kB │ map:    23.04 kB
+@agenteschat/web build: dist/assets/SearchBox-D9BuflcP.js                                         8.46 kB │ gzip:   3.12 kB │ map:    39.75 kB
+@agenteschat/web build: dist/assets/calendar-ey0ohXaU.js                                          8.81 kB │ gzip:   3.40 kB │ map:    45.74 kB
+@agenteschat/web build: dist/assets/wallpaper-paint-DD4ThJMr.js                                   8.82 kB │ gzip:   4.05 kB │ map:    54.34 kB
+@agenteschat/web build: dist/assets/Button-CEorcxhz.js                                            8.90 kB │ gzip:   3.80 kB │ map:    32.21 kB
+@agenteschat/web build: dist/assets/org._orgId.issues._number-DUc3FbKi.js                         9.37 kB │ gzip:   4.31 kB │ map:     0.96 kB
+@agenteschat/web build: dist/assets/app-clients-VyEaSNts.js                                       9.42 kB │ gzip:   2.95 kB │ map:    34.82 kB
+@agenteschat/web build: dist/assets/org._orgId.threads._threadId-CH5SDdxd.js                      9.51 kB │ gzip:   4.43 kB │ map:     1.97 kB
+@agenteschat/web build: dist/assets/org._orgId.threads.index-D9xjO_Ri.js                          9.52 kB │ gzip:   4.42 kB │ map:     2.21 kB
+@agenteschat/web build: dist/assets/org._orgId.c._channelId-BOoeDWYQ.js                           9.59 kB │ gzip:   4.44 kB │ map:     2.59 kB
+@agenteschat/web build: dist/assets/org._orgId.dm.person._userId-4h9QW30D.js                      9.66 kB │ gzip:   4.49 kB │ map:     1.97 kB
+@agenteschat/web build: dist/assets/parts-CWvM5QtA.js                                             9.69 kB │ gzip:   3.83 kB │ map:    29.10 kB
+@agenteschat/web build: dist/assets/org._orgId.dm.agent._agentId-C6pvksk4.js                      9.73 kB │ gzip:   4.51 kB │ map:     2.35 kB
+@agenteschat/web build: dist/assets/Dialog-D7hjPKpW.js                                            9.74 kB │ gzip:   3.59 kB │ map:    42.79 kB
+@agenteschat/web build: dist/assets/ReportProblem--Yl9693d.js                                    10.28 kB │ gzip:   4.58 kB │ map:    30.58 kB
+@agenteschat/web build: dist/assets/desktop-BXBuJqng.js                                          10.38 kB │ gzip:   4.47 kB │ map:    61.59 kB
+@agenteschat/web build: dist/assets/DmPage-C_UAcLKt.js                                           10.42 kB │ gzip:   4.64 kB │ map:    38.69 kB
+@agenteschat/web build: dist/assets/useWorkspaceSearch-CkicL2UL.js                               10.60 kB │ gzip:   4.49 kB │ map:    47.97 kB
+@agenteschat/web build: dist/assets/org._orgId.proposals-DeMyffPM.js                             10.65 kB │ gzip:   4.01 kB │ map:    36.28 kB
+@agenteschat/web build: dist/assets/Trans-CgC4pVLa.js                                            10.80 kB │ gzip:   4.60 kB │ map:    49.67 kB
+@agenteschat/web build: dist/assets/NotificationOpen-DVZxvvtU.js                                 11.05 kB │ gzip:   4.40 kB │ map:    39.95 kB
+@agenteschat/web build: dist/assets/AgentGroups-DolBI-2B.js                                      11.16 kB │ gzip:   4.77 kB │ map:    37.03 kB
+@agenteschat/web build: dist/assets/AgentAudience-CA8XdYr_.js                                    11.18 kB │ gzip:   4.36 kB │ map:    41.02 kB
+@agenteschat/web build: dist/assets/approval-words-C-rtdTEN.js                                   11.19 kB │ gzip:   4.39 kB │ map:    55.31 kB
+@agenteschat/web build: dist/assets/ProfilePhoto-BconEWJL.js                                     11.24 kB │ gzip:   5.13 kB │ map:    37.29 kB
+@agenteschat/web build: dist/assets/NotificationParts-xi3WSVoK.js                                11.26 kB │ gzip:   3.71 kB │ map:    34.50 kB
+@agenteschat/web build: dist/assets/dialogs-D0On_ua4.js                                          11.35 kB │ gzip:   5.00 kB │ map:    34.65 kB
+@agenteschat/web build: dist/assets/org._orgId.dashboards.index-CY4Hl2_I.js                      11.65 kB │ gzip:   4.77 kB │ map:    34.70 kB
+@agenteschat/web build: dist/assets/Checkbox-DVCrxMr4.js                                         11.66 kB │ gzip:   3.64 kB │ map:    44.66 kB
+@agenteschat/web build: dist/assets/conectar-B3QbJAtW.js                                         11.84 kB │ gzip:   4.88 kB │ map:    33.77 kB
+@agenteschat/web build: dist/assets/IdRef-BVbM6N5L.js                                            12.36 kB │ gzip:   5.70 kB │ map:    10.24 kB
+@agenteschat/web build: dist/assets/MemoryPage-BcOVPgkK.js                                       12.41 kB │ gzip:   5.44 kB │ map:    37.19 kB
+@agenteschat/web build: dist/assets/WallpaperDialog-BqS9NUOq.js                                  12.73 kB │ gzip:   4.96 kB │ map:    51.27 kB
+@agenteschat/web build: dist/assets/AccessLevels-BnZpxuXj.js                                     13.74 kB │ gzip:   5.86 kB │ map:    45.09 kB
+@agenteschat/web build: dist/assets/AvatarBuilder-BeTuWM94.js                                    13.89 kB │ gzip:   5.59 kB │ map:    43.70 kB
+@agenteschat/web build: dist/assets/Standing-DOmv1evV.js                                         13.90 kB │ gzip:   5.40 kB │ map:    42.06 kB
+@agenteschat/web build: dist/assets/Surfaces-DVaToQPl.js                                         14.00 kB │ gzip:   5.72 kB │ map:    54.64 kB
+@agenteschat/web build: dist/assets/RunPixels-CLq2Hjd6.js                                        14.38 kB │ gzip:   5.90 kB │ map:    62.68 kB
+@agenteschat/web build: dist/assets/task-manager-CULI2C2p.js                                     14.40 kB │ gzip:   4.95 kB │ map:    67.67 kB
+@agenteschat/web build: dist/assets/org._orgId.drive_._fileId-DRsfOY2D.js                        14.80 kB │ gzip:   6.75 kB │ map:    29.20 kB
+@agenteschat/web build: dist/assets/MachineOutages-Di7HRM9A.js                                   15.11 kB │ gzip:   6.55 kB │ map:    46.27 kB
+@agenteschat/web build: dist/assets/TeamSourceBody-BcjgPcsh.js                                   15.24 kB │ gzip:   6.18 kB │ map:    44.21 kB
+@agenteschat/web build: dist/assets/ComputerQueue-D22vRMgJ.js                                    15.39 kB │ gzip:   5.93 kB │ map:    50.12 kB
+@agenteschat/web build: dist/assets/MissionWaiting-Cbz2eE-x.js                                   15.50 kB │ gzip:   5.64 kB │ map:    48.48 kB
+@agenteschat/web build: dist/assets/RequestCard-YAD3OeY9.js                                      15.54 kB │ gzip:   6.11 kB │ map:    86.20 kB
+@agenteschat/web build: dist/assets/FirstRun-CEkL7Ud4.js                                         16.01 kB │ gzip:   6.90 kB │ map:    50.62 kB
+@agenteschat/web build: dist/assets/ComputerDialog-D6yUysR1.js                                   16.46 kB │ gzip:   6.52 kB │ map:    61.04 kB
+@agenteschat/web build: dist/assets/OpenOnPhone-B4spxSHJ.js                                      16.60 kB │ gzip:   6.67 kB │ map:    64.74 kB
+@agenteschat/web build: dist/assets/ConnectorCatalog-Bb9-EhtP.js                                 16.72 kB │ gzip:   6.27 kB │ map:    56.38 kB
+@agenteschat/web build: dist/assets/RecurrencePicker-CutRmKt3.js                                 16.87 kB │ gzip:   6.75 kB │ map:    53.57 kB
+@agenteschat/web build: dist/assets/UsageQueue-DhKaRF5Z.js                                       16.88 kB │ gzip:   6.45 kB │ map:    59.64 kB
+@agenteschat/web build: dist/assets/WorkspaceComputer-1KZVVIHx.js                                17.24 kB │ gzip:   6.95 kB │ map:    52.55 kB
+@agenteschat/web build: dist/assets/autorizar-BEQdNG-M.js                                        17.79 kB │ gzip:   6.94 kB │ map:    49.43 kB
+@agenteschat/web build: dist/assets/tiles-Bx3k5BOz.js                                            17.83 kB │ gzip:   4.77 kB │ map:    73.45 kB
+@agenteschat/web build: dist/assets/agent-setup-DMLXNkRS.js                                      18.13 kB │ gzip:   6.77 kB │ map:    97.33 kB
+@agenteschat/web build: dist/assets/DeleteWorkspace-DaMMGn0y.js                                  18.68 kB │ gzip:   7.57 kB │ map:    54.08 kB
+@agenteschat/web build: dist/assets/dev.gallery-_nw0ViMl.js                                      19.14 kB │ gzip:   7.46 kB │ map:    45.28 kB
+@agenteschat/web build: dist/assets/useFileDrop-D8vo9ifE.js                                      19.43 kB │ gzip:   8.01 kB │ map:    73.18 kB
+@agenteschat/web build: dist/assets/PixelMarks-DhtD1Owk.js                                       20.53 kB │ gzip:  10.28 kB │ map:    55.64 kB
+@agenteschat/web build: dist/assets/MissionBits-BnMmzwNZ.js                                      21.53 kB │ gzip:   7.96 kB │ map:    82.74 kB
+@agenteschat/web build: dist/assets/vault-_fGuD-cw.js                                            22.10 kB │ gzip:   7.94 kB │ map:    81.05 kB
+@agenteschat/web build: dist/assets/org._orgId.dashboards._dashboardId-BHXVW3dS.js               22.32 kB │ gzip:   8.67 kB │ map:    65.06 kB
+@agenteschat/web build: dist/assets/Select-28BLpmsW.js                                           24.51 kB │ gzip:   9.14 kB │ map:   111.24 kB
+@agenteschat/web build: dist/assets/ConnectAi-BwdD0gqm.js                                        24.54 kB │ gzip:   8.74 kB │ map:   114.29 kB
+@agenteschat/web build: dist/assets/org._orgId.home-s2pVOXbU.js                                  26.35 kB │ gzip:  10.31 kB │ map:    83.93 kB
+@agenteschat/web build: dist/assets/AgentFields-CzI_5Dbw.js                                      26.75 kB │ gzip:   9.69 kB │ map:    89.23 kB
+@agenteschat/web build: dist/assets/Menu-DDnWF-e_.js                                             26.79 kB │ gzip:   8.25 kB │ map:   110.39 kB
+@agenteschat/web build: dist/assets/AiApps-D1-XqckI.js                                           27.07 kB │ gzip:   9.96 kB │ map:    82.07 kB
+@agenteschat/web build: dist/assets/NewChannelDialog-B_dahx2D.js                                 28.09 kB │ gzip:  11.14 kB │ map:    84.91 kB
+@agenteschat/web build: dist/assets/NoticePrefs-Cql393F3.js                                      28.67 kB │ gzip:  11.15 kB │ map:    99.29 kB
+@agenteschat/web build: dist/assets/EndpointForm-Dq2Qerkm.js                                     30.12 kB │ gzip:   9.96 kB │ map:   116.85 kB
+@agenteschat/web build: dist/assets/org._orgId.threads.index-bDxndHGv.js                         32.08 kB │ gzip:  12.45 kB │ map:    93.14 kB
+@agenteschat/web build: dist/assets/guide-li22Nrfs.js                                            32.23 kB │ gzip:  10.95 kB │ map:    81.51 kB
+@agenteschat/web build: dist/assets/AuthPage-YM2Dars7.js                                         33.04 kB │ gzip:  12.03 kB │ map:   128.32 kB
+@agenteschat/web build: dist/assets/ChatCards-Cv9PhSLj.js                                        35.78 kB │ gzip:  13.66 kB │ map:   118.73 kB
+@agenteschat/web build: dist/assets/VaultNewDialog-BYRp8T3g.js                                   35.88 kB │ gzip:  13.22 kB │ map:   104.78 kB
+@agenteschat/web build: dist/assets/Composer-CMKLU3QE.js                                         37.95 kB │ gzip:  13.75 kB │ map:   162.53 kB
+@agenteschat/web build: dist/assets/ArtifactViewer-1db0hfdC.js                                   42.09 kB │ gzip:  15.02 kB │ map:   156.92 kB
+@agenteschat/web build: dist/assets/org._orgId.task-manager-D5ftzTs0.js                          42.29 kB │ gzip:  15.25 kB │ map:   132.35 kB
+@agenteschat/web build: dist/assets/invite._token-jhycFqiP.js                                    42.62 kB │ gzip:  14.04 kB │ map:   153.56 kB
+@agenteschat/web build: dist/assets/i18next-BXzsceB-.js                                          43.27 kB │ gzip:  13.75 kB │ map:   143.19 kB
+@agenteschat/web build: dist/assets/PeopleUsage-ChX24TQ5.js                                      43.61 kB │ gzip:  15.07 kB │ map:   138.32 kB
+@agenteschat/web build: dist/assets/AccountSettings-DxhAy3So.js                                  44.72 kB │ gzip:  16.93 kB │ map:   119.33 kB
+@agenteschat/web build: dist/assets/onest-latin-wght-normal-CxR8V5Ot.js                          45.13 kB │ gzip:  34.01 kB │ map:    45.39 kB
+@agenteschat/web build: dist/assets/AgentSetup-vdirfDt0.js                                       46.33 kB │ gzip:  17.09 kB │ map:   179.58 kB
+@agenteschat/web build: dist/assets/ProviderLogo-D1RfNRph.js                                     46.84 kB │ gzip:  20.40 kB │ map:    66.89 kB
+@agenteschat/web build: dist/assets/org._orgId.agents.new-2v7PsyOh.js                            47.18 kB │ gzip:  15.76 kB │ map:   173.71 kB
+@agenteschat/web build: dist/assets/DatabaseConnect-DL_xyluF.js                                  47.99 kB │ gzip:  17.22 kB │ map:   133.85 kB
+@agenteschat/web build: dist/assets/NotificationsPage-CdpXyB_D.js                                49.31 kB │ gzip:  17.46 kB │ map:   162.33 kB
+@agenteschat/web build: dist/assets/org._orgId-Dnm2WDyt.js                                       50.10 kB │ gzip:  18.86 kB │ map:   133.86 kB
+@agenteschat/web build: dist/assets/org._orgId.drive-pZKWSTs-.js                                 50.84 kB │ gzip:  17.50 kB │ map:   179.18 kB
+@agenteschat/web build: dist/assets/NewAgentDialog-CCKpqsrg.js                                   51.40 kB │ gzip:  18.24 kB │ map:   167.67 kB
+@agenteschat/web build: dist/assets/ConnectChoices-BxO-5TMK.js                                   53.65 kB │ gzip:  18.98 kB │ map:   205.16 kB
+@agenteschat/web build: dist/assets/MailConnect-CkSl6_6s.js                                      55.54 kB │ gzip:  19.96 kB │ map:   156.32 kB
+@agenteschat/web build: dist/assets/PlanUsage-Sy106QKi.js                                        56.31 kB │ gzip:  19.01 kB │ map:   182.75 kB
+@agenteschat/web build: dist/assets/ConnectFlow-y-e_TCXj.js                                      57.25 kB │ gzip:  20.98 kB │ map:   194.21 kB
+@agenteschat/web build: dist/assets/ConnectDialog-DBT2zwfL.js                                    58.34 kB │ gzip:  18.43 kB │ map:   169.79 kB
+@agenteschat/web build: dist/assets/link-BTKjBqo0.js                                             59.18 kB │ gzip:  21.36 kB │ map:   290.58 kB
+@agenteschat/web build: dist/assets/org._orgId.calendar-D6BnwgYG.js                              59.26 kB │ gzip:  21.41 kB │ map:   199.13 kB
+@agenteschat/web build: dist/assets/flow-GbnjZ5k8.js                                             59.46 kB │ gzip:  23.73 kB │ map:   256.95 kB
+@agenteschat/web build: dist/assets/org._orgId.team-enQqVbD-.js                                  62.03 kB │ gzip:  20.55 kB │ map:   205.11 kB
+@agenteschat/web build: dist/assets/SlideThumb-GAzggeDB.js                                       63.09 kB │ gzip:  23.41 kB │ map:   289.31 kB
+@agenteschat/web build: dist/assets/ApprovalsPage-B3oUQ5k5.js                                    64.15 kB │ gzip:  23.16 kB │ map:   219.53 kB
+@agenteschat/web build: dist/assets/WidgetPanel-DMb88f0W.js                                      65.54 kB │ gzip:  22.79 kB │ map:   238.41 kB
+@agenteschat/web build: dist/assets/Skills-Ch7si62x.js                                           67.61 kB │ gzip:  22.57 kB │ map:   228.10 kB
+@agenteschat/web build: dist/assets/computer-B9w1vFWl.js                                         71.15 kB │ gzip:  24.81 kB │ map:   281.22 kB
+@agenteschat/web build: dist/assets/onboarding-KOiFs19N.js                                       72.59 kB │ gzip:  25.50 kB │ map:   246.31 kB
+@agenteschat/web build: dist/assets/IssuePage-DcCXd0dB.js                                        89.29 kB │ gzip:  30.21 kB │ map:   274.34 kB
+@agenteschat/web build: dist/assets/ActionCard-Bu3Yc4ij.js                                       89.94 kB │ gzip:  30.80 kB │ map:   305.78 kB
+@agenteschat/web build: dist/assets/TeamPlan-Brrd0R_V.js                                         90.47 kB │ gzip:  32.32 kB │ map:   331.05 kB
+@agenteschat/web build: dist/assets/error-sdk-DElJWDSH.js                                        92.04 kB │ gzip:  31.82 kB │ map:   832.99 kB
+@agenteschat/web build: dist/assets/org._orgId.issues.index-DsGFny_9.js                          97.29 kB │ gzip:  35.06 kB │ map:   345.30 kB
+@agenteschat/web build: dist/assets/markdown-BZ207aZ0.js                                        101.14 kB │ gzip:  38.52 kB │ map:   330.07 kB
+@agenteschat/web build: dist/assets/ImportFlow-CWbZSlr7.js                                      101.27 kB │ gzip:  34.26 kB │ map:   330.43 kB
+@agenteschat/web build: dist/assets/shared-OQ59wT08.js                                          108.44 kB │ gzip:  35.52 kB │ map:   471.89 kB
+@agenteschat/web build: dist/assets/RoutinesPage-Be6NTwPd.js                                    133.49 kB │ gzip:  46.29 kB │ map:   415.32 kB
+@agenteschat/web build: dist/assets/Sidebar-cz7--wxU.js                                         141.54 kB │ gzip:  50.04 kB │ map:   454.11 kB
+@agenteschat/web build: dist/assets/WikiPage-LHDAqGL1.js                                        144.38 kB │ gzip:  48.63 kB │ map:   470.01 kB
+@agenteschat/web build: dist/assets/toast-Cc7VLrvF.js                                           163.24 kB │ gzip:  55.43 kB │ map:   742.92 kB
+@agenteschat/web build: dist/assets/useDirectory-AETL7GJc.js                                    168.41 kB │ gzip:  60.79 kB │ map:   791.03 kB
+@agenteschat/web build: dist/assets/MessageBody-ZxjHlOkQ.js                                     180.70 kB │ gzip:  62.66 kB │ map:   615.56 kB
+@agenteschat/web build: dist/assets/rfb-CtGtw_KV.js                                             187.43 kB │ gzip:  56.56 kB │ map:   840.37 kB
+@agenteschat/web build: dist/assets/AgentPage-Be720rgJ.js                                       298.54 kB │ gzip:  99.19 kB │ map: 1,012.53 kB
+@agenteschat/web build: dist/assets/main-DGq114xd.js                                            360.03 kB │ gzip: 111.69 kB │ map: 1,655.46 kB
+@agenteschat/web build: dist/assets/FileView-Dpp3ABF6.js                                        438.80 kB │ gzip: 148.64 kB │ map: 2,188.16 kB
+@agenteschat/web build: dist/assets/pdf-PMyF_W17.js                                             444.36 kB │ gzip: 133.72 kB │ map: 1,516.29 kB
+@agenteschat/web build: dist/assets/SettingsPage-BEpIOY1Q.js                                    495.67 kB │ gzip: 159.72 kB │ map: 1,585.04 kB
+@agenteschat/web build: dist/assets/ChannelPage-BjR1YJal.js                                     585.95 kB │ gzip: 191.32 kB │ map: 1,970.84 kB
+@agenteschat/web build: dist/assets/org._orgId.drive_._fileId-BQMNPYQr.js                       610.18 kB │ gzip: 203.18 kB │ map: 2,656.80 kB
+@agenteschat/web build: dist/assets/queries-C9Evn9OH.js                                         645.10 kB │ gzip: 189.02 kB │ map: 3,279.13 kB
+@agenteschat/web build: dist/assets/LegalPage-DcXElTM3.js                                       715.30 kB │ gzip: 211.79 kB │ map:   841.25 kB
+@agenteschat/web build: dist/assets/en-CS0hgA87.js                                              799.95 kB │ gzip: 245.02 kB │ map: 1,575.53 kB
+@agenteschat/web build: dist/assets/zh-Hans-x5R6DoOB.js                                         828.05 kB │ gzip: 274.83 kB │ map: 1,194.26 kB
+@agenteschat/web build: dist/assets/id-BE3wRhFi.js                                              852.39 kB │ gzip: 253.67 kB │ map: 1,217.21 kB
+@agenteschat/web build: dist/assets/pt-BR-XFa85Jwb.js                                           865.93 kB │ gzip: 262.11 kB │ map: 1,602.83 kB
+@agenteschat/web build: dist/assets/nl-Dbr0oWdB.js                                              917.20 kB │ gzip: 277.01 kB │ map: 1,295.80 kB
+@agenteschat/web build: dist/assets/tr-QV3VNG-J.js                                              925.52 kB │ gzip: 275.50 kB │ map: 1,296.71 kB
+@agenteschat/web build: dist/assets/es-DB4RcW21.js                                              938.25 kB │ gzip: 278.05 kB │ map: 1,326.90 kB
+@agenteschat/web build: dist/assets/de-ZEBNVgfb.js                                              941.74 kB │ gzip: 285.40 kB │ map: 1,314.89 kB
+@agenteschat/web build: dist/assets/it-COtTWYj0.js                                              946.37 kB │ gzip: 278.52 kB │ map: 1,337.85 kB
+@agenteschat/web build: dist/assets/ko-D6j76XSp.js                                              960.18 kB │ gzip: 276.10 kB │ map: 1,315.25 kB
+@agenteschat/web build: dist/assets/pl-C1I6wmh8.js                                              990.55 kB │ gzip: 298.57 kB │ map: 1,384.80 kB
+@agenteschat/web build: dist/assets/fr-qfFoM3N9.js                                            1,013.36 kB │ gzip: 290.95 kB │ map: 1,394.20 kB
+@agenteschat/web build: dist/assets/ja-zNwP51sp.js                                            1,085.32 kB │ gzip: 286.13 kB │ map: 1,431.24 kB
+@agenteschat/web build: dist/assets/ru-YBH7cdSn.js                                            1,425.92 kB │ gzip: 334.04 kB │ map: 1,789.27 kB
+@agenteschat/web build: 
+@agenteschat/web build: [plugin builtin:vite-reporter] 
+@agenteschat/web build: (!) Some chunks are larger than 500 kB after minification. Consider:
+@agenteschat/web build: - Using dynamic import() to code-split the application
+@agenteschat/web build: - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+@agenteschat/web build: - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+@agenteschat/web build: [33m[MODULE_LEVEL_DIRECTIVE] [0mThe semantics of the module level directive "use no memo" in "src/pages/ChannelPage.tsx" may not be preserved when bundling.
+@agenteschat/web build:    [38;5;246m╭[0m[38;5;246m─[0m[38;5;246m[[0m src/pages/ChannelPage.tsx:1:1 [38;5;246m][0m
+@agenteschat/web build:    [38;5;246m│[0m
+@agenteschat/web build:  [38;5;246m1 │[0m "use no memo";
+@agenteschat/web build:  [38;5;240m  │[0m ───────┬──────  
+@agenteschat/web build:  [38;5;240m  │[0m        ╰──────── module level directive may not be preserved
+@agenteschat/web build:  [38;5;240m  │[0m 
+@agenteschat/web build:  [38;5;240m  │[0m [38;5;115mHelp[0m: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+@agenteschat/web build: [38;5;246m───╯[0m
+@agenteschat/web build: 
+@agenteschat/web build: ✓ built in 1m 16s
+@agenteschat/web build: [33m[PLUGIN_TIMINGS] [0mJavaScript callbacks ran for 74.9s of this 76.4s build (98%).
+@agenteschat/web build: The slowest callbacks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+@agenteschat/web build:   - plugin @rolldown/plugin-babel transform (94%, 71.5s, 1338 calls)
+@agenteschat/web build: Additional callback time came from the callbacks below and from callbacks under 1s.
+@agenteschat/web build: 3 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:
+@agenteschat/web build:   - plugin vite:css transform (91 calls)
+@agenteschat/web build:   - plugin vite:asset load (4 calls)
+@agenteschat/web build:   - plugin vite:build-html transform (2 calls)
+@agenteschat/web build: See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+@agenteschat/web build: 
+@agenteschat/web build: Exited with code 0
+../build/image: server and web built, 96 bundled packages' licenses
+--> d3bdd2c6c359
+[2/2] STEP 1/12: FROM oven/bun:1.4.4-alpine
+[2/2] STEP 2/12: WORKDIR /app
+--> Using cache 69cc54fa13e77be72c56cfbd004aaff9285f073596c34f85b68d0bf9f7c395d0
+--> 69cc54fa13e7
+[2/2] STEP 3/12: RUN install -d -o bun -g bun /data/files
+--> Using cache bc853c59b0c8e56c24e61a758f7b3cb543bdc7afa0c5d5ffa4e5d008abde0440
+--> bc853c59b0c8
+[2/2] STEP 4/12: COPY --from=build /build/image/LICENSE /build/image/NOTICE ./
+--> Using cache 362963b37b82daf6f2277426ff7fb3593f1863b169ad0b0d5a06788eaf8e1e01
+--> 362963b37b82
+[2/2] STEP 5/12: COPY --from=build /build/image/licenses ./licenses
+--> Using cache e5e27df6f08f1922da21f29a8e5ab76c04aa9d958665bbfd6be055908c4ee4ab
+--> e5e27df6f08f
+[2/2] STEP 6/12: COPY --from=build /build/image/server ./apps/server
+--> bae4db32cb17
+[2/2] STEP 7/12: COPY --from=build /build/image/web ./apps/web/dist
+--> c785a4f24730
+[2/2] STEP 8/12: ENV NODE_ENV=production     WEB_DIR=/app/apps/web/dist     PORT=3000
+--> 3e389d1af4b7
+[2/2] STEP 9/12: USER bun
+--> 8594129c4cf9
+[2/2] STEP 10/12: EXPOSE 3000
+--> d1e7d0f12a0d
+[2/2] STEP 11/12: HEALTHCHECK --interval=15s --timeout=5s --start-period=120s   CMD ["bun", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+--> 0f16b88441dc
+[2/2] STEP 12/12: ENTRYPOINT ["bun", "/app/apps/server/lib/main.js"]
+[2/2] COMMIT localhost/agentes-chat:local-96272b66
+--> 887b5bdd016b
+Successfully tagged localhost/agentes-chat:local-96272b66
+887b5bdd016b66f63803f4d96adac471b29bca76f4f62082f4fb6048b65c10c8

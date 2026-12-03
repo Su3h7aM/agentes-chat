@@ -60,6 +60,7 @@ import {
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { finallyDo } from "./settle";
+import { SignInHostContext } from "./sign-in-host";
 
 /**
  * "Outro provedor" (ADR 0146): a workspace's own OpenAI- or Anthropic-compatible endpoint. The admin names it, picks
@@ -280,7 +281,6 @@ export function EndpointForm({
         </Body>
         <Foot className="ai-endpoint__foot">
           <Button
-            variant="primary"
             loading={closing}
             disabled={closing}
             onClick={async () => {
@@ -600,6 +600,22 @@ export function EndpointForm({
             label={t("endpoint.addModel")}
             id={`${ids}-typed`}
             error={typedWrong ? t("endpoint.modelInvalid") : undefined}
+            labelAside={
+              !editing && (
+                <button
+                  type="button"
+                  className="ac-link ac-link--muted small"
+                  aria-busy={list.isPending || undefined}
+                  disabled={list.isPending || !endpointAddressLooksValid(draft.baseURL)}
+                  onClick={fetchModels}
+                >
+                  <span className="ac-iconline">
+                    {list.isPending && <Spinner size={12} />}
+                    {t("endpoint.fetch")}
+                  </span>
+                </button>
+              )
+            }
           >
             <AffixInput
               ref={typedBox}

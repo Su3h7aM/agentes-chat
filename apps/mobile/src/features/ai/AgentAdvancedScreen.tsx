@@ -11,15 +11,21 @@ import {
   SPEEDS,
   viewSpeedFits,
 } from "@agenteschat/client/lib/brain-advanced";
-import { autoContextLine, contextChoices, contextSize, isContextLimit } from "@agenteschat/client/lib/context-limits";
+import {
+  autoContextLine,
+  type ContextLimit,
+  contextChoices,
+  contextSize,
+  isContextLimit,
+} from "@agenteschat/client/lib/context-limits";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { planModel, planOf } from "@agenteschat/client/lib/plans";
+import { planOf } from "@agenteschat/client/lib/plans";
 import { isAuto } from "@agenteschat/client/lib/providers";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useWidenAsk } from "../chat/ReachLines";
 import { Gap, moreAction } from "../settings/parts";
@@ -44,8 +50,8 @@ import { useSaveBrain } from "./useSaveBrain";
 export const openAgentAdvanced = (agentId: string) => router.push(`/agent-advanced/${agentId}` as never);
 
 /** What the agent's view says for the advanced settings (a limit past its model's window reads as none). */
-export const advancedOf = (view: AgentBrain, options?: readonly number[]): Advanced => {
-  const tokens = view.contextTokens ?? null;
+export const advancedOf = (view: AgentBrain, options?: readonly ContextLimit[]): Advanced => {
+  const tokens = isContextLimit(view.contextTokens) ? view.contextTokens : null;
   return {
     effort: effortOf(view.brain, view.effort),
     speed: viewSpeedFits(view) ? view.speed : "standard",
@@ -92,24 +98,18 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const current =
     view && kind ? agentAccounts(view, kind, agent?.ownerUserId, name).find((a) => a.id === view.account) : undefined;
   const autoModel = view?.brain === "model" ? isAuto(agent?.model) : isAuto(view?.effectiveModel);
-  const plan = planOf(current?.provider);
+  // What it thinks with: its own pick on a model brain, else what the account resolves to.
+  const effectiveModel = view?.brain === "model" ? agent?.model : view?.effectiveModel;
   // The sizes under the window of the model it thinks with ("Automático": any of its line).
-  const options = !view
+  const options = (!view
     ? []
     : view.brain === "model"
-      ? contextChoices(
-          autoModel ? undefined : models.data?.models.find((m) => m.id === agent?.model),
-          view.contextTokens,
-        )
+      ? contextChoices(autoModel ? undefined : models.data?.models.find((m) => m.id === agent?.model))
       : contextChoices(
           autoModel
             ? undefined
-            : plan
-              ? planModel(plan, view.effectiveModel)
-              : view.options.find((o) => o.kind === view.brain)?.models.find((m) => m.value === view.effectiveModel),
-          view.contextTokens,
-        );
-  const presets = options.filter(isContextLimit);
+            : view.options.find((o) => o.kind === view.brain)?.models.find((m) => m.value === view.effectiveModel),
+        )) as readonly ContextLimit[];
   // "Só esta conta" where its account could move on, or where it is on: a right hand's own plan never moves.
   const pinShown =
     view !== undefined && !view.scope && (agentChain(view, agent?.ownerUserId).moves || view.accountPinned === true);
@@ -119,6 +119,8 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   });
   const now = view ? advancedNow(view) : null;
   const shown = view && now ? withPending(view, now, pending) : null;
+  // The effort levels the model takes (none: the row says so).
+  const levels = view ? effortLevelsFor(view.brain, effectiveModel, view.options, models.data?.models,) : [];
   const may = view?.canEdit === true;
   // As stored (Automático included), not as the summary reads it.
   const effort = useEffortChoice(agentId, pending.effort !== undefined ? pending.effort : view?.effort);
@@ -205,29 +207,18 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                       onPress={kind ? () => router.push(`/agent-model/${agentId}` as never) : undefined}
                     />
                   ) : (
-                    (() => {
-                      const effortLevels = effortLevelsFor(
-                        view.brain,
-                        view.brain === "model" ? agent?.model : view.effectiveModel,
-                        view.options,
-                        models.data?.models,
-                      );
-                      return view.brain === "model" && effortLevels.length === 0 ? (
-                        <GroupedRow
-                          label={t("agentPage.work.brain.effort")}
-                          value={t("agentPage.work.brain.efforts.none")}
-                          sub={t("agentPage.work.brain.effortText.none")}
-                        />
-                      ) : (
-                        <EffortRow
-                          value={effort.value}
-                          onChange={effort.change}
-                          levels={effortLevels}
-                          kind={view.brain}
-                          disabled={!view.canEdit}
-                        />
-                      );
-                    })()
+                    <>
+                    <EffortRow
+                      value={effort.value}
+                      onChange={effort.change}
+                      levels={levels}
+                      kind={view.brain}
+                      disabled={!view.canEdit}
+                    />
+                    {levels.length === 0 ? (
+                      <GroupedFooter>{t("agentPage.work.brain.efforts.none")}</GroupedFooter>
+                    ) : null}
+                    </>
                   )}
                 </GroupedList>
               </>
@@ -257,11 +248,11 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
             ) : null}
             {/* What each size costs and keeps, behind the ⓘ: the rows name the sizes alone. */}
             <GroupedHeader
-              {...(presets.length > 0
+              {...(options.length > 0
                 ? {
                     hint: {
                       name: t("common.about", { label: t("agentPage.work.brain.context") }),
-                      text: presets
+                      text: options
                         .map((n) => `${contextSize(n)}: ${t(`agentPage.work.brain.contextText.${n}`)}`)
                         .join("\n"),
                     },
@@ -284,8 +275,8 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                   key={n}
                   label={contextSize(n)}
                   checked={shown.contextTokens === n}
-                  disabled={!may || !isContextLimit(n)}
-                  onPress={() => isContextLimit(n) && n !== shown.contextTokens && void save({ contextTokens: n })}
+                  disabled={!may}
+                  onPress={() => n !== shown.contextTokens && void save({ contextTokens: n })}
                 />
               ))}
             </GroupedList>
@@ -313,8 +304,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                     }}
                     brain={kind}
                     plan={signInPlan(view, row, kind)}
-                    coding={plan}
-                    advanced
+                    coding={planOf(current?.provider)}
                   />
                 ) : null}
               </>

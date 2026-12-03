@@ -3405,6 +3405,7 @@ export const en = {
     loadOlder: "Load earlier messages",
     unknownPerson: "Person",
     unknownAgent: "Agent",
+    composerPlaceholder: "Message to #{{channel}}",
     sendFailed: "The message wasn't sent. Try again.",
     reconnecting: "Reconnecting to real time…",
     detailsTitle: "#{{channel}}",
@@ -4392,7 +4393,7 @@ export const en = {
       /** The plan's CLI on that computer failed, not the computer. */
       cli_failed: "{{name}} can't answer now: the plan's AI stopped with an error.",
       /** The same, with what the CLI said (`why`: its own words, often in English). */
-      cli_failedWhy: "{{name}} can't answer now: the plan's AI stopped with an error ({{why}}).",
+      cli_failedWhy: "{{name}} can't answer now because the plan's AI ran into a temporary problem.",
       plan_limit: "{{name}} can't answer now: the plan reached its limit.",
       plan_not_shared: "Connect your own plan to talk to {{name}}: the workspace's plan serves only its owner.",
       plans_not_yours: "The {{plan}} here is only {{owner}}'s. Connect your own and I'll answer.",
@@ -4638,6 +4639,11 @@ export const en = {
       opencode: { tiers: "Go or Go Plus" },
     },
     key: {
+      savedOther: "Saved: {{other}}.",
+      savedMade: "Saved.",
+      savedAll: "Saved for every agent.",
+      savedFor: "Saved for {{agent}} ({{label}}).",
+      forAgent: "Key for {{agent}}",
       title: "API key",
       makers: "Claude, OpenAI, Gemini, OpenRouter and others",
       create: "Create your {{provider}} API key",
@@ -8056,19 +8062,19 @@ export const en = {
         model_refused: "The model refused to answer.",
         agent_archived: "The agent was archived.",
         code_session_unavailable: "The session's worktree isn't available on its computer.",
-        provider_error: "The model provider returned an error: {{detail}}",
+        provider_error: "The AI provider ran into a temporary problem. Please try again in a moment.",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "The provider refused the key: it may be invalid, out of credit or over its quota.",
-        provider_unavailable: "The model provider didn't answer: {{detail}}",
+        provider_unavailable: "The AI provider didn't respond in time. Please try again in a moment.",
         provider_no_credit: "No credit left at {{provider}}. Add credit there or use another key.",
         provider_invalid_key: "The key was refused by {{provider}}: it's invalid or was revoked. Use another key.",
-        provider_no_access: "Refused by {{provider}}: {{detail}}",
+        provider_no_access: "Access to {{provider}} was denied. Ask an administrator to check the configuration.",
         provider_model_unavailable: "This model isn't available at {{provider}} right now. Choose another model.",
         provider_rate_limit: "Too many requests to {{provider}} right now. Ask again in a little while.",
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
-        provider_said: "The answer from {{provider}}: {{detail}}",
+        provider_said: "Couldn't get a response from {{provider}} right now. Please try again in a moment.",
         canceled: "Someone stopped the task.",
         interrupted: "Interrupted by a server restart.",
         missing_credential: "The workspace has no {{provider}} key.",
@@ -8096,8 +8102,8 @@ export const en = {
         /** The agent's computer has no disk space left (ENOSPC/EDQUOT): nothing runs there until someone frees some. */
         disk_full:
           "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space.",
-        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; `detail`: what it said. */
-        cli_failed: "The {{brain}} program stopped with an error: {{detail}}",
+        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; raw detail stays in logs. */
+        cli_failed: "The {{brain}} program stopped with an error.",
         /** The same, when it said nothing about it. */
         cli_stopped: "The {{brain}} program stopped with an error.",
         /** The agent's CLI ended without its answer and without a word (it crashed or was killed). */
@@ -9095,6 +9101,7 @@ export const en = {
   },
   /** A new agent's dialog (ADR 0164): pick on the left, its card edited in place on the right; its chat's band. */
   newAgentCard: {
+    lead: "What it does, who it answers and how it thinks.",
     title: "Create agent",
     /** The dialog's steps (ADR 0164, addendum of 2026-12-13), under its title. */
     stepOf: "Step {{n}} of {{total}} · {{step}}",
@@ -12578,6 +12585,7 @@ export const en = {
     discard: "Discard",
   },
   jev: {
+    lead: "Jev, the installation's own model, answers for your workspace.",
     title: "Jev",
     about:
       "A fast model by TypeSafe, made for quick decisions. agentes.chat asks it small questions, like who should answer. You pay TypeSafe directly, or through OpenRouter at the same price.",
@@ -12592,6 +12600,7 @@ export const en = {
     },
     setUp: "Set up Jev",
     steps: {
+      sealed: "Its key is sealed.",
       account: "Create a TypeSafe account and add credit",
       accountHint: "Jev is prepaid: US$ {{price}} per million tokens. Picking who answers costs about US$ {{call}}.",
       openSite: "Open TypeSafe",
@@ -17792,6 +17801,13 @@ export const en = {
     addTitle: "Another {{name}} account",
     reconnectTitle: "Reconnect {{name}}",
     accountName: "Name of this account",
+      accountNameHelp: "The name this account shows as.",
+      customTitle: "Another server",
+      customText: "Name, address and key, for a server you run.",
+      everyoneCount_one: "{{count}} agent",
+      everyoneCount_other: "{{count}} agents",
+      everyoneLevel: "Everyone's level",
+      asksDefault: "What agents ask for by default.",
     reaching: "Talking to the server…",
     listing: "Listing the tools…",
     almost: "Almost there…",
@@ -21652,6 +21668,14 @@ export const en = {
   /** Usage per person (ADR 0141): Budget and usage › People, a person's month, Limits, Your usage and the at-limit card. */
   peopleUsage: {
     tabs: { summary: "Summary", people: "People", mine: "Your usage" },
+    summary: {
+      near_one: "{{n}} person near their limit",
+      near_other: "{{n}} people near their limit",
+      at_one: "{{n}} person at their limit",
+      at_other: "{{n}} people at their limit",
+      idle_one: "{{n}} person idle",
+      idle_other: "{{n}} people idle",
+    },
     view: { usage: "Usage", limits: "Limits" },
     title: "Usage by person",
     about: "You see how much each person uses and with which agents. What private conversations say never shows here.",
@@ -22035,6 +22059,8 @@ export const en = {
     talking: "{{from}} talking with {{to}}",
   },
   chat: {
+    automatic: "Automatic",
+    automaticTip: "The agent wrote this line itself, not its AI.",
     /** A card's kind when another agent than the conversation's own asks (work handed to it). */
     request: { asksYou: "{{name}} asks you" },
     speedFallback: {
@@ -22875,7 +22901,7 @@ export const en = {
       provider_wait_unreachable:
         "The connection from our server to {{provider}} failed. I'll answer as soon as it's back.",
       provider_wait_said:
-        "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
+        "{{provider}} ran into a temporary problem. I'll try again and answer as soon as it's back.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
       provider_back: "My AI is back.",
@@ -22946,7 +22972,7 @@ export const en = {
       no_ai_computer_away: "I can't answer now: the computer my plan is signed in on is away.",
       no_ai_computer_failed: "I can't answer now: the computer my plan is signed in on had a problem.",
       no_ai_cli_failed: "I can't answer now: my plan's AI stopped with an error.",
-      no_ai_cli_failedWhy: "I can't answer now: my plan's AI stopped with an error ({{why}}).",
+      no_ai_cli_failedWhy: "I can't answer now because my plan's AI ran into a temporary problem.",
       no_ai_plan_limit: "I can't answer now: the plan I think with reached its limit.",
       no_ai_plan_not_shared:
         "I can't answer you on the workspace's plan: it serves only its owner. Connect your own plan and I will.",
@@ -26007,6 +26033,14 @@ export const en = {
   },
   /** Right after the onboarding (ADR 0160): the welcome wizard, then Connect an AI with the team beside it. */
   arrival: {
+    connect: {
+      title: "Connect an AI for your team to think",
+      text: "Use a subscription you already have. Nothing changes in your plan.",
+      others: "Another plan",
+      free: "Start free",
+      without: "Without an AI, agents don't answer.",
+      later: "Not now",
+    },
     /**
      * The welcome wizard (ADR 0160, addendum of 2026-11-26): seven short steps, each under a moving picture drawn with
      * the app's own pieces. The pictures are decorative: their sample words (a list of tasks, a chat, notes) are
@@ -26171,12 +26205,6 @@ export const en = {
       wake: "All it needs to wake up is an AI.",
       morning: "Good morning, team",
       awake: "Everyone is awake and thinking.",
-    },
-    connect: {
-      title: "Connect an AI for your team to think",
-      others: "Another plan",
-      free: "Start free",
-      later: "Not now",
     },
   },
   /** Chat with us: the support chat a server may offer (`AuthConfig.supportChat`). */

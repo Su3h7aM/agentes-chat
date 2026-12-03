@@ -1,0 +1,99 @@
+{
+  "locale": "it",
+  "items": [
+    {
+      "file": "app",
+      "key": "jev.decision.error.unreachable",
+      "en": "This server couldn't reach the address. Check the address and that the endpoint is online.",
+      "ptBR": "Este servidor não conseguiu alcançar o endereço. Confira o endereço e se o endpoint está no ar.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.timeout",
+      "en": "The endpoint didn't answer in time. Check that it answers quickly, then try again.",
+      "ptBR": "O endpoint não respondeu a tempo. Confira se ele responde rápido e tente de novo.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.refused",
+      "en": "The endpoint refused this account's key. Check the key under Provider keys.",
+      "ptBR": "O endpoint recusou a chave desta conta. Confira a chave em Chaves de provedores.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.noCredit",
+      "en": "This account has no credit left at the endpoint.",
+      "ptBR": "Esta conta não tem mais crédito no endpoint.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.noRoute",
+      "en": "The endpoint has no decision route at this address. Check the address.",
+      "ptBR": "O endpoint não tem uma rota de decisão neste endereço. Confira o endereço.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.rateLimited",
+      "en": "The endpoint is limiting requests right now. Try again in a moment.",
+      "ptBR": "O endpoint está limitando as requisições agora. Tente de novo em instantes.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.endpointError",
+      "en": "The endpoint failed on its side. Try again later.",
+      "ptBR": "O endpoint falhou do lado dele. Tente de novo mais tarde.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.requestRefused",
+      "en": "The endpoint refused the request. Check the model ID.",
+      "ptBR": "O endpoint recusou a requisição. Confira o id do modelo.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.format",
+      "en": "The endpoint answered, but not in the decision format. Its decision route must answer in that format.",
+      "ptBR": "O endpoint respondeu, mas não no formato de decisão. A rota de decisão dele precisa responder nesse formato.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.vision",
+      "en": "The endpoint answered the text question but gave no box for the image. Choose a vision model that accepts images, or none.",
+      "ptBR": "O endpoint respondeu a pergunta de texto, mas não devolveu a caixa da imagem. Escolha um modelo de visão que aceite imagens, ou nenhum.",
+      "vars": [],
+      "tags": []
+    },
+    {
+      "file": "app",
+      "key": "jev.decision.error.check",
+      "en": "The decision service couldn't verify this model. Try again.",
+      "ptBR": "Não foi possível testar este modelo. Tente de novo.",
+      "outdated": {
+        "enBefore": "The decision service couldn't verify this model. Check the account, credit and model id, then try again.",
+        "translation": {
+          "value": "Il servizio di decisione non è riuscito a verificare questo modello. Controlla account, credito e id del modello, poi riprova."
+        }
+      },
+      "vars": [],
+      "tags": []
+    }
+  ]
+}

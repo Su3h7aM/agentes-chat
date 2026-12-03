@@ -125,7 +125,7 @@ export function SetupStepScreen({
     case "who":
       return <WhoStep agent={agent} />;
     default:
-      return <HowStep key={agent.id} agent={agent} />;
+      return <HowStep agent={agent} />;
   }
 }
 
@@ -428,8 +428,7 @@ function WhereStep({ agent }: { agent: Agent }) {
   const save = () =>
     run(async () => {
       const wanted = [...picked];
-      const currentIds = new Set(current);
-      if (wanted.length === current.length && wanted.every((id) => currentIds.has(id))) return;
+      if (wanted.length === current.length && wanted.every((id) => current.includes(id))) return;
       // The PUT replaces the list: start from what the server has now (its DMs, channels this person can't see).
       const now = await api.agents.channels(orgId, agent.id);
       await api.agents.setChannels(orgId, agent.id, channelsAfter(now, current, wanted));
@@ -646,10 +645,8 @@ function HowStep({ agent }: { agent: Agent }) {
   const seesBudget = onApi && manages && agent.monthlyBudgetUsd !== undefined;
   // Its owner: the person, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const picksModel = onApi && (manages || owns(agent));
-  const [draftInstructions, setInstructions] = useState<string | null>(null);
-  const [draftBudget, setBudget] = useState<string | null>(null);
-  const instructions = draftInstructions ?? agent.instructions;
-  const budget = draftBudget ?? (agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const [instructions, setInstructions] = useState(agent.instructions);
+  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
   const typed = budget.trim().replace(",", ".");
   const amount = typed === "" ? null : Number(typed);
   const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);

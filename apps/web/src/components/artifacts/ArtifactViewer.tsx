@@ -29,16 +29,7 @@ import {
   MenuItem,
 } from "@agenteschat/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import {
-  type ReactNode,
-  type RefObject,
-  Suspense,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -71,17 +62,6 @@ export {
   type ViewerItem,
 } from "./viewer-context";
 export { fileSaver };
-
-/** Focuses the button that moves on in a direction, else the other (a hook: refs are read only when it runs). */
-function useButtonFocus(prevRef: RefObject<HTMLButtonElement | null>, nextRef: RefObject<HTMLButtonElement | null>) {
-  return useCallback(
-    (dir: 1 | -1) => {
-      const [ahead, back] = dir === 1 ? [nextRef, prevRef] : [prevRef, nextRef];
-      (ahead.current ?? back.current)?.focus();
-    },
-    [prevRef, nextRef],
-  );
-}
 
 /** Where the viewer is a phone's full-screen sheet (DetailsDialog's CSS): "2 de 4" leads the line under the title. */
 const SHEET_QUERY = "(max-width: 640px)";
@@ -171,11 +151,13 @@ export function ArtifactViewer({
   // person's choice.
   const narrow = useMatchMedia(NARROW_QUERY);
   const [talkChoice, setTalkOpen] = useState<boolean | null>(comments ? true : null);
-  const [openedWith, setOpenedWith] = useState<{ id: string; comments: boolean } | null>(null);
+  const openedWith = useRef<{ id: string; comments: boolean } | null>(null);
   const commented = Boolean(media) && (!narrow || (a?.conversation?.count ?? 0) > 0);
   // Settled once the file is read (a card's older copy of it may not count the last comments yet).
-  if (a && !query.isFetching && openedWith?.id !== a.id) setOpenedWith({ id: a.id, comments: commented });
-  const talkOpen = talkChoice ?? (a && openedWith?.id === a.id ? openedWith.comments : commented);
+  if (a && !query.isFetching && openedWith.current?.id !== a.id) {
+    openedWith.current = { id: a.id, comments: commented };
+  }
+  const talkOpen = talkChoice ?? (a && openedWith.current?.id === a.id ? openedWith.current.comments : commented);
   const filled = image || media === "pdf" || media === "page";
   const focusVersions = () =>
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".artifact-viewer__versions button")?.focus());
@@ -199,7 +181,6 @@ export function ArtifactViewer({
   );
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  const focusButton = useButtonFocus(prevRef, nextRef);
   const move = (dir: 1 | -1) => {
     const item = dir === 1 ? next : prev;
     if (!item) return;
@@ -211,9 +192,11 @@ export function ArtifactViewer({
     // the first or the last one), so it goes to a button that moves on.
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    focusButton(dir);
+    const [ahead, back] = dir === 1 ? [nextRef, prevRef] : [prevRef, nextRef];
+    (ahead.current ?? back.current)?.focus();
   };
-  const onArrow = useEffectEvent((dir: 1 | -1) => move(dir));
+  const moveRef = useRef(move);
+  moveRef.current = move;
   const many = at >= 0;
   // "2 de 4": under the picture, or leading the line under the title on a phone's sheet.
   const place = many && set ? t("files.nav.place", { index: at + 1, count: set.length }) : null;
@@ -226,7 +209,7 @@ export function ArtifactViewer({
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (!viewerRef.current?.closest('[role="dialog"]')?.contains(e.target as Node)) return;
       e.preventDefault();
-      onArrow(e.key === "ArrowRight" ? 1 : -1);
+      moveRef.current(e.key === "ArrowRight" ? 1 : -1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -484,7 +467,6 @@ export function ArtifactViewer({
               a,
               editing ? (
                 <Editor
-                  key={a.id}
                   artifact={a}
                   onDone={(saved) => {
                     setEditing(false);
@@ -614,8 +596,7 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
   const { org } = useOrg();
   const toast = useToast();
   const save = useSaveArtifact(org.id, artifact.id);
-  const [base] = useState(() => ({ content: artifact.content, version: artifact.version }));
-  const [content, setContent] = useState<ArtifactContent>(base.content);
+  const [content, setContent] = useState<ArtifactContent>(artifact.content);
   const [note, setNote] = useState("");
   const [stale, setStale] = useState(false);
   return (
@@ -624,7 +605,7 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate(
-          { content, note: note.trim() || null, baseVersion: base.version },
+          { content, note: note.trim() || null, baseVersion: artifact.version },
           {
             onSuccess: (saved) => {
               toast.show(t("artifacts.saved", { version: saved.version }));
@@ -638,7 +619,7 @@ function Editor({ artifact, onDone }: { artifact: ArtifactDetail; onDone: (saved
         );
       }}
     >
-      <p className="small muted">{t("artifacts.editing", { version: base.version + 1 })}</p>
+      <p className="small muted">{t("artifacts.editing", { version: artifact.version + 1 })}</p>
       <Locked when={save.isPending}>
         {content.kind === "table" && (
           <TableEditor

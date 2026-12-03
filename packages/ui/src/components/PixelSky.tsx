@@ -13,6 +13,7 @@ import type { AgentColor } from "./AgentLook";
  */
 export function PixelSky({ options, className }: { options: SkyOptions | (() => SkyOptions); className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const mounted = useRef(false);
   const opts = useRef(options);
   useLatest(opts, options);
   useEffect(() => {

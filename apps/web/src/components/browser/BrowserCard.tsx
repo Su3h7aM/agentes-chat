@@ -80,11 +80,9 @@ import {
   Fragment,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
   useCallback,
   useContext,
   useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -99,17 +97,12 @@ import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyBack } from "@/lib/copy-back";
 import { pastes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
-import { liveTopics, useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
+import { useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
 import { AgentWho } from "../AgentAvatar";
-import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
-import {
-  DialogHead,
-  FullButton,
-  FullScreenButton,
-  type KeptPicture,
-  useDialogHead,
-  useSayFailed,
-} from "../computer/head";
+import { AskActions, HandBackFoot, TakeOnPicture, useAskControl } from "../computer/control";
+import { useOpensComputer } from "../computer/facts";
+import { DialogFoot, DialogHead, FullButton, FullScreenButton, useDialogHead, useSayFailed } from "../computer/head";
+import { markFrom, morph } from "../computer/morph";
 import { useOpenComputer, useOpenedComputer } from "../computer/open";
 import { DesktopView } from "../desktop/DesktopView";
 import { PASTE_MAX_BYTES, pasteBytes } from "../desktop/paste";
@@ -131,18 +124,6 @@ import "./browser.css";
 export { titleKind } from "@agenteschat/client/lib/browser-card";
 // The computer dialog takes it from here too.
 export { Cover } from "./Cover";
-
-type PageReader = (p: { x: number; y: number }, clamp?: boolean) => ReturnType<typeof pagePoint>;
-
-/** Hands the touch input the newest reader of the page (a plain call, so the compiler sees no mutation of state). */
-function setPageReader(holder: { read: PageReader | null }, read: PageReader) {
-  holder.read = read;
-}
-
-/** Writes the picture the dialog keeps between its views (a ref the head owns). */
-function setKept(kept: { current: KeptPicture | null }, value: KeptPicture | null) {
-  kept.current = value;
-}
 
 const FAIL_REASONS = ["code", "password", "blocked"] as const;
 /** The reason goes before it, in what the server takes: a message's length. */
@@ -320,7 +301,7 @@ export function HeldBrowserCard({
 export function useHeldTakeover(agentId: string, runId: string, enabled = true): BrowserHandoff | null {
   const { org } = useOrg();
   const open = useAgentBrowserHandoff(org.id, agentId, enabled, HELD_STALE_MS);
-  const liveHere = useStreams((s) => Boolean(s.runs[runId]), undefined, [liveTopics.run(runId)]);
+  const liveHere = useStreams((s) => Boolean(s.runs[runId]));
   return !liveHere && open.data && isHeldTakeover(open.data, runId) ? open.data : null;
 }
 
@@ -455,9 +436,7 @@ export function BrowserCard({
   });
   const shows = screen.desktop;
   // What the card's screen shows: Take over and Stop go over it once it is live.
-  const [viewState, setScreenState] = useState<DesktopViewState>("connecting");
-  if (!screen.connect && viewState !== "connecting") setScreenState("connecting");
-  const screenState = screen.connect ? viewState : "connecting";
+  const [screenState, setScreenState] = useState<DesktopViewState>("connecting");
   const { report } = screen;
   const onScreenView = useCallback(
     (state: DesktopViewState) => {
@@ -466,6 +445,9 @@ export function BrowserCard({
     },
     [report],
   );
+  useEffect(() => {
+    if (!screen.connect) setScreenState("connecting");
+  }, [screen.connect]);
   // Parar here: the card says so until a new page comes, which only its frames tell (the browser is closed, so none
   // stream meanwhile), then it shows the screen again.
   const [stoppedAt, setStoppedAt] = useState<string | null>(null);
@@ -481,11 +463,13 @@ export function BrowserCard({
   const [handedProfile, setHandedProfile] = useState(false);
   // The last page that came, kept while a view that starts again has none yet. Read while rendering (not set in an
   // effect), so each frame renders the card once, not twice.
-  const [still, setStill] = useState<BrowserFrame | null>(null);
-  if (live.frame && live.frame !== still) {
-    setStill(live.frame);
-    setStoppedAt(null);
-  }
+  const lastFrame = useRef<BrowserFrame | null>(null);
+  if (live.frame) lastFrame.current = live.frame;
+  const still = lastFrame.current;
+  useEffect(() => {
+    // A new page after Parar: the browser is open again (the agent, or a person opening a site).
+    if (live.frame) setStoppedAt(null);
+  }, [live.frame]);
   // Watching is for everyone behind its work; driving it only for admins, its owner and who it asked (ADR 0040).
   const control = useAgentScreenControl(org.id, agentId, !given && !profile);
   const mayDrive = canTakeOver && (profile ? profile.canDrive : given !== null || control.data !== false);
@@ -500,13 +484,11 @@ export function BrowserCard({
   const controller = handoff?.status === "active" ? handoff.controllerUserId : null;
   const inControl = controller === me.user.id;
   const otherInControl = Boolean(controller) && !inControl;
-  if (holding !== inControl) setHolding(inControl);
-  const reportProblem = useEffectEvent(() => {
-    const problem = inControl ? inputProblem(live.error) : null;
-    if (problem) sayFailed(t(problem));
-  });
+  useEffect(() => setHolding(inControl), [inControl]);
+  const problem = inControl ? inputProblem(live.error) : null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said each time, also when a try that failed fails again
   useEffect(() => {
-    if (live.errors) reportProblem();
+    if (problem) sayFailed(t(problem));
   }, [live.errors]);
   const controllerName = controller ? (dir.memberById.get(controller)?.name ?? t("channel.unknownPerson")) : "";
   // The computer the browser runs on: the request's, else the one this agent works on.
@@ -547,14 +529,13 @@ export function BrowserCard({
   const [wait, setWait] = useState<{ frame: BrowserFrame | null; why: "closed" | "opening"; site?: string } | null>(
     null,
   );
-  // In the computer dialog a browser someone stopped is just closed: Assumir opens it again.
-  const closedNow =
-    live.unavailable?.reason === "closed" || (live.ended && (surface || live.endedBy?.reason !== "stopped"));
-  const [lastClosed, setLastClosed] = useState<{ closed: boolean; frame: BrowserFrame | null }>();
-  if (lastClosed?.closed !== closedNow || (closedNow && lastClosed.frame !== live.frame)) {
-    setLastClosed({ closed: closedNow, frame: live.frame });
-    if (closedNow) setWait({ frame: live.frame, why: "closed" });
-  }
+  // One someone stopped stays closed, in the computer dialog too: Assumir opens it again.
+  const stoppedBy = live.endedBy?.reason === "stopped";
+  const closedNow = live.unavailable?.reason === "closed" || (live.ended && (surface || !stoppedBy));
+  const reopens = wantsOpen && !stoppedBy;
+  useEffect(() => {
+    if (closedNow) setWait({ frame: live.frame, why: reopens ? "opening" : "closed" });
+  }, [closedNow, reopens, live.frame]);
   const waitingFor = wait && live.frame === wait.frame ? wait : null;
   // The frames' own states say nothing while the card shows the screen. In control it opens: nothing reads closed.
   const closed = !shows && waitingFor?.why === "closed" && !inControl;
@@ -597,15 +578,12 @@ export function BrowserCard({
     const img = imgRef.current;
     return img && meta ? pagePoint(p, img.getBoundingClientRect(), meta, "contain", clamp) : null;
   };
-  // The touch input outlives every render, so it asks this holder for the newest reader of the page.
-  const [pageAt] = useState<{ read: PageReader | null }>(() => ({ read: null }));
-  useLayoutEffect(() => {
-    setPageReader(pageAt, toPage);
-  });
+  const toPageNow = useRef(toPage);
+  toPageNow.current = toPage;
   // A mouse or a pen presses at once and drags while held, as on a computer; fingers go through
   // `createTouchInput` (a tap clicks, one moving finger drags, two scroll).
   const press = useRef<{ id: number; at: { x: number; y: number } } | null>(null);
-  const [fingers] = useState(() => createTouchInput((p, clamp) => pageAt.read?.(p, clamp) ?? null));
+  const [fingers] = useState(() => createTouchInput((p, clamp) => toPageNow.current(p, clamp)));
   const landed = useRef({ x: 0, y: 0 });
   // A finger drags or scrolls: the hint says how to scroll.
   const [sliding, setSliding] = useState(false);
@@ -690,18 +668,16 @@ export function BrowserCard({
   // Only a page that was clicked into takes the wheel (a native listener: the conversation's scroll is
   // stopped only then); anywhere else the wheel scrolls the conversation.
   const wheelTo = useRef<(e: globalThis.WheelEvent) => void>(() => {});
-  useLayoutEffect(() => {
-    wheelTo.current = (e) => {
-      if (!capturing || !inControl || !imgRef.current || !live.frame) return;
-      e.preventDefault();
-      const at = toPage({ x: e.clientX, y: e.clientY });
-      if (!at) return;
-      send([wheelEvent(at, e.deltaX, e.deltaY)]);
-      setScrolling(true);
-      if (scrollIdle.current) clearTimeout(scrollIdle.current);
-      scrollIdle.current = setTimeout(stopScrolling, SCROLL_HINT_IDLE_MS);
-    };
-  });
+  wheelTo.current = (e) => {
+    if (!capturing || !inControl || !imgRef.current || !live.frame) return;
+    e.preventDefault();
+    const at = toPage({ x: e.clientX, y: e.clientY });
+    if (!at) return;
+    send([wheelEvent(at, e.deltaX, e.deltaY)]);
+    setScrolling(true);
+    if (scrollIdle.current) clearTimeout(scrollIdle.current);
+    scrollIdle.current = setTimeout(stopScrolling, SCROLL_HINT_IDLE_MS);
+  };
   useEffect(() => () => void (scrollIdle.current && clearTimeout(scrollIdle.current)), []);
   // The mouse leaving the page gives the wheel back to the conversation.
   const onPagePointerLeave = (e: PointerEvent<HTMLDivElement>) => {
@@ -709,19 +685,21 @@ export function BrowserCard({
     stopScrolling();
     setCapturing(false);
   };
-  const hasFrame = frame !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page element mounts with the first frame
   useEffect(() => {
     const el = pageRef.current;
-    if (!hasFrame || !el) return;
+    if (!el) return;
     const on = (e: globalThis.WheelEvent) => wheelTo.current(e);
     el.addEventListener("wheel", on, { passive: false });
     return () => el.removeEventListener("wheel", on);
-  }, [hasFrame]);
-  if (!inControl && capturing) setCapturing(false);
-  if (!inControl && failing) setFailing(false);
-  if (!capturing && scrolling) setScrolling(false);
+  }, [Boolean(frame)]);
   useEffect(() => {
-    if (!capturing) return;
+    if (!capturing) {
+      if (scrollIdle.current) clearTimeout(scrollIdle.current);
+      scrollIdle.current = null;
+      setScrolling(false);
+      return;
+    }
     const out = (e: globalThis.PointerEvent) => {
       if (!pageRef.current?.contains(e.target as Node)) setCapturing(false);
     };
@@ -738,20 +716,23 @@ export function BrowserCard({
     document.addEventListener("pointerdown", out, true);
     document.addEventListener("keydown", esc, true);
     return () => {
-      if (scrollIdle.current) clearTimeout(scrollIdle.current);
-      scrollIdle.current = null;
       document.removeEventListener("pointerdown", out, true);
       document.removeEventListener("keydown", esc, true);
     };
   }, [capturing, full]);
+  useEffect(() => {
+    if (inControl) return;
+    setCapturing(false);
+    setFailing(false);
+  }, [inControl]);
   // Control ending, or the page going (closed, opening, someone else's) before its pointers lifted, lets go of them:
   // the next press starts fresh.
-  const pointing = inControl && hasFrame;
-  if (!pointing && sliding) setSliding(false);
+  const pointing = inControl && Boolean(frame);
   useEffect(() => {
     if (pointing) return;
     press.current = null;
     fingers.cancel();
+    setSliding(false);
   }, [pointing, fingers]);
   // The button that opened the page leaves with the focus: keys typed at once, at a field the page shows, go there.
   useEffect(() => {
@@ -763,18 +744,16 @@ export function BrowserCard({
   const kept = head?.picture;
   const [keptSrc, setKeptSrc] = useState<string | null>(null);
   const leaving = useRef({ still, inControl });
-  useLayoutEffect(() => {
-    leaving.current = { still, inControl };
-  });
+  leaving.current = { still, inControl };
   useLayoutEffect(() => {
     if (!kept) return;
     if (kept.current && kept.current.control !== leaving.current.inControl) setKeptSrc(kept.current.src);
-    setKept(kept, null);
+    kept.current = null;
     return () => {
       const { still: last, inControl: control } = leaving.current;
       // As a `data:` URL: the view that takes it may hold it as long as it likes, and nothing has to free it.
       const src = last ? browserFrameDataUrl(last) : null;
-      setKept(kept, src ? { src, control } : null);
+      kept.current = src ? { src, control } : null;
     };
   }, [kept]);
   useEffect(() => {
@@ -1493,6 +1472,7 @@ export function BrowserCard({
               </div>
             )
           ) : frame ? (
+            // biome-ignore lint/a11y/noStaticElementInteractions: the page takes the person's keys while in control
             <div
               ref={pageRef}
               className={[
@@ -1503,8 +1483,6 @@ export function BrowserCard({
               ]
                 .filter(Boolean)
                 .join(" ")}
-              role="application"
-              aria-label={t("browser.live.page", g)}
               tabIndex={inControl ? 0 : -1}
               onKeyDown={onPageKey}
               onPointerDown={onPagePointerDown}
@@ -1668,7 +1646,7 @@ export function BrowserCard({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  if (e.key === "Enter") {
                     e.preventDefault();
                     sendText();
                   }
@@ -1757,29 +1735,25 @@ export function BrowserCard({
 }
 
 /** Names with their faces, joined as people say them ("Ada, Bia e Atlas"). */
-const listFormats = new Map<string, Intl.ListFormat>();
-const listFormatOf = (language: string) => {
-  const known = listFormats.get(language);
-  if (known) return known;
-  const format = new Intl.ListFormat(language);
-  listFormats.set(language, format);
-  return format;
-};
-
 function FacesList({ agentIds }: { agentIds: string[] }) {
   const { i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const names = agentIds.map((id) => ({ id, name: dir.agentById.get(id)?.name ?? "" })).filter((a) => a.name);
-  const nodes: ReactNode[] = [];
   let next = 0;
-  for (const [k, p] of listFormatOf(i18n.language)
-    .formatToParts(names.map((a) => a.name))
-    .entries()) {
-    const a = p.type === "element" ? names[next++] : undefined;
-    nodes.push(a ? <AgentWho key={a.id} agentId={a.id} name={a.name} /> : <Fragment key={k}>{p.value}</Fragment>);
-  }
-  return <>{nodes}</>;
+  return (
+    <>
+      {new Intl.ListFormat(i18n.language).formatToParts(names.map((a) => a.name)).map((p, k) => {
+        const a = p.type === "element" ? names[next++] : undefined;
+        return a ? (
+          <AgentWho key={a.id} agentId={a.id} name={a.name} />
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity of their own
+          <Fragment key={k}>{p.value}</Fragment>
+        );
+      })}
+    </>
+  );
 }
 
 /** After Devolver on a profile: who may use it now. */

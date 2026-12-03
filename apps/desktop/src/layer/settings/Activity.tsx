@@ -203,6 +203,7 @@ function ComputerReport({ homeId, onClose }: { homeId: string; onClose: () => vo
   const app = useHost();
   const info = useAppInfo();
   const { i18n } = useTranslation();
+  const host = useRef<HTMLDivElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   // Live activity redraws the page: the panel stays as it is (with what was typed) until it closes.
   const close = useLatest(onClose);

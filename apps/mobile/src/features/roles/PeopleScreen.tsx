@@ -269,7 +269,14 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
   if (!data || !people) return <Waiting title={title} failed={failed} error={error} retry={retry} />;
   if (!person) return <Gone title={title} />;
   const roles = givableRoles(data.roles);
-  const selectedRoles = new Set(person.roleIds ?? []);
+  const helper = isPersonal(org) ? personalHelperRole(data.roles) : null;
+  const note = !roles.length
+    ? t("members.noRolesToGive")
+    : helper
+      ? t("members.everyoneNotePersonal", { role: helper.name })
+      : data.roles.some((r) => !isEveryone(r) && !r.givable)
+        ? t("members.rolesAbove")
+        : null;
   const flip = async (role: OrgRole, on: boolean) => {
     if (!on && person.userId === viewer.userId) {
       const name = roleName(t, role);
@@ -292,7 +299,7 @@ export function PersonRolesScreen({ userId }: { userId: string }) {
       <Gap />
       <GroupedList>
         {roles.map((r) => {
-          const on = selectedRoles.has(r.id);
+          const on = (person.roleIds ?? []).includes(r.id);
           return (
             <GroupedRow
               key={r.id}

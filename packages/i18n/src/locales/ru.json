@@ -3340,7 +3340,8 @@
     "unreadDivider": "Новые",
     "sendingOffline": "уйдёт, когда вернётся соединение",
     "endOfReply": "Конец ответа",
-    "mentionSuggestions": "Варианты упоминания"
+    "mentionSuggestions": "Варианты упоминания",
+    "composerPlaceholder": "Message to #{{channel}}"
   },
   "receipts": {
     "picked_one": "{{names}} ответит",
@@ -4146,7 +4147,7 @@
       "computer_away": "{{name}} сейчас не может ответить: компьютер тарифа недоступен.",
       "computer_failed": "{{name}} сейчас не может ответить: на компьютере тарифа возникла проблема.",
       "cli_failed": "{{name}} сейчас не может ответить: ИИ тарифа остановился с ошибкой.",
-      "cli_failedWhy": "{{name}} сейчас не может ответить: ИИ тарифа остановился с ошибкой ({{why}}).",
+      "cli_failedWhy": "{{name}} сейчас не может ответить, потому что у ИИ тарифа возникла временная проблема.",
       "plan_limit": "{{name}} сейчас не может ответить: тариф достиг лимита.",
       "plan_not_shared": "Подключите свой план, чтобы говорить с {{name}}: план рабочего пространства отвечает только своему владельцу.",
       "plans_not_yours": "{{plan}} здесь только у {{owner}}. Подключите свой, и я отвечу.",
@@ -4381,7 +4382,12 @@
       "closed": "API-ключи открываются вместе с тарифом agentes.chat рабочего пространства.",
       "notPlan": "Ключ тарифа для программирования вводится в отдельном варианте выше.",
       "billing": "Включите оплату в проекте ключа. Без оплаты Google может использовать то, что отправляют ваши агенты.",
-      "privacy": "{{provider}} передаёт то, что отправляют ваши агенты, компании, которая создаёт или размещает модель, по условиям и настройкам конфиденциальности {{provider}}."
+      "privacy": "{{provider}} передаёт то, что отправляют ваши агенты, компании, которая создаёт или размещает модель, по условиям и настройкам конфиденциальности {{provider}}.",
+      "savedOther": "Saved: {{other}}.",
+      "savedMade": "Saved.",
+      "savedFor": "Saved for {{agent}} ({{label}}).",
+      "savedAll": "Saved for every agent.",
+      "forAgent": "Key for {{agent}}"
     },
     "result": {
       "thinks": "{{name}} теперь думает с {{label}}",
@@ -7664,18 +7670,18 @@
         "model_refused": "Модель отказалась отвечать.",
         "agent_archived": "Агент в архиве.",
         "code_session_unavailable": "Worktree сессии недоступен на компьютере.",
-        "provider_error": "Провайдер модели вернул ошибку: {{detail}}",
+        "provider_error": "У провайдера ИИ возникла временная проблема. Попробуйте ещё раз чуть позже.",
         "provider_account": "Провайдер отклонил ключ: возможно, он недействителен, на нём нет средств или исчерпана квота.",
-        "provider_unavailable": "Провайдер модели не ответил: {{detail}}",
+        "provider_unavailable": "Провайдер ИИ не ответил вовремя. Попробуйте ещё раз чуть позже.",
         "provider_no_credit": "На счёте {{provider}} нет средств. Пополните его там или используйте другой ключ.",
         "provider_invalid_key": "Ключ отклонён провайдером {{provider}}: он недействителен или отозван. Используйте другой ключ.",
-        "provider_no_access": "Отклонено провайдером {{provider}}: {{detail}}",
+        "provider_no_access": "Доступ к {{provider}} отклонён. Попросите администратора проверить настройки.",
         "provider_model_unavailable": "Эта модель сейчас недоступна у провайдера {{provider}}. Выберите другую модель.",
         "provider_rate_limit": "Сейчас слишком много запросов к {{provider}}. Попросите ещё раз чуть позже.",
         "provider_down": "ИИ провайдера {{provider}} не работает или перегружен. Попросите ещё раз чуть позже.",
         "provider_timeout": "Ответ от {{provider}} не пришёл вовремя. Попросите ещё раз чуть позже.",
         "provider_unreachable": "Не удалось подключить наш сервер к {{provider}}. Попросите ещё раз чуть позже.",
-        "provider_said": "Ответ от {{provider}}: {{detail}}",
+        "provider_said": "Сейчас не удалось получить ответ от {{provider}}. Попробуйте ещё раз чуть позже.",
         "canceled": "Кто-то остановил задачу.",
         "interrupted": "Прервано перезапуском сервера.",
         "missing_credential": "В рабочем пространстве нет ключа {{provider}}.",
@@ -7695,7 +7701,7 @@
         "computer_timeout": "Компьютер слишком долго не отвечал.",
         "computer_recovering": "На компьютере возникла проблема, и мы его перезапускаем. Отправьте сообщение ещё раз через несколько минут, когда он вернётся.",
         "disk_full": "Диск этого компьютера заполнен. Удалите на нём ненужные файлы (агент сможет сделать это, как только освободится немного места) или попросите администратора освободить место.",
-        "cli_failed": "Программа {{brain}} остановилась с ошибкой: {{detail}}",
+        "cli_failed": "{{brain}} остановился из-за ошибки.",
         "cli_stopped": "Программа {{brain}} остановилась с ошибкой.",
         "cli_closed": "Программа {{brain}} неожиданно закрылась.",
         "cli_empty": "Программа {{brain}} закончила свой ход без ответа. Спросите ещё раз. Если это повторяется, обновите {{brain}} на компьютере или выберите другой ИИ в настройках агента.",
@@ -8834,7 +8840,8 @@
       "clients": "Руслан, Аня, Бен, Лиза, Отто, Клео",
       "clientsWords": "клиент, продаж, предложени, счет",
       "any": "Сол, Лия, Тео, Беа, Нино, Ира, Кай, Лума, Гиль, Рафа, Нара, Том"
-    }
+    },
+    "lead": "What it does, who it answers and how it thinks."
   },
   "members": {
     "column": {
@@ -12510,7 +12517,8 @@
       "paste": "Вставьте его сюда",
       "placeholder": "Ваш ключ TypeSafe",
       "invalid": "TypeSafe не принял этот ключ. Скопируйте его ещё раз со страницы ключей.",
-      "savedNoCredit": "Сохранено. Пополните баланс в TypeSafe, и Jev включится сам."
+      "savedNoCredit": "Сохранено. Пополните баланс в TypeSafe, и Jev включится сам.",
+      "sealed": "Its key is sealed."
     },
     "keyName": "Ключ TypeSafe",
     "month_one": "{{count, number}} решение в этом месяце · {{cost}}",
@@ -12619,7 +12627,8 @@
     "remove": {
       "title": "Удалить ключ Jev?",
       "text": "Агенты продолжат работать и без него."
-    }
+    },
+    "lead": "Jev, the installation's own model, answers for your workspace."
   },
   "aiHub": {
     "tab": "Аккаунты ИИ",
@@ -17904,7 +17913,16 @@
     },
     "x": {
       "consent": "Агенты с доступом к X публикуют в этом аккаунте сами. Удаление поста сначала спрашивает, а страница каждого агента ограничивает, что ему можно. Аккаунт X работает только в одном рабочем пространстве за раз."
-    }
+    },
+    "accountNameHelp": "The name this account shows as.",
+    "customTitle": "Another server",
+    "customText": "Name, address and key, for a server you run.",
+    "everyoneCount_one": "{{count}} agent",
+    "everyoneCount_other": "{{count}} agents",
+    "everyoneLevel": "Everyone's level",
+    "asksDefault": "What agents ask for by default.",
+    "everyoneCount_few": "{{count}} agents",
+    "everyoneCount_many": "{{count}} agents"
   },
   "database": {
     "name": "База данных",
@@ -21638,6 +21656,20 @@
       "raise": "Повысить до {{amount}} в этом месяце",
       "refuse": "Отклонить",
       "see": "Смотреть использование"
+    },
+    "summary": {
+      "near_one": "{{n}} person near their limit",
+      "near_other": "{{n}} people near their limit",
+      "at_one": "{{n}} person at their limit",
+      "at_other": "{{n}} people at their limit",
+      "idle_one": "{{n}} person idle",
+      "idle_other": "{{n}} people idle",
+      "near_few": "{{n}} people near their limit",
+      "near_many": "{{n}} people near their limit",
+      "at_few": "{{n}} people at their limit",
+      "at_many": "{{n}} people at their limit",
+      "idle_few": "{{n}} people idle",
+      "idle_many": "{{n}} people idle"
     }
   },
   "usage": {
@@ -22561,7 +22593,7 @@
       "provider_wait_down": "{{provider}} сейчас не работает или перегружен. Я отвечу, как только он вернётся.",
       "provider_wait_timeout": "{{provider}} отвечает слишком долго. Я отвечу, как только придёт ответ.",
       "provider_wait_unreachable": "Не удалось подключить наш сервер к {{provider}}. Я отвечу, как только связь вернётся.",
-      "provider_wait_said": "{{provider}} ответил ошибкой ({{detail}}). Я попробую ещё раз и отвечу, как только получится.",
+      "provider_wait_said": "У {{provider}} возникла временная проблема. Я попробую ещё раз и отвечу, как только всё заработает.",
       "provider_wait_ours": "Что-то на нашей стороне блокирует мой ИИ, с вашим аккаунтом всё в порядке. Я отвечу, как только это исправят.",
       "provider_back": "Мой ИИ снова работает.",
       "confidential_removed": "Удалено: конфиденциальный текст хранится {{days}} дн.",
@@ -22610,7 +22642,7 @@
       "no_ai_computer_away": "Сейчас не могу ответить: компьютер моего тарифа недоступен.",
       "no_ai_computer_failed": "Сейчас не могу ответить: на компьютере моего тарифа возникла проблема.",
       "no_ai_cli_failed": "Сейчас не могу ответить: ИИ моего тарифа остановился с ошибкой.",
-      "no_ai_cli_failedWhy": "Сейчас не могу ответить: ИИ моего тарифа остановился с ошибкой ({{why}}).",
+      "no_ai_cli_failedWhy": "Сейчас не могу ответить, потому что у ИИ моего тарифа возникла временная проблема.",
       "no_ai_plan_limit": "Сейчас не могу ответить: тариф, с которым я думаю, достиг лимита.",
       "no_ai_plan_not_shared": "Я не могу ответить вам через план рабочего пространства: он отвечает только своему владельцу. Подключите свой план, и я отвечу.",
       "no_ai_plans_not_yours": "{{plan}} здесь только у {{owner}}. Подключите свой, и я отвечу.",
@@ -22692,7 +22724,9 @@
       "interrupted": "Прервано перезапуском сервера. Спросите ещё раз, чтобы продолжить.",
       "step_limit": "У меня закончились шаги, и я не успел закончить.",
       "stuck": "Я застрял и остановился, не закончив."
-    }
+    },
+    "automatic": "Automatic",
+    "automaticTip": "The agent wrote this line itself, not its AI."
   },
   "builtinTools": {
     "ask_user": {
@@ -25685,7 +25719,9 @@
       "title": "Подключите ИИ, чтобы ваша команда могла думать",
       "others": "Другой тариф",
       "free": "Начать бесплатно",
-      "later": "Не сейчас"
+      "later": "Не сейчас",
+      "without": "Without an AI, agents don't answer.",
+      "text": "Use a subscription you already have. Nothing changes in your plan."
     }
   },
   "supportChat": {

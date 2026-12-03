@@ -301,18 +301,16 @@ export function SwitchComputerDialog({
               const waiting = waitingText(t, a.waiting);
               return (
                 <label key={a.agentId} htmlFor={check} className="outage-dialog__agent">
-                  <span className="outage-dialog__line">
-                    <Checkbox
-                      id={check}
-                      aria-label={a.name}
-                      checked={picked.includes(a.agentId)}
-                      onCheckedChange={(on) =>
-                        setPicked((p) => (on ? [...p, a.agentId] : p.filter((x) => x !== a.agentId)))
-                      }
-                    />
-                    <AgentAvatar agentId={a.agentId} name={a.name} size="sm" state="idle" expression="closed" />
-                    <span className="outage-dialog__name">{a.name}</span>
-                  </span>
+                  <Checkbox
+                    id={check}
+                    aria-label={a.name}
+                    checked={pickedIds.has(a.agentId)}
+                    onCheckedChange={(on) =>
+                      setPicked((p) => (on ? [...p, a.agentId] : p.filter((x) => x !== a.agentId)))
+                    }
+                  />
+                  <AgentAvatar agentId={a.agentId} name={a.name} size="sm" state="idle" expression="closed" />
+                  <span className="outage-dialog__name">{a.name}</span>
                   {waiting && <small>{waiting}</small>}
                 </label>
               );

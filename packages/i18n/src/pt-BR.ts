@@ -3189,6 +3189,7 @@ export const ptBR = {
     loadOlder: "Carregar mensagens anteriores",
     unknownPerson: "Pessoa",
     unknownAgent: "Agente",
+    composerPlaceholder: "Mensagem para #{{channel}}",
     sendFailed: "A mensagem não foi enviada. Tente de novo.",
     reconnecting: "Reconectando ao tempo real…",
     detailsTitle: "#{{channel}}",
@@ -4172,7 +4173,7 @@ export const ptBR = {
       computer_failed: "{{name}} não consegue responder agora: o computador do plano teve um problema.",
       /** The plan's CLI on that computer failed, not the computer. */
       cli_failed: "{{name}} não consegue responder agora: a IA do plano parou com um erro.",
-      cli_failedWhy: "{{name}} não consegue responder agora: a IA do plano parou com um erro ({{why}}).",
+      cli_failedWhy: "{{name}} não consegue responder agora porque a IA do plano teve um problema temporário.",
       plan_limit: "{{name}} não consegue responder agora: o plano chegou ao limite.",
       plan_not_shared:
         "Conecte o seu plano para conversar com {{name}}: o plano do workspace só atende o próprio dono.",
@@ -4419,6 +4420,11 @@ export const ptBR = {
       opencode: { tiers: "Go ou Go Plus" },
     },
     key: {
+      savedOther: "Salva: {{other}}.",
+      savedMade: "Salva.",
+      savedAll: "Salva para todos os agentes.",
+      savedFor: "Salva para {{agent}} ({{label}}).",
+      forAgent: "Chave para {{agent}}",
       title: "Chave de API",
       makers: "Claude, OpenAI, Gemini, OpenRouter e outros",
       create: "Crie a sua chave de API {{provider}}",
@@ -7792,19 +7798,19 @@ export const ptBR = {
         model_refused: "O modelo se recusou a responder.",
         agent_archived: "O agente foi arquivado.",
         code_session_unavailable: "A worktree da sessão não está disponível no computador.",
-        provider_error: "O provedor do modelo deu erro: {{detail}}",
+        provider_error: "O provedor de IA teve um problema temporário. Tente novamente em instantes.",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "O provedor recusou a chave: ela pode estar inválida, sem crédito ou sem cota.",
-        provider_unavailable: "O provedor do modelo não respondeu: {{detail}}",
+        provider_unavailable: "O provedor de IA não respondeu a tempo. Tente novamente em instantes.",
         provider_no_credit: "Sem crédito no {{provider}}. Adicione crédito lá ou use outra chave.",
         provider_invalid_key: "A chave foi recusada por {{provider}}: ela é inválida ou foi revogada. Use outra chave.",
-        provider_no_access: "Recusado por {{provider}}: {{detail}}",
+        provider_no_access: "O acesso a {{provider}} foi recusado. Peça a um administrador para verificar a configuração.",
         provider_model_unavailable: "Este modelo não está disponível no {{provider}} agora. Escolha outro modelo.",
         provider_rate_limit: "Pedidos demais para {{provider}} agora. Peça de novo daqui a pouco.",
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
-        provider_said: "A resposta de {{provider}}: {{detail}}",
+        provider_said: "Não foi possível obter resposta de {{provider}} agora. Tente novamente em instantes.",
         canceled: "Alguém parou a tarefa.",
         interrupted: "Interrompida porque o servidor reiniciou.",
         missing_credential: "Falta uma chave {{provider}} no workspace.",
@@ -7828,8 +7834,8 @@ export const ptBR = {
           "O computador teve um problema e estamos reiniciando ele. Envie a mensagem de novo em alguns minutos, quando ele voltar.",
         disk_full:
           "O disco deste computador está cheio. Apague arquivos de que você não precisa mais nele (um agente consegue fazer isso quando houver um pouco de espaço) ou peça a um admin para liberar espaço.",
-        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; `detail`: what it said. */
-        cli_failed: "O {{brain}} parou com um erro: {{detail}}",
+        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; raw detail stays in logs. */
+        cli_failed: "O {{brain}} parou com um erro.",
         /** The same, when it said nothing about it. */
         cli_stopped: "O {{brain}} parou com um erro.",
         /** The agent's CLI ended without its answer and without a word (it crashed or was killed). */
@@ -8849,6 +8855,7 @@ export const ptBR = {
   },
   /** A new agent's dialog (ADR 0164): pick on the left, its card edited in place on the right; its chat's band. */
   newAgentCard: {
+    lead: "O que ele faz, para quem responde e como pensa.",
     title: "Criar agente",
     /** The dialog's steps (ADR 0164, addendum of 2026-12-13), under its title. */
     stepOf: "Passo {{n}} de {{total}} · {{step}}",
@@ -12358,6 +12365,7 @@ export const ptBR = {
     discard: "Descartar",
   },
   jev: {
+    lead: "O Jev, modelo da própria instalação, responde pelo seu workspace.",
     title: "Jev",
     about:
       "Um modelo rápido da TypeSafe, feito para decisões rápidas. O agentes.chat faz perguntas pequenas a ele, como quem deve responder. Você paga direto à TypeSafe ou pelo OpenRouter, pelo mesmo preço.",
@@ -12372,6 +12380,7 @@ export const ptBR = {
     },
     setUp: "Configurar o Jev",
     steps: {
+      sealed: "A chave dele está selada.",
       account: "Crie uma conta na TypeSafe e adicione crédito",
       accountHint:
         "O Jev é pré-pago: US$ {{price}} por milhão de tokens. Escolher quem responde custa cerca de US$ {{call}}.",
@@ -17500,6 +17509,13 @@ export const ptBR = {
     addTitle: "Outra conta do {{name}}",
     reconnectTitle: "Reconectar {{name}}",
     accountName: "Nome desta conta",
+      accountNameHelp: "O nome que esta conta mostra.",
+      customTitle: "Outro servidor",
+      customText: "Nome, endereço e chave, para um servidor que você opera.",
+      everyoneCount_one: "{{count}} agente",
+      everyoneCount_other: "{{count}} agentes",
+      everyoneLevel: "Nível de todos",
+      asksDefault: "O que os agentes pedem por padrão.",
     reaching: "Falando com o servidor…",
     listing: "Listando as ferramentas…",
     almost: "Quase lá…",
@@ -21157,6 +21173,14 @@ export const ptBR = {
   /** Usage per person (ADR 0141): Orçamento e uso › Pessoas, a person's month, Limites, Seu uso and the at-limit card. */
   peopleUsage: {
     tabs: { summary: "Resumo", people: "Pessoas", mine: "Seu uso" },
+    summary: {
+      near_one: "{{n}} pessoa perto do limite",
+      near_other: "{{n}} pessoas perto do limite",
+      at_one: "{{n}} pessoa no limite",
+      at_other: "{{n}} pessoas no limite",
+      idle_one: "{{n}} pessoa ociosa",
+      idle_other: "{{n}} pessoas ociosas",
+    },
     view: { usage: "Uso", limits: "Limites" },
     title: "Uso por pessoa",
     about: "Você vê quanto cada pessoa usa e com quais agentes. O conteúdo das conversas privadas não aparece aqui.",
@@ -21535,6 +21559,8 @@ export const ptBR = {
     talking: "{{from}} conversando com {{to}}",
   },
   chat: {
+    automatic: "Automático",
+    automaticTip: "O agente escreveu esta linha ele mesmo, não a IA dele.",
     request: { asksYou: "{{name}} pergunta a você" },
     /** Under a reply that came at standard speed because Fast was refused (`meta.speedFallback`, ADR 0149). */
     speedFallback: {
@@ -22357,7 +22383,7 @@ export const ptBR = {
       provider_wait_timeout: "{{provider}} está demorando demais para responder. Respondo assim que ele responder.",
       provider_wait_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Respondo assim que ela voltar.",
       provider_wait_said:
-        "{{provider}} respondeu com um erro ({{detail}}). Tento de novo e respondo assim que funcionar.",
+        "{{provider}} teve um problema temporário. Tento de novo e respondo assim que voltar.",
       provider_wait_ours: "Algo do nosso lado está travando minha IA, não a sua conta. Respondo assim que resolver.",
       provider_back: "Minha IA voltou.",
       confidential_removed: "Removido: texto confidencial fica guardado por {{days}} dias.",
@@ -22423,7 +22449,7 @@ export const ptBR = {
       no_ai_computer_away: "Agora não consigo responder: o computador do meu plano está fora do ar.",
       no_ai_computer_failed: "Agora não consigo responder: o computador do meu plano teve um problema.",
       no_ai_cli_failed: "Agora não consigo responder: a IA do meu plano parou com um erro.",
-      no_ai_cli_failedWhy: "Agora não consigo responder: a IA do meu plano parou com um erro ({{why}}).",
+      no_ai_cli_failedWhy: "Agora não consigo responder porque a IA do meu plano teve um problema temporário.",
       no_ai_plan_limit: "Agora não consigo responder: o plano com que eu penso chegou ao limite.",
       no_ai_plan_not_shared:
         "Não consigo te responder pelo plano do workspace: ele só atende o próprio dono. Conecte o seu plano e eu respondo.",
@@ -25480,6 +25506,14 @@ export const ptBR = {
   },
   /** Right after the onboarding (ADR 0160): the welcome wizard, then Connect an AI with the team beside it. */
   arrival: {
+    connect: {
+      title: "Conecte uma IA para o seu time pensar",
+      text: "Use uma assinatura que você já tem. Nada muda no seu plano.",
+      others: "Outro plano",
+      free: "Começar grátis",
+      without: "Sem uma IA, os agentes não respondem.",
+      later: "Agora não",
+    },
     /**
      * The welcome wizard (ADR 0160, addendum of 2026-11-26). The pictures' sample words are never real data, and a
      * team's are work any business has, never one trade's.
@@ -25621,12 +25655,6 @@ export const ptBR = {
       wake: "Só falta uma IA para ele acordar.",
       morning: "Bom dia, time",
       awake: "Todo mundo acordou e já pensa.",
-    },
-    connect: {
-      title: "Conecte uma IA para o seu time pensar",
-      others: "Outro plano",
-      free: "Começar grátis",
-      later: "Agora não",
     },
   },
   /** Chat with us: the support chat a server may offer (`AuthConfig.supportChat`). */

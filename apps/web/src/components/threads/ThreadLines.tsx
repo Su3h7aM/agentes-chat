@@ -23,8 +23,8 @@ import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useStorePart, type ValueStore } from "@/lib/value-store";
-import { liveTopics, useStreams } from "@/realtime/context";
-import { ThreadStatusChip } from "./ThreadBits";
+import { useStreams } from "@/realtime/context";
+import { ThreadStatusChip, useThreadWork } from "./ThreadBits";
 import "./threads.css";
 
 /**
@@ -116,13 +116,7 @@ function OpenThread({
 export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: number }) {
   const { t } = useTranslation();
   const openId = useContext(OpenThreadContext);
-  // A run in the thread right now (the list's `working` lags until it refetches): its agent's face at work.
-  const liveAgent = useStreams(
-    (s) => runsInChannel(s, thread.channelId).find((r) => r.threadId === thread.id && r.status !== "failed")?.agentId,
-    undefined,
-    [liveTopics.channelRuns(thread.channelId)],
-  );
-  const state = thread.state === "open" ? threadWorkState(thread, Boolean(liveAgent)) : null;
+  const work = useThreadWork(thread);
   const people = thread.participants.flatMap((p) => (p.id && p.type !== "app" ? [{ type: p.type, id: p.id }] : []));
   const at = thread.lastMessage?.createdAt ?? thread.lastActivityAt;
   const replies = t("threads.line.replies", { count });
@@ -142,17 +136,14 @@ export function ThreadReplyingLine({ messageId, channelId }: { messageId: string
   const { t } = useTranslation();
   const actors = useActors();
   const openId = useContext(OpenThreadContext);
-  const agentIds = useStreams(
-    (s) =>
-      [
-        ...new Set(
-          runsInChannel(s, channelId)
-            .filter((r) => repliesUnder(r, messageId))
-            .map((r) => r.agentId),
-        ),
-      ].join(","),
-    undefined,
-    [liveTopics.channelRuns(channelId)],
+  const agentIds = useStreams((s) =>
+    [
+      ...new Set(
+        runsInChannel(s, channelId)
+          .filter((r) => repliesUnder(r, messageId))
+          .map((r) => r.agentId),
+      ),
+    ].join(","),
   );
   if (!agentIds) return null;
   const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));

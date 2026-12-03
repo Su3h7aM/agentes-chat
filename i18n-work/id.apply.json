@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Layanan keputusan tidak dapat memverifikasi model ini. Coba lagi." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Server ini tidak dapat menjangkau alamat tersebut. Periksa alamatnya dan pastikan endpoint daring." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Endpoint tidak menjawab tepat waktu. Periksa apakah ia menjawab cepat, lalu coba lagi." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Endpoint menolak kunci akun ini. Periksa kuncinya di Kunci penyedia." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Akun ini sudah tidak punya kredit di endpoint." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Endpoint tidak punya rute keputusan di alamat ini. Periksa alamatnya." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Endpoint sedang membatasi permintaan. Coba lagi sebentar lagi." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Endpoint mengalami kegagalan di sisinya. Coba lagi nanti." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Endpoint menolak permintaan. Periksa ID model." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Endpoint menjawab, tetapi bukan dalam format keputusan. Rute keputusannya harus menjawab dalam format itu." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Endpoint menjawab pertanyaan teks, tetapi tidak memberi kotak untuk gambar. Pilih model visi yang menerima gambar, atau tidak sama sekali." }
+  ]
+}

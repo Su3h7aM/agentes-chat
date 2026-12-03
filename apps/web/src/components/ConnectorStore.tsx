@@ -18,7 +18,7 @@ import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Icon, SearchField } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
 import {
@@ -139,8 +139,8 @@ export function ConnectorStorePage({
   }, [resumable, navigate, org.id]);
   const entry = service && !resumable ? (entries.find((e) => e.key === service) ?? null) : null;
   // The dialog keeps the service it showed while it closes.
-  const [shown, setShown] = useState<CatalogEntry | null>(null);
-  if (entry && entry.key !== shown?.key) setShown(entry);
+  const shown = useRef<CatalogEntry | null>(null);
+  if (entry) shown.current = entry;
   const needle = q.trim();
   const found = needle ? matchEntries(t, entries, needle) : [];
   // Any service by its address: the connect dialog itself says what to paste.
@@ -208,7 +208,7 @@ export function ConnectorStorePage({
           <StoreEmpty query="" onOther={other} />
         )}
         <ServiceDialog
-          entry={entry ?? shown}
+          entry={entry ?? shown.current}
           open={entry !== null}
           onClose={() => open()}
           onOpenKey={(key) => open(key)}

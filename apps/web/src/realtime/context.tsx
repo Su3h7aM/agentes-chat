@@ -1351,7 +1351,7 @@ const EMPTY_LIVE: BrowserLiveState = {
  * frames, who is in control, and why it can't be shown. Watches again when
  * the socket reconnects, and on `retry`. `sendInput` is for the person in control.
  * `maxFps`: the frames a second this view needs (`BROWSER_FPS.preview` for a small picture; none for the stream's
- * own rate), changed in place, never with a new watch (ADR 0040 §7.1). `open`: a closed browser opens for this view.
+ * own rate), changed in place, never with a new watch (ADR 0040 §7.1).
  */
 export function useBrowserLive(agentId: string, enabled = true, maxFps?: number, open = false) {
   const { connection } = useRealtime();
@@ -1369,15 +1369,17 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
   useLayoutEffect(() => {
     fps.current = maxFps;
   }, [maxFps]);
+  const opens = useRef(open);
+  opens.current = open;
   useEffect(() => {
     if (!connection || !enabled) return;
     const live = createBrowserLiveConnection({
+      open: opens.current,
       send: (frame) => connection.sendBrowserFrame(frame),
       // Shared per socket: the card, the bar and the full view of one agent are one watch.
       watcher: connection.browserWatcher,
       agentId,
       maxFps: fps.current,
-      open: opens.current,
       // An answer means the watch went through: an earlier refusal (too many browsers) no longer holds.
       onFrame: (frame) =>
         setState((s) => ({ ...s, frame, unavailable: null, ended: false, endedBy: null, error: null })),
@@ -1396,6 +1398,9 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
       onError: (code) => setState((s) => ({ ...s, error: code, errors: s.errors + 1 })),
       onCopied: (text) => copies.current?.(text),
     });
+  useEffect(() => {
+    liveRef.current?.setOpen(open);
+  }, [open]);
     liveRef.current = live;
     const off = connection.onBrowserFrame((frame) => live.handleMessage(frame));
     // Watch once the socket is open, and again after every reconnect (the server forgets the watch).
@@ -1417,9 +1422,6 @@ export function useBrowserLive(agentId: string, enabled = true, maxFps?: number,
   useEffect(() => {
     liveRef.current?.setMaxFps(maxFps);
   }, [maxFps]);
-  useEffect(() => {
-    liveRef.current?.setOpen(open);
-  }, [open]);
   const sendInput = useCallback((events: BrowserInputEvent[]) => liveRef.current?.sendInput(events) ?? false, []);
   const retry = useCallback(() => liveRef.current?.retry(), []);
   /** The page's selection the next copy or cut keys sent bring back. */

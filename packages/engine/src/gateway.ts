@@ -1797,9 +1797,12 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const providerId = server ? "custom" : await providerOf(call.orgId, model);
       if (!providerId) throw unknownModel(model);
       const provider = providerFor(providerId);
-      const key = await orgKey(call.orgId, providerId, call.model);
-      const info = await infoFor(call.orgId, call.model);
+      const key: Key = server
+        ? { apiKey: server.apiKey, endpoint: server.endpoint, credentialId: null }
+        : await orgKey(call.orgId, providerId, model);
+      const info = await infoFor(call.orgId, call.model, key);
       const effort = effortForCustomModel(call.model, call.effort, info);
+      const priced = (usage: ModelUsage) => (server ? tokensCost(server.prices, usage) : undefined);
       const request: ModelRequest = {
         model,
         system: call.system,

@@ -151,8 +151,6 @@ function EditorsForm({ agent }: { agent: Agent }) {
         onError: failed,
       },
     );
-  const pickedRoles = new Set(draft.roleIds);
-  const pickedUsers = new Set(draft.userIds);
   const roleGroup =
     roleList.length > 0 ? (
       <>
@@ -165,7 +163,8 @@ function EditorsForm({ agent }: { agent: Agent }) {
               key={r.id}
               leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
               label={r.name}
-              checked={pickedRoles.has(r.id)}
+              checked={draft.roleIds.includes(r.id)}
+              many
               onPress={() => flip("roleIds", r.id)}
             />
           ))}
@@ -182,7 +181,8 @@ function EditorsForm({ agent }: { agent: Agent }) {
               key={m.userId}
               leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
               label={m.name}
-              checked={pickedUsers.has(m.userId)}
+              checked={draft.userIds.includes(m.userId)}
+              many
               onPress={() => flip("userIds", m.userId)}
             />
           ))}

@@ -45,12 +45,7 @@ export function DashboardsScreen() {
       key={board.id}
       board={board}
       title={board.title}
-      sub={[
-        board.id === onHome && t("dashboards.onHome"),
-        board.id === list.data?.defaultDashboardId && t("dashboards.workspaceDefault"),
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      sub={board.id === onHome ? t("dashboards.onHome") : ""}
       onPress={() => router.push(boardHref(board.id))}
     />
   );
@@ -73,6 +68,7 @@ export function DashboardsScreen() {
           <BoardRow
             board={{ thumbs: list.data?.home?.thumbs ?? [] }}
             title={t("dashboards.home")}
+            sub={t("dashboards.onHome")}
             onPress={() => router.push(boardHref(HOME))}
           />
         </GroupedList>

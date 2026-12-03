@@ -1,7 +1,7 @@
 import { useAgentDetail } from "@agenteschat/client";
 import { startsDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { type AgentColor, Button, Icon, MenuItem, MenuSeparator, MoreMenu } from "@agenteschat/ui";
+import { type AgentColor, Button, Icon, MenuItem, MoreMenu } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,7 +14,6 @@ import { ownsOrManages } from "@/lib/agent-edit";
 import { useToast } from "@/lib/toast";
 import { liveTopics, useStreams } from "@/realtime/context";
 import { useAgentEdit } from "./context";
-import { HandleLine } from "./pieces";
 
 const LIVE = new Set(["running", "queued", "thinking", "waiting_approval"]);
 
@@ -135,13 +134,9 @@ export function AgentHero({
                 {t("agentPage.copyHandle", { handle: agent.handle })}
               </MenuItem>
               {viewer === "admin" && (
-                <>
-                  {/* Archive stands apart from the everyday actions above it. */}
-                  <MenuSeparator />
-                  <MenuItem icon="archive" danger onSelect={onArchive}>
-                    {t("agentPage.archive.action", g)}
-                  </MenuItem>
-                </>
+                <MenuItem icon="archive" danger onSelect={onArchive}>
+                  {t("agentPage.archive.action", g)}
+                </MenuItem>
               )}
             </MoreMenu>
             {onExpand && (
@@ -165,7 +160,10 @@ export function AgentHero({
           </span>
           <div className="agp-ident">
             <h1 className="agp-name">{name}</h1>
-            <HandleLine>{handleLine}</HandleLine>
+            <span className="agp-handle">
+              @{draft.handle || agent.handle}
+              {(draft.role.trim() || agent.role) && ` · ${draft.role.trim() || agent.role}`}
+            </span>
             <NoAiChip agentId={agent.id} />
             <UsageQueueChip agentId={agent.id} />
           </div>

@@ -1,14 +1,11 @@
-import type { Message } from "@agenteschat/client";
+import type { Agent, Message } from "@agenteschat/client";
 import { useOverview } from "@agenteschat/client";
-import { namesText, whenAt } from "@agenteschat/client/lib/format";
+import { joinNames, whenAt } from "@agenteschat/client/lib/format";
 import {
   type AgentColor,
-  AvatarStack,
   agentGradient,
   agentTones,
-  Button,
   bootSky,
-  CloseButton,
   cloudAt,
   cx,
   formingField,
@@ -23,8 +20,6 @@ import {
   pixelBurst,
   pixelOf,
   SKY_TONES,
-  type SkyArea,
-  type SkyHour,
   type SkyOptions,
   skyHourOf,
   softTones,
@@ -41,7 +36,7 @@ import { useCloseAfterUse } from "@/hooks/useCloseAfterUse";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { lookOf } from "@/lib/look";
-import { agentActivitySince, claimGreeting, dayPart } from "@/lib/welcome";
+import { agentActivitySince, dayPart, isNewDay, lastVisit, markVisit } from "@/lib/welcome";
 
 /*
  * The pixel sky inside the app. The sky is the
@@ -58,52 +53,18 @@ export const colorOf = (agent: { appearance?: unknown } | undefined | null): Age
 
 /* ---------- Channel: the greeting of a new day ---------- */
 
-/** The agents the greeting shows by face and by name; the rest are a count. */
-const GREETING_FACES = 2;
-
-/** Where the greeting's clouds drift and its stars come out: where its sky is deep, clear of the title and the ×. */
-const GREETING_AREA: SkyArea = { x0: 0.6, x1: 0.92, y0: 0.08, y1: 0.5, fade: 0.06 };
-
-const smooth = (a: number, b: number, x: number) => {
-  const s = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return s * s * (3 - 2 * s);
-};
-
-/**
- * The greeting's sky, at the hour it greets: the day's blue with pixel clouds drifting by, the evening's indigo with a
- * few stars. Deep in the top right corner where they pass, light behind the title, fading into the card at its foot,
- * so the words read on it in both themes (`softTones`: the card's own surface rising into the color). No pixel agents:
- * the faces below are the agents.
- */
-function greetingSky(hour: SkyHour): SkyOptions {
-  const color: AgentColor = hour === "day" ? "sky" : "indigo";
-  const ink = { bright: 0, dim: 0 };
-  return {
-    pixel: 4,
-    surface: "--raised",
-    palette: (bg) => {
-      const tones = softTones(color, bg);
-      const deep = tones[tones.length - 1] ?? bg;
-      // White clouds, or stars, with a body halfway into the deep sky they cross.
-      ink.bright = pixelOf(hour === "day" ? "#ffffff" : "#fff6d6");
-      ink.dim = pixelOf(mix(deep, "#ffffff", 0.55));
-      return tones;
-    },
-    sprites: 0,
-    light: 0,
-    // Bare card behind the words on the left; from the middle on the sky, deepest at the top right, thinning out toward
-    // the head's foot so the facts under it stand on the bare card.
-    base: (u, v, tt) => smooth(0.38, 0.86, u) * (1 - smooth(0.3, 1, v)) * (1 + 0.05 * S(u * 6 + v * 3 + tt * 0.5)),
-    after: ({ buf, w, h, t, still }) => {
-      const draw = hour === "day" ? cloudAt : starAt;
-      const now = still ? 0 : t;
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          const k = draw(x, y, w, h, now, GREETING_AREA);
-          if (k) buf[y * w + x] = k === 2 ? ink.bright : ink.dim;
-        }
-    },
-  };
+/** One greeting per workspace per page load: the first channel opened claims it. */
+const greetings = new Map<string, { last: number | null; show: boolean; channelId?: string; closed?: boolean }>();
+function claimGreeting(orgId: string, channelId: string) {
+  let g = greetings.get(orgId);
+  if (!g) {
+    const last = lastVisit(orgId);
+    g = { last, show: isNewDay(last) };
+    greetings.set(orgId, g);
+    markVisit(orgId);
+  }
+  if (g.show && !g.channelId) g.channelId = channelId;
+  return g;
 }
 
 /** Marks a workspace's greeting as closed, so no other channel opened this page load shows it again. */
@@ -113,155 +74,111 @@ function closeGreeting(orgId: string) {
 }
 
 /**
- * The day's greeting, on the first channel opened on a new day: a card standing on the composer (the page's
- * `.channel__floor`), over the conversation and never in its flow, so nothing in it moves when the card comes or goes.
- * Under a sky at the hour it greets, what the agents left here since the last visit and the requests waiting for me,
- * each with its way there: "Ler" to the first of those messages, "Ver" to the inbox's requests. It rises from behind
- * the composer's top edge and closes by itself a while after the person starts using the page (`useCloseAfterUse`),
- * never under the pointer, sinking back the way it came.
+ * The sky band at the top of a channel on the first visit of the day: a greeting and what its agents did since. It
+ * closes by itself a while after the person starts using the page, never under the pointer, gliding shut.
  */
 export function ChannelWelcome({
   channelId,
   messages,
-  onRead,
+  agents,
 }: {
   channelId: string;
   messages: Message[] | undefined;
-  /** Goes to a message of this conversation (`jumpTo`). */
-  onRead?: (messageId: string) => void;
+  agents: Agent[];
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const overview = useOverview(org.id);
-  const navigate = useNavigate();
-  const titleId = useId();
-  const factId = useId();
   const [greeting] = useState(() => claimGreeting(org.id, channelId));
   const [closed, setClosed] = useState(greeting.closed ?? false);
   const reduced = usePrefersReducedMotion();
   const box = useRef<HTMLElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
-  const part = dayPart(new Date().getHours());
-  const sky = useMemo(() => greetingSky(part === "evening" ? "dusk" : "day"), [part]);
+  const text = useRef<HTMLDivElement>(null);
+  const faces = useRef<HTMLDivElement>(null);
+  const shut = useRef<HTMLButtonElement>(null);
   const shows =
     greeting.show && greeting.channelId === channelId && !closed && messages !== undefined && greeting.last !== null;
-  // Sinks back behind the composer: its dock folds down to the composer's edge, which cuts the card off, and what
-  // floats over it comes down with it. With reduced motion it only fades.
+  // Glides shut: its height and the room above it fold to nothing as it fades, the conversation takes the room (the
+  // list keeps what is read in place), then it leaves. With reduced motion it only fades.
   const close = () => {
     if (greeting.closed) return;
     closeGreeting(org.id);
     const el = box.current;
     if (!el || typeof el.animate !== "function") return setClosed(true);
     const gone = () => setClosed(true);
-    // First its shadow leaves the composer (the cut closes on the composer's edge), then the card goes behind it.
-    const leaving = reduced
-      ? card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-out", fill: "forwards" })
-      : floor.animate(
-          [
-            {
-              clipPath: "inset(-64px)",
-              height: `${floor.offsetHeight}px`,
-              paddingBottom: getComputedStyle(floor).paddingBottom,
-            },
-            { clipPath: "inset(-64px -64px 0)", offset: 0.2 },
-            { clipPath: "inset(-64px -64px 0)", height: "0px", paddingBottom: "0px" },
-          ],
-          { duration: 280, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" },
-        );
-    leaving.finished.then(gone, gone);
+    const fold = [
+      { height: `${el.offsetHeight}px`, minHeight: "0px", marginTop: getComputedStyle(el).marginTop, opacity: 1 },
+      { height: "0px", minHeight: "0px", marginTop: "0px", opacity: 0 },
+    ];
+    el.animate(reduced ? [{ opacity: 1 }, { opacity: 0 }] : fold, {
+      duration: reduced ? 160 : 240,
+      easing: "ease-out",
+      fill: "forwards",
+    }).finished.then(gone, gone);
   };
   useCloseAfterUse(box, close, shows);
   if (!shows || greeting.last === null || !messages) return null;
   const since = greeting.last;
   const activity = agentActivitySince(messages, since);
-  // The first two by name and face, the rest a count ("Atlas, Ada e mais 2", two faces and "+2").
-  const names = namesText(
+  const names = joinNames(
+    activity.agentIds.slice(0, 3).map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
     t,
-    activity.agentIds.slice(0, GREETING_FACES).map((id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent")),
-    GREETING_FACES,
-    activity.agentIds.length,
   );
   const waiting = overview.data?.approvalsWaitingForMe ?? 0;
   const firstName = me.user.name.split(/\s+/)[0] ?? me.user.name;
-  const crew = activity.agentIds.slice(0, GREETING_FACES);
-  const more = activity.agentIds.length - crew.length;
-  const firstId = activity.firstId;
-  const read =
-    firstId && onRead
-      ? () => {
-          close();
-          onRead(firstId);
-        }
-      : undefined;
-  const seeWaiting = () => {
-    close();
-    void navigate({ to: "/org/$orgId/notifications", params: { orgId: org.id }, search: { filter: "waiting" } });
-  };
+  const crew = (activity.agentIds.length ? activity.agentIds : agents.map((a) => a.id)).slice(0, 3);
   return (
-    <div className="sky-welcome-dock" ref={dock}>
-      <section className="sky-welcome" aria-labelledby={titleId} ref={box}>
-        <div className="sky-welcome__head">
-          <span className="sky-welcome__sky" aria-hidden="true">
-            <PixelSky options={sky} />
-          </span>
-          <div className="sky-welcome__titles">
-            <h2 id={titleId} className="sky-welcome__title">
-              {t(`sky.welcome.${part}`, { name: firstName })}
-            </h2>
-            <p className="sky-welcome__when">
-              {t("sky.welcome.lastVisit", { when: whenAt(t, i18n.language, new Date(since).toISOString()) })}
-            </p>
-          </div>
-          <CloseButton label={t("sky.welcome.dismiss")} glass className="sky-welcome__close" onClick={close} />
+    <section className="sky-welcome" aria-label={t("sky.welcome.label")} ref={box}>
+      <PixelSky
+        options={{
+          pixel: 4,
+          palette: SKY_TONES,
+          sprites: { area: 1100, max: 30 },
+          calm: () => [text.current],
+          clear: () => [faces.current, shut.current],
+          base: (u, v) => 0.9 - 0.38 * u - 0.5 * v,
+          blobs: (tt) => [
+            [0.2 + 0.05 * S(tt * 0.21), 0.25 + 0.05 * C(tt * 0.17), 0.12, 0.14],
+            [0.62 + 0.08 * S(tt * 0.13), 0.4 + 0.08 * C(tt * 0.19), 0.08, 0.14],
+            [0.85 + 0.05 * C(tt * 0.15), 0.95, 0.14, -0.3],
+            [0.45 + 0.1 * C(tt * 0.11), 1, 0.1, -0.16],
+          ],
+        }}
+      />
+      <div className="sky-welcome__text" ref={text}>
+        <span className="sky-welcome__when">
+          {t("sky.welcome.lastVisit", { when: whenAt(t, i18n.language, new Date(since).toISOString()) })}
+        </span>
+        <h2 className="sky-welcome__title">
+          {t(`sky.welcome.${dayPart(new Date().getHours())}`, { name: firstName })}
+        </h2>
+        <p className="sky-welcome__lead">
+          {activity.count === 0
+            ? t("sky.welcome.quiet")
+            : activity.agentIds.length === 1
+              ? t("sky.welcome.activityOne", { names, count: activity.count })
+              : t("sky.welcome.activityMany", { names, count: activity.count })}{" "}
+          {waiting > 0 && t("sky.welcome.approvals", { count: waiting })}
+        </p>
+      </div>
+      {crew.length > 0 && (
+        <div className="sky-welcome__crew" aria-hidden="true" ref={faces}>
+          {crew.map((id) => (
+            <AgentAvatar key={id} agentId={id} name={dir.agentById.get(id)?.name ?? ""} size="lg" />
+          ))}
         </div>
-        <ul className="sky-welcome__facts">
-          {/* The faces or the glyph lead each fact, outside its words and their way there: "Ler" that wraps goes
-              under the words, from their edge. */}
-          <li className="sky-welcome__fact ac-iconline">
-            {crew.length > 0 ? (
-              <AvatarStack aria-hidden="true">
-                {crew.map((id) => (
-                  <AgentAvatar key={id} agentId={id} name={dir.agentById.get(id)?.name ?? ""} size="sm" />
-                ))}
-                {more > 0 && <span className="ac-avatar-stack__more">+{more}</span>}
-              </AvatarStack>
-            ) : (
-              <span className="sky-welcome__glyph" aria-hidden="true">
-                <Icon name="message" size={16} />
-              </span>
-            )}
-            <span className="sky-welcome__line ac-actline">
-              <span id={`${factId}-read`}>
-                {activity.count === 0
-                  ? t("sky.welcome.quiet")
-                  : activity.agentIds.length === 1
-                    ? t("sky.welcome.activityOne", { names, count: activity.count })
-                    : t("sky.welcome.activityMany", { names, count: activity.count })}
-              </span>
-              {read && (
-                <Button variant="link" onClick={read} aria-describedby={`${factId}-read`}>
-                  {t("sky.welcome.read")}
-                </Button>
-              )}
-            </span>
-          </li>
-          {waiting > 0 && (
-            <li className="sky-welcome__fact ac-iconline">
-              <span className="sky-welcome__glyph" aria-hidden="true">
-                <Icon name="approve" size={16} />
-              </span>
-              <span className="sky-welcome__line ac-actline">
-                <span id={`${factId}-see`}>{t("sky.welcome.approvals", { count: waiting })}</span>
-                <Button variant="link" onClick={seeWaiting} aria-describedby={`${factId}-see`}>
-                  {t("sky.welcome.see")}
-                </Button>
-              </span>
-            </li>
-          )}
-        </ul>
-      </section>
-    </div>
+      )}
+      <button
+        type="button"
+        className="sky-welcome__close"
+        aria-label={t("sky.welcome.dismiss")}
+        onClick={close}
+        ref={shut}
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </section>
   );
 }
 
@@ -308,18 +225,12 @@ export function facePool(
   clear: Clear | undefined,
   at = 0.1,
 ): () => [number, number] {
-  let cached: [number, number] | null = null;
-  let cachedAt = -1;
   return () => {
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (cached && now - cachedAt < 400) return cached;
     const face = clear?.()[0];
     const box = host.current?.getBoundingClientRect();
     if (!face || !box?.width || !box.height) return [at, 0.83];
     const f = face.getBoundingClientRect();
-    cached = [(f.left + f.width / 2 - box.left) / box.width, (f.top + f.height / 4 - box.top) / box.height];
-    cachedAt = now;
-    return cached;
+    return [(f.left + f.width / 2 - box.left) / box.width, (f.top + f.height / 4 - box.top) / box.height];
   };
 }
 
@@ -346,10 +257,6 @@ export const agentCoverGround = (color: AgentColor) => (agentLightGround(color) 
  * last tone is that color and it ends with no seam. On a dark surface it is the window's surface rising into its
  * color, as the app's other skies are there (`softTones`): the color near the top and as a glow behind the face, the
  * rest melting into the dark below. The light theme's sky is the same as before.
- *
- * `stage`: a sky taller than wide with the agent in its middle ("Criar agente", ADR 0164): level from side to side,
- * its color at the top fading to the surface at the bottom, and a pool of light the agent's size around its face, not
- * one that washes most of a tall sky out.
  */
 export function agentCoverOptions(
   color: AgentColor,
@@ -445,8 +352,7 @@ export function ComputerSky({ color, clear, still = false }: { color: AgentColor
           surface: "--raised",
           palette: (bg) => (isDarkSurface(bg) ? softTones(color, bg) : agentTones(color)),
           body: spriteTone(color),
-          // `still`: no agents passing, and draw once without a 30fps loop (a DM column's cover).
-          still,
+          // `still`: no agents passing, where the sky is too small to hold one whole (a DM column's cover).
           sprites: still ? 0 : { area: 1400, max: 12 },
           clear,
           light: 0,

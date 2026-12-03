@@ -1,14 +1,17 @@
 /**
  * Living agents: one shared loop draws every agent avatar on screen from the
- * agent engine (engine.js). Only visible avatars are drawn: about 24 times a
- * second while the agent works, reacts or follows the gaze, about 12 at rest
- * (every blink still shows; a slow turn reads the same). With nobody looking
- * (`sight`, ADR 0228) none moves; after a while with no input, or with another
- * window in front, only one at work or making a face does, and with nothing
- * moving the loop stops. With reduced motion, or in a window painted in
- * software (`liveDrawingHeld`), each one is drawn once, still. A page can set
- * a gaze point (the landing's pointer): avatars inside an element marked
- * `data-gaze` turn their heads toward it.
+ * agent engine (engine.js). Only what says something moves: an agent at work
+ * or waiting on someone, a face playing or the gaze, about 24 times a second,
+ * and an agent under the pointer, about 12 (every blink still shows; a slow
+ * turn reads the same). An agent at rest or asleep stands still, drawn once
+ * as with reduced motion: its blinks and turns cost a frame each for every
+ * avatar on screen, with nothing to say. Out of sight (`sight`, ADR 0228)
+ * none moves; after a while with no input, or with another window in front,
+ * only one at work, in a call or making a face does, and with nothing moving the loop
+ * stops. In a call an agent turns toward its own gaze (the speaker's tile) and
+ * moves with its voice's level. A page can set a gaze point
+ * (the landing's pointer): avatars inside an element marked `data-gaze` turn
+ * their heads toward it.
  */
 import { liveDrawingHeld } from "../live-drawing";
 import { onSight, type Sight, sight } from "../sight";
@@ -128,8 +131,14 @@ export function playAgentReaction(key: string, kind: AgentReaction, amp?: number
 }
 
 const agents = new Set<LiveAgent>();
-const byBox = new Map<HTMLElement, LiveAgent>();
-const visible = new WeakSet<HTMLElement>();
+// Observers report boxes. Keep the canvases they own together so resizing a page of avatars costs one pass.
+interface AgentBox {
+  agents: Set<LiveAgent>;
+  visible: boolean;
+  size?: number;
+}
+const boxes = new WeakMap<HTMLElement, AgentBox>();
+const visible = new Set<LiveAgent>();
 /** Boxes under the pointer: their agent moves, whatever it is doing. */
 const hovered = new WeakSet<HTMLElement>();
 /** Moving on the last frame drawn: one that stops gets its still frame, once. */
@@ -159,20 +168,12 @@ const FRAME_LEAD_MS = 17;
 let resizes: ResizeObserver | null = null;
 let darkCache = new WeakMap<Element, boolean>();
 let motionQuery: MediaQueryList | null | undefined;
-/** Still: the person asked for reduced motion, or the app's window paints in software (`liveDrawingHeld`). */
 const reduced = () => {
   if (motionQuery === undefined) {
     motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
-    // Motion allowed again (and the window painting on the graphics card): the loop starts moving.
+    // Motion allowed again: the loop starts moving.
     motionQuery?.addEventListener?.("change", () => {
-      if (
-        !motionQuery?.matches &&
-        !liveDrawingHeld() &&
-        !raf &&
-        agents.size &&
-        typeof requestAnimationFrame === "function"
-      )
-        raf = requestAnimationFrame(tick);
+      if (!motionQuery?.matches && !liveDrawingHeld()) wakeLiveAgents();
     });
   }
   return liveDrawingHeld() || motionQuery?.matches === true;
@@ -515,7 +516,6 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   group.agents.add(agent);
   if (group.visible) visible.add(agent);
   agents.add(agent);
-  byBox.set(agent.box, agent);
   watchTheme();
   // Seen again: the loop starts (busy agents move); out of sight, the next frame stills them and the loop stops.
   if (!followsSight) {
@@ -523,32 +523,25 @@ export function addLiveAgent(agent: LiveAgent): () => void {
     onSight(wakeLiveAgents);
   }
   if (typeof IntersectionObserver === "function") {
-    observer ??= new IntersectionObserver(
-      (entries) => {
-        const t = clock() / 1000;
-        let shown = false;
-        for (const e of entries) {
-          const box = e.target as HTMLElement;
-          if (e.isIntersecting) {
-            visible.add(box);
-            shown = true;
-            const live = byBox.get(box);
-            if (live) drawLive(live, t);
-          } else visible.delete(box);
+    observer ??= new IntersectionObserver((entries) => {
+      let shown = false;
+      for (const e of entries) {
+        const group = boxes.get(e.target as HTMLElement);
+        if (!group) continue; // A queued notification for a box since removed.
+        group.visible = e.isIntersecting;
+        for (const a of group.agents) {
+          if (group.visible) visible.add(a);
+          else visible.delete(a);
         }
-        if (shown) wakeLiveAgents();
-      },
-      { rootMargin: "400px 0px" },
-    );
-    observer.observe(agent.box);
-  } else visible.add(agent.box);
-  const enter = () => {
-    hovered.add(agent.box);
-    wakeLiveAgents();
-  };
-  const leave = () => hovered.delete(agent.box);
-  agent.box.addEventListener("pointerenter", enter);
-  agent.box.addEventListener("pointerleave", leave);
+        if (group.visible) shown = true;
+      }
+      if (!visible.size) restIfEmpty();
+      else if (shown) wakeLiveAgents();
+    });
+    observer.observe(box);
+  }
+  box.addEventListener("pointerenter", enter);
+  box.addEventListener("pointerleave", leave);
   if (typeof ResizeObserver === "function") {
     resizes ??= new ResizeObserver((entries) => {
       const t = clock() / 1000;
@@ -558,26 +551,26 @@ export function addLiveAgent(agent: LiveAgent): () => void {
         const box = entry.target as HTMLElement;
         const group = boxes.get(box);
         if (!group) continue;
-        const w = entry.contentRect?.width;
-        group.size = typeof w === "number" && w > 0 ? Math.round(w) : box.clientWidth;
+        group.size = box.clientWidth;
         resized.push(group);
       }
+      for (const group of resized) for (const a of group.agents) drawLive(a, t);
     });
     resizes.observe(box);
   }
-  if (visible.has(agent.box)) drawLive(agent, typeof performance === "object" ? performance.now() / 1000 : 0);
+  drawLive(agent, typeof performance === "object" ? performance.now() / 1000 : 0);
   wakeLiveAgents();
   return () => {
     if (!group.agents.delete(agent)) return;
     agents.delete(agent);
     moving.delete(agent);
-    byBox.delete(agent.box);
-    observer?.unobserve(agent.box);
-    resizes?.unobserve(agent.box);
-    agent.box.removeEventListener("pointerenter", enter);
-    agent.box.removeEventListener("pointerleave", leave);
-    sizes.delete(agent.box);
-    visible.delete(agent.box);
-    hovered.delete(agent.box);
+    if (visible.delete(agent)) restIfEmpty();
+    if (group.agents.size) return;
+    box.removeEventListener("pointerenter", enter);
+    box.removeEventListener("pointerleave", leave);
+    observer?.unobserve(box);
+    resizes?.unobserve(box);
+    boxes.delete(box);
+    hovered.delete(box);
   };
 }

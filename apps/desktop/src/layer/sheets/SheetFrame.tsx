@@ -5,8 +5,7 @@
  * scrim over the site, a strip over the scrim's top 48pt that drags the window as the site's own title bar does, and
  * the card hanging just under that bar, as a Mac's sheets do: a card that grows or shrinks with its state keeps its
  * top where it was. Full mode (Windows and Linux, where nothing can be drawn over the site, or no site at all): the
- * same card in the middle of the app's background, under the same strip where the window has no title bar of the
- * system's (Windows, ADR 0306). The card is as large as what it holds.
+ * same card in the middle of the app's background. The card is as large as what it holds.
  *
  * `Sheet` is what a card holds, in one column with one inset: a picture, where this setup is ("This Mac · 1 of 2"),
  * the question or the outcome as its title, one lead line, the body, then a footer with a note on the left and the
@@ -30,12 +29,12 @@ export const SHEET_TITLE_ID = "dk-sheet-title";
 
 export function SheetFrame({
   mode,
-  bar,
+  mac,
   children,
 }: {
   mode: "sheet" | "full";
-  /** The window's top 48pt are the layer's (`useWindowBar`): they drag the window and keep the room for its buttons. */
-  bar: boolean;
+  /** A Mac: the top 48pt drags the window (and keeps the room for its buttons). */
+  mac: boolean;
   children: ReactNode;
 }) {
   const card = useRef<HTMLDialogElement>(null);
@@ -45,7 +44,7 @@ export function SheetFrame({
     dialog.querySelector<HTMLElement>(`#${SHEET_TITLE_ID}`)?.focus();
   }, []);
   return (
-    <div className="dk-shf" data-mode={mode} data-bar={bar || undefined}>
+    <div className="dk-shf" data-mode={mode} data-mac={mac || undefined}>
       {mode === "sheet" && <div className="dk-shf__scrim" />}
       {mac && <div className="dk-shf__drag" data-tauri-drag-region />}
       {/* Keep the card in the layer so its menus can still portal to the webview's body. */}

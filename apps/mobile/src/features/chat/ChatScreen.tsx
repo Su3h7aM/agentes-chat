@@ -121,6 +121,10 @@ const windowSize = () => {
  * for help a push or the inbox opened it for (its card opens in place, in control). A file's conversation (ADR 0208)
  * is one of these, pushed over the file at its root.
  */
+/** The list mounts with the screen's first commit where the push is drawn on the thread that mounts views. */
+const LIST_WITH_SCREEN = Platform.OS !== "ios";
+/** Asked to mount, the list waits for the next frame, or this long where none comes (ms, `listUp`). */
+const LIST_UP_FRAME_MS = 50;
 export function ChatScreen({
   channelId,
   threadId,
@@ -304,10 +308,13 @@ function Chat({
   // layout is heard: what that layout sets (the bar's pill measured, the background's size, the dock's height) is drawn
   // before the rows' task, never behind it. `LIST_UP_MAX_MS` at the latest. Only on iOS (`LIST_WITH_SCREEN`).
   const [listUp, setListUp] = useState(LIST_WITH_SCREEN);
+  const [openingSize, setOpeningSize] = useState<{ width: number; height: number } | null>(null);
   const listUpAsked = useRef(LIST_WITH_SCREEN);
-  const askListUp = useCallback(() => {
+  const askListUp = useCallback((size: { width: number; height: number } | null) => {
     if (listUpAsked.current) return;
     listUpAsked.current = true;
+    if (size && walledRef.current) setWallSize(size);
+    if (size) setOpeningSize(size);
     let up = false;
     const mount = () => {
       if (up) return;
@@ -319,6 +326,7 @@ function Chat({
     // Where no frame comes (the app not in front), it still mounts.
     setTimeout(mount, LIST_UP_FRAME_MS);
   }, []);
+  const fullPageReady = !peeking && pane === null && Boolean((isThread ? threadMessages.data : top.data)?.length);
   useEffect(() => {
     if (listUp) return;
     if (fullPageReady && !screenSize.current) startTransition(() => askListUp(windowSize()));

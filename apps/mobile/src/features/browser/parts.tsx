@@ -512,6 +512,8 @@ export function useLiveConnection(agentId: string, enabled: boolean, maxFps?: nu
   useLayoutEffect(() => {
     fps.current = maxFps;
   }, [maxFps]);
+  const opens = useRef(open);
+  opens.current = open;
 
   useEffect(() => {
     if (!connection || !enabled) return;

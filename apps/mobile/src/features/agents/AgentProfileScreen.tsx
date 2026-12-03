@@ -1579,8 +1579,7 @@ export function MemoryFix({
   const c = useColors();
   const toast = useToast();
   const action = useMemoryAction(orgId, agentId);
-  const [draft, setText] = useState<string | null>(null);
-  const text = draft ?? m.text;
+  const [text, setText] = useState(m.text);
   const changed = text.trim() !== "" && text.trim() !== m.text.trim() && !overLimit(text, MEMORY_LIMIT);
   const failed = useErrorToast();
   const save = () =>

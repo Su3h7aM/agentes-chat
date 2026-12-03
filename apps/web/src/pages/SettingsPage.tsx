@@ -1166,7 +1166,10 @@ function UsageTabsSection({ person, opens }: { person?: string; opens?: "account
         {...(opens ? { opens } : {})}
         accounts={
           <>
-            <AiAccountsTab keys={<KeysGroup />} />
+            {/* The accounts themselves, the place a decision model's "Accounts" link points at. */}
+            <div id="sec-ai-accounts">
+              <AiAccountsTab keys={<KeysGroup />} />
+            </div>
             <WhoPicksSection />
           </>
         }

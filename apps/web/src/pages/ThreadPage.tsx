@@ -1,7 +1,8 @@
 import { ApiError, useThreadInfo, useThreadMission } from "@agenteschat/client";
 import { isOpenMission } from "@agenteschat/client/lib/missions";
-import { EmptyState, OPEN_LAYER } from "@agenteschat/ui";
-import { useEffect, useEffectEvent } from "react";
+import { Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState } from "@/components/Loading";
 import { FileOrigin, isFileThread, useFileThread } from "@/components/live/TalkBits";
@@ -68,9 +69,9 @@ export function ThreadPage({
     return () => clearTimeout(timer);
   }, [reply, loaded, threadId]);
   const gone = info.error instanceof ApiError && (info.error.status === 404 || info.error.status === 403);
-  const leaveGone = useEffectEvent(() => onGone?.());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when found gone; the handler changes every render
   useEffect(() => {
-    if (gone) leaveGone();
+    if (gone) onGone?.();
   }, [gone]);
   // Not in any list this device holds yet (a link, a notification): the thread's own skeleton, once.
   if (info.isPending) return <ChannelSkeleton thread panel={Boolean(onClose)} />;

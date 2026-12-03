@@ -15,7 +15,7 @@ import type {
 } from "../api/types";
 import { upperFirst } from "./format";
 import { agentGrammar } from "./grammar";
-import { modelOnKey, providerLabel, savedKeyReach } from "./providers";
+import { keyName, keyThinks, modelOnKey, providerLabel, savedKeyReach } from "./providers";
 import { answerAfter } from "./team-plan";
 
 /** The workspace's right hand (ADR 0137): every surface that treats it apart asks here. */
@@ -472,3 +472,10 @@ export const placeAudienceKey = (audience: RightHandPlace["computers"][number]["
     : audience === "people"
       ? ("rightHand.place.people" as const)
       : ("rightHand.place.everyone" as const);
+
+export function savedKeyLine(t: TFunction, saved: SavedKey, key: Credential) {
+  if (!keyThinks(key)) return t("connectAi.key.untested", { name: keyName(key) });
+  if (saved.kind === "agent") return t("connectAi.key.savedFor", { agent: saved.agent, label: key.label });
+  if (saved.kind === "all") return t("connectAi.key.savedAll");
+  return t(saved.kind === "made" ? "connectAi.key.savedMade" : "connectAi.key.savedOther", { other: saved.other });
+}

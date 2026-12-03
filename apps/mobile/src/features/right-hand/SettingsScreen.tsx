@@ -400,7 +400,6 @@ function Form({ agent }: { agent: Agent }) {
   const g = agentGrammar(agent.name);
   const audience = audienceOf(agent);
   const picked = audience.mode === "people" ? audience.roleIds : [];
-  const pickedRoles = new Set(picked);
   const save = (patch: Parameters<typeof update.mutate>[0], saved?: string) =>
     update.mutate(patch, {
       onError: failed,

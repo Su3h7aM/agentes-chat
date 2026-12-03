@@ -18,6 +18,8 @@ export interface PanelOptions {
   /** The report, or why it couldn't be made (shown, with Copy and Send off). */
   report: DesktopReport | null;
   notes?: string[];
+  /** A line above the report, when the cover has something to say first. */
+  lead?: string;
   /** The buttons are the app's own (`.ac-btn`), where the app's styles are loaded. */
   kitButtons?: boolean;
   onClose: () => void;

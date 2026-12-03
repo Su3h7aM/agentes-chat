@@ -1,6 +1,6 @@
 import { mixHex } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import Animated, {
@@ -43,7 +43,7 @@ const TICKS = [190, 340, 460, 550, 620].map((ms) => ms / 700);
 /**
  * The press's mark for iOS: a message's system menu (`SystemMenu`) starts before a hold fills, so a hold inside the
  * message (an approval's) was cancelled and the menu opened instead. A press that starts on a view with this `testID`
- * (its accessibilityIdentifier) opens no menu (`patches/expo-router@58.0.33.patch`).
+ * (its accessibilityIdentifier) opens no menu (`patches/expo-router@58.0.23.patch`).
  */
 export const OWN_HOLD = "own-hold";
 
@@ -67,9 +67,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ticks = useRef<ReturnType<typeof setTimeout>[]>([]);
   const confirmRef = useRef(onConfirm);
-  useLayoutEffect(() => {
-    confirmRef.current = onConfirm;
-  }, [onConfirm]);
+  confirmRef.current = onConfirm;
 
   const stopTicks = useCallback(() => {
     for (const tick of ticks.current) clearTimeout(tick);

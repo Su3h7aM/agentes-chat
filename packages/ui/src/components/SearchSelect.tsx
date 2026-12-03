@@ -1,3 +1,4 @@
+import { usePullToFit } from "../hooks/usePullToFit";
 import { createListbox } from "@ui-sdk/core";
 import { Popover as RPopover } from "radix-ui";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -221,6 +222,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   };
 
   const state = { highlighted };
+  const fit = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-search__list" });
   return (
     <div className={cx("ac-select", className)}>
       <RPopover.Root open={open} onOpenChange={setOpen}>

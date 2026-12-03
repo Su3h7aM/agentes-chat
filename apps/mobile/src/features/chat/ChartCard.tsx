@@ -685,7 +685,7 @@ export function Line({
     points.forEach((p, j) => {
       if (Math.abs(p[0] - x) < Math.abs((points[i]?.[0] ?? 0) - x)) i = j;
     });
-    toggle(i);
+    setPicked((cur) => (cur === i ? null : i));
   };
   const lineTone = (k: number) => (k === 0 ? ink : seriesTone(slices, k, spec.series.length));
   return (
@@ -780,6 +780,8 @@ function Pie({
   const shares = useMemo(() => chartShares(spec), [spec]);
   const slices = useMemo(() => chartSlices(accent, scheme === "dark"), [accent, scheme]);
   const values = spec.series[0]?.values ?? EMPTY_CHART_VALUES;
+  // Its total in the hole, short, its unit under it.
+  const center = ringCenter(spec, i18n.language);
   const total = values.reduce((a, b) => a + b, 0);
   const [picked, setPicked] = useState<number | null>(null);
   const side = Math.round(size / CHART_CELL);
@@ -824,7 +826,7 @@ function Pie({
             <Pressable
               // biome-ignore lint/suspicious/noArrayIndexKey: the slices, in order
               key={i}
-              onPress={() => toggle(i)}
+              onPress={() => setPicked((cur) => (cur === i ? null : i))}
               accessibilityRole="button"
               accessibilityLabel={`${label}: ${formatChartValue(values[i] ?? 0, spec.unit, i18n.language)}`}
               style={({ pressed }) => [

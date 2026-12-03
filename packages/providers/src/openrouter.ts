@@ -351,7 +351,6 @@ interface Chunk {
       content?: string | null;
       tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
       reasoning_details?: Raw[];
-      reasoning_content?: string;
     };
   }[];
 }
@@ -370,7 +369,6 @@ type Message =
       content: string | null;
       tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
       reasoning_details?: unknown[];
-      reasoning_content?: string;
     };
 
 const isClaude = (model: string) => /^~?anthropic\//.test(model);
@@ -392,15 +390,7 @@ export function reasoningFor(
   return best ? { effort: best } : undefined;
 }
 
-interface CompatibleEndpoint {
-  id: string;
-  baseURL: string;
-  /** The full credential-qualified id, before the adapter stripped it for the wire. */
-  modelId?: string;
-  info?: ModelInfo;
-}
-
-function toMessages(request: ModelRequest, claude: boolean, scope: string, replay: boolean): Message[] {
+function toMessages(request: ModelRequest, claude: boolean, reads: AttachmentReads, scope: string): Message[] {
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
   const system = blocks
     .filter((b) => b.text.length > 0)
@@ -433,7 +423,6 @@ function toMessages(request: ModelRequest, claude: boolean, scope: string, repla
         content: text || (calls.length > 0 ? null : ""),
         ...(calls.length > 0 ? { tool_calls: calls } : {}),
         ...(details.length > 0 ? { reasoning_details: details } : {}),
-        ...(typeof reasoning === "string" ? { reasoning_content: reasoning } : {}),
       });
       continue;
     }
@@ -500,6 +489,7 @@ function toBody(
   scope: string,
   efforts?: readonly string[],
 ) {
+  const caching = !compatible && isClaude(request.model) && request.promptCache !== false;
   const claude = !compatible && isClaude(request.model);
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
   const reasoningEffort = compatible ? compatibleEffort(request.effort, efforts) : undefined;
@@ -647,9 +637,6 @@ export function createOpenRouterProvider(
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
-      const scope = compatible?.modelId ?? compatible?.id ?? "openrouter";
-      const replay = Boolean(compatible?.modelId && compatible.info?.reasoningContent && request.tools?.length);
-      let reasoning: string | undefined;
       try {
         const client = new OpenAI({
           apiKey,
@@ -700,10 +687,6 @@ export function createOpenRouterProvider(
           if (!choice) continue;
           if (choice.finish_reason) finish = choice.finish_reason;
           const delta = choice.delta;
-          if (replay && typeof delta?.reasoning_content === "string") {
-            reasoning = (reasoning ?? "") + delta.reasoning_content;
-            partial.outputChars += delta.reasoning_content.length;
-          }
           if (typeof delta?.content === "string" && delta.content) {
             text += delta.content;
             partial.outputChars += delta.content.length;

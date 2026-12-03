@@ -15,7 +15,7 @@ import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { settingUp } from "@agenteschat/client/lib/guards";
 import { typedCode } from "@agenteschat/client/lib/join-requests";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -75,10 +75,7 @@ export function DeleteAccountScreen() {
   const config = useAuthConfig().data;
   // The account this screen is about: signing in again to another one deletes nothing.
   const account = useRef(me?.user.id);
-  const meId = me?.user.id;
-  useLayoutEffect(() => {
-    account.current ??= meId;
-  }, [meId]);
+  account.current ??= me?.user.id;
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState<{ email: string; resendAt: number } | null>(null);
@@ -128,17 +125,14 @@ export function DeleteAccountScreen() {
   const confirm = async () => {
     if (busy || !ready) return;
     setBusy(true);
-    let result: Awaited<ReturnType<typeof deleteAccount>>;
-    try {
-      const now = await api.account.me().catch(() => null);
-      if (now && now.user.id !== account.current) {
-        toast({ title: t("mobile.delete.otherAccount"), icon: "x" });
-        return;
-      }
-      result = await deleteAccount(toSend?.input);
-    } finally {
+    const now = await api.account.me().catch(() => null);
+    if (now && now.user.id !== account.current) {
       setBusy(false);
+      toast({ title: t("mobile.delete.otherAccount"), icon: "x" });
+      return;
     }
+    const result = await deleteAccount(toSend?.input);
+    setBusy(false);
     // Scheduled: the session ends and the gate shows sign-in, which comes back to the waiting screen.
     if (result.ok) {
       toast({ title: t("mobile.account.deleted", { date: formatShortDate(i18n.language, deletionDueFrom()) }) });

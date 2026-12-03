@@ -40,7 +40,11 @@ import { useDeck } from "./useDeck";
 export function ShowScreen({ id, at, follow }: { id: string; at: string | null; follow: number | null }) {
   const live = useLiveDoc(id, { kind: "slides" });
   const closed = liveClosed(live);
-  const sideways = useSideways(true, "wide");
+  const sideways = useSideways(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the screen opens.
+  useEffect(() => {
+    sideways.lieDown();
+  }, []);
   if (closed)
     return (
       <View style={[styles.screen, styles.middle]}>
@@ -96,7 +100,9 @@ function Show({
   const found = shown.findIndex((s) => s.id === currentId);
   const index = found >= 0 ? found : Math.max(0, Math.min(shown.length - 1, showStart(deck.slides, currentId)));
   const current: SlideData | null = shown[index] ?? null;
-  if (current && current.id !== currentId) setCurrentId(current.id);
+  useEffect(() => {
+    if (current && current.id !== currentId) setCurrentId(current.id);
+  }, [current, currentId]);
   const page = useRef(index);
   const turn = useCallback(
     (to: number, animated = true) => {
@@ -129,20 +135,22 @@ function Show({
   }, [theirSlide, shown, turn]);
   // They stopped presenting (or left): following ends, this screen stays where it is.
   const ended = following && presenter === null && room.status === "live";
-  if (ended) setFollowingOn(false);
+  useEffect(() => {
+    if (ended) setFollowingOn(false);
+  }, [ended]);
 
   // ── This person presenting ─────────────────────────────────────────────────────────────────────────────────────
   const presenting = follow === null;
-  const [since] = useState(Date.now);
+  const since = useRef(Date.now());
   const shownId = current?.id ?? null;
   useEffect(() => {
     if (!shownId) return;
     room.setLocal(
       presenting
-        ? { mode: "viewing", at: { slide: shownId }, presenting: { slide: shownId, since } }
+        ? { mode: "viewing", at: { slide: shownId }, presenting: { slide: shownId, since: since.current } }
         : { mode: "viewing", at: { slide: shownId } },
     );
-  }, [room, shownId, presenting, since]);
+  }, [room, shownId, presenting]);
   useEffect(
     () => () => {
       if (!room.destroyed) room.setLocal({ presenting: undefined });

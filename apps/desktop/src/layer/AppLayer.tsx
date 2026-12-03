@@ -99,7 +99,7 @@ export function AppLayer() {
       {route.screen === "settings" ? (
         shown
       ) : isSheet(route) ? (
-        <SheetFrame mode={mode === "sheet" ? "sheet" : "full"} bar={bar}>
+        <SheetFrame mode={mode === "sheet" ? "sheet" : "full"} mac={mac}>
           {shown}
         </SheetFrame>
       ) : (

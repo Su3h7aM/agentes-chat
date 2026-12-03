@@ -23,7 +23,7 @@ import type { AiChoiceRow, AiChoice as AiChoiceValue } from "@agenteschat/client
 import { EVERYONE_AUDIENCE, managesAgent } from "@agenteschat/client/lib/audience";
 
 import { type Advanced, advancedDefaults } from "@agenteschat/client/lib/brain-advanced";
-import { contextSize } from "@agenteschat/client/lib/context-limits";
+import { contextSize, type ContextLimit } from "@agenteschat/client/lib/context-limits";
 import { CUSTOM_PROVIDER } from "@agenteschat/client/lib/endpoints";
 import { errorText, keyRefusal, saveErrorText } from "@agenteschat/client/lib/errors";
 import { heldWhole, namesText } from "@agenteschat/client/lib/format";
@@ -684,7 +684,7 @@ function BrainFlow({ view, onClose, at: link }: { view: AgentBrain; onClose: () 
   const moreNow: Advanced = {
     effort: s.effort,
     speed: s.speedOn ? view.speed : "standard",
-    contextTokens: s.savedContext,
+    contextTokens: s.savedContext as ContextLimit | null,
     onlyOwner: view.onlyOwner,
     ...(pinShown ? { accountPinned: view.accountPinned === true } : {}),
   };
@@ -1252,7 +1252,7 @@ function BrainFlow({ view, onClose, at: link }: { view: AgentBrain; onClose: () 
               value={m.contextTokens}
               options={s.contextOptions}
               kind={s.kind}
-              onChange={(n) => setMore({ ...m, contextTokens: n })}
+              onChange={(n) => setMore({ ...m, contextTokens: n as ContextLimit | null })}
             />,
           )}
           {m.accountPinned !== undefined && (

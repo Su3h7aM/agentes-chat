@@ -1126,7 +1126,8 @@
     "privateTray": "この{{device}}ではTailscaleがオフです。タスクバーのアイコンからオンにしてください。",
     "privateElsewhere": "この{{device}}ではTailscaleがオフです。オンにしてください。",
     "useOther": "別のワークスペースを使う",
-    "getTailscale": "Tailscaleをダウンロード"
+    "getTailscale": "Tailscaleをダウンロード",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "レポートを送信",
@@ -1149,7 +1150,8 @@
     "errorRefused": "agentes.chat はこのレポートを受け付けませんでした（古いバージョンのものかもしれません）。代わりにレポートをコピーしてください。",
     "emailInvalid": "メールアドレスが正しくないようです。修正するか、空のままにしてください。",
     "oldApp": "このコンピューターの agentes.chat アプリが古いため、詳細を追加できません。更新してからもう一度試してください。",
-    "offApp": "このアプリでは送信がオフです（PROBLEM_REPORT_URL=off）。共有するにはレポートをコピーしてください。"
+    "offApp": "このアプリでは送信がオフです（PROBLEM_REPORT_URL=off）。共有するにはレポートをコピーしてください。",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "agentes.chatについて",

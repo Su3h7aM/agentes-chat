@@ -1,16 +1,16 @@
 import { type ArtifactDetail, isLiveFileKind, useApi, useArtifact } from "@agenteschat/client";
-import { highlightCode } from "@agenteschat/client/lib/code";
+import { formatJson, highlightCode } from "@agenteschat/client/lib/code";
 import { whoSees } from "@agenteschat/client/lib/drive";
-import { mediaKindOfArtifact } from "@agenteschat/client/lib/files";
+import { isJsonFile, mediaKindOfArtifact } from "@agenteschat/client/lib/files";
 import { keepWhole } from "@agenteschat/client/lib/format";
 import { isolatedPage } from "@agenteschat/client/lib/isolated-page";
 import { useQuery } from "@tanstack/react-query";
-import { memo, type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Text as RNText, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
-import { Button, EmptyState, type HeaderAction, type HeaderMenuItem, SCREEN_X, Text, useToast } from "@/ui";
+import { Button, EmptyState, type HeaderAction, type HeaderMenuItem, SCREEN_X, systemText, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ISOLATED_WEB_VIEW, STORAGE_STANDINS } from "../blocks/logic";
 import { CodeText, RawToggle } from "../chat/CodeCard";
@@ -24,9 +24,8 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { copyText, PushedHeader, successHaptic } from "../shared/parts";
 import { useFileActions } from "./actions";
-import { documentPage, documentText, documentTooLarge, supportsDocumentTalk } from "./document-preview";
 import { FileVoice } from "./FileVoice";
-import { fileInfo, fileRoute, textChunks } from "./logic";
+import { extensionOf, fileInfo, fileRoute, isCodeName, textChunks } from "./logic";
 import { useFileLine } from "./MessageFiles";
 import { openFile } from "./open";
 import { PageBones } from "./PageBones";
@@ -69,10 +68,8 @@ export function DocumentViewer({
   const query = useArtifact(orgId, id, version);
   const detail = query.data;
   const actions = useFileActions(detail);
-  const info = useMemo(() => (detail ? fileInfo(detail) : null), [detail]);
-  const inlineHtml = detail?.content.kind === "html" ? detail.content.html : undefined;
-  const tooLarge = useMemo(() => documentTooLarge(info, inlineHtml), [info, inlineHtml]);
-  const textual = !tooLarge && (info?.view === "markdown" || info?.view === "text");
+  const info = detail ? fileInfo(detail) : null;
+  const textual = info?.view === "markdown" || info?.view === "text";
   // The page's own text, read once for the page and for Copiar texto.
   const text = useFileText(detail, textual);
   // A PDF, drawn by the system's own renderer on both platforms.
@@ -92,7 +89,8 @@ export function DocumentViewer({
   }, [media, detail, focusId]);
   // A PDF's or a page's conversation (ADR 0208): its line under it, and a link to one of its messages opens it over
   // the file. A page's element is marked on the web; here its conversation is about the page.
-  const docTalk = supportsDocumentTalk(info?.view, detail) ? detail : undefined;
+  const talkKind = media ? null : mediaKindOfArtifact(detail);
+  const docTalk = talkKind === "pdf" || talkKind === "page" ? detail : undefined;
   useTalkFocus(docTalk, focusId);
 
   // The copy's word is copyText's to say (Android 13 and later say it themselves); a refusal is said everywhere.
@@ -126,21 +124,21 @@ export function DocumentViewer({
       ? [{ icon: "drive" as const, sf: "folder" as const, label: t("mobile.files.drive"), onPress: actions.drive }]
       : []),
   ];
-  // Large text previews offer a download without fetching the file first. Other unsupported files can be shared.
+  // A type the app doesn't draw (or a sound this phone can't play): that it has no preview (its name is the bar's title
+  // already), and the way to open it in another app.
   const noPreview = (
     <EmptyState
       size="page"
       icon="file"
       title={t("mobile.files.noPreviewTitle")}
-      subtitle={tooLarge ? t("files.tooBigToPreview") : t("mobile.files.noPreview")}
+      subtitle={t("mobile.files.noPreview")}
       action={
         <Button
           variant="secondary"
-          icon={tooLarge ? "download" : "share"}
-          label={tooLarge ? t("artifacts.download") : t("mobile.files.sendCopy")}
-          loading={actions.busy === (tooLarge ? "download" : "share")}
-          disabled={actions.busy !== null}
-          onPress={() => void (tooLarge ? actions.download() : actions.share())}
+          icon="share"
+          label={t("mobile.files.sendCopy")}
+          loading={actions.busy === "share"}
+          onPress={() => void actions.share()}
         />
       }
     />
@@ -187,8 +185,6 @@ export function DocumentViewer({
       ) : !detail || !info || media ? (
         // The text's shape while the file's details come (a picture or a video only until the viewer takes its place).
         <PageBones />
-      ) : tooLarge ? (
-        noPreview
       ) : info.view === "html" ? (
         <HtmlPage detail={detail} />
       ) : info.view === "sheet" ? (
@@ -198,23 +194,9 @@ export function DocumentViewer({
       ) : info.view === "word" ? (
         <WordPage detail={detail} />
       ) : textual ? (
-        text.isError && text.data === undefined ? (
-          <Middle>
-            <LoadFailed onRetry={() => void text.refetch()} />
-          </Middle>
-        ) : text.data === undefined ? (
-          <PageBones />
-        ) : (
-          <TextPage
-            key={detail.shownVersion}
-            name={info.name}
-            mime={info.mime}
-            source={text.data}
-            markdown={info.view === "markdown"}
-          />
-        )
+        <TextPage detail={detail} markdown={info.view === "markdown"} json={isJsonFile(info.name, info.mime)} />
       ) : pdf ? (
-        <PdfPages key={`${detail.id}@${detail.shownVersion}`} detail={detail} talkFile={docTalk} />
+        <PdfPages detail={detail} />
       ) : info.view === "audio" ? (
         <Middle>
           <View style={styles.audio}>
@@ -230,7 +212,7 @@ export function DocumentViewer({
       ) : (
         noPreview
       )}
-      {docTalk && !pdf ? <FileTalkLine file={docTalk} /> : null}
+      {docTalk ? <FileTalkLine file={docTalk} /> : null}
     </>
   );
 }
@@ -252,49 +234,53 @@ function useFileText(detail: ArtifactDetail | undefined, enabled: boolean) {
   });
 }
 
-/** Keep Markdown whole for its links and blocks. Only mount and highlight chunks near the reader for other text. */
-function TextPage({ name, mime, source, markdown }: { name: string; mime: string; source: string; markdown: boolean }) {
+/**
+ * Markdown with the messages' renderer, code colored by its extension and any other text in the app's, across the
+ * screen as a page reads. JSON formatted and colored as a code block reads it, the text as written one press away
+ * ("Original").
+ */
+function TextPage({ detail, markdown, json }: { detail: ArtifactDetail; markdown: boolean; json: boolean }) {
+  const c = useColors();
   const insets = useSafeAreaInsets();
+  const text = useFileText(detail, true);
+  // A note or a log reads as words; only code keeps the code font.
+  const code = isCodeName(fileInfo(detail).name);
+  const formatted = useMemo(() => (json && text.data !== undefined ? formatJson(text.data) : null), [json, text.data]);
   const [raw, setRaw] = useState(false);
-  const { formatted, language } = useMemo(() => documentText(name, mime, source), [name, mime, source]);
-  const shown = raw ? source : (formatted ?? source);
-  const pieces = useMemo(() => (markdown ? [] : textChunks(shown)), [markdown, shown]);
-  const page = [styles.page, { paddingBottom: insets.bottom + 24 }];
-  if (markdown)
+  if (text.isError)
     return (
-      <ScrollView style={styles.fill} contentContainerStyle={page}>
-        <MessageText body={source} />
-      </ScrollView>
+      <Middle>
+        <LoadFailed onRetry={() => void text.refetch()} />
+      </Middle>
     );
+  if (text.data === undefined) return <PageBones />;
   return (
-    <FlatList
-      style={styles.fill}
-      contentContainerStyle={page}
-      data={pieces}
-      keyExtractor={(_, i) => String(i)}
-      initialNumToRender={1}
-      maxToRenderPerBatch={2}
-      windowSize={5}
-      ListHeaderComponent={
-        formatted !== null ? (
-          <View style={styles.toggle}>
-            <RawToggle on={raw} onPress={() => setRaw((r) => !r)} />
-          </View>
-        ) : undefined
-      }
-      renderItem={({ item }) => <TextPiece text={item} language={language} />}
-    />
+    <ScrollView style={styles.fill} contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}>
+      {markdown ? (
+        <MessageText body={text.data} />
+      ) : formatted !== null ? (
+        <View style={styles.json}>
+          {formatted !== text.data.trim() ? <RawToggle on={raw} onPress={() => setRaw((r) => !r)} /> : null}
+          <CodeText lines={highlightCode(raw ? text.data : formatted, "json")} wrap />
+        </View>
+      ) : (
+        // In pieces: a long file in one text view was taller than the phone draws, and showed blank.
+        // Code is colored piece by piece: a block comment across two pieces loses its color in the second.
+        textChunks(text.data).map((piece, i) =>
+          code ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one fixed text, in order
+            <CodeText key={i} lines={highlightCode(piece, extensionOf(fileInfo(detail).name))} wrap />
+          ) : (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one fixed text, in order
+            <RNText key={i} selectable style={[styles.prose, { color: c.ink2 }]}>
+              {piece}
+            </RNText>
+          ),
+        )
+      )}
+    </ScrollView>
   );
 }
-
-const TextPiece = memo(function TextPiece({ text, language }: { text: string; language: string }) {
-  if (language) return <CodeText lines={highlightCode(text, language)} wrap />;
-  return (
-    <Text selectable tone="ink2">
-      {text}
-    </Text>
-  );
-});
 
 /** Before a page's own head: the phone's width, and stand-ins for the storage a page here has none of. */
 const PAGE_HEAD = `<meta name="viewport" content="width=device-width, initial-scale=1">${STORAGE_STANDINS}`;
@@ -311,12 +297,7 @@ function HtmlPage({ detail }: { detail: ArtifactDetail }) {
   const html = inline ?? text.data;
   return (
     <View style={styles.fill}>
-      <IsolatedHtml
-        key={`${detail.id}@${detail.shownVersion}`}
-        html={html}
-        failed={text.isError}
-        onRetry={() => void text.refetch()}
-      />
+      <IsolatedHtml html={html} failed={text.isError} onRetry={() => void text.refetch()} />
       {/* The page's end above Android's navigation bar, on its white (iOS insets the page's own scroll instead). */}
       {Platform.OS === "android" && html !== undefined ? (
         <View style={[styles.white, { height: insets.bottom }]} />
@@ -333,12 +314,7 @@ function WordPage({ detail }: { detail: ArtifactDetail }) {
   const doc = useOfficeHtml(detail, true);
   return (
     <View style={styles.fill}>
-      <IsolatedHtml
-        key={`${detail.id}@${detail.shownVersion}`}
-        html={doc.html}
-        failed={doc.failed}
-        onRetry={doc.retry}
-      />
+      <IsolatedHtml html={doc.html} failed={doc.failed} onRetry={doc.retry} />
       <EditAs detail={detail} view="word" />
       <BottomRoom />
     </View>
@@ -354,9 +330,10 @@ function BottomRoom() {
 
 /** HTML in the isolated web view (see `HtmlPage`), its shape while it comes, why it didn't. */
 function IsolatedHtml({ html, failed, onRetry }: { html: string | undefined; failed: boolean; onRetry: () => void }) {
-  const source = useMemo(() => (html !== undefined ? { html: isolatedPage(html, PAGE_HEAD) } : null), [html]);
-  const [page, update] = useReducer(documentPage, "open");
-  if (source === null)
+  const page = useMemo(() => (html !== undefined ? isolatedPage(html, PAGE_HEAD) : null), [html]);
+  // A page the system ended (long in the background) comes back.
+  const [life, setLife] = useState(0);
+  if (page === null)
     return failed ? (
       <Middle>
         <LoadFailed onRetry={onRetry} />
@@ -364,22 +341,15 @@ function IsolatedHtml({ html, failed, onRetry }: { html: string | undefined; fai
     ) : (
       <PageBones />
     );
-  if (page === "failed")
-    return (
-      <Middle>
-        <LoadFailed onRetry={() => update("retry")} />
-      </Middle>
-    );
   return (
     <WebView
-      key={page}
-      source={source}
+      key={life}
+      source={{ html: page }}
       {...ISOLATED_WEB_VIEW}
       startInLoadingState
       renderLoading={() => <PageBones cover />}
-      onError={() => update("error")}
-      onContentProcessDidTerminate={() => update("discarded")}
-      onRenderProcessGone={(event) => update(event.nativeEvent.didCrash ? "error" : "discarded")}
+      onContentProcessDidTerminate={() => setLife((n) => n + 1)}
+      onRenderProcessGone={() => setLife((n) => n + 1)}
       // iOS: the page scrolls under the home indicator and ends above it (a web view's own default is "never").
       contentInsetAdjustmentBehavior="automatic"
       style={[styles.fill, styles.white]}
@@ -394,5 +364,7 @@ const styles = StyleSheet.create({
   audio: { width: "100%", maxWidth: 320 },
   page: { paddingHorizontal: SCREEN_X, paddingTop: 12 },
   white: { backgroundColor: "#fff" },
-  toggle: { paddingBottom: 12, alignItems: "flex-start" },
+  // The app's body, as a message's words.
+  prose: systemText("body"),
+  json: { gap: 10, alignItems: "flex-start" },
 });

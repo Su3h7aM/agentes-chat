@@ -1131,7 +1131,8 @@
     "privateTray": "Tailscale staat uit op deze {{device}}. Zet het aan via het pictogram in de taakbalk.",
     "privateElsewhere": "Tailscale staat uit op deze {{device}}. Zet het aan.",
     "useOther": "Een andere werkruimte gebruiken",
-    "getTailscale": "Tailscale downloaden"
+    "getTailscale": "Tailscale downloaden",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Rapport versturen",
@@ -1154,7 +1155,8 @@
     "errorRefused": "agentes.chat heeft dit rapport niet geaccepteerd (het komt misschien van een oudere versie). Kopieer het rapport in plaats daarvan.",
     "emailInvalid": "Dat e-mailadres lijkt niet te kloppen. Pas het aan of laat het leeg.",
     "oldApp": "De agentes.chat-app op deze computer is te oud om de details mee te sturen. Werk hem bij en probeer het opnieuw.",
-    "offApp": "Versturen staat uit in deze app (PROBLEM_REPORT_URL=off). Kopieer het rapport om het te delen."
+    "offApp": "Versturen staat uit in deze app (PROBLEM_REPORT_URL=off). Kopieer het rapport om het te delen.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "Over agentes.chat",

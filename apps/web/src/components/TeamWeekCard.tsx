@@ -372,14 +372,11 @@ function PlaceRow({
         </span>
       </div>
       {asks && showing && (
-        // Opened under the row that counts them, in the week's summary: none of them docks over the composer.
-        <RequestDockProvider value={null}>
-          <div id={list} className="tw__approvals">
-            {asks.map((id) => (
-              <CardApproval key={id} id={id} />
-            ))}
-          </div>
-        </RequestDockProvider>
+        <div id={list} className="tw__approvals">
+          {asks.map((id) => (
+            <CardApproval key={id} id={id} />
+          ))}
+        </div>
       )}
     </>
   );

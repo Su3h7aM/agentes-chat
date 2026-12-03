@@ -52,7 +52,7 @@ export function recurrenceLabels(t: TFunction, locale: string, rule: RecurrenceR
     weekdays,
     onDay: t("recurrence.onDay"),
     onThe: t("recurrence.onThe"),
-    nth: (n) => (n === -1 ? t("recurrence.last") : ordinalText(t, locale, "recurrence.nth", n)),
+    nth: (n) => (n === -1 ? t("recurrence.last") : t("recurrence.s.nth", { n })),
     lastBusinessDay: t("recurrence.lastBusinessDay"),
     yearlyOn: t("recurrence.yearlyOn", { date: dayMonth(locale, rule.start) }),
     times: t("recurrence.times"),
@@ -138,8 +138,7 @@ export function ruleSentence(
             ? t("recurrence.s.lastBusiness", { every })
             : t("recurrence.s.nth", {
                 every,
-                nth:
-                  rule.bySetPos === -1 ? t("recurrence.last") : ordinalText(t, locale, "recurrence.nth", rule.bySetPos),
+                nth: rule.bySetPos === -1 ? t("recurrence.last") : t("recurrence.s.nth", { n: rule.bySetPos }),
                 weekday: t(`recurrence.wd.${rule.byWeekday[0] as Weekday}.long`),
               });
       } else {

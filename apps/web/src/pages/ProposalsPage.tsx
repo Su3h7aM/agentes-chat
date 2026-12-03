@@ -157,14 +157,7 @@ export function ProposalsPage({ agentId }: { agentId?: string }) {
                 <Card className={cx("ap-review__card ap-outcome", applied(current) && "ap-outcome--done")}>
                   <CardHeader
                     icon={isReviewing(current) ? "waiting" : mark(current)}
-                    // Still weighed, the head's time already says when it came: the outcome alone.
-                    title={
-                      current.stale
-                        ? t("proposals.stale")
-                        : isReviewing(current)
-                          ? proposalOutcome(t, current, me.user.id)
-                          : endText(current)
-                    }
+                    title={current.stale ? t("proposals.stale") : endText(current)}
                     subtitle={
                       current.stale
                         ? t(isText(current) ? "proposals.staleNote" : "proposals.staleNoteAgent")

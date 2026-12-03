@@ -1126,7 +1126,8 @@
     "privateTray": "这台 {{device}} 上的 Tailscale 已关闭。请从任务栏中的图标开启它。",
     "privateElsewhere": "这台 {{device}} 上的 Tailscale 已关闭。请开启它。",
     "useOther": "使用另一个工作区",
-    "getTailscale": "下载 Tailscale"
+    "getTailscale": "下载 Tailscale",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "发送报告",
@@ -1149,7 +1150,8 @@
     "errorRefused": "agentes.chat 未接受此报告（可能来自旧版本）。请改为复制报告。",
     "emailInvalid": "这个邮箱看起来不对。请修改或留空。",
     "oldApp": "这台电脑上的 agentes.chat 应用版本太旧，无法添加详细信息。请更新后重试。",
-    "offApp": "此应用已关闭发送（PROBLEM_REPORT_URL=off）。请复制报告来分享。"
+    "offApp": "此应用已关闭发送（PROBLEM_REPORT_URL=off）。请复制报告来分享。",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "关于 agentes.chat",

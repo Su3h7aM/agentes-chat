@@ -25,7 +25,7 @@ import {
   WIDGET_SCHEDULES,
   type WidgetSize,
 } from "@agenteschat/ui/widgets/spec";
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -113,8 +113,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   const [schedule, setSchedule] = useState<WidgetSchedule>("hour");
   const [alert, setAlert] = useState(false);
   const [condition, setCondition] = useState("");
-  const [chosenDestination, setDest] = useState<string | null>(null);
-  const dest = chosenDestination ?? dashboardId;
+  const [dest, setDest] = useState(dashboardId);
   // The test: the draft it made (as it came back, until its live view loads), and what it was asked with.
   const [tested, setTested] = useState<{ widget: Widget; key: string } | null>(null);
   // The person's title; null keeps the agent's (it names the draft when the test is done).
@@ -249,11 +248,11 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
   };
 
   // Once per screen: a status the server still disagrees with can't test again and again.
-  const testWhenReady = useEffectEvent(() => runTest());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `runTest` changes each render; once its agent has an AI
   useEffect(() => {
     if (!aiBack || retested.current) return;
     retested.current = true;
-    testWhenReady();
+    runTest();
   }, [aiBack]);
 
   /** Stop: the build ends (its draft goes, and its run with it) and the ask is back as it was typed. */

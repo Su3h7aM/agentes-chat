@@ -1,28 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
-import { enableModelListing } from "@agenteschat/engine";
 import { customModelId } from "@agenteschat/providers";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
-afterEach(() => {
-  enableModelListing(null);
-  return t.close();
-});
+afterEach(() => t.close());
 
 /** A gateway's model list, as `GET /v1/models` answers. */
 const gatewayList = (async (url: string | URL | Request) =>
   String(url) === "https://gw.example/v1/models"
-    ? Response.json({
-        data: [
-          {
-            id: "llama-4",
-            limit: { context: 1_000_000, output: 384_000 },
-            capabilities: { reasoning: { effort: ["low", "high", "max"] } },
-            api: { "chat-completions": { compatibility: { reasoning_field: "reasoning_content" } } },
-          },
-          { id: "qwen-3" },
-        ],
-      })
+    ? new Response(
+        JSON.stringify({
+          data: [{ id: "llama-4", context_length: 32_000, pricing: { prompt: "0.000002" } }, { id: "qwen-3" }],
+        }),
+      )
     : new Response("not found", { status: 404 })) as unknown as typeof fetch;
 
 const resolveHost = async (host: string) => (host === "inside.example" ? ["10.0.0.7"] : ["93.184.216.34"]);
@@ -38,7 +28,6 @@ const endpoint = {
 
 test("an endpoint: its list, saved with a test per model, its models in the pickers, admins only", async () => {
   t = await createTestServer({ http: gatewayList, resolveHost });
-  enableModelListing({ keyWrappers: () => [t.adapters.keyWrapper], fetch: gatewayList, endpointFetch: gatewayList });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -103,10 +92,6 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
   expect(llama?.unpriced).toBeUndefined();
   expect(models.models.find((m) => m.id === customModelId(key.id, "qwen-3"))?.unpriced).toBe(true);
   const orgModels = (await (await api("/models")).json()) as { models: { id: string; available: boolean }[] };
-  expect(orgModels.models.find((m) => m.id === customModelId(key.id, "llama-4"))).toMatchObject({
-    contextWindow: 1_000_000,
-    efforts: ["low", "high", "max"],
-  });
   expect(orgModels.models.find((m) => m.id === customModelId(key.id, "qwen-3"))?.available).toBe(true);
 
   const overrides = {

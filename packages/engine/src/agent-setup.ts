@@ -1,7 +1,7 @@
 import { type BrainSpeed, isBrainSpeed } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { AUTO_MODEL, type ContextLimit, isAutoModel, isContextLimit, parseCustomModel } from "@agenteschat/providers";
-import { type CodingPlan, planOf } from "@agenteschat/providers/plans";
+import { type CodingPlan, isClaudeListedName, planOf } from "@agenteschat/providers/plans";
 import {
   type Agent,
   type AgentInput,

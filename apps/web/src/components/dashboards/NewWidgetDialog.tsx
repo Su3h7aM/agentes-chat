@@ -54,7 +54,7 @@ import {
   type WidgetSpec,
 } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPickerDialog } from "@/components/agents/AgentPickerDialog";
@@ -69,8 +69,6 @@ import "@/pages/dashboards.css";
 
 /** The destination select's value for the person's own home board ("My Home"). */
 const HOME = "home";
-/** When a test starts, read in the click's handler and never while rendering. */
-const clockNow = () => Date.now();
 /** A widget's title, as long as the server takes it (ADR 0135). */
 const TITLE_MAX = 80;
 
@@ -97,23 +95,24 @@ export interface NewWidgetDialogProps {
  * on. Used by a board's page and by Home.
  */
 export function NewWidgetDialog({ orgId, open, onClose, dashboardId, tab = "ask" }: NewWidgetDialogProps) {
-  if (!open) return null;
-  return <OpenNewWidgetDialog orgId={orgId} onClose={onClose} dashboardId={dashboardId} tab={tab} />;
-}
-
-function OpenNewWidgetDialog({ orgId, onClose, dashboardId, tab }: Omit<NewWidgetDialogProps, "open">) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<Mode>(tab ?? "ask");
+  const [mode, setMode] = useState<Mode>(tab);
+  // Closed: the next opening starts the way it was asked to.
+  useEffect(() => {
+    if (!open) setMode(tab);
+  }, [open, tab]);
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(o) => !o && onClose()}
       title={mode === "pin" ? t("dashboards.newWidget.pinTitle") : t("dashboards.newWidget.title")}
       description={mode === "pin" ? t("dashboards.newWidget.pinSubtitle") : t("dashboards.newWidget.cardSubtitle")}
       closeLabel={t("common.close")}
       className="db-dialog nw"
     >
-      <NewWidgetBody orgId={orgId} dashboardId={dashboardId} mode={mode} setMode={setMode} onClose={onClose} />
+      {open && (
+        <NewWidgetBody orgId={orgId} dashboardId={dashboardId} mode={mode} setMode={setMode} onClose={onClose} />
+      )}
     </Dialog>
   );
 }
@@ -208,9 +207,7 @@ function NewWidgetBody({
   const confirming = useRef(false);
   const alive = useRef(true);
   const drop = useRef(remove.mutate);
-  useLayoutEffect(() => {
-    drop.current = remove.mutate;
-  }, [remove.mutate]);
+  drop.current = remove.mutate;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -293,7 +290,7 @@ function NewWidgetBody({
     run.current += 1;
     const mine = run.current;
     setSending(true);
-    setSince(clockNow());
+    setSince(Date.now());
     const made = (draftMade: Widget) => {
       // Closed or stopped while it was sent: nobody will create it.
       if (!alive.current || run.current !== mine) {
@@ -327,11 +324,11 @@ function NewWidgetBody({
     void test.mutateAsync(input).then(made, refused);
   };
   // Once per dialog: a status the server still disagrees with can't test again and again.
-  const retryWithAi = useEffectEvent(runTest);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `runTest` changes each render; once its agent has an AI
   useEffect(() => {
     if (!aiBack || retested.current) return;
     retested.current = true;
-    retryWithAi();
+    runTest();
   }, [aiBack]);
 
   /** Stop: the build ends (its draft goes, and its run with it) and the ask is back as it was written. */

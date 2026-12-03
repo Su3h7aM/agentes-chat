@@ -10,7 +10,7 @@ const LAYERS = '[role="dialog"], [role="menu"], [role="listbox"], dialog[open], 
  * inside itself (a live file's conversation beside the file, ADR 0199) asks this too.
  */
 export function nearerEsc(e: KeyboardEvent): boolean {
-  if (queryVisible(LAYERS)) return true;
+  if (document.querySelector(LAYERS)) return true;
   const from = e.target instanceof Element ? e.target : null;
   return Boolean(from?.closest("[data-esc-own]") || (holdsText(from) && !from?.closest("[data-esc-free]")));
 }
@@ -50,7 +50,7 @@ export function useEscClose(close: (() => void) | undefined) {
       if (!escaped || document.activeElement !== document.body) return;
       opener?.focus({ preventScroll: true });
       if (document.activeElement === document.body)
-        queryVisible<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
+        document.querySelector<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
     };
   }, [active, opener]);
 }

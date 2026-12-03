@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useId, useRef, useState, useContext} from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { useMorph } from "../motion";

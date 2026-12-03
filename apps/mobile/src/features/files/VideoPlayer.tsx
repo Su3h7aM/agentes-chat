@@ -204,6 +204,7 @@ export function useStill(key: string, source: StillSource | null): Still | undef
   useLayoutEffect(() => {
     from.current = source;
   }, [source]);
+  const ready = source !== null;
   useEffect(() => {
     const kept = stills.get(key);
     if (kept) {

@@ -63,7 +63,7 @@ export interface ReachWayPickerProps {
   problem?: { why: AddressProblem; status?: number } | null;
   /** Enter in the address field (the screen's Continue). */
   onSubmit?: () => void;
-  /** Settings' size. */
+  /** Settings' size: smaller tiles, no drawing while waiting. */
   compact?: boolean;
 }
 
@@ -97,7 +97,7 @@ export function ReachWayPicker({
     onChange(kind === "tailscale" ? { kind: "tailscale" } : { kind: "address", url: typed.current });
   };
 
-  const row = (kind: ReachWay["kind"], mark: ReactNode, title: string, part: ReactNode) => (
+  const row = (kind: ReachWay["kind"], mark: ReactNode, title: string, text: string, part: ReactNode) => (
     <div className="dk-way__item" data-way={kind} data-chosen={value.kind === kind || undefined}>
       <label className="dk-way__row" htmlFor={`way-${kind}`}>
         <span className="dk-way__glyph" aria-hidden="true">
@@ -105,6 +105,7 @@ export function ReachWayPicker({
         </span>
         <span className="dk-way__text">
           <b>{title}</b>
+          <small>{text}</small>
         </span>
         <Radio value={kind} id={`way-${kind}`} />
       </label>
@@ -123,12 +124,20 @@ export function ReachWayPicker({
         "tailscale",
         <TailscaleGlyph />,
         t("desktop.reach.tailscale"),
-        <TailscalePart platform={platform} tailnet={tailnet} onReady={onReady} onTailnet={onTailnet} />,
+        t("desktop.reach.tailscaleText"),
+        <TailscalePart
+          platform={platform}
+          tailnet={tailnet}
+          onReady={onReady}
+          onTailnet={onTailnet}
+          compact={compact}
+        />,
       )}
       {row(
         "address",
         <Icon name="link" size={20} />,
         t("desktop.reach.address"),
+        t("desktop.reach.addressText"),
         <AddressPart
           url={value.kind === "address" ? value.url : ""}
           onUrl={(url) => onChange({ kind: "address", url })}
@@ -143,19 +152,22 @@ export function ReachWayPicker({
 }
 
 /**
- * Tailscale's part: what turns it on here, by what it is doing now, and while it isn't on, what it waits for with the
- * spinner. Read every 2 s with no time limit; `onReady` when it turns on.
+ * Tailscale's part: what turns it on here, by what it is doing now, and while it isn't on, the waiting look (the app
+ * and Tailscale joined by the pixel trail, what it waits for with the spinner, what to do there). Read every 2 s with
+ * no time limit; `onReady` when it turns on.
  */
 function TailscalePart({
   platform,
   tailnet,
   onReady,
   onTailnet,
+  compact,
 }: {
   platform: Platform;
   tailnet: Tailnet | null;
   onReady?: () => void;
   onTailnet?: (tailnet: Tailnet) => void;
+  compact: boolean;
 }) {
   const { t } = useTranslation();
   const host = useHost();
@@ -225,6 +237,7 @@ function TailscalePart({
       <Button size="sm" icon="download" onClick={() => open("download")}>
         {t("desktop.reach.download")}
       </Button>
+      {!fetching && <span className="dk-way__note">{t("desktop.reach.downloadNote")}</span>}
     </span>
   ) : from === "app" ? (
     <span className="dk-way__acts">
@@ -247,10 +260,24 @@ function TailscalePart({
       {action}
       {waiting && (
         <div className="dk-way__wait">
+          {!compact && (
+            <span className="dk-way__hop" aria-hidden="true">
+              <span className="dk-way__hoptile">
+                <BrandFace size="md" />
+              </span>
+              <span className="dk-way__trail">
+                <i />
+                <i />
+                <i />
+              </span>
+              <ServerTile kind="tailnet" />
+            </span>
+          )}
           <p className="dk-way__now" aria-live="polite">
             <PixelSpinner size={16} color="sky" />
             {t("desktop.reach.waitNow")}
           </p>
+          <p className="dk-way__how">{missing ? t("desktop.reach.waitInstall") : t("desktop.reach.waitSignIn")}</p>
         </div>
       )}
     </>
@@ -324,7 +351,7 @@ function TunnelLine({ target }: { target: string }) {
   return (
     <span className="dk-way__tunnel">
       <span>
-        {t("desktop.reach.pointAt")} <span className="dk-way__target">{target}</span>
+        {t("desktop.reach.pointAt")} <b>{target}</b>
       </span>
       <button type="button" className="ac-link dk-link" onClick={copy}>
         {copied ? t("desktop.common.copied") : t("desktop.common.copy")}

@@ -63,6 +63,15 @@ import { Note } from "./parts";
  * Anthropic-compatible endpoint, its models fetched or typed, their prices, then saved with one test per model.
  * `onDone` gets the key with its models' tests just run; Concluir stays busy while what it returns runs.
  */
+/** Why the prices can't be saved, if they can't: one without the other, or not a number. */
+const pricesProblem = (m: EndpointModelDraft): "both" | "invalid" | null => {
+  const pin = m.manual?.input?.trim() ?? "";
+  const pout = m.manual?.output?.trim() ?? "";
+  if ((pin === "") !== (pout === "")) return "both";
+  for (const v of [pin, pout]) if (v !== "" && !Number.isFinite(Number(v))) return "invalid";
+  return null;
+};
+
 export function EndpointForm({
   orgId,
   credential,
@@ -554,6 +563,84 @@ export function EndpointForm({
               {t("endpoint.modelInvalid")}
             </Text>
           </GroupedFooter>
+        ) : null}
+        {listError ? (
+          <Note icon="x" inset>
+            {t("endpoint.listFailed", { error: listError })}
+          </Note>
+        ) : null}
+        {draft.models.length > 0 ? (
+          <>
+            <GroupedHeader>{t("endpoint.choose")}</GroupedHeader>
+            {searching ? (
+              <SearchField
+                value={query}
+                onChangeText={search}
+                placeholder={t("endpoint.search")}
+                accessibilityLabel={t("endpoint.search")}
+                raised
+              />
+            ) : null}
+            {shown.length === 0 ? (
+              <GroupedFooter>{t("endpoint.noMatch", { query: query.trim() })}</GroupedFooter>
+            ) : (
+              <GroupedList>
+                {shown.map((m) => (
+                  <GroupedRow
+                    key={m.id}
+                    label={m.id}
+                    checked={m.on}
+                    onPress={() => setModel(m.id, { on: !m.on })}
+                    remove={
+                      m.typed
+                        ? {
+                            label: t("common.removeName", { name: m.id }),
+                            onPress: () => setDraft((d) => withoutModel(d, m.id)),
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </GroupedList>
+            )}
+            {draft.models
+              .filter((m) => m.on)
+              .map((m) => {
+                const problem = pricesProblem(m);
+                return (
+                  <View key={m.id} style={styles.gap}>
+                    <GroupedHeader>{`${m.id} · ${t("endpoint.priceUnit")}`}</GroupedHeader>
+                    <GroupedList>
+                      <GroupedField label={t("endpoint.priceInShort")}>
+                        <TextInput
+                          value={m.manual?.input ?? ""}
+                          onChangeText={(v) => setModel(m.id, { manual: { ...m.manual, input: v } })}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={t("endpoint.priceIn", { model: m.id })}
+                          style={input}
+                        />
+                      </GroupedField>
+                      <GroupedField label={t("endpoint.priceOutShort")}>
+                        <TextInput
+                          value={m.manual?.output ?? ""}
+                          onChangeText={(v) => setModel(m.id, { manual: { ...m.manual, output: v } })}
+                          keyboardType="decimal-pad"
+                          accessibilityLabel={t("endpoint.priceOut", { model: m.id })}
+                          style={input}
+                        />
+                      </GroupedField>
+                    </GroupedList>
+                    {problem ? (
+                      <GroupedFooter>
+                        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+                          {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
+                        </Text>
+                      </GroupedFooter>
+                    ) : null}
+                  </View>
+                );
+              })}
+          </>
         ) : null}
       </Locked>
       {draft.models.some((m) => m.on && modelUnpricedInDraft(m)) ? (

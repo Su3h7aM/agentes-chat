@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  agentOutputTokens,
   boundedFetch,
   costNanoUsd,
   createCustomProvider,
@@ -94,54 +93,6 @@ describe("ids and the registry", () => {
 });
 
 describe("model lists", () => {
-  test("Go's nested limits belong to its id, with only recognized efforts and the advertised replay field", () => {
-    const raw = {
-      id: "deepseek-v4.1-flash",
-      name: "DeepSeek V4.1 Flash 1214",
-      limit: { context: 1_000_000, output: 384_000 },
-      capabilities: { reasoning: { supported: true, effort: ["max", "unknown", "low", "high", "high"] } },
-      api: { "chat-completions": { compatibility: { reasoning_field: "reasoning_content" } } },
-      prices: { input: 1 },
-    };
-    const body = { data: [raw] };
-    expect(parseEndpointModels(body)).toEqual([
-      {
-        id: raw.id,
-        label: raw.name,
-        contextWindow: 1_000_000,
-        maxOutputTokens: 384_000,
-        efforts: ["low", "high", "max"],
-        reasoningContent: true,
-      },
-    ]);
-    expect(endpointOutputLimit(body, raw.id)).toBe(384_000);
-  });
-
-  test("unsafe or unknown metadata is ignored and a tiny local model has room left for input", () => {
-    const models = parseEndpointModels({
-      data: [
-        { id: "bad", limit: { context: 20_000_000, output: -1 }, context_length: 1.5, reasoning_efforts: ["invented"] },
-        {
-          id: "local",
-          max_model_len: 8192,
-          max_output_tokens: 32_000,
-          capabilities: { reasoning: { supported: false } },
-        },
-        { id: "messages", max_input_tokens: 128_000, max_tokens: 4096, reasoning: { supported_efforts: ["high"] } },
-        { id: "fixed", capabilities: { reasoning: { supported: true, effort: [] } } },
-      ],
-    });
-    expect(models).toEqual([
-      { id: "bad" },
-      { id: "local", contextWindow: 8192, maxOutputTokens: 8192, efforts: [] },
-      { id: "messages", contextWindow: 128_000, maxOutputTokens: 4096, efforts: ["high"] },
-      { id: "fixed", efforts: [] },
-    ]);
-    const local = customModelId(CRED, "local");
-    setCustomModels(ORG, { [local]: { ...unpriced, ...models[1] } });
-    expect(agentOutputTokens(local)).toBe(2048);
-  });
-
   test("OpenAI's and Anthropic's shape, Ollama's own, junk and repeats dropped", () => {
     expect(
       parseEndpointModels({

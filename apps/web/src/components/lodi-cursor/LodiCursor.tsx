@@ -212,7 +212,7 @@ export function LodiCursor() {
   }, [state.waiting]);
 
   if (!lodi) return null;
-  const tone = actionTone(colorOf(lodi));
+  const [, deep] = gradientOf(colorOf(lodi));
   return createPortal(
     <div ref={layer} className="lodi-cursor" aria-hidden="true">
       <span ref={pointer} className="brw-cur lodi-cursor__cur" style={{ "--cursor": deep } as CSSProperties}>

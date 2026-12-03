@@ -237,7 +237,6 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   return (
     <Message
       agent
-      className="dm-intro"
       avatar={<AgentAvatar agentId={agent.id} name={agent.name} />}
       author={agent.name}
       time={<time dateTime={agent.createdAt}>{formatTime(i18n.language, agent.createdAt)}</time>}
@@ -518,7 +517,7 @@ export function SetupCardView({
   const box = useRef<HTMLElement>(null);
   useMorph(box);
   return (
-    <section ref={box} className="setup-cl ac-msgcard" aria-label={title} data-place={place}>
+    <section ref={box} className="setup-cl" aria-label={title} data-place={place}>
       <canvas ref={burstRef} className="setup-cl__burst" aria-hidden="true" tabIndex={-1} />
       {band}
       <div className="setup-cl__head">
@@ -787,6 +786,7 @@ function AppsDialog({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const navigate = useNavigate();
   const items = useConnectedById();
   const setLevels = useSetLevels();
   const g = agentGrammar(agent.name);
@@ -815,8 +815,8 @@ function AppsDialog({
       }
       if (Object.keys(changes).length > 0) await setLevels.mutateAsync({ agentId: agent.id, changes });
     });
-  // Every other app: the app store, over this dialog.
-  const toConnectors = useOpenAppStore();
+  const toConnectors = () =>
+    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "connectors" } });
   // The card's apps not connected here yet (ADR 0164): each connects right here, then shows above at its level.
   const catalog = useCatalog();
   const [flow, setFlow] = useState<FlowState | null>(null);
@@ -882,7 +882,7 @@ function AppsDialog({
             })}
           </ul>
         )}
-        <Button variant="ghost" size="sm" icon="plus" className="setup-dlg__add" onClick={() => toConnectors()}>
+        <Button variant="ghost" size="sm" icon="plus" className="setup-dlg__add" onClick={toConnectors}>
           {t("agentSetup.apps.connectOther")}
         </Button>
       </StepDialog>

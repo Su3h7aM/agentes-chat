@@ -1,78 +1,51 @@
 import {
   type ApiClient,
-  agentDetailQuery,
   agentGroupsQuery,
   agentsQuery,
   type Channel,
   channelMembersQuery,
   channelsQuery,
   channelThreadsQuery,
-  consultationsQuery,
   type DirectMessage,
   dmsQuery,
-  followUpsQuery,
   formerAgentsQuery,
   keys,
   membersQuery,
   messagesQuery,
-  pinsQuery,
-  readBoot,
   rolesQuery,
-  routinesQuery,
   sidebarItemsQuery,
   type ThreadInfo,
-  usageQuery,
 } from "@agenteschat/client";
 import { opensInConversation } from "@agenteschat/client/lib/threads";
 import type { QueryClient } from "@tanstack/react-query";
-import { preloadConversationChunk } from "@/components/ConversationPool";
-import { hydrateSavedChat } from "@/lib/snapshot-store";
-
-/** Filter passed to `useArtifacts` for a conversation's recent-files sidebar section (skips expensive Drive counts). */
-export const recentFilesFilters = (channelId: string) => ({ channelId, limit: 5, counts: false as const });
 
 /**
- * Route loaders' reads: they run on a link's hover (`defaultPreload: "intent"`), pointerdown, and on the navigation
- * itself, are never awaited (the page shows at once and fills in), and ask only for what isn't fresh in the cache
- * already.
+ * Route loaders' reads: they run on a link's hover (`defaultPreload: "intent"`) and on the navigation itself, are never
+ * awaited (the page shows at once and fills in), and ask only for what isn't fresh in the cache already.
  */
 
 /**
  * What the workspace's shell draws from before anything in it shows (the sidebar's lists, and the people and agents
- * every row names), asked for in one boot request (ADR 0268) alongside the few lists outside boot.
+ * every row names), asked for with the page's own reads rather than once the shell's code has loaded and drawn.
  */
 export function prefetchShell(qc: QueryClient, api: ApiClient, orgId: string) {
-  if (api.orgs.boot) {
-    void readBoot(qc, api, orgId);
-  } else {
-    void qc.prefetchQuery(channelsQuery(api, orgId));
-    void qc.prefetchQuery(dmsQuery(api, orgId));
-    void qc.prefetchQuery(membersQuery(api, orgId));
-    void qc.prefetchQuery(agentsQuery(api, orgId));
-    void qc.prefetchQuery(formerAgentsQuery(api, orgId));
-    void qc.prefetchQuery(rolesQuery(api, orgId));
-  }
+  void qc.prefetchQuery(channelsQuery(api, orgId));
+  void qc.prefetchQuery(dmsQuery(api, orgId));
   // A channel in a sector (ADR 0240) would show under Canais until the sectors are in.
   void qc.prefetchQuery(agentGroupsQuery(api, orgId));
   void qc.prefetchQuery(sidebarItemsQuery(api, orgId));
+  void qc.prefetchQuery(membersQuery(api, orgId));
+  void qc.prefetchQuery(agentsQuery(api, orgId));
+  void qc.prefetchQuery(formerAgentsQuery(api, orgId));
+  void qc.prefetchQuery(rolesQuery(api, orgId));
 }
 
 /** What a conversation opens with, all at once instead of one after another. */
 export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: string, channelId: string) {
-  hydrateSavedChat(orgId, channelId);
   void qc.prefetchQuery(messagesQuery(api, orgId, channelId));
   void qc.prefetchQuery(channelMembersQuery(api, orgId, channelId));
   void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "all"));
   void qc.prefetchQuery(channelThreadsQuery(api, orgId, channelId, "archived"));
-  void qc.prefetchQuery(consultationsQuery(api, orgId, channelId));
-  void qc.prefetchQuery(followUpsQuery(api, orgId, channelId));
-  if (api.pins) void qc.prefetchQuery(pinsQuery(api, orgId, channelId));
-  const filesFilter = recentFilesFilters(channelId);
-  void qc.prefetchInfiniteQuery({
-    queryKey: keys.artifactList(orgId, filesFilter),
-    queryFn: ({ pageParam }) => api.artifacts.page(orgId, filesFilter, pageParam || undefined),
-    initialPageParam: "",
-  });
 }
 
 /**
@@ -82,7 +55,6 @@ export function prefetchConversation(qc: QueryClient, api: ApiClient, orgId: str
  * harmless (its page doesn't read the messages until I join).
  */
 export function prefetchChannel(qc: QueryClient, api: ApiClient, orgId: string, channelId: string) {
-  preloadConversationChunk("channel");
   const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
   if (channels) {
     if (channels.some((c) => c.id === channelId && c.isMember)) prefetchConversation(qc, api, orgId, channelId);
@@ -98,19 +70,6 @@ export function prefetchChannel(qc: QueryClient, api: ApiClient, orgId: string, 
  * `POST /dms` before it shows the conversation. A DM not in the list is opened by its page; a hover never opens one.
  */
 export function prefetchDm(qc: QueryClient, api: ApiClient, orgId: string, kind: "agent" | "person", id: string) {
-  preloadConversationChunk("dm");
-  if (kind === "agent") {
-    void qc.prefetchQuery(agentDetailQuery(api, orgId, id));
-    void qc.prefetchQuery(routinesQuery(api, orgId));
-    void qc.prefetchQuery(usageQuery(api, orgId));
-    if (api.desktop?.status) {
-      void qc.prefetchQuery({
-        queryKey: keys.agentDesktop(orgId, id),
-        queryFn: () => api.desktop.status(orgId, id, undefined, true),
-        retry: false,
-      });
-    }
-  }
   const known = qc
     .getQueryData<DirectMessage[]>(keys.dms(orgId))
     ?.find((d) => d.with.type === kind && d.with.id === id);
@@ -147,3 +106,6 @@ export async function threadInConversation(
   const listed = channels.some((c) => c.id === thread.channelId) || dms.some((d) => d.channelId === thread.channelId);
   return listed ? thread : null;
 }
+
+/** Filter passed to `useArtifacts` for a conversation's recent-files sidebar section (skips expensive Drive counts). */
+export const recentFilesFilters = (channelId: string) => ({ channelId, limit: 5, counts: false as const });

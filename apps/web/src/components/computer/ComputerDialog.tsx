@@ -49,13 +49,13 @@ import { DesktopView } from "../desktop/DesktopView";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton, useToolOneClick } from "../devices/ToolOneClick";
 import { SwitchComputerDialog } from "../MachineOutages";
-import { useOrg, useWorkspaceColor } from "../org-context";
+import { useOrg } from "../org-context";
 import { colorOf } from "../Sky";
 import { SetupWait, useWaitReader } from "../WorkspaceComputer";
 import { CantShowCover, ScreenNotice, Stage } from "./covers";
 import { ComputerDock } from "./dock";
 import { type AgentComputerView, useAgentComputer } from "./facts";
-import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture, keepPicture } from "./head";
+import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture } from "./head";
 import { KeptRunningButton } from "./KeptRunning";
 import { markFrom, morph } from "./morph";
 import { type OpenComputerOptions, useOpenComputer } from "./open";
@@ -71,117 +71,17 @@ import "./computer.css";
 const POLL_MS = 5_000;
 /** While the page shows: it has a stream of its own; the screen may come on meanwhile. */
 const PAGE_POLL_MS = 30_000;
-/** How long the full-screen bar stays once nothing asks for it. */
-const BAR_MS = 2_500;
-/**
- * In control the pointer is the computer's: the bar comes back only once it rests this long at the display's top
- * edge, where it also stops on its way to the computer's own top bar.
- */
-const BAR_EDGE_PX = 8;
-const BAR_EDGE_MS = 500;
-
-/**
- * Full screen fills the screen with the dialog. The page itself goes full screen, not the dialog: noVNC's
- * mouse-capture layer lives on the page's body, and outside the full-screen element it would swallow the
- * first click after leaving it (Hand back would take two clicks).
- */
-function useFullScreen(full: boolean, setFull: (full: boolean) => void) {
-  useEffect(() => {
-    if (!full) return;
-    const root = document.documentElement;
-    const left = () => {
-      if (!document.fullscreenElement) setFull(false);
-    };
-    document.addEventListener("fullscreenchange", left);
-    if (typeof root.requestFullscreen === "function" && !document.fullscreenElement) {
-      root.requestFullscreen().catch(() => {});
-    }
-    return () => {
-      document.removeEventListener("fullscreenchange", left);
-      if (document.fullscreenElement === root) document.exitFullscreen().catch(() => {});
-    };
-  }, [full, setFull]);
-}
-
-/** What of the full-screen bar shows: all of it, the head alone, or nothing. */
-type BarShown = "all" | "head" | "none";
-
-/**
- * Full screen on the agent's screen: what shows of the dialog's head, a bar over the screen, and what floats under
- * it. All of it as full screen starts, on any pointer move or tap while watching, and on a tap in control (a phone
- * has no pointer to bring to the edge); in control, the head alone once the pointer rests at the top edge, which
- * leaves the computer's own top bar as clear as it can. It stays while the pointer is on it and hides 2.5 s after
- * the last ask. A banner, or keyboard focus in it, keeps it (computer.css).
- */
-function useBar(on: boolean, control: boolean): BarShown {
-  const [shown, setShown] = useState<BarShown>("all");
-  const [previous, setPrevious] = useState({ on, control });
-  if (on !== previous.on || control !== previous.control) {
-    setPrevious({ on, control });
-    setShown("all");
-  }
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- both timers (`timer`, `edge`) are cleared in the cleanup below
-  useEffect(() => {
-    if (!on) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let edge: ReturnType<typeof setTimeout> | undefined;
-    let now: BarShown = "all";
-    const show = (next: BarShown) => {
-      now = next;
-      setShown(next);
-    };
-    const hideLater = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = undefined;
-        show("none");
-      }, BAR_MS);
-    };
-    const moved = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest?.(".ac-dialog__head")) {
-        clearTimeout(timer);
-        timer = undefined;
-        if (now === "none") show("head");
-      } else if (!control || e.pointerType === "touch") {
-        show("all");
-        hideLater();
-      } else if (e.clientY > BAR_EDGE_PX) {
-        clearTimeout(edge);
-        edge = undefined;
-        if (now !== "none" && timer === undefined) hideLater();
-      } else if (edge === undefined) {
-        edge = setTimeout(() => {
-          edge = undefined;
-          if (now === "none") show("head");
-          hideLater();
-        }, BAR_EDGE_MS);
-      }
-    };
-    hideLater();
-    const opts = { capture: true, passive: true };
-    document.addEventListener("pointermove", moved, opts);
-    document.addEventListener("pointerdown", moved, opts);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(edge);
-      document.removeEventListener("pointermove", moved, opts);
-      document.removeEventListener("pointerdown", moved, opts);
-    };
-  }, [on, control]);
-  return on ? shown : "all";
-}
-
 /**
  * "Pronto" for a moment when the computer it was waiting for gets ready, then it opens by itself. A hold also
  * ends the wait's stage, and the computer isn't ready then.
  */
 function useReadyFlash(surface: ComputerSurface | null) {
   const [flashing, setFlashing] = useState(false);
-  const [previous, setPrevious] = useState(surface);
-  if (previous !== surface) {
-    setPrevious(surface);
-    if (previous === "preparing" && surface && surface !== "held") setFlashing(true);
-  }
+  const was = useRef(surface);
+  useEffect(() => {
+    if (was.current === "preparing" && surface && surface !== "preparing" && surface !== "held") setFlashing(true);
+    was.current = surface;
+  }, [surface]);
   useEffect(() => {
     if (!flashing) return;
     const id = setTimeout(() => setFlashing(false), READY_FLASH_MS);
@@ -216,15 +116,31 @@ export function ComputerDialog({
   const [poll, setPoll] = useState<number | false>(POLL_MS);
   const view = useAgentComputer(agent, { poll: open ? poll : false, runs: true, wake: true });
   const surface = view.facts ? surfaceOf(view.facts) : null;
-  const nextPoll = surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS;
-  if (poll !== nextPoll) setPoll(nextPoll);
-  const [sub, setSub] = useState<HTMLElement | null>(null);
-  const [acts, setActs] = useState<HTMLElement | null>(null);
-  const [full, setFull] = useState(false);
-  const dismissAsk = useRef<(() => void) | null>(null);
-  const setAsk = useCallback((dismiss: (() => void) | null) => {
-    dismissAsk.current = dismiss;
-  }, []);
+  useEffect(() => setPoll(surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS), [surface]);
+  // The head's slots in the window, the dock's in full screen: each view says its line and actions in one of them.
+  const [headSub, setHeadSub] = useState<HTMLElement | null>(null);
+  const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
+  const [dockSub, setDockSub] = useState<HTMLElement | null>(null);
+  const [dockActs, setDockActs] = useState<HTMLElement | null>(null);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
+  const [full, setFullNow] = useState(Boolean(start?.full));
+  const from = start?.from ?? null;
+  const setFull = useCallback(
+    (next: boolean) => {
+      if (next) morph("open", () => setFullNow(true));
+      // Grown out of a card: back into it, the dialog gone and the person's control where it was.
+      else if (from?.isConnected)
+        morph("shrink", onClose, {
+          before: () => markFrom(from, "behind"),
+          after: () => markFrom(from, "frame"),
+          done: () => markFrom(from, null),
+        });
+      else morph("close", () => setFullNow(false));
+    },
+    [from, onClose],
+  );
+  const [dismissAsk, setDismissAsk] = useState<(() => void) | null>(null);
+  const setAsk = useCallback((dismiss: (() => void) | null) => setDismissAsk(() => dismiss), []);
   const picture = useRef<KeptPicture | null>(null);
   // Its shared place says so wherever the dialog names whose computer it is.
   const name = useSeat(agent.id) ? t("rightHand.sharedName", { name: agent.name }) : agent.name;
@@ -289,10 +205,7 @@ export function ComputerDialog({
         } else if (full) {
           e.preventDefault();
           setFull(false);
-        } else if (dismissAsk.current) {
-          e.preventDefault();
-          dismissAsk.current();
-        } else if (mine) e.preventDefault();
+        }
       }}
     >
       <SkyStrip className="cmp-strip" color={color} muted={mine} moving={working && !mine} />
@@ -392,7 +305,10 @@ export function ComputerStage({
   useLayoutEffect(() => {
     if (surface !== "screen" && surface !== "page") kept.current = null;
   }, [surface, kept]);
-  const head: DialogHeadSlots = { ...slots, watching };
+  const picture = useDesktopPicture(org.id, agent.id, { enabled: view.ready && !view.forbidden, once: true });
+  const others = f?.handoff?.status === "active" && !mine;
+  const last = picture && !others && !view.forbidden ? `data:image/jpeg;base64,${picture.data}` : null;
+  const head: DialogHeadSlots = { ...slots, watching, last };
   const refused = (err: unknown) =>
     slots.say((err as { status?: number }).status === 409 ? t("browser.card.busy") : t("browser.card.openFailed"));
   const help = () => waiting && actions.takeControl.mutate(waiting.id, { onError: refused });
@@ -760,7 +676,6 @@ export function ComputerButton({ agent, queueOnly }: { agent: Agent; queueOnly?:
 function useEntrySignal(agent: Agent, view: AgentComputerView): EntrySignal {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const color = useWorkspaceColor(colorOf(agent));
   const dir = useDirectory(org.id);
   const f = view.facts;
   if (!f) return {};
@@ -774,7 +689,7 @@ function useEntrySignal(agent: Agent, view: AgentComputerView): EntrySignal {
   if (!state) return {};
   return {
     state,
-    style: state === "live" ? ({ "--dot": gradientOf(color)[0] } as CSSProperties) : undefined,
+    style: state === "live" ? ({ "--dot": gradientOf(colorOf(agent))[0] } as CSSProperties) : undefined,
     line: entryLine(t, entry, {
       edition: f.edition,
       locale: i18n.language,

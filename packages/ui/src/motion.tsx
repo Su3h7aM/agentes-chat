@@ -151,10 +151,8 @@ export const scrollMotion = (): ScrollBehavior => (prefersReducedMotion() ? "aut
 /** `.ac-arrive`'s place in a sequence: it starts `ms` after the click, one place at a time. */
 export const arriveAfter = (ms: number) => ({ "--arrive-delay": `${ms}ms` }) as CSSProperties;
 
-/** Each element's last draw, by `useMorph`'s key: its height is null while it isn't drawn (hidden, `display: none`). */
-const draws = new Map<unknown, { height: number | null; copy: HTMLElement | null; owner: object }>();
-/** An element's height, or null while it isn't drawn: a height of nothing it never had to glide from. */
-const drawnHeight = (el: HTMLElement) => (el.getClientRects().length > 0 ? el.getBoundingClientRect().height : null);
+/** Each element's last draw, by `useMorph`'s key (or the hook's own instance). */
+const draws = new Map<unknown, { height: number; copy: HTMLElement | null; owner: object }>();
 
 function attachMorphObserver(
   watched: { current: { el: HTMLElement; watch: ResizeObserver } | null },
@@ -191,20 +189,10 @@ export function useMorph(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (watched.current?.el !== el && typeof ResizeObserver !== "undefined") {
-      watched.current?.watch.disconnect();
-      const watch = new ResizeObserver(() => {
-        const last = draws.get(id);
-        if (last?.owner === owner) last.height = drawnHeight(el);
-      });
-      watch.observe(el);
-      watched.current = { el, watch };
-    }
+    attachMorphObserver(watched, el, id, owner);
     const last = draws.get(id);
     if (last?.copy && !live) crossFade(el, last.copy);
-    // Shown again after it was hidden (a request brought to the front of its stack): it shows as it is, never grown from
-    // the nothing it measured while hidden.
-    const height = last?.height != null && drawnHeight(el) !== null ? glideHeight(el, last.height) : drawnHeight(el);
+    const height = last ? glideHeight(el, last.height) : el.getBoundingClientRect().height;
     let copy: HTMLElement | null = null;
     if (live) {
       copy = el.cloneNode(true) as HTMLElement;

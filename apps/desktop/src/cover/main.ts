@@ -37,7 +37,7 @@ import { type CoverParts, coverReport, knownServers, type ReportFacts } from "..
 import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";
-import { answeredAs, type CoverState, SKY_FILL_MS, STUCK_STEPS_MS, stuckAction } from "./stuck";
+import { answeredAs, type CoverState, STUCK_STEPS_MS, stuckAction } from "./stuck";
 
 // In a plain browser while designing (`bun run dev`, cover.html): answers in place of the app (src/dev/fake-cover.ts).
 if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("../dev/fake-cover");
@@ -61,8 +61,6 @@ const tile = document.querySelector<HTMLElement>(".cover__tile");
 /** The wordmark, as cover.html first paints it: the title while nothing needs the person. */
 const wordmark = heading?.querySelector(".cover__word")?.cloneNode(true) ?? null;
 document.documentElement.lang = systemLocale();
-// Windows: the window has no title bar of the system's, and the cover draws it (ADR 0306).
-if (platform === "windows" && root) mountTitleBar(root, { ...strings.windowButtons, close: strings.common.close });
 
 let shownAt = performance.now();
 // An old health check must never reopen the cover after it faded or the next page started loading.
@@ -97,17 +95,9 @@ function sayAside(text: string, ms = 2500) {
   tick();
 }
 
-/** The stack, the link last, and its parts the sky's agents pass behind, with the window's buttons on Windows. */
+/** The stack, the link last, and its parts the sky's agents pass behind. */
 const stack = document.querySelector<HTMLElement>(".cover__in");
-const parts = [
-  document.querySelector(".cover__pic"),
-  heading,
-  line,
-  time,
-  acts,
-  moreAct,
-  document.querySelector(".cover__winbtns"),
-];
+const parts = [document.querySelector(".cover__pic"), heading, line, time, acts, moreAct];
 
 function startAgent(agent: HTMLCanvasElement) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -278,15 +268,11 @@ const currentServer = () =>
 /** Whether the server answers at all (any answer: the cover can't read it, only that it came). */
 async function reachable(server: string, signal: AbortSignal): Promise<boolean> {
   if (!navigator.onLine) return false;
-  const abort = new AbortController();
-  const timeout = setTimeout(() => abort.abort(), CHECK_MS);
   try {
-    await fetch(`${server}/api/health`, { mode: "no-cors", cache: "no-store", signal: abort.signal });
+    await fetch(`${server}/api/health`, { mode: "no-cors", cache: "no-store", signal });
     return true;
   } catch {
     return false;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -335,6 +321,7 @@ function sendReport() {
       const known = knownServers([server, status?.url, status?.publicUrl]);
       unmount = mountReportPanel(host, {
         words: strings.report,
+        lead: strings.report.coverLead,
         report: coverReport(parts, about, known, systemLocale()),
         onClose: close,
       });
@@ -342,6 +329,7 @@ function sendReport() {
     () => {
       unmount = mountReportPanel(host, {
         words: strings.report,
+        lead: strings.report.coverLead,
         report: null,
         onClose: close,
       });
@@ -391,8 +379,7 @@ function showHere(state: NonNullable<ReturnType<typeof coverHere>>, status: Loca
   } else {
     title(fill(words.failing));
     say("");
-    // Its details go with the report (which copies them too): Try again, and the report as the link.
-    buttons([], [words.retry, start], report);
+    buttons([[words.copy, copyDiagnostics]], [words.retry, start], report);
   }
 }
 
@@ -562,7 +549,7 @@ async function checkCover() {
   const linux = platform === "linux" && stuckSteps < STUCK_STEPS_MS.length;
   const early = waited < CHECK_MS;
   if (tooOld || (early && !linux)) return;
-  const answers = await reachable(server);
+  const answers = await reachable(server, signal);
   if (tooOld) return;
   if (answers && !unreachable && linux) {
     if (await checkVersion(server)) await invoke("cover_reveal").catch(() => {});
@@ -623,7 +610,7 @@ async function askItself(server: string, signal: AbortSignal): Promise<"app" | "
   if (answer.as === "app") return "app";
   showing("notApp");
   title(fillIn(words.notAppTitle, { host: serverHost(server) }));
-  say("");
+  say(words.notAppLine);
   buttons(
     [another],
     [
@@ -693,3 +680,6 @@ if (platform === "linux") void check();
 else void checkVersion();
 setInterval(() => void check(), CHECK_MS);
 setInterval(tick, 1000);
+
+document.addEventListener("visibilitychange", syncActivity);
+syncActivity();

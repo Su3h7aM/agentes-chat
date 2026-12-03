@@ -1136,7 +1136,8 @@
     "privateTray": "Tailscale est désactivé sur ce {{device}}. Activez-le depuis son icône dans la barre des tâches.",
     "privateElsewhere": "Tailscale est désactivé sur ce {{device}}. Activez-le.",
     "useOther": "Utiliser un autre espace de travail",
-    "getTailscale": "Télécharger Tailscale"
+    "getTailscale": "Télécharger Tailscale",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Envoyer un rapport",
@@ -1159,7 +1160,8 @@
     "errorRefused": "agentes.chat n'a pas accepté ce rapport (il vient peut-être d'une ancienne version). Copiez plutôt le rapport.",
     "emailInvalid": "Cet e-mail ne semble pas correct. Corrigez-le ou laissez le champ vide.",
     "oldApp": "L'app agentes.chat de cet ordinateur est trop ancienne pour ajouter ses détails. Mettez-la à jour, puis réessayez.",
-    "offApp": "L'envoi est désactivé dans cette app (PROBLEM_REPORT_URL=off). Copiez le rapport pour le partager."
+    "offApp": "L'envoi est désactivé dans cette app (PROBLEM_REPORT_URL=off). Copiez le rapport pour le partager.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "À propos d'agentes.chat",

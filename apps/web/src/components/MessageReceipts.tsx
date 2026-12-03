@@ -30,10 +30,10 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { HelpLink } from "@/components/HelpLink";
 import { FailedRunFix, useFailedRunFix } from "@/components/NoAi";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
-import type { Directory } from "@/hooks/useDirectory";
+import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { liveTopics, useLive } from "@/realtime/context";
+import { useLive } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -91,14 +91,14 @@ function KeptAnswer({ message, kept, children }: { message: Message; kept: boole
   const ready = useAiStatus(org.id).data?.any === true;
   const starts = kept && ready && connect !== null && message.author.id === me.user.id;
   const answer = connect?.answered[message.id];
-  const requestAnswer = connect?.answer;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `connect` changes with each answer; once per message here
   useEffect(() => {
     if (!starts) return;
     const key = `${STORAGE_KEYS.noAiOpened}.answer.${message.id}`;
     if (sessionStore.get(key)) return;
     sessionStore.set(key, "1");
-    void requestAnswer?.(message.id);
-  }, [starts, requestAnswer, message.id]);
+    void connect?.answer(message.id);
+  }, [starts, message.id]);
   if (!starts) return children;
   return (
     <span className="ac-receipt__words">
@@ -137,27 +137,11 @@ function SteerMark({ steer, size }: { steer: SteerState; size?: 14 }) {
  * failure, no AI connected) or what nobody can (the AI provider is down, it retries by itself; the plan or budget has to renew): then the whole
  * receipt is a line under the message (`part="line"`), so the text still follows the name.
  */
-export function MessageReceipts({
-  message,
-  part,
-  directory: dir,
-}: {
-  message: Message;
-  part: "check" | "line";
-  directory: Directory;
-}) {
-  const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
+export function MessageReceipts({ message, part }: { message: Message; part: "check" | "line" }) {
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
   const actions = useChannelActions();
-  const api = useApi();
-  const toast = useToast();
-  const connect = useConnectAi();
-  const held = usePlanHold() !== null;
-  const steerId = useId();
-  const [retrying, setRetrying] = useState(false);
-  const receipt = useLive((s) => s.receipts[message.id], undefined, [liveTopics.receipt(message.id)]);
-  // The pills' list (live through `message.reactions`), else the message's: an agent's reaction is its answer.
-  const reactions = useReactions(org.id, message.id, false).data ?? message.reactions;
+  const receipt = useLive((s) => s.receipts[message.id]);
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");
   // Waiting for the agent's next pause: no mark at all. It was sent, and a spinner or a clock beside its time reads as
   // a message that never arrived; the agent's row says when it reads it.
@@ -583,8 +567,10 @@ function FailureWords({
  * popover says who read it, and its slot is a live region that is there before it, so screen readers hear it as it
  * shows.
  */
-export function SeenMark({ personId, directory: dir }: { personId?: string; directory: Directory }) {
+export function SeenMark({ personId }: { personId?: string }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
   const name = personId ? (dir.memberById.get(personId)?.name ?? t("channel.unknownPerson")) : "";
   const words = t("receipts.seenBy", { names: name });
   const face = personId ? <ActorAvatar actor={{ type: "person", id: personId }} name={name} size="xs" /> : null;

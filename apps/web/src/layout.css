@@ -7714,6 +7714,36 @@ html:not([data-pointer]) .run-continue:focus-visible {
   color: var(--muted);
 }
 
+/* The words over the sky: the canvas is absolute, so static content would paint under it. */
+.sky-welcome__text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-half);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+.sky-welcome__lead {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--muted);
+}
+.sky-welcome__crew {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-4);
+}
+.sky-welcome__close {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 2;
+}
+
+
 /* The workspace opening */
 .sky-boot {
   position: fixed;

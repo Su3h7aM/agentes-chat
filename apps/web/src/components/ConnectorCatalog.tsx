@@ -8,7 +8,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { PLUGIN_OTHER, pluginCapabilities } from "@agenteschat/client/lib/plugins";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { connectorDescription, connectorName, scopeText } from "@agenteschat/client/lib/scopes";
-import { formatList } from "@agenteschat/i18n/format";
 import {
   AgentSearching,
   Button,
@@ -381,18 +380,9 @@ export function StoreFeatured({
   onCategory: (category: StoreCategory) => void;
 }) {
   const { t } = useTranslation();
-  const byKey = new Map(entries.map((e) => [e.key, e]));
-  const suggested = SUGGESTED.map((k) => byKey.get(k))
+  const suggested = SUGGESTED.map((k) => entries.find((e) => e.key === k))
     .filter((e): e is CatalogEntry => !!e && !e.connected && e.available)
     .slice(0, FEATURED);
-  const featured = new Set(suggested);
-  const byCategory = new Map<CatalogEntry["category"], CatalogEntry[]>();
-  for (const entry of entries) {
-    if (featured.has(entry)) continue;
-    const category = byCategory.get(entry.category);
-    if (category) category.push(entry);
-    else byCategory.set(entry.category, [entry]);
-  }
   const [hero, ...rest] = suggested;
   const side = rest.slice(0, 2);
   const under = rest.slice(2);
@@ -439,10 +429,10 @@ export function StoreFeatured({
         </div>
       )}
       {categories.map((c) => {
-        const all = byCategory.get(c) ?? [];
+        const all = entries.filter((e) => e.category === c && !suggested.includes(e));
         const picked = FEATURED_ROWS[c];
         const list = picked
-          ? picked.map((k) => byKey.get(k)).filter((e): e is CatalogEntry => e?.category === c && !featured.has(e))
+          ? picked.map((k) => all.find((e) => e.key === k)).filter((e): e is CatalogEntry => !!e)
           : all;
         if (list.length === 0) return null;
         return (
@@ -471,16 +461,10 @@ export function StoreBand({ entries, onOpen }: { entries: CatalogEntry[]; onOpen
   const { t } = useTranslation();
   const ready = entries.filter((e) => e.available && !e.connected);
   if (ready.length === 0) return null;
-  const byKey = new Map(ready.map((entry) => [entry.key, entry]));
-  const suggested = new Set(SUGGESTED);
   const shown = [
-    ...SUGGESTED.map((key) => byKey.get(key)).filter((entry): entry is CatalogEntry => entry !== undefined),
-    ...ready.filter((entry) => !suggested.has(entry.key)),
+    ...SUGGESTED.map((k) => ready.find((e) => e.key === k)).filter((e): e is CatalogEntry => !!e),
+    ...ready.filter((e) => !SUGGESTED.includes(e.key)),
   ].slice(0, 5);
-  const names = formatList(
-    i18n.language,
-    shown.slice(0, 4).map((entry) => entry.name),
-  );
   return (
     <div className="store-band">
       <span className="store-band__marks" aria-hidden="true">

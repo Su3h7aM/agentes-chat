@@ -77,6 +77,12 @@ const zoneName = (zone: string, locale: string) =>
  * saves and goes back (beside a list on a large screen, ADR 0212: it stays, showing what was saved); "Sign in on a
  * computer" (a code for another computer's sign-in page), then Apagar conta at the end.
  */
+/** A group starts after a header (or the top) and ends before the next one (or the end). */
+const edgeAt = (rows: ZoneItem[], i: number) => {
+  const row = rows[i];
+  return row === undefined || "header" in row;
+};
+
 export function AccountPage() {
   const { t, i18n } = useTranslation();
   const c = useColors();
@@ -705,9 +711,9 @@ function ZoneSheetRows({
         ) : (
           <ZoneRow
             option={item}
-            checked={item.zone === zoneId(value ?? "")}
-            first={edge(index - 1)}
-            last={edge(index + 1)}
+            checked={item.zone === value}
+            first={edgeAt(rows, index - 1)}
+            last={edgeAt(rows, index + 1)}
             onPick={pick}
           />
         )
@@ -797,9 +803,9 @@ function ZonePicker({
           ) : (
             <ZoneRow
               option={item}
-              checked={item.zone === zoneId(value ?? "")}
-              first={edge(index - 1)}
-              last={edge(index + 1)}
+              checked={item.zone === value}
+              first={edgeAt(rows, index - 1)}
+              last={edgeAt(rows, index + 1)}
               onPick={onPick}
             />
           )

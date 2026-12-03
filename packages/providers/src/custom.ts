@@ -312,6 +312,8 @@ export function parseEndpointModels(body: unknown, options: { fileIsPdf?: boolea
   return out;
 }
 
+const positive = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : undefined);
+
 /**
  * The most output tokens `model` takes, as an endpoint's model list tells it: its own output limit (`max_output_tokens`,
  * `max_completion_tokens`, a router's `top_provider.max_completion_tokens`, Anthropic's `max_tokens`, Google's
@@ -323,8 +325,20 @@ export function endpointOutputLimit(body: unknown, model: string): number | null
   const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.models) ? root.models : [];
   const row = rows.map(obj).find((r) => r && [r.id, r.model, r.name].includes(model));
   if (!row) return null;
-  const { contextWindow, maxOutputTokens } = readModelLimits(row);
-  return maxOutputTokens ?? (contextWindow ? Math.max(1, Math.floor(contextWindow / 4)) : null);
+  const out =
+    positive(row.max_output_tokens) ??
+    positive(row.max_completion_tokens) ??
+    positive(obj(row.top_provider)?.max_completion_tokens) ??
+    positive(row.max_tokens) ??
+    positive(row.output_token_limit) ??
+    positive(row.outputTokenLimit);
+  if (out) return out;
+  const window =
+    positive(row.context_length) ??
+    positive(row.context_window) ??
+    positive(row.max_model_len) ??
+    positive(row.max_context_length);
+  return window ? Math.floor(window / 4) : null;
 }
 
 /** A response's body as JSON, read up to `max` bytes: a longer one fails. */
@@ -432,7 +446,7 @@ async function endpointModelList(
     endpoint.style === "anthropic"
       ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01", accept: "application/json" }
       : { authorization: `Bearer ${apiKey}`, accept: "application/json" };
-  return readModelList(url, headers, http);
+  return readModelList(url, headers, http, signal);
 }
 
 /**
@@ -443,6 +457,7 @@ export async function readModelList(
   url: string,
   headers: Record<string, string>,
   http: typeof fetch,
+  signal: AbortSignal = AbortSignal.timeout(LIST_TIMEOUT_MS),
 ): Promise<unknown> {
   let res: Response;
   try {

@@ -406,6 +406,8 @@ export type ChatRow =
   | { kind: "day"; key: string; iso: string; at?: true }
   | {
       kind: "message";
+  /** It starts a turn (the first row after a quiet line or another side): drawn with the turn's air. */
+  newTurn?: boolean;
       key: string;
       message: Message;
       grouped: boolean;

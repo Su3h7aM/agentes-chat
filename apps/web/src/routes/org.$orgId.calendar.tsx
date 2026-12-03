@@ -9,5 +9,5 @@ export const Route = createFileRoute("/org/$orgId/calendar")({
     <main className="shell__main shell__main--chat">
       <CalendarPage {...useSearch({ from: "/org/$orgId/calendar" })} />
     </main>
-  );
-}
+  ),
+});

@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "El servicio de decisiones no pudo verificar este modelo. Inténtalo de nuevo." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Este servidor no pudo llegar a la dirección. Revisa la dirección y que el endpoint esté en línea." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "El endpoint no respondió a tiempo. Revisa que responda rápido e inténtalo de nuevo." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "El endpoint rechazó la clave de esta cuenta. Revisa la clave en Claves de proveedores." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Esta cuenta ya no tiene crédito en el endpoint." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "El endpoint no tiene una ruta de decisión en esta dirección. Revisa la dirección." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "El endpoint está limitando las solicitudes ahora mismo. Inténtalo de nuevo en un momento." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "El endpoint falló por su lado. Inténtalo más tarde." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "El endpoint rechazó la solicitud. Revisa el ID del modelo." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "El endpoint respondió, pero no en el formato de decisión. Su ruta de decisión debe responder en ese formato." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "El endpoint respondió la pregunta de texto, pero no devolvió la caja de la imagen. Elige un modelo de visión que acepte imágenes, o ninguno." }
+  ]
+}

@@ -108,6 +108,7 @@ export function FilterChip({
     e.preventDefault();
   };
   let lastGroup: string | undefined;
+  const fit = usePullToFit("--radix-popover-content-available-height", { scroller: ".ac-filter__list" });
   return (
     <span className={cx("ac-filter", active && "ac-filter--active", className)}>
       <RPopover.Root

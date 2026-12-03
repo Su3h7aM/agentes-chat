@@ -6,7 +6,7 @@ import type {
   BetaTextBlockParam,
   BetaTool,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { effortWithin, listedEffort, MODEL_CATALOG } from "./catalog";
+import { effortWithin, MODEL_CATALOG } from "./catalog";
 import {
   type ContentBlock,
   deniedError,
@@ -118,6 +118,7 @@ export function createAnthropicProvider(
       const efforts = custom ? endpoint?.efforts : info?.efforts;
       const fallback = !compat && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
+      const caching = request.promptCache !== false;
       const answerSchema = compat ? request.outputSchema : undefined;
       const tools = [
         ...toTools(request.tools ?? [], !compat, compat || !caching ? undefined : cacheControl(request)),

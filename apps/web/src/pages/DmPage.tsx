@@ -1,4 +1,5 @@
-import { addDm, type DirectMessage, type DmTarget, keys, messagesQuery } from "@agenteschat/client";
+import type { DmTarget } from "@agenteschat/client";
+import { addDm } from "@agenteschat/client";
 import {
   audienceNotice,
   canTalk,
@@ -50,10 +51,6 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dm = useQuery({
     queryKey: ["org", org.id, "dm", kind, id],
     queryFn: async () => {
-      const known = qc
-        .getQueryData<DirectMessage[]>(keys.dms(org.id))
-        ?.find(({ with: partner }) => partner.type === kind && partner.id === id);
-      if (known) void qc.prefetchQuery(messagesQuery(api, org.id, known.channelId));
       const res = await api.dms.open(org.id, target);
       // A DM opened for the first time is in the DM list from its own answer: its search holds to it.
       if (res.dm) addDm(qc, org.id, res.dm);
@@ -126,8 +123,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   // A phone's line says only what it is, as the phone app's bar does (`.channel__topic-tail` goes there): whose stays
   // in the tip and on its page. Every language starts the line with what it is; one that doesn't shows it whole.
   const lineHead = rightHand ? t("rightHand.label") : role;
-  const lineTail =
-    agentLine?.startsWith(lineHead) && agentLine !== lineHead ? agentLine.slice(lineHead.length) : undefined;
+  const lineTail = agentLine?.startsWith(lineHead) ? agentLine.slice(lineHead.length) : undefined;
   const header = ({
     onSearch,
     side,
@@ -213,7 +209,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         createdAt: "",
       }}
       chrome={{
-        header: dmHeader,
+        header,
         composerTarget: name,
         ...(rightHand && agent
           ? {

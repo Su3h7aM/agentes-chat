@@ -181,10 +181,7 @@ export const agentGroups = pgTable(
   (t) => [index().on(t.orgId, t.position)],
 );
 
-/**
- * An AI agent: a member of the organization that is not a person. Agents are
- * not Better Auth users; messages have a polymorphic author instead.
- */
+
 export const agents = pgTable(
   "agents",
   {

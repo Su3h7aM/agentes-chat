@@ -16,8 +16,9 @@ import {
   pointerInView,
 } from "@agenteschat/client";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
-import { gradientOf } from "@agenteschat/ui/agent/engine";
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { actionTone } from "@agenteschat/ui/agent/engine";
+import { memo, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
@@ -56,12 +57,8 @@ function useDesktopPointer(agentId: string): CountedPointer | null {
   const connection = useConnection();
   const shared = useSeat(agentId) !== undefined;
   const [pointer, setPointer] = useState<CountedPointer | null>(null);
-  const [source, setSource] = useState({ connection, agentId, shared });
-  if (connection !== source.connection || agentId !== source.agentId || shared !== source.shared) {
-    setSource({ connection, agentId, shared });
-    setPointer(null);
-  }
   useEffect(() => {
+    setPointer(null);
     if (!connection) return;
     return connection.onUserEvent((event) => {
       const to = desktopPointerOf(event, agentId, shared);
@@ -191,9 +188,7 @@ export const AgentPointer = memo(function AgentPointer({
     lift: false,
   });
   const latest = useRef(pointer);
-  useLayoutEffect(() => {
-    latest.current = pointer;
-  }, [pointer]);
+  latest.current = pointer;
 
   // A view's last pointer comes with its first picture, before the box is laid out: the name's side and height are
   // worked out again for each size the box takes, as a resting pointer stays until the next gesture.
@@ -220,8 +215,9 @@ export const AgentPointer = memo(function AgentPointer({
   const ring0 = useAnimatedStyle(() => ringLook(ringA.value, pointerInView(to.value, view.value)));
   const ring1 = useAnimatedStyle(() => ringLook(ringB.value, pointerInView(to.value, view.value)));
 
-  const movePointer = useEffectEvent((gesture: number | undefined, reduced: boolean) => {
-    if (gesture === undefined || !pointer) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
+  useEffect(() => {
+    if (!pointer) {
       // Shown again later, it comes in from a little off its next point, as on its first gesture.
       placed.current = false;
       seen.value = 0;
@@ -287,9 +283,7 @@ export const AgentPointer = memo(function AgentPointer({
     return () => {
       for (const id of timers) clearTimeout(id);
     };
-  });
-  const gesture = pointer?.n;
-  useEffect(() => movePointer(gesture, reduced), [gesture, reduced]);
+  }, [pointer?.n, reduced]);
 
   if (!pointer) return null;
   const tone = actionTone(color);

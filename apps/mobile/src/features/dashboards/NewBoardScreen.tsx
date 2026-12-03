@@ -11,6 +11,7 @@ import { successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { type AudienceDraft, audienceDraftOf, audienceReady, shareInputOf } from "./logic";
 import { AudienceFields } from "./parts";
+import { useMembers } from "@agenteschat/client";
 
 /** The longest name the server takes (ADR 0135). */
 const TITLE_MAX = 80;
@@ -21,9 +22,11 @@ const TITLE_MAX = 80;
  * never comes up on its own), who sees it and who edits it. "Create" in the bar opens the new, empty board in its
  * place; leaving with a name typed asks first.
  */
+
 export function NewBoardScreen() {
   const { t } = useTranslation();
   const orgId = useOrgId();
+  const members = useMembers(orgId).data?.length ?? 0;
   const toast = useToast();
   const failed = useFailed();
   const create = useCreateDashboard(orgId);
@@ -72,7 +75,7 @@ export function NewBoardScreen() {
         returnKeyType="done"
         onSubmitEditing={submit}
       />
-      <AudienceFields draft={draft} onChange={setDraft} />
+      <AudienceFields draft={draft} onChange={setDraft} members={members} />
     </SettingsPage>
   );
 }

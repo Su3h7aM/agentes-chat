@@ -785,12 +785,7 @@ function RowBody({
     // words are the bubble's own lines, under the words typed beside it, in my bubble's colors.
     const myFill = (bubbled && look.fill) || c.bubble;
     const player = voiceOf(meta) ? (
-      <VoiceMessage
-        message={m}
-        bare
-        under={Boolean(body || quote)}
-        own={solidInk ? { ink: solidInk, fill: myFill } : undefined}
-      />
+      <VoiceMessage message={m} bare tone={solidInk ?? undefined} />
     ) : null;
     // A choice's answer or my bubble. Media and files keep their own place even when there are no typed words.
     const lead = choiceReply ? (
@@ -1297,7 +1292,6 @@ function RowBody({
                               <VoiceMessage
                                 message={m}
                                 bare
-                                under={Boolean(quote || opener || words)}
                                 {...(voiceColor ? { tone: voiceColor } : {})}
                               />
                             ) : null}

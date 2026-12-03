@@ -1,14 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
-import { SignInScreen } from "@/features/auth/SignInScreen";
+import { AuthFlow } from "@/features/auth/AuthFlow";
 
-/**
- * Sign in: the first screen (the team, Criar conta, the e-mail and the providers' marks), the e-mail, the password and
- * the name on one screen. Come with an e-mail (an invitation's link, "Already have an account? Sign in", a request that
- * ended), it opens on that e-mail, looked up at once, straight to the password.
- */
+/** Entrar: the e-mail first, then the one step the server says it needs. */
 export default function SignIn() {
+  // From an invitation's link ("Já tem conta? Entrar", a request that ended): its e-mail, straight to the password.
   const params = useLocalSearchParams<{ email?: string }>();
-  // A link can reuse the open sign-in route. A new address needs its own lookup, stage and draft.
-  if (typeof params.email === "string") return <SignInScreen key={params.email} start="in" email={params.email} />;
-  return <SignInScreen />;
+  return <AuthFlow start="in" email={typeof params.email === "string" ? params.email : undefined} />;
 }

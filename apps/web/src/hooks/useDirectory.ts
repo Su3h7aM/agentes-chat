@@ -25,10 +25,11 @@ export function useDirectory(orgId: string) {
  */
 export function useDirectoryData(orgId: string, enabled: boolean) {
   const { t } = useTranslation();
-  const { data: agentList, isPending: agentsPending } = useAllAgents(orgId);
-  const { data: formerList } = useFormerAgents(orgId);
-  const { data: memberList, isPending: membersPending } = useMembers(orgId);
-  const { data: roleData } = useRoles(orgId);
+  const api = useApi();
+  const { data: agentList, isPending: agentsPending } = useQuery({ ...agentsQuery(api, orgId), enabled });
+  const { data: formerList } = useQuery({ ...formerAgentsQuery(api, orgId), enabled });
+  const { data: memberList, isPending: membersPending } = useQuery({ ...membersQuery(api, orgId), enabled });
+  const { data: roleData } = useQuery({ ...rolesQuery(api, orgId), enabled });
   return useMemo(() => {
     const roleList = roleData?.roles ?? [];
     const roleById = new Map<string, OrgRole>(roleList.map((r) => [r.id, r]));
@@ -89,6 +90,7 @@ export function useDirectoryData(orgId: string, enabled: boolean) {
       return [deep, top] as const;
     };
     return {
+      orgId,
       agents: (agentList ?? []).filter((a) => a.listed !== false),
       members: people,
       agentById,
@@ -108,5 +110,8 @@ export function useDirectoryData(orgId: string, enabled: boolean) {
       ownerName,
       loading: agentsPending || membersPending,
     };
-  }, [agentList, formerList, memberList, roleData, agentsPending, membersPending, t]);
+  }, [orgId, agentList, formerList, memberList, roleData, agentsPending, membersPending, t]);
 }
+
+/** What every row, menu and avatar reads from the one directory. */
+export type Directory = ReturnType<typeof useDirectoryData>;

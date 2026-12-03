@@ -207,7 +207,7 @@ describe("older pages", () => {
     expect(chat).toContain('toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });');
     // In a thread, one of the conversation outside it (a long work's report) opens in the conversation, at it.
     expect(chat).not.toContain("if (isThread || (around?.id === seek && around.done))");
-    expect(chat).toContain("? { around: seek, limit: 1 }");
+    expect(chat).toContain("{ around: seek, limit: 1 }");
     expect(chat).toContain("router.push(chatHref(channelId, null, seek));");
     expect(chat).toContain("if (request.current !== attempt) return;");
     // Away from the latest page: newer pages as the person scrolls down, never pinned to that end.
@@ -497,7 +497,7 @@ describe("a voice message's row", () => {
 
   test("it plays at once with its button spinning; only a failed player asks the server whether the audio is gone", () => {
     expect(row).toContain("const starting = useSyncExternalStore(subscribePlayback, startingId) === clipId;");
-    expect(row).toContain('<ActivityIndicator size="small" color={own?.fill ?? c.bg} />');
+    expect(row).toContain('<ActivityIndicator size="small" color={tone ?? c.bg} />');
     const toggle = between(row, "const toggle = () => {", "const seek =");
     expect(toggle.indexOf("const failed = (reason?: unknown) => {")).toBeGreaterThan(-1);
     expect(toggle.indexOf("isGone?.()")).toBeGreaterThan(toggle.indexOf("const failed = (reason?: unknown) => {"));

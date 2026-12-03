@@ -14,10 +14,10 @@ import {
   pixelCells,
   pointerAtRest,
 } from "@agenteschat/client";
-import { type AgentColor, gradientOf } from "@agenteschat/ui";
-import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { actionTone } from "@agenteschat/ui";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { useWorkspaceColor } from "@/components/org-context";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import "./agent-cursor.css";
 
@@ -25,14 +25,9 @@ interface AgentCursorProps {
   agentId: string;
   name: string;
   /** The agent's color (its name in the palette). */
-  color: AgentColor | undefined;
+  color: string | undefined;
   /** Where its pointer last went; `n` changes with every gesture. Null draws nothing. */
   pointer: CountedPointer | null;
-}
-
-/** A timer whose id goes in `timers`, for the effect's cleanup to clear. */
-function schedule(timers: ReturnType<typeof setTimeout>[], run: () => void, ms: number) {
-  timers.push(setTimeout(run, ms));
 }
 
 /**
@@ -45,7 +40,6 @@ function schedule(timers: ReturnType<typeof setTimeout>[], run: () => void, ms: 
  * straight to it), and the agent's own screenshots stay clean. Decoration: the steps beside it say what it does.
  */
 export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps) {
-  const drawnColor = useWorkspaceColor(color);
   const reduced = usePrefersReducedMotion();
   const cursor = useRef<HTMLSpanElement>(null);
   const at = useRef<CursorSpot | null>(null);
@@ -58,6 +52,7 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     flip: false,
     lift: false,
   });
+  const ratio = pointer ? pointer.height / pointer.width : 1;
 
   const place = (p: CursorSpot) => {
     at.current = p;
@@ -67,16 +62,9 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     el.style.top = `${p.y * 100}%`;
   };
 
-  const animate = useEffectEvent((gesture: number | undefined, reducedMotion: boolean) => {
-    if (!pointer || pointer.n !== gesture) return;
-    const ratio = pointer.height / pointer.width;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    let frame = 0;
-    const later = (run: () => void, ms: number) => schedule(timers, run, ms);
-    const cleanup = () => {
-      cancelAnimationFrame(frame);
-      for (const id of timers) clearTimeout(id);
-    };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one run per gesture (`n`), reading the newest point.
+  useLayoutEffect(() => {
+    if (!pointer) return;
     const to = { x: pointer.x / pointer.width, y: pointer.y / pointer.height };
     const box = cursor.current?.parentElement;
     const [wide, tall] = [box?.clientWidth ?? 0, box?.clientHeight ?? 0];
@@ -84,8 +72,8 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     if (pointerAtRest(pointer, Date.now())) {
       place(to);
       // Measuring its frame computed its style at full strength: `placed` keeps it from fading down from there.
-      setLook({ press: false, quiet: pointer.act === "type", idle: true, placed: true, ...edges });
-      return cleanup;
+      setLook({ press: false, active: false, idle: true, placed: true, ...edges });
+      return;
     }
     const { presses } = cursorLook(pointer.act);
     const from = glideStart(at.current, to);
@@ -95,23 +83,17 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
     const arrived = () => {
       place(to);
       const ring = (delay: number) =>
-        later(
-          () =>
-            setRings((r) => [...(r.length >= 4 ? r.slice(-1) : r), { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]),
-          delay,
-        );
-      if (pointer.act === "click" || pointer.act === "double") {
+        timers.push(setTimeout(() => setRings((r) => [...r, { key: pointer.n * 2 + (delay ? 1 : 0), ...to }]), delay));
+      if (presses > 0) {
         ring(0);
         setLook((l) => ({ ...l, press: true }));
-        later(() => setLook((l) => ({ ...l, press: false })), 140);
+        timers.push(setTimeout(() => setLook((l) => ({ ...l, press: false })), 140));
       }
-      if (pointer.act === "double") ring(150);
-      // While the keys go in only the avatar stays, off the field's text.
-      if (pointer.act === "type") setLook((l) => ({ ...l, quiet: true }));
-      later(() => setLook((l) => ({ ...l, idle: true })), CURSOR_IDLE_MS);
+      if (presses === 2) ring(150);
+      timers.push(setTimeout(() => setLook((l) => ({ ...l, active: false, idle: true })), CURSOR_IDLE_MS));
     };
     const ms = glideMs(Math.hypot(to.x - from.x, (to.y - from.y) * ratio));
-    if (reducedMotion) arrived();
+    if (reduced) arrived();
     else {
       const t0 = performance.now();
       const step = (now: number) => {
@@ -123,13 +105,19 @@ export function AgentCursor({ agentId, name, color, pointer }: AgentCursorProps)
       place(from);
       frame = requestAnimationFrame(step);
     }
-    return cleanup;
-  });
-  const gesture = pointer?.n;
-  useLayoutEffect(() => animate(gesture, reduced), [gesture, reduced]);
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const id of timers) clearTimeout(id);
+    };
+  }, [pointer?.n, reduced]);
+
+  // Rings that never ended (a hidden tab runs no animation) don't pile up.
+  useEffect(() => {
+    if (rings.length > 4) setRings((r) => r.slice(-2));
+  }, [rings.length]);
 
   if (!pointer) return null;
-  const [, deep] = gradientOf(drawnColor);
+  const gesture = cursorLook(pointer.act);
   const frame = {
     aspectRatio: `${pointer.width} / ${pointer.height}`,
     width: `min(100cqw, 100cqh * ${pointer.width / pointer.height})`,

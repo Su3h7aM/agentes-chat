@@ -29,8 +29,9 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { finishOnboarding, isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import * as ImagePicker from "expo-image-picker";
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Platform, Pressable, StyleSheet, View } from "react-native";
 import { LayoutAnimationConfig } from "react-native-reanimated";
@@ -346,22 +347,15 @@ function FirstRunStep({ pushed, root }: { pushed: PushedStep | undefined; root: 
   const unconfirmed =
     email !== "" && confirmationSentTo() === email.toLowerCase() && me.data?.user.emailVerified !== true;
 
-  const mounted = useRef(false);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const run = async (work: () => Promise<void>) => {
     setPending(true);
     setError(null);
     try {
       await work();
     } catch (e) {
-      if (mounted.current) setError(stepFailedText(t, e, i18n.language));
+      setError(stepFailedText(t, e, i18n.language));
     } finally {
-      if (mounted.current) setPending(false);
+      setPending(false);
     }
   };
 
@@ -471,15 +465,12 @@ function FirstRunStep({ pushed, root }: { pushed: PushedStep | undefined; root: 
       if (await sendLogo(id)) then?.();
     });
 
-  const openAutomatically = useEffectEvent(() => {
-    void open("done");
-  });
   // Everything answered and no plan to wait for (a server of one's own, or paid on the website meanwhile): it opens.
   useEffect(() => {
     if (!focused || !known || at !== "open" || !draft || draft.autoOpened || draft.finishing) return;
     updateOnboarding({ autoOpened: true });
-    openAutomatically();
-  }, [focused, known, at, draft]);
+    void open("done");
+  });
 
   // A visit picked up at a later step: the steps before it go under it, in place, so the system's back walks them as
   // it does on a first visit.

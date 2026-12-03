@@ -19,7 +19,7 @@ import {
 import { firstName } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
-import { type ReachEntry, reachKey, reachOpens } from "@agenteschat/client/lib/reach";
+import { type ReachEntry, reachKey, reachOf, reachOpens } from "@agenteschat/client/lib/reach";
 import { joinsChannels } from "@agenteschat/client/lib/right-hand";
 import { Button, Dialog, DialogFooter, EventPill, EventPillAction, Icon, Tip } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -39,7 +39,7 @@ import "@/chat/agent-talk.css";
  * manages channels may add it), or wasn't forwarded from a private one, one it couldn't call says why, and the agent's
  * owner can let that person talk to it. Each is a conversation's automatic line (`EventPill`), its detail in a tip.
  */
-export function ReachLines({ message, list }: { message: Message; list: ReachEntry[] }) {
+export function ReachLines({ message }: { message: Message }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const channelName = useChannelName(org.id, message.channelId);

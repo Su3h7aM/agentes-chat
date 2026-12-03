@@ -100,11 +100,11 @@ export function ComputerScreen({ agentId }: { agentId: string }) {
  */
 function useReadyFlash(stage: PhoneStage | null) {
   const [flashing, setFlashing] = useState(false);
-  const [lastStage, setLastStage] = useState(stage);
-  if (stage !== lastStage) {
-    setLastStage(stage);
-    if (lastStage === "preparing" && stage && stage !== "held") setFlashing(true);
-  }
+  const was = useRef(stage);
+  useEffect(() => {
+    if (was.current === "preparing" && stage && stage !== "preparing" && stage !== "held") setFlashing(true);
+    was.current = stage;
+  }, [stage]);
   useEffect(() => {
     if (!flashing) return;
     const id = setTimeout(() => setFlashing(false), READY_FLASH_MS);
@@ -155,7 +155,6 @@ function ComputerView({ agentId, onLeave }: { agentId: string; onLeave: (held: B
   });
   // However the view goes (✕, Android's back, the app moving elsewhere), what it held goes back. `removed` comes
   // after this effect's cleanup, so unsubscribing waits a microtask.
-  // react-doctor-disable-next-line react-doctor/effect-needs-cleanup -- `addListener` returns its own unsubscribe (`off`), called in the cleanup
   useEffect(() => {
     const off = navigation.addListener("removed", () => leaving.current());
     return () => queueMicrotask(off);

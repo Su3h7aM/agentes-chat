@@ -1,15 +1,20 @@
 import type { Agent, DatabaseConnection, MailAccount } from "@agenteschat/client";
 import {
+  keys,
   useAgents,
   useCatalog,
   useComposioUsage,
   useConnections,
+  useCustomServerAction,
   useCustomServers,
   useDatabases,
+  useDisconnect,
   useGitHubApp,
   useMailAccounts,
   useMailAction,
   useMailProviders,
+  useMoveConnectionToTeam,
+  useRenameConnection,
   useServerDatabases,
   useTakeConnectionOffAgent,
 } from "@agenteschat/client";
@@ -22,13 +27,16 @@ import {
   connectionActs,
   connectionTabs,
   itemName,
+  outcomeText,
   personalAllowed,
   reconnectAddsText,
 } from "@agenteschat/client/lib/connected";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
+import { newName, relativeTime } from "@agenteschat/client/lib/format";
 import {
+  appAccountsText,
   BOT_LOGO_PATH,
+  githubDisconnectNote,
   missingEventsText,
   serverAppNeedText,
   serverAppSteps,
@@ -37,27 +45,34 @@ import {
 import { choiceOf, mailboxName, newestAccount } from "@agenteschat/client/lib/mail";
 import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
+import { connectorBrand } from "@agenteschat/client/lib/scopes";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { formatList } from "@agenteschat/i18n/format";
 import {
+  AvatarStack,
   Button,
   codeAndBold,
   Dialog,
   DialogBody,
   DialogFooter,
   EmptyState,
+  Field,
   Icon,
+  Input,
   List,
+  Locked,
   MenuItem,
   MoreMenu,
 } from "@agenteschat/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useAppStore } from "@/components/app-store-context";
 import { ConnectedRow } from "@/components/ConnectedRow";
-import { ConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
+import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
+import { HeaderNames } from "@/components/ConnectorDialog";
 import {
   ConnectedSkeleton,
   StoreBack,
@@ -66,7 +81,6 @@ import {
   StoreItemOpen,
   useCatalogEntries,
 } from "@/components/ConnectorCatalog";
-import { AgentFaces, ConnectorDialog, DisconnectDialog, whoUsesText } from "@/components/ConnectorDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import {
   DatabaseConnectFlow,
@@ -103,15 +117,12 @@ import { useFocusHome } from "@/hooks/useFocusHome";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { takesConnectorReturn } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
-import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import "./connectors.css";
 
 /** One connection as the Connected tab and its page show it, whatever its kind (a service, a mailbox, a database). */
 interface Linked {
   key: string;
-  /** A service's connection: its row opens its dialog, not a page. */
-  item?: ConnectedItem;
   icon: ReactNode;
   name: string;
   /** Under the name: the account, how many tools. */
@@ -134,12 +145,15 @@ interface Linked {
  * Settings › Apps: a line with a few services' marks and "Browse apps" (the app store, a dialog over the page:
  * `useAppStore`), then what is connected, one line per connection whatever its kind (a service, an MCP server, a
  * mailbox, a database, this server's GitHub app). Only what needs a person shows a state, with the button that settles
- * it. A service's line opens its dialog over the list (`?service=on:…`: who uses it, what they can do, its routine,
- * its ⋯); a mailbox's or a database's opens its page.
+ * it; a line opens its page (`?service=on:…`: who uses it, tools, account). Connecting runs the same 3-step flows.
  *
- * Back from OAuth (`?connected=github` or `custom:{id}`, `?outcome`): `useConnectorReturn`, as the store does. Back
- * from Gmail/Outlook: `?mail=connected&account={id}` opens "O que faz" for that mailbox (older returns without
- * `account`: the newest); `?mail=failed` says it didn't work. Mailboxes (ADR 0038) are rows of the same list.
+ * Back from OAuth: `?connected=github` (or `custom:{id}`) and `?outcome` say what
+ * came in; a new account reopens the flow at "O que faz" for it (a numbered one
+ * asks its name there first); `?review=1` (older returns) opens the newest
+ * server. Back from Gmail/Outlook:
+ * `?mail=connected&account={id}` opens "O que faz" for that mailbox (older
+ * returns without `account`: the newest); `?mail=failed` says it didn't work.
+ * Each flow ends on who can use it. Mailboxes (ADR 0038) are rows of the same list.
  *
  * Where the workspace has more than one person (or personal connections exist), "Equipe | Pessoal" splits the lists as
  * the Vault does (ADR 0099 addendum): the team's, and the viewer's own, which any member adds. A mailbox is always its
@@ -191,6 +205,7 @@ export function ConnectorsSection({
   const callbackAdded = useCallbackAdded();
   const [removingApp, setRemovingApp] = useState(false);
   const [removing, setRemoving] = useState<ConnectedItem | null>(null);
+  const [renaming, setRenaming] = useState<ConnectedItem | null>(null);
   const toast = useToast();
   const mailProviders = useMailProviders(org.id);
   const mailAccounts = useMailAccounts(org.id, true, others);
@@ -261,11 +276,7 @@ export function ConnectorsSection({
     const confirms = Boolean(item && connectionActs(item, me.user.id, admin).change) && done === "connected";
     setOauthReturn({ key: returnKey, notice: item && connected && !confirms ? { done, item } : null });
     if (item?.ownerUserId) setPicked("personal");
-    const url = item?.server?.serverUrl;
-    const naming =
-      Boolean(url && !item?.server?.accountLabel) &&
-      all.filter((i) => i.server && url && sameServer(i.server.serverUrl, url)).length > 1;
-    if (item && confirms) setFlow({ step: "done", item, naming });
+    if (item && confirms) setFlow({ step: "done", item });
     if (item?.def?.id === "github" && admin && done === "reconnected")
       setFlow({ step: 0, def: item.def, mode: "reconnect", item });
   }
@@ -314,11 +325,52 @@ export function ConnectorsSection({
     return agentList.filter((a) => levelIn(access.byAgent.get(a.id), `connector:${item.id}`) !== "none");
   };
 
-  // Back from OAuth: as connecting ends (the routine, one notice with Ajustar).
-  useConnectorReturn({ connected, outcome, review, onFlow: setFlow, onPersonal: () => setPicked("personal") });
+  // Back from OAuth: the confirmation for the connection that just came in.
+  const returned = useRef(false);
+  const listsFetching = connections.isFetching || servers.isFetching;
+  useEffect(() => {
+    if (returned.current || (!connected && !review) || !connections.data || !servers.data || !catalog.data) return;
+    // The desktop app's window comes back without a reload: the lists cached from before the sign-in don't have
+    // the new connection until they are read again.
+    if (listsFetching) return;
+    returned.current = true;
+    const all = connectedItems(connections.data, servers.data, catalog.data.connectors).filter(
+      (i) => ownerScopeOf(i, me.user.id) !== "others",
+    );
+    const latest = (list: ConnectedItem[]) => [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const item = connected?.startsWith("custom:")
+      ? all.find((i) => i.custom && i.id === connected.slice("custom:".length))
+      : connected
+        ? latest(all.filter((i) => !i.custom && i.def?.id === connected))
+        : latest(all.filter((i) => i.custom));
+    const done = outcome === "reconnected" || outcome === "same_account" ? outcome : "connected";
+    // Signing in elsewhere ends here: say what happened, as connecting with a key does (a toast, or the confirmation).
+    const confirms = Boolean(item && connectionActs(item, me.user.id, admin).change) && done === "connected";
+    if (item?.ownerUserId) setPicked("personal");
+    if (item && connected && !confirms) toast.show(outcomeText(t, done, item));
+    // Only a new account gets the confirmation; "Ajustar" there names another account its provider didn't name.
+    if (item && confirms) setFlow({ step: "done", item });
+    // GitHub comes straight back when nothing is left to ask: the dialog says what it reaches now and where to add more.
+    if (item?.def?.id === "github" && admin && done === "reconnected")
+      setFlow({ step: 0, def: item.def, mode: "reconnect", item });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [
+    connected,
+    outcome,
+    review,
+    connections.data,
+    servers.data,
+    catalog.data,
+    listsFetching,
+    admin,
+    me.user.id,
+    t,
+    toast,
+  ]);
 
   const loaded = connections.isSuccess && servers.isSuccess;
   const look = useRightHandLook();
+  const [moving, setMoving] = useState<ConnectedItem | null>(null);
   const [takingOff, setTakingOff] = useState<ConnectedItem | null>(null);
   const othersCount = tabs.others.length + tabs.othersMail.length;
   // A row taken off or removed leaves the focus on the list's heading, not on the page.
@@ -360,17 +412,24 @@ export function ConnectorsSection({
     action: act(t("connectors.store.change"), t("connectors.whoName", { name }), run),
   });
 
-  // A service's row opens its dialog (who uses it, what they can do, its routine, its ⋯).
   const fromItem = (item: ConnectedItem): Linked => {
     const acts = connectionActs(item, me.user.id, admin);
     const name = itemName(t, item);
+    const list = using(item);
     const adds = item.needsReconnect ? null : reconnectAddsText(t, item);
     const signIn = () => setFlow({ step: 0, def: item.def, mode: "reconnect", item });
+    const tools = () => setFlow({ step: "open", item, page: "tools" });
+    const account =
+      item.viaGithubApp && item.account
+        ? appAccountsText(t, item.account)
+        : item.account
+          ? t("connectors.connectedAs", { account: item.account })
+          : null;
+    const sent = item.server?.headerNames ?? [];
     const reconnectLabel = t("connectors.detail.reconnect");
     const reconnectName = t("connectors.reconnectName", { name });
     return {
       key: `on:${item.id}`,
-      item,
       icon: <ConnectorIcon def={item.def} image={item.image} label={name} />,
       name,
       sub: [item.account, t("connectors.toolsCount", { count: item.tools })].filter((x): x is string => !!x),
@@ -381,10 +440,59 @@ export function ConnectorsSection({
           : item.toolsError
             ? { text: t("connectors.noToolsNow") }
             : null,
-      using: using(item),
-      mayChange: acts.change && !item.viaGithubApp,
-      lines: [],
-      more: [],
+      using: list,
+      mayChange: acts.change,
+      lines: [
+        whoLine(list, name, () => setFlow({ step: "open", item, page: "who" })),
+        {
+          id: "tools",
+          title: t("connectors.tools"),
+          text: t("connectors.toolsCount", { count: item.tools }),
+          action: act(t("connectors.store.see"), t("connectors.toolsName", { name }), tools),
+        },
+        {
+          id: "account",
+          title: t("connectors.store.account"),
+          text: (
+            <>
+              {[account, relativeTime(t, i18n.language, item.createdAt)].filter(Boolean).join(" · ")}
+              {/* The request headers a server by address is also sent, by name: their values are never shown. */}
+              {sent.length > 0 && (
+                <>
+                  <br />
+                  <Trans i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />
+                </>
+              )}
+            </>
+          ),
+          // GitHub through the app alone has no sign-in to renew: its accounts are on GitHub's side.
+          action: item.viaGithubApp ? undefined : act(reconnectLabel, t("connectors.reconnectName", { name }), signIn),
+        },
+      ],
+      more: [
+        { id: "rename", icon: "edit" as const, label: t("connectors.rename"), run: () => setRenaming(item) },
+        ...(item.custom
+          ? [
+              {
+                id: "add",
+                icon: "plus" as const,
+                label: t("connectors.detail.addAccount"),
+                run: () => setFlow({ step: 0, def: item.def, mode: "add", item }),
+              },
+            ]
+          : []),
+        ...(acts.moveToTeam
+          ? [
+              {
+                id: "move",
+                icon: "members" as const,
+                label: t("connectors.personal.moveToTeam"),
+                run: () => setMoving(item),
+              },
+            ]
+          : []),
+      ],
+      disconnect: () => setRemoving(item),
     };
   };
   const fromMail = (box: (typeof accounts)[number]): Linked => {
@@ -430,12 +538,11 @@ export function ConnectorsSection({
         {
           id: "account",
           title: t("connectors.store.account"),
-          // A mailbox whose sign-in ended names its address alone: the page says it needs reconnecting.
           text: [
-            box.status === "needs_reconnect" ? box.address : t("connectors.connectedAs", { account: box.address }),
+            t("connectors.connectedAs", { account: box.address }),
             relativeTime(t, i18n.language, box.createdAt),
           ].join(" · "),
-          action: act(t("mail.reconnect"), t("mail.reconnectName", { name }), signIn, box.status === "needs_reconnect"),
+          action: act(t("mail.reconnect"), t("mail.reconnectName", { name }), signIn),
         },
       ],
       more: [],
@@ -704,10 +811,7 @@ export function ConnectorsSection({
   });
   // One skeleton until the list, the mailboxes, the databases and the catalog (the band's count) are all in.
   const loading = !loaded || mailAccounts.isLoading || databases.isLoading || catalog.isLoading;
-  const opened = service ? (everyLinked.find((l) => l.key === service) ?? null) : null;
-  // A service's connection opens in its dialog over the list; a mailbox, a database or this server's app on a page.
-  const current = opened?.item ? null : opened;
-  const dialogItem = opened?.item ?? null;
+  const current = service ? (everyLinked.find((l) => l.key === service) ?? null) : null;
   const back = () => openService();
 
   // What the row says under its name: what waits on a person, then its facts. A step says it under its head line (the
@@ -723,8 +827,7 @@ export function ConnectorsSection({
             {l.sub.length > 0 && " · "}
           </>
         )}
-        {/* An account or a host breaks after its dots and dashes, never inside a word. */}
-        {softBreaks(l.sub.join(" · "), "@.\\-")}
+        {l.sub.join(" · ")}
       </>
     );
   const linkedRow = (l: Linked, step = false) => (
@@ -766,7 +869,7 @@ export function ConnectorsSection({
                 <span className="store-state" data-s={current.need ? "wait" : "ok"}>
                   {current.need ? current.need.text : t("connectors.store.connected")}
                 </span>
-                {current.sub.length > 0 && softBreaks(` · ${current.sub.join(" · ")}`, "@.\\-")}
+                {current.sub.length > 0 && ` · ${current.sub.join(" · ")}`}
               </p>
             </div>
             {current.mayChange && current.more.length > 0 && (
@@ -795,13 +898,8 @@ export function ConnectorsSection({
               </ul>
               {current.disconnect && (
                 <p className="store-foot">
-                  <Button variant="link" wrap className="store-danger" onClick={current.disconnect}>
-                    <span>
-                      {softBreaks(
-                        current.disconnectLabel ?? t("connectors.disconnectName", { name: current.name }),
-                        "@.\\-",
-                      )}
-                    </span>
+                  <Button variant="link" className="store-danger" onClick={current.disconnect}>
+                    {current.disconnectLabel ?? t("connectors.disconnectName", { name: current.name })}
                   </Button>
                 </p>
               )}
@@ -923,6 +1021,7 @@ export function ConnectorsSection({
       <RemoveServerAppDialog open={removingApp} onClose={() => setRemovingApp(false)} />
       {createApp.dialog}
       {linkGitHub.dialog}
+      <MoveToTeamDialog item={moving} onClose={() => setMoving(null)} />
       <TakeOffDialog item={takingOff} agents={takingOff ? using(takingOff) : []} onClose={() => setTakingOff(null)} />
     </div>
   );
@@ -1258,6 +1357,48 @@ function TakeOffDialog({
       </DialogBody>
       <DialogFooter>
         <Button onClick={onClose}>{t("common.close")}</Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
+/** "Passar para a equipe": the person's own connection becomes the team's, which every member sees. */
+function MoveToTeamDialog({ item, onClose }: { item: ConnectedItem | null; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const move = useMoveConnectionToTeam(org.id);
+  const name = item ? itemName(t, item) : "";
+  return (
+    <Dialog
+      open={item !== null}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("connectors.personal.moveTitle", { name })}
+      description={t("connectors.personal.moveText")}
+      closeLabel={t("common.close")}
+      size="sm"
+    >
+      <DialogFooter>
+        <Button disabled={move.isPending} onClick={onClose}>
+          {t("common.cancel")}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={move.isPending}
+          loading={move.isPending}
+          onClick={() =>
+            item &&
+            move.mutate(item.id, {
+              onSuccess: () => {
+                toast.show(t("connectors.personal.moved", { name }));
+                onClose();
+              },
+              onError: (e) => toast.show(errorText(t, e, i18n.language), "error"),
+            })
+          }
+        >
+          {t("connectors.personal.moveToTeam")}
+        </Button>
       </DialogFooter>
     </Dialog>
   );

@@ -1,7 +1,7 @@
 import type { AgentSection, AgentTab, BrainLink } from "@agenteschat/client/lib/agent-edit";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { CloseButton } from "@agenteschat/ui";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -72,11 +72,10 @@ export function AgentPanel({
   // Until the page is here there are no edits to guard, and even a slow or failed download must let us leave.
   const request = () => (AgentPage ? setCloseRequest((n) => n + 1) : onClose());
   useEscClose(request);
-  const [previousRequest, setPreviousRequest] = useState<number>();
-  if (asked !== previousRequest) {
-    setPreviousRequest(asked);
-    if (asked) setCloseRequest((n) => n + 1);
-  }
+  const requestAgain = useEffectEvent(request);
+  useEffect(() => {
+    if (asked) requestAgain();
+  }, [asked]);
   return (
     <SidePanel
       inAddress

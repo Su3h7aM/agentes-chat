@@ -187,7 +187,7 @@ export function JevSteps({
               // Settings opens the steps in place of the button pressed: the field takes the focus.
               autoFocus={focus ?? Boolean(onCancel)}
               invalid={Boolean(error)}
-              aria-describedby={error ? below : undefined}
+              aria-describedby={below}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !onSave) return;
@@ -207,11 +207,9 @@ export function JevSteps({
             </Button>
           )}
         </span>
-        {error && (
-          <p id={below} className="jev-steps__below ac-field__error">
-            {error}
-          </p>
-        )}
+        <p id={below} className={error ? "jev-steps__below ac-field__error" : "jev-steps__below ac-field__example"}>
+          {error ?? t("jev.steps.sealed")}
+        </p>
         {saved && (
           <SettingNote icon="check" live>
             {saved}
@@ -267,7 +265,7 @@ const CHIP: Record<
 };
 
 /**
- * Jev's key: Set up Jev and its steps while there's none; the key's last 4, this month's use and its state once set.
+ * Jev's key: why it helps and the steps while there's none; the key's last 4, this month's use and its state once set.
  * Setting it up (or replacing it) asks where Jev is paid: TypeSafe, or OpenRouter, where an OpenRouter key the
  * workspace already has turns it on with one press. `embedded` leaves out the section heading when another card
  * already names the choice.
@@ -493,26 +491,18 @@ export function JevSettings({ routing, embedded = false }: { routing?: AiRouting
       t("jev.month", { count: view.month.decisions, cost: formatUsd(i18n.language, view.month.costUsd) }),
   ].filter(Boolean);
 
-  return (
-    <section id="jev" ref={box} tabIndex={-1} className="jev" aria-labelledby="jev-title">
-      <List>
-        <div className="ac-list__row jev__head ac-mediarow ac-mediarow--row">
-          <span className="ac-mediarow__face">
-            <ProviderLogo id="typesafe" size="sm" />
-          </span>
-          <span className="ac-mediarow__head">
-            <span className="ac-hintline">
-              <h3 id="jev-title" className="jev__title">
-                {t("jev.title")}
-              </h3>
-              <InfoHint name={t("common.about", { label: t("jev.title") })}>{t("jev.about")}</InfoHint>
-            </span>
-          </span>
-          <span className="ac-mediarow__end">
-            <Chip icon={chip.icon} tone={chip.tone}>
-              {t(`jev.state.${chip.word}`)}
-            </Chip>
-          </span>
+  const content = (
+    <>
+      {view.source === null ? (
+        <div className="ac-list__row jev__body">
+          <JevWhy routing={routing} />
+          {steps ? (
+            chooser(false)
+          ) : (
+            <Button ref={opener} size="sm" variant="primary" onClick={() => open("set")}>
+              {t("jev.setUp")}
+            </Button>
+          )}
         </div>
       ) : (
         <>

@@ -15,7 +15,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useCallback, useMemo } from "react";
 import { useOrg } from "@/components/org-context";
-import { liveTopics, useStreams } from "@/realtime/context";
+import { usePresenceEntry } from "@/hooks/presence-queries";
+import { useStreams } from "@/realtime/context";
 
 /*
  * Presence and written status (ADR 0084) for one person or one agent, read from the lists every screen shares
@@ -102,12 +103,8 @@ export function useAgentPresence(agentId: string | null | undefined): AgentShown
   const status = usePresenceEntry(queries.agents, id);
   const ai = usePresenceEntry(queries.ai, id);
   // A run of its this tab hears: at work before the list's next read says so.
-  const workingIn = useStreams(
-    (s) => (agentId && agentStateIn(s, agentId) !== "idle" ? agentWorkingIn(s, agentId) : null),
-    undefined,
-    agentId ? [liveTopics.agentRuns(agentId)] : undefined,
-  );
-  if (!on || status === undefined) return null;
+  const workingIn = useStreams((s) => (id ? agentWorkingIn(s, id) : null));
+  if (!id || status === undefined) return null;
   const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null);
   return {
     presence,

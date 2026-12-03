@@ -2,7 +2,6 @@ import type { ComputerDevice, DeviceJoinRequest, PhoneDevice } from "@agentescha
 import { useComputerSetup } from "@agenteschat/client";
 import { setupView } from "@agenteschat/client/lib/computer";
 import {
-  browserRows,
   computerLine,
   type DeviceFilter,
   type DeviceRow,
@@ -47,7 +46,6 @@ import { MaintenanceHint } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
 import { useComputerEdition, WorkspaceComputerCard } from "@/components/WorkspaceComputer";
 import { useToast } from "@/lib/toast";
-import { BrowserRow } from "./BrowserDevice";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { JoinRequestDialog, RemoveDeviceDialog, RenameDeviceDialog } from "./dialogs";
 import { DeviceAccess, DevicePortrait, ownerOf, StatusPill } from "./parts";
@@ -76,8 +74,8 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   const edition = useComputerEdition(org.id);
   const setup = useComputerSetup(org.id);
   const view = setupView(setup.data, setup.dataUpdatedAt);
-  const devices = useDevices(org.id, "browsers");
-  const [chosen, setFilter] = useState<DeviceFilter>("all");
+  const devices = useDevices(org.id);
+  const [filter, setFilter] = useState<DeviceFilter>("all");
   const [query, setQuery] = useState("");
   const [connect, setConnect] = useState<ConnectStart | null>(start ?? null);
   const [joining, setJoining] = useState<DeviceJoinRequest | null>(null);
@@ -88,9 +86,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
   const help = useSetDevicesHelp(org.id);
   const toast = useToast();
   const list = devices.data?.devices ?? [];
-  const counts = deviceCounts(list, devices.data?.browsers?.length);
-  const filter = chosen === "browsers" && !counts.browsers ? "all" : chosen;
-  const browsers = browserRows(devices.data, filter, query);
+  const counts = deviceCounts(list);
   const rows = deviceRows(list, filter, query);
   // No device yet: the empty state and Connect alone; the search, the tabs and the settings over devices come with one.
   const none = devices.isSuccess && list.length === 0 && counts.browsers === 0;
@@ -159,10 +155,7 @@ export function DevicesSection({ start }: { start?: ConnectStart | null }) {
                 onRemove={(target) => setRemoving(target)}
               />
             ))}
-            {browsers.map((browser) => (
-              <BrowserRow key={browser.id} browser={browser} list={devices.data} />
-            ))}
-          </List>
+          </DeviceList>
         ) : (
           <EmptyState
             size="panel"

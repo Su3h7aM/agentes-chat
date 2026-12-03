@@ -5,65 +5,6 @@ import { AUTO } from "@agenteschat/client/lib/providers";
 import { cx, Icon, InfoHint, prefersReducedMotion, Radio, RadioGroup, Segmented, Switch } from "@agenteschat/ui";
 import { Fragment, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PlanModels } from "@/components/PlanModels";
-import { useNow } from "@/hooks/useNow";
-
-/*
- * The pieces of "Quem pensa" (ADR 0032 §5, addendum 2026-11-10), drawn like the rest of the dialogs under the sky: no
- * card inside the dialog, a line per setting (its name, then its value), state in words.
- */
-
-/**
- * The account's limits under its row, one line per window: its name, a bar, how much is used and when it renews
- * ("Semana ▬ 86% renova sáb 18:00"). Numbers out of date say how old they are. A plan whose models have limits of
- * their own (`models`) lists them under the windows: the quota per model, which the account's windows can't show.
- */
-export function PlanWindows({ usage, provider }: { usage: PlanUsage; provider?: string | null }) {
-  const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
-  const now = useNow(60_000);
-  const rows = planWindows(usage, now);
-  const line = planLine(usage, text, now);
-  const credits = usage.credits ? text.credits(usage.credits) : null;
-  const models = <PlanModels usage={usage} provider={provider ?? null} />;
-  if (rows.length === 0) return models;
-  return (
-    <>
-      <div className="bd-wins">
-        {rows.map((w) => {
-          const name = text.window(w);
-          const renews = w.resetsAt && Date.parse(w.resetsAt) > now && !w.stale ? text.resets(w.resetsAt) : null;
-          return (
-            <div
-              key={`${w.kind}:${w.label ?? ""}`}
-              className="bd-win"
-              data-level={w.stale ? "ok" : planLevel(w.used)}
-              data-stale={w.stale || undefined}
-            >
-              <span className="bd-win__name">{name}</span>
-              {!w.stale && (
-                <span className="bd-win__bar" aria-hidden="true">
-                  <i style={{ "--used": `${Math.min(100, w.used)}%` } as CSSProperties} />
-                </span>
-              )}
-              <span className="bd-win__n">{windowAmount(usage, w, text)}</span>
-              <small className="bd-win__at">{renews}</small>
-            </div>
-          );
-        })}
-        {credits && (
-          <div className="bd-win" data-level="ok" data-credits="">
-            <span className="bd-win__name">{credits.name}</span>
-            <span className="bd-win__n">{credits.amount}</span>
-            <small className="bd-win__at" />
-          </div>
-        )}
-        {line?.stale && line.age && <small className="bd-wins__age">{line.age}</small>}
-      </div>
-      {models}
-    </>
-  );
-}
 
 /**
  * A setting on one line, as a settings list draws it: its name at the start, its value at the end before the way in (a

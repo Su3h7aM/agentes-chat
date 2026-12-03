@@ -55,7 +55,7 @@ export function AgentSticker({ appearance, mood, playFor, size = 120, seed, labe
   // biome-ignore lint/correctness/useExhaustiveDependencies: redraw when what is drawn changes
   useLayoutEffect(() => {
     if (live.current) drawLiveSticker(live.current, stickerNow());
-  }, [color, eyes, accessory, dark, mood, size]);
+  }, [color, eyes, accessory, mood, size]);
   return (
     <canvas
       ref={canvas}

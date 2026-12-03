@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ConnectorDef, ScopeGrant, ScopeInfo } from "../api/types";
+import type { Connection, ConnectorCatalog, ConnectorDef, CustomServer, ScopeGrant, ScopeInfo } from "../api/types";
 
 /**
  * Agent permissions in two layers (ADR 0016): built-in scopes, plus the scopes of

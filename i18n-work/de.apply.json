@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Der Entscheidungsdienst konnte dieses Modell nicht prüfen. Versuche es erneut." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Dieser Server konnte die Adresse nicht erreichen. Prüfe die Adresse und ob der Endpoint online ist." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Der Endpoint hat nicht rechtzeitig geantwortet. Prüfe, ob er schnell antwortet, und versuche es dann erneut." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Der Endpoint hat den Schlüssel dieses Kontos abgelehnt. Prüfe den Schlüssel unter Anbieterschlüssel." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Für dieses Konto ist am Endpoint kein Guthaben mehr übrig." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Der Endpoint hat unter dieser Adresse keine Entscheidungsroute. Prüfe die Adresse." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Der Endpoint begrenzt gerade die Anfragen. Versuche es in einem Moment erneut." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Der Endpoint ist auf seiner Seite ausgefallen. Versuche es später erneut." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Der Endpoint hat die Anfrage abgelehnt. Prüfe die Modell-ID." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Der Endpoint hat geantwortet, aber nicht im Entscheidungsformat. Seine Entscheidungsroute muss in diesem Format antworten." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Der Endpoint hat die Textfrage beantwortet, aber für das Bild keine Box geliefert. Wähle ein Bildmodell, das Bilder annimmt, oder keins." }
+  ]
+}

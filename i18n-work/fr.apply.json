@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Le service de décision n'a pas pu vérifier ce modèle. Réessayez." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Ce serveur n'a pas pu joindre l'adresse. Vérifiez l'adresse et que le point de terminaison est en ligne." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Le point de terminaison n'a pas répondu à temps. Vérifiez qu'il répond vite, puis réessayez." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Le point de terminaison a refusé la clé de ce compte. Vérifiez la clé dans Clés des fournisseurs." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Ce compte n'a plus de crédit sur le point de terminaison." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Le point de terminaison n'a pas de route de décision à cette adresse. Vérifiez l'adresse." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Le point de terminaison limite les requêtes pour le moment. Réessayez dans un instant." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Le point de terminaison a échoué de son côté. Réessayez plus tard." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Le point de terminaison a refusé la requête. Vérifiez l'identifiant du modèle." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Le point de terminaison a répondu, mais pas dans le format de décision. Sa route de décision doit répondre dans ce format." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Le point de terminaison a répondu à la question texte, mais n'a pas renvoyé de cadre pour l'image. Choisissez un modèle de vision qui accepte les images, ou aucun." }
+  ]
+}

@@ -525,14 +525,18 @@ export function ShareMissionDialog({
   const lendId = useId();
   const executor = executorName(mission.executor, dir.agentById.get(mission.agentId)?.name ?? "");
   const list = people.data;
+  const taken = new Set([list?.owner?.userId, ...(list?.participants ?? []).map((p) => p.userId)].filter(Boolean));
   const query = q.trim().toLowerCase();
-  const matches = useMemo(() => {
-    if (!query) return [];
-    const taken = new Set([list?.owner?.userId, ...(list?.participants ?? []).map((p) => p.userId)]);
-    return dir.members
-      .filter((m) => !taken.has(m.userId) && `${m.name} ${m.handle} ${m.email}`.toLowerCase().includes(query))
-      .slice(0, 6);
-  }, [dir.members, query, list]);
+  const matches = useMemo(
+    () =>
+      query
+        ? dir.members
+            .filter((m) => !taken.has(m.userId))
+            .filter((m) => `${m.name} ${m.handle} ${m.email}`.toLowerCase().includes(query))
+            .slice(0, 6)
+        : [],
+    [dir.members, query, taken],
+  );
   const manage = mission.canManage;
   const run = async (work: () => Promise<unknown>, done?: string) => {
     setBusy(true);
@@ -545,8 +549,9 @@ export function ShareMissionDialog({
       if (done) toast.show(done);
     } catch (error) {
       toast.show(errorText(t, error), "error");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
   const roleOptions = [
     { value: "decide" as const, label: t("missions.share.decide") },
@@ -572,8 +577,9 @@ export function ShareMissionDialog({
       );
     } catch (error) {
       toast.show(errorText(t, error), "error");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   };
   return (
     <>

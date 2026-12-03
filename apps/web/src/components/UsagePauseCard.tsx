@@ -15,7 +15,7 @@ import {
   usagePauseText,
   usageWaitFix,
 } from "@agenteschat/client/lib/usage-pause";
-import { Button, EventPillAction, Icon, Locked, useNow } from "@agenteschat/ui";
+import { EventPillAction, Icon, Locked, useNow } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ButtonHTMLAttributes, useState } from "react";
@@ -106,9 +106,8 @@ export function DontRunButton({
 }
 
 /**
- * Under an agent's "I'll answer when the plan resets": the way out for whoever may take it (`usageWaitFix`: another
- * account of its AI, another model, a higher budget), "Don't run it" ("Não rodar estas 3" for the later turns it speaks
- * for) while the run still waits, and "Ver fila": everything else it picks up when the limit is back.
+ * Under an agent's "I'll answer when the plan resets": "Don't run it" ("Não rodar estas 3" for the later turns it
+ * speaks for), while the run still waits, and "Ver fila": everything else it picks up when the limit is back.
  */
 export function UsageWaitCancel({ message, wait }: { message: Message; wait: UsageWait }) {
   const { t } = useTranslation();
@@ -120,33 +119,10 @@ export function UsageWaitCancel({ message, wait }: { message: Message; wait: Usa
   const admin = managesAgent(agent);
   const may = mayContinueUsage(wait, me.user.id, owns ? me.user.id : null, admin);
   const fix = usageWaitFix(message.meta, { admin, owner: owns });
-  // At a plan's limit, one more account of its AI, signed in from its "Who thinks" opened in place.
-  const brain = agent?.brain;
-  const openBrain = useAgentBrainOpener();
-  const addAccount =
-    fix === "addAccount"
-      ? openBrain(
-          message.author.id ?? undefined,
-          brainLinkFor(
-            brain?.provider
-              ? undefined
-              : brain?.kind === "claude_code"
-                ? "claude"
-                : brain?.kind === "codex"
-                  ? "chatgpt"
-                  : undefined,
-          ),
-        )
-      : null;
   return (
     <span className="cq__acts">
       {message.author.id && <UsageChecked message={message} agentId={message.author.id} />}
-      {addAccount && (
-        <Button size="sm" onClick={addAccount}>
-          {t("usageCard.addAccount")}
-        </Button>
-      )}
-      {fix && fix !== "addAccount" && message.author.id && (
+      {fix && message.author.id && (
         <Link
           to="/org/$orgId/agents/$agentId"
           params={{ orgId: org.id, agentId: message.author.id }}

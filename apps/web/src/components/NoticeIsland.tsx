@@ -1,7 +1,7 @@
 import type { AppNotification } from "@agenteschat/client";
 import { useApprovals, useChannels, useNotificationAction, useNotificationReply } from "@agenteschat/client";
 import { approvalTitle } from "@agenteschat/client/lib/approval-words";
-import { type IslandItem, islandChannel, islandLead, noticeLine } from "@agenteschat/client/lib/island";
+import { type IslandItem, islandLead, noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import {
   opensConnectAi,
@@ -10,27 +10,14 @@ import {
   quickReply,
   waitingCardOf,
 } from "@agenteschat/client/lib/notifications";
-import {
-  actionTone,
-  Button,
-  bodyTones,
-  CloseButton,
-  CountBadge,
-  cx,
-  Icon,
-  Input,
-  Locked,
-  MorphRoom,
-} from "@agenteschat/ui";
+import { Button, CloseButton, CountBadge, cx, Icon, Locked, prefersReducedMotion } from "@agenteschat/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
   type FormEvent,
-  type PointerEvent as ReactPointerEvent,
   useCallback,
   useContext,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -42,12 +29,9 @@ import { OpenDetailsContext } from "@/components/details-link";
 import { useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
-import { RequestChoices } from "@/components/RequestCard";
-import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
 import { isVisibleInActivity } from "@/lib/activity-dom";
 import { island } from "@/lib/island";
-import { softBreaks } from "@/lib/soft-breaks";
 import "./notice-island.css";
 
 /** How often the island counts its notices' time down. */
@@ -60,12 +44,13 @@ const CLOSE_DELAY_MS = 280;
 const SENT_MS = 1400;
 /** Notices the open island lists; the rest are in Atividade. */
 const OPEN_MAX = 4;
-/** Keep the last notice drawn through the kit's exit animation. */
-const LEAVE_MS = 180;
+/** The closing island folds back into itself. */
+const LEAVE_MS = 340;
 
 /**
- * The island (ADR 0071 §9) stays centered on the window. Hovering, clicking or using the keyboard opens the
- * notices downwards, with the answer right there. "Ver" opens the source directly without expanding the island.
+ * The island (ADR 0071 §9): a dark pill at the top of the window, centered on it, with what reached me while I'm
+ * here, the face of whoever called, and "Ver" (where it happened). Resting the pointer on it (or a click, or the keyboard) opens it with the whole text and the
+ * answer right there; a notice leaves after a few seconds, and one waiting on me shrinks and stays until I decide.
  */
 export function NoticeIsland() {
   const { t } = useTranslation();
@@ -76,9 +61,7 @@ export function NoticeIsland() {
   const channelName = useCallback((id: string) => channels.data?.find((c) => c.id === id)?.name ?? "", [channels.data]);
   const snap = useSyncExternalStore(island.subscribe, island.get, island.get);
   const [open, setOpen] = useState(false);
-  const summaryId = useId();
   const root = useRef<HTMLDivElement>(null);
-  const moveFocus = useRef(false);
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // The same island folds away when the last notice leaves.
@@ -100,12 +83,9 @@ export function NoticeIsland() {
     return () => clearTimeout(timer);
   }, [leaving]);
 
-  const items = snap.items.length ? snap.items : (leaving ?? []);
-  const { lead, small, others } = islandLead(items);
-  // A new notice comes from the top edge. A reminder that stays must leave the conversation controls free.
-  // Headers with tabs always keep those controls.
+  // Under the conversation's header, never over its name and glyphs: its bottom, measured while the island shows.
   const href = useRouterState({ select: (s) => s.location.href });
-  const showing = Boolean(lead);
+  const showing = snap.items.length > 0 || Boolean(leaving?.length);
   const [headBottom, setHeadBottom] = useState<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page brings other headers to measure
   useLayoutEffect(() => {
@@ -113,9 +93,7 @@ export function NoticeIsland() {
     const heads = () =>
       [...document.querySelectorAll<HTMLElement>(".channel__header")].filter((el) => isVisibleInActivity(el));
     const measure = () => {
-      const bottoms = heads()
-        .filter((h) => small || h.querySelector('[role="tablist"]'))
-        .map((h) => h.getBoundingClientRect().bottom);
+      const bottoms = heads().map((h) => h.getBoundingClientRect().bottom);
       setHeadBottom(bottoms.length ? Math.max(...bottoms) : null);
     };
     measure();
@@ -127,14 +105,11 @@ export function NoticeIsland() {
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [showing, href, small]);
+  }, [showing, href]);
 
   // Time runs while nobody looks: stopped open, typing, with the pointer on it or the tab hidden.
   useEffect(() => {
-    const timer = setInterval(() => {
-      // Tab can rest on either button. A focused button can unmount without a blur event.
-      if (!root.current?.contains(document.activeElement)) island.tick(TICK_MS);
-    }, TICK_MS);
+    const timer = setInterval(() => island.tick(TICK_MS), TICK_MS);
     const hidden = () => island.pause("hidden", document.visibilityState !== "visible");
     hidden();
     document.addEventListener("visibilitychange", hidden);
@@ -146,28 +121,29 @@ export function NoticeIsland() {
       island.pause("hover", false);
     };
   }, []);
-  useEffect(() => {
-    island.pause("open", open);
-    return () => island.pause("open", false);
-  }, [open]);
+  useEffect(() => island.pause("open", open), [open]);
 
-  // The summary and the open list replace each other. Move keyboard focus only after the new one is mounted.
-  useLayoutEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    root.current?.querySelector<HTMLElement>(open ? "section" : ".ni__pill")?.focus({ preventScroll: true });
-  }, [open]);
+  // A new notice on an island already showing: a short pulse, so it isn't missed.
+  const seen = useRef(snap.seq);
+  useEffect(() => {
+    if (snap.seq === seen.current) return;
+    seen.current = snap.seq;
+    // Alone, it is the island arriving (its own entrance); open, the list shows it.
+    if (snap.items.length < 2 || open || prefersReducedMotion()) return;
+    root.current?.animate([{ transform: "scale(1)" }, { transform: "scale(1.045)" }, { transform: "scale(1)" }], {
+      duration: 380,
+      easing: "cubic-bezier(.3,1.4,.5,1)",
+    });
+  }, [snap.seq, open, snap.items.length]);
 
   // Open: Esc or a click outside closes it.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
-      // The first Escape in the reply belongs to the editor.
-      if (e.target instanceof Element && e.target.closest(".ni__reply")) return;
+      if (e.key !== "Escape") return;
       e.stopPropagation();
-      moveFocus.current = !!root.current?.contains(document.activeElement);
       setOpen(false);
+      root.current?.querySelector<HTMLElement>(".ni__pill")?.focus();
     };
     const onDown = (e: PointerEvent) => {
       if (!root.current?.contains(e.target as Node)) setOpen(false);
@@ -180,134 +156,97 @@ export function NoticeIsland() {
     };
   }, [open]);
 
+  const items = snap.items.length ? snap.items : leaving;
+  if (!items?.length) return null;
+  const { lead, small, others } = islandLead(items);
   if (!lead) return null;
-  const color = agentColor(lead.n, dir);
 
-  const enter = (event: ReactPointerEvent) => {
-    if (event.pointerType === "touch") return;
+  const enter = () => {
     clearTimeout(hover.current);
     island.pause("hover", true);
     if (!open) hover.current = setTimeout(() => setOpen(true), OPEN_DELAY_MS);
   };
-  const exit = (event: ReactPointerEvent) => {
-    if (event.pointerType === "touch") return;
+  const exit = () => {
     clearTimeout(hover.current);
     island.pause("hover", false);
     hover.current = setTimeout(() => {
-      if (!root.current?.contains(document.activeElement)) setOpen(false);
+      // An answer being typed keeps it open.
+      if (root.current?.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") return;
+      setOpen(false);
     }, CLOSE_DELAY_MS);
   };
-
-  const all = (
-    <Link
-      to="/org/$orgId/notifications"
-      params={{ orgId: org.id }}
-      className="ac-link ac-link--muted ni__all"
-      onClick={() => setOpen(false)}
-    >
-      {t("island.all")}
-    </Link>
-  );
 
   // In <body>, beside a side pane rather than in the page it makes inert (`useModalSheet` keeps it out of that): over a
   // thread open in the panel, "Ver" is the island's, never the panel header's under it.
   return createPortal(
-    <div
-      className={cx("ni-wrap", !snap.items.length && "ni-wrap--leaving")}
-      style={
-        {
-          "--ni-head": headBottom ? `${headBottom}px` : undefined,
-          "--ni-color": color ? bodyTones(color)[2] : undefined,
-        } as CSSProperties
-      }
-    >
+    <div className="ni-wrap" style={headBottom ? ({ "--ni-head": `${headBottom}px` } as CSSProperties) : undefined}>
       {/* Resting the pointer on it opens it; the pill itself is the button (keyboard, a click). */}
       <div
         ref={root}
-        className={cx("ni", open && "ni--open", !open && small && "ni--small")}
+        className={cx("ni", open && "ni--open", !open && small && "ni--small", !snap.items.length && "ni--leaving")}
+        data-theme="dark"
         data-esc-layer={open ? "" : undefined}
         onPointerEnter={enter}
         onPointerLeave={exit}
       >
-        <MorphRoom>
-          {open ? (
-            <section
-              aria-label={t("island.label")}
-              tabIndex={-1}
-              onBlur={(e) => {
-                // Tabbing out should resume the timer too. A disappearing control can blur without a new target.
-                if (
-                  e.relatedTarget instanceof Node &&
-                  !e.currentTarget.contains(e.relatedTarget) &&
-                  !e.currentTarget.matches(":hover")
-                )
-                  setOpen(false);
+        {open ? (
+          <section aria-label={t("island.label")}>
+            <ul className="ni__list">
+              {items.slice(0, OPEN_MAX).map((item) => (
+                <NoticeRow key={item.n.id} n={item.n} dir={dir} channelName={channelName} />
+              ))}
+            </ul>
+            <div className="ni__foot">
+              <Link to="/org/$orgId/notifications" params={{ orgId: org.id }} className="ni__all">
+                {t("island.all")}
+              </Link>
+            </div>
+          </section>
+        ) : (
+          <div className="ni__bar">
+            <button
+              type="button"
+              className="ni__pill"
+              aria-expanded={false}
+              aria-label={t("island.expand")}
+              onClick={() => setOpen(true)}
+              onKeyDown={(e) => {
+                // Esc on the closed island puts it away: the waiting ones shrink, the rest leave.
+                if (e.key === "Escape") island.putAway();
               }}
             >
-              <ul className="ni__list">
-                {items.slice(0, OPEN_MAX).map((item) => (
-                  <NoticeRow
-                    key={item.n.id}
-                    n={item.n}
-                    dir={dir}
-                    channel={islandChannel(item.n, channels.data)}
-                    channelName={channelName}
-                    onDismiss={() => {
-                      island.dismiss(item.n.id);
-                      if (item.n.waiting && !item.small) setOpen(false);
-                    }}
-                  />
-                ))}
-              </ul>
-              {items.length > 1 && <div className="ni__foot">{all}</div>}
-            </section>
-          ) : (
-            <div className="ni__bar">
-              <Button
-                variant="bare"
-                className="ni__pill"
-                aria-expanded={false}
-                aria-describedby={summaryId}
-                aria-label={t("island.expand")}
-                onClick={(e) => {
-                  clearTimeout(hover.current);
-                  moveFocus.current = e.detail === 0;
-                  setOpen(true);
-                }}
-                onKeyDown={(e) => {
-                  // Esc on the closed island puts it away: the waiting ones shrink, the rest leave.
-                  if (e.key === "Escape") island.putAway();
-                }}
-              >
-                <Who n={lead.n} dir={dir} className="ni__face" />
-                <span className="ni__summary" id={summaryId}>
-                  <span className="ni__head">
-                    <Headline n={lead.n} dir={dir} channelName={channelName} />
+              <Who n={lead.n} dir={dir} className="ni__face" />
+              <span className="ni__head">
+                <Headline n={lead.n} dir={dir} channelName={channelName} />
+              </span>
+              {!small && <Line n={lead.n} className="ni__line" />}
+              {others > 0 && (
+                <>
+                  <span className="ni__faces" aria-hidden="true">
+                    {items
+                      .filter((i) => i !== lead)
+                      .slice(0, 2)
+                      .map((i) => (
+                        <Who key={i.n.id} n={i.n} dir={dir} className="ni__mini" />
+                      ))}
                   </span>
-                  {!small && <Line n={lead.n} className="ni__line" />}
-                </span>
-                {others > 0 && <CountBadge className="ni__count">+{others}</CountBadge>}
-              </Button>
-              {opener.canOpen(lead.n) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ni__see"
-                  aria-describedby={summaryId}
-                  onPointerEnter={() => clearTimeout(hover.current)}
-                  onPointerLeave={(event) => {
-                    if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget))
-                      enter(event);
-                  }}
-                  onClick={() => opener.open(lead.n)}
-                >
-                  {t("island.see")}
-                  <Icon name="arrowRight" size={16} />
-                </Button>
+                  <CountBadge className="ni__count">+{others}</CountBadge>
+                </>
               )}
-            </div>
-          )}
-        </MorphRoom>
+            </button>
+            {opener.canOpen(lead.n) && (
+              <Button
+                size="sm"
+                className="ni__see"
+                // Resting on "Ver" never opens the island under the pointer: it goes where the notice happened.
+                onPointerEnter={() => clearTimeout(hover.current)}
+                onClick={() => opener.open(lead.n)}
+              >
+                {t("island.see")}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       {/* Read aloud as it arrives: who did what, and the line. */}
       <span className="ac-visually-hidden" role="status">
@@ -322,23 +261,9 @@ export function NoticeIsland() {
   );
 }
 
-function agentColor(n: AppNotification, dir: Dir) {
-  const actor = n.actors[0];
-  return actor?.type === "agent" ? colorOf(dir.anyAgent(actor.id)) : undefined;
-}
-
-/** The sender, with an agent standing directly on the overlay. */
+/** Whoever called; nobody behind it (the workspace telling), what it is about, else a bell. */
 function Who({ n, dir, className }: { n: AppNotification; dir: Dir; className?: string }) {
-  if (n.actors[0])
-    return (
-      <Face
-        actor={n.actors[0]}
-        dir={dir}
-        framed={false}
-        state={n.waiting ? "waiting" : undefined}
-        className={className}
-      />
-    );
+  if (n.actors[0]) return <Face actor={n.actors[0]} dir={dir} size="sm" className={className} />;
   return <SystemFace n={n} className={cx("ni__sys", className)} />;
 }
 
@@ -355,7 +280,7 @@ function Line({ n, className }: { n: AppNotification; className?: string }) {
       : request
         ? approvalTitle(t, request)
         : noticeLine(n, (kind) => mediaWord(t, kind));
-  return line ? <span className={className}>{softBreaks(line, "\\\\/_")}</span> : null;
+  return line ? <span className={className}>{line}</span> : null;
 }
 
 /** Where a notice happened: whether it has a place to open, and opening it there (read, and off the island). */
@@ -378,20 +303,8 @@ function useOpenNotice() {
   return { canOpen, open };
 }
 
-/** One notice on the open island: who and what, the preview and its actions. */
-function NoticeRow({
-  n,
-  dir,
-  channel,
-  channelName,
-  onDismiss,
-}: {
-  n: AppNotification;
-  dir: Dir;
-  channel: ReturnType<typeof islandChannel>;
-  channelName: (id: string) => string;
-  onDismiss: () => void;
-}) {
+/** One notice on the open island: who and what, the whole line, and the answer right there. */
+function NoticeRow({ n, dir, channelName }: { n: AppNotification; dir: Dir; channelName: (id: string) => string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const act = useNotificationAction(org.id);
@@ -402,30 +315,17 @@ function NoticeRow({
   const [done, setDone] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const replyButton = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
-  const cancel = (keyboard: boolean) => {
-    restoreFocus.current = keyboard;
-    setTyping(false);
-    setFailed(false);
-  };
 
   useEffect(() => {
     island.pause(`typing:${n.id}`, typing);
     return () => island.pause(`typing:${n.id}`, false);
   }, [typing, n.id]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (typing) input.current?.focus();
-    else if (restoreFocus.current) {
-      restoreFocus.current = false;
-      replyButton.current?.focus({ preventScroll: true });
-    }
   }, [typing]);
 
   const { target, suggestions, readOnly } = quickReply(n, Boolean(org.deletion));
   const waiting = n.waiting ? waitingCardOf(n) : null;
-  const color = agentColor(n, dir);
-  const tint = color && actionTone(color);
   const canOpen = opener.canOpen(n);
   // Revisar or Abrir as the main button, for a request that is opened rather than answered here.
   const opens = Boolean(waiting && waiting.action !== "answer" && canOpen);
@@ -435,7 +335,7 @@ function NoticeRow({
   };
   const open = () => opener.open(n);
   const answer = (text: string, choice = false) => {
-    if (reply.isPending || !target || !text.trim()) return;
+    if (!target || !text.trim()) return;
     setFailed(false);
     reply.mutate(
       { target, text: text.trim(), choice },
@@ -455,11 +355,26 @@ function NoticeRow({
     answer(draft);
   };
 
+  const buttons = [
+    opens && (
+      <Button key="main" variant="primary" size="sm" onClick={open}>
+        {waiting?.action === "review" ? t("island.review") : t("island.open")}
+      </Button>
+    ),
+    target && (
+      <Button key="reply" size="sm" icon="reply" onClick={() => setTyping(true)}>
+        {suggestions.length ? t("island.otherAnswer") : t("island.reply")}
+      </Button>
+    ),
+    !opens && canOpen && (
+      <Button key="open" size="sm" onClick={open}>
+        {t("island.open")}
+      </Button>
+    ),
+  ];
+
   return (
-    <li
-      className="ni__item ac-mediarow"
-      style={tint ? ({ "--ni-accent": tint, "--ni-on-accent": "var(--on-dark)" } as CSSProperties) : undefined}
-    >
+    <li className="ni__item ac-mediarow">
       <span className="ac-mediarow__face">
         <Who n={n} dir={dir} className="ni__face" />
       </span>
@@ -467,30 +382,9 @@ function NoticeRow({
         <span>
           <Headline n={n} dir={dir} channelName={channelName} />
         </span>
-        {channel && (
-          <span className="ni__channel ac-iconline">
-            <Icon name={channel.visibility === "private" ? "lock" : "channel"} size={14} />
-            <bdi>{channel.name}</bdi>
-          </span>
-        )}
-      </span>
-      <span className="ac-mediarow__end">
-        {suggestions.length > 0 && canOpen && !typing && !done && (
-          <Button
-            variant="ghost"
-            size="sm"
-            iconOnly
-            icon="expand"
-            aria-label={t("island.open")}
-            title={t("island.open")}
-            disabled={reply.isPending}
-            onClick={open}
-          />
-        )}
-        <CloseButton label={t("island.dismiss")} onClick={onDismiss} />
       </span>
       <div className="ac-mediarow__body">
-        <Line n={n} className={cx("ni__text", canOpen && !waiting && "ni__text--preview")} />
+        <Line n={n} className="ni__text" />
         {done ? (
           <p className="ni__done" role="status">
             <Icon name="check" size={16} />
@@ -505,28 +399,21 @@ function NoticeRow({
               </p>
             )}
             {typing && target ? (
-              <form
-                className="ni__reply"
-                onSubmit={submit}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
-                    e.stopPropagation();
-                    if (!reply.isPending) cancel(true);
-                  }
-                }}
-              >
+              <form className="ni__reply" onSubmit={submit}>
                 <Locked when={reply.isPending}>
-                  <Input
+                  <input
                     ref={input}
-                    size="sm"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.stopPropagation();
+                        setTyping(false);
+                      }
+                    }}
                     placeholder={t("island.placeholder")}
                     aria-label={t("island.reply")}
                   />
-                  <Button variant="ghost" size="sm" onClick={(e) => cancel(e.detail === 0)}>
-                    {t("common.cancel")}
-                  </Button>
                 </Locked>
                 <Button
                   type="submit"
@@ -539,49 +426,25 @@ function NoticeRow({
                   disabled={!draft.trim()}
                 />
               </form>
-            ) : suggestions.length > 0 && target ? (
-              <RequestChoices
-                choices={suggestions.map((label) => ({
-                  label,
-                  busy: reply.isPending && reply.variables?.text === label.trim(),
-                }))}
-                disabled={reply.isPending}
-                onPick={(i) => {
-                  const choice = suggestions[i];
-                  if (choice) answer(choice, true);
-                }}
-                other={{ label: t("ask.otherAnswer"), ref: replyButton, onClick: () => setTyping(true) }}
-              />
-            ) : canOpen || target ? (
-              <div className="ni__acts ac-acts">
-                {canOpen && (
-                  <Button
-                    variant={opens ? "primary" : target ? "ghost" : "default"}
-                    tint={opens ? tint : undefined}
-                    size="sm"
-                    onClick={open}
-                  >
-                    {opens && waiting?.action === "review" ? t("island.review") : t("island.open")}
-                  </Button>
-                )}
-                {target && (
-                  <Button ref={replyButton} variant="primary" tint={tint} size="sm" onClick={() => setTyping(true)}>
-                    <span className="ac-iconline">
-                      <Icon name="reply" />
-                      {t("island.reply")}
-                    </span>
-                  </Button>
-                )}
-              </div>
-            ) : null}
-            {failed && (
-              <p className="ni__failed" role="alert">
-                {t("island.failed")}
-              </p>
+            ) : (
+              <Locked when={reply.isPending}>
+                <div className="ni__acts">
+                  {suggestions.map((s) => (
+                    <button key={s} type="button" className="ni__choice" onClick={() => answer(s, true)}>
+                      {s}
+                    </button>
+                  ))}
+                  {/* Buttons alone end at the right edge with the main one last, in the page's order too, so Tab
+                      goes as the eye does. After answers to pick, Outra resposta follows them. */}
+                  {suggestions.length ? buttons : buttons.reverse()}
+                </div>
+              </Locked>
             )}
+            {failed && <p className="ni__failed">{t("island.failed")}</p>}
           </>
         )}
       </div>
+      <CloseButton label={t("island.dismiss")} className="ni__x" onClick={() => island.dismiss(n.id)} />
     </li>
   );
 }

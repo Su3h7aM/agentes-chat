@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "판단 서비스가 이 모델을 확인하지 못했습니다. 다시 시도해 주세요." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "이 서버가 주소에 연결하지 못했습니다. 주소와 엔드포인트가 온라인인지 확인해 주세요." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "엔드포인트가 제때 응답하지 않았습니다. 빠르게 응답하는지 확인한 뒤 다시 시도해 주세요." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "엔드포인트가 이 계정의 키를 거부했습니다. 제공업체 키에서 키를 확인해 주세요." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "이 계정은 엔드포인트에서 남은 크레딧이 없습니다." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "이 주소에는 판단 경로가 없습니다. 주소를 확인해 주세요." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "엔드포인트가 지금 요청을 제한하고 있습니다. 잠시 후 다시 시도해 주세요." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "엔드포인트 쪽에서 오류가 발생했습니다. 나중에 다시 시도해 주세요." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "엔드포인트가 요청을 거부했습니다. 모델 ID를 확인해 주세요." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "엔드포인트가 응답했지만 판단 형식이 아니었습니다. 판단 경로가 이 형식으로 응답해야 합니다." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "엔드포인트가 텍스트 질문에는 답했지만 이미지에 대한 박스를 주지 않았습니다. 이미지를 받는 비전 모델을 고르거나 없음을 선택해 주세요." }
+  ]
+}

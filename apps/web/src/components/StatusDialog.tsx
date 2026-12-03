@@ -69,7 +69,6 @@ export function SetStatusDialog({ open, onClose }: { open: boolean; onClose: () 
       title={t("presence.title")}
       closeLabel={t("common.close")}
       size="sm"
-      width={460}
       initialFocus={field}
     >
       {/* Mounted while open, once your row is in: each opening starts from the status as it is (never from nothing,

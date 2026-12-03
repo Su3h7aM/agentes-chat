@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "De beslisdienst kon dit model niet controleren. Probeer het opnieuw." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Deze server kon het adres niet bereiken. Controleer het adres en of het eindpunt online is." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Het eindpunt reageerde niet op tijd. Controleer of het snel reageert en probeer het opnieuw." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Het eindpunt heeft de sleutel van dit account geweigerd. Controleer de sleutel onder Sleutels van aanbieders." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Dit account heeft bij het eindpunt geen tegoed meer." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Het eindpunt heeft op dit adres geen beslisroute. Controleer het adres." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Het eindpunt beperkt nu de aanvragen. Probeer het zo opnieuw." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Het eindpunt is aan zijn kant mislukt. Probeer het later opnieuw." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Het eindpunt heeft het verzoek geweigerd. Controleer de model-ID." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Het eindpunt heeft geantwoord, maar niet in het beslisformaat. De beslisroute moet in dat formaat antwoorden." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Het eindpunt heeft de tekstvraag beantwoord, maar gaf geen kader voor de afbeelding. Kies een visiemodel dat afbeeldingen accepteert, of geen." }
+  ]
+}

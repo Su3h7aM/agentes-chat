@@ -69,7 +69,7 @@ export function VaultImportDialog({
   const input = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("pick");
   const [over, setOver] = useState(false);
-  const csv = useRef<string | null>(null);
+  const [csv, setCsv] = useState<string | null>(null);
   const [fileName, setFileName] = useState("");
   const [scope, setScope] = useState<VaultScope>(canManageTeam ? startScope : "personal");
   const [access, setAccess] = useState<VaultAccess>(() => defaultAccess(canManageTeam ? startScope : "personal"));
@@ -94,7 +94,7 @@ export function VaultImportDialog({
     } catch {
       return setError(t("vault.import.unreadable"));
     }
-    csv.current = text;
+    setCsv(text);
     setFileName(file.name);
     await count(text, scope);
   };
@@ -103,16 +103,15 @@ export function VaultImportDialog({
     // Each scope's own starting access: a choice made for the other one doesn't carry.
     setAccess(defaultAccess(next));
     // What counts as already saved depends on where they go: count again.
-    if (csv.current) void count(csv.current, next);
+    if (csv) void count(csv, next);
   };
   const confirm = async () => {
-    const text = csv.current;
-    if (!text) return;
-    const r = await importer.run({ csv: text, scope, dryRun: false, access });
+    if (!csv) return;
+    const r = await importer.run({ csv, scope, dryRun: false, access });
     if (!r) return;
     setResult(r);
     // Imported: the file's text has nothing left to do here.
-    csv.current = null;
+    setCsv(null);
     setStage("done");
   };
   const total = preview ? preview.added + preview.updated : 0;
@@ -237,7 +236,7 @@ export function VaultImportDialog({
               disabled={importer.busy}
               onClick={() => {
                 setStage("pick");
-                csv.current = null;
+                setCsv(null);
                 setPreview(null);
               }}
             >

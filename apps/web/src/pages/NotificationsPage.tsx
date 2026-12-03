@@ -109,8 +109,7 @@ import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
-import { useMatchMedia } from "@/hooks/useMatchMedia";
-import { useNow } from "@/hooks/useNow";
+import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import {
@@ -123,17 +122,6 @@ import {
 import { ImprovementRead, ImprovementRows } from "@/pages/InboxImprovements";
 import { useLiveStore } from "@/realtime/context";
 import "./notifications.css";
-
-const WEEKDAY_FORMATS = new Map<string, Intl.DateTimeFormat>();
-/** A short weekday name. A formatter per language, made once. */
-function weekdayShort(language: string, d: Date): string {
-  let format = WEEKDAY_FORMATS.get(language);
-  if (!format) {
-    format = new Intl.DateTimeFormat(language, { weekday: "short" });
-    WEEKDAY_FORMATS.set(language, format);
-  }
-  return format.format(d);
-}
 
 /** Where the screen shows the list or the open item, one at a time (notifications.css). */
 const NARROW = "(max-width: 900px)";
@@ -524,17 +512,18 @@ function PlanOnlyMe({ n }: { n: AppNotification }) {
   const [busy, setBusy] = useState(false);
   const accountId = n.source.accountId;
   if (!accountId || n.doneAt) return null;
-  const onlyMe = () => {
+  const onlyMe = async () => {
     setBusy(true);
-    return api.machines
-      .setAccountServes(org.id, accountId, "owner")
-      .then(() => {
-        toast.show(t("notifications.planServes.done"), "success");
-        for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
-          void qc.invalidateQueries({ queryKey: key });
-      })
-      .catch((error: unknown) => toast.show(errorText(t, error), "error"))
-      .finally(() => setBusy(false));
+    try {
+      await api.machines.setAccountServes(org.id, accountId, "owner");
+      toast.show(t("notifications.planServes.done"), "success");
+      for (const key of [keys.aiAccounts(org.id), keys.planUsage(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
+        void qc.invalidateQueries({ queryKey: key });
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="nt-steprow">
@@ -555,17 +544,18 @@ function PlanTakeBack({ n }: { n: AppNotification }) {
   const [busy, setBusy] = useState(false);
   const accountId = n.source.accountId;
   if (!accountId || n.doneAt) return null;
-  const take = (agentId?: string) => {
+  const take = async (agentId?: string) => {
     setBusy(true);
-    return api.machines
-      .takeBackPlan(org.id, accountId, agentId)
-      .then(() => {
-        toast.show(t("notifications.planLent.done"), "success");
-        for (const key of [keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
-          void qc.invalidateQueries({ queryKey: key });
-      })
-      .catch((error: unknown) => toast.show(errorText(t, error), "error"))
-      .finally(() => setBusy(false));
+    try {
+      await api.machines.takeBackPlan(org.id, accountId, agentId);
+      toast.show(t("notifications.planLent.done"), "success");
+      for (const key of [keys.aiAccounts(org.id), keys.agents(org.id), keys.aiStatus(org.id)])
+        void qc.invalidateQueries({ queryKey: key });
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <div className="nt-steprow">
@@ -852,7 +842,7 @@ function WaitApproval({
 function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: boolean }) {
   const { t, i18n } = useTranslation();
   const times = snoozeTimes();
-  const day = (d: Date) => weekdayShort(i18n.language, d);
+  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { weekday: "short" }).format(d);
   return (
     <MoreMenu label={t("notifications.actions")} className="ib-read__more">
       <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
@@ -921,7 +911,6 @@ function InboxRead({
   onBack: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const now = useNow(60_000);
   const first = n.actors[0];
   const name = nameOf(t, dir, first);
   const agent = first?.type === "agent" ? dir.anyAgent(first.id) : undefined;
@@ -953,7 +942,7 @@ function InboxRead({
   } else if (n.kind === "agent_question") {
     const title = l.title ?? l.text ?? "";
     const suggestions = l.suggestions ?? [];
-    const waitedMs = now - new Date(n.createdAt).getTime();
+    const waitedMs = Date.now() - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
     body = (
       <RequestCard
@@ -1226,8 +1215,8 @@ function useLater() {
 /** Items that just arrived (or came back) glow in; merged ones pulse. Nothing on the first load. */
 function useArrivals(items: AppNotification[], filter: NotificationFilter, ready: boolean) {
   const prev = useRef<Map<string, string> | null>(null);
-  const [fresh, setFresh] = useState<Set<string>>(() => new Set());
-  const [pulse, setPulse] = useState<Set<string>>(() => new Set());
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [pulse, setPulse] = useState<Set<string>>(new Set());
   const later = useLater();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new filter starts over
   useEffect(() => {
@@ -1242,14 +1231,12 @@ function useArrivals(items: AppNotification[], filter: NotificationFilter, ready
     const added = items.filter((n) => !before.has(n.id)).map((n) => n.id);
     const bumped = items.filter((n) => before.has(n.id) && before.get(n.id) !== n.updatedAt).map((n) => n.id);
     if (added.length) {
-      const addedIds = new Set(added);
       setFresh((s) => new Set([...s, ...added]));
-      later(() => setFresh((s) => new Set([...s].filter((id) => !addedIds.has(id)))), 2400);
+      later(() => setFresh((s) => new Set([...s].filter((id) => !added.includes(id)))), 2400);
     }
     if (bumped.length) {
-      const bumpedIds = new Set(bumped);
       setPulse((s) => new Set([...s, ...bumped]));
-      later(() => setPulse((s) => new Set([...s].filter((id) => !bumpedIds.has(id)))), 800);
+      later(() => setPulse((s) => new Set([...s].filter((id) => !bumped.includes(id)))), 800);
     }
   }, [items, ready, later]);
   return { fresh, pulse };
@@ -1313,8 +1300,8 @@ export function NotificationsPage({
   const [cur, setCur] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
-  const [leaving, setLeaving] = useState<Set<string>>(() => new Set());
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [replied, setReplied] = useState<Record<string, string>>({});
   const [resolving, setResolving] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -1346,11 +1333,28 @@ export function NotificationsPage({
 
   // The first item opens by itself beside the list: what waits on me first. Where the screen shows one of the two,
   // the list stays until the person picks.
-  const narrow = useMatchMedia(NARROW);
-  const firstId = waiting[0]?.id ?? days[0]?.[1][0]?.id;
-  const firstRequest = decided[0]?.id;
-  if (!narrow && !requestsView && !linked && firstId && !items.some((item) => item.id === cur)) setCur(firstId);
-  if (!narrow && requestsView && firstRequest && !decided.some((item) => item.id === req)) setReq(firstRequest);
+  const firstId = waiting[0]?.id ?? days[0]?.[1][0]?.id ?? null;
+  const curShown = cur !== null && items.some((x) => x.id === cur);
+  useEffect(() => {
+    if (historyView || linked || curShown || !firstId || matchesNow(NARROW)) return;
+    setCur(firstId);
+  }, [historyView, linked, curShown, firstId]);
+  // Any item picked puts the linked request away: once that item is done, the next item opens, not the request again.
+  useEffect(() => {
+    if (cur) setLinked(null);
+  }, [cur]);
+  const curImprovement = improvements.find((p) => p.id === historyId);
+  const selectedRequest = decided.find((a) => a.id === historyId);
+  const historyShown = Boolean(curImprovement || selectedRequest);
+  const firstHistoryId = improvements[0]?.id ?? decided[0]?.id;
+  const askedAgent = useRef(agentId);
+  useEffect(() => {
+    if (historyShown || !firstHistoryId) return;
+    const fromAgent = askedAgent.current && improvements.find((p) => p.agentId === askedAgent.current);
+    askedAgent.current = undefined;
+    if (fromAgent) setHistoryId(fromAgent.id);
+    else if (!matchesNow(NARROW)) setHistoryId(firstHistoryId);
+  }, [historyShown, firstHistoryId, improvements]);
 
   // A request asked for by its id (a link, a push): its item among what waits, else, still waiting, on its own beside
   // the list, else among the decided ones.
@@ -1371,6 +1375,7 @@ export function NotificationsPage({
     setDecidedLink(true);
     setHistoryId(id);
   }, [items, list.isSuccess, approvals.isSuccess, approvals.data]);
+
   const markRead = (n: AppNotification) => {
     if (n.readAt === null) action.mutate({ type: "read", item: n, read: true });
   };
@@ -1504,7 +1509,10 @@ export function NotificationsPage({
       {
         onSuccess: (res) => {
           setReplying(null);
-          setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([id]) => id !== n.id)));
+          setDrafts((d) => {
+            const { [n.id]: _, ...others } = d;
+            return others;
+          });
           markRead(n);
           const name = nameOf(t, dir, n.actors[0]);
           if (res.kind === "question") {
@@ -1600,9 +1608,7 @@ export function NotificationsPage({
 
   // J/K (and arrows) move, E done, R reply, Enter opens, Escape closes the composer; Atalhos' rows press the same keys.
   const keyState = useRef({ items, cur, replying, handlers });
-  useLayoutEffect(() => {
-    keyState.current = { items, cur, replying, handlers };
-  });
+  keyState.current = { items, cur, replying, handlers };
   /** A key on `here` (or the current item); false when it means nothing there. */
   const pressKey = useCallback((key: string, here: HTMLElement | null, newTab = false) => {
     const { items: all, cur: current, handlers: h } = keyState.current;

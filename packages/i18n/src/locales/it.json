@@ -3225,7 +3225,8 @@
     "unreadDivider": "Nuovi",
     "sendingOffline": "parte quando torna la connessione",
     "endOfReply": "Fine della risposta",
-    "mentionSuggestions": "Suggerimenti di menzione"
+    "mentionSuggestions": "Suggerimenti di menzione",
+    "composerPlaceholder": "Message to #{{channel}}"
   },
   "receipts": {
     "picked_one": "{{names}} risponderà",
@@ -4003,7 +4004,7 @@
       "computer_away": "{{name}} non può rispondere ora: il computer del piano non è disponibile.",
       "computer_failed": "{{name}} non può rispondere ora: il computer del piano ha avuto un problema.",
       "cli_failed": "{{name}} non può rispondere ora: l'IA del piano si è fermata con un errore.",
-      "cli_failedWhy": "{{name}} non può rispondere ora: l'IA del piano si è fermata con un errore ({{why}}).",
+      "cli_failedWhy": "{{name}} non può rispondere ora perché l’IA del piano ha avuto un problema temporaneo.",
       "plan_limit": "{{name}} non può rispondere ora: il piano ha raggiunto il limite.",
       "plan_not_shared": "Collega il tuo piano per parlare con {{name}}: il piano del workspace risponde solo al suo proprietario.",
       "plans_not_yours": "Il {{plan}} qui è solo di {{owner}}. Collega il tuo e rispondo.",
@@ -4232,7 +4233,12 @@
       "closed": "Le chiavi API si aprono con il piano agentes.chat del workspace.",
       "notPlan": "La chiave di un piano di coding va nella sua opzione qui sopra.",
       "billing": "Attiva la fatturazione per il progetto della chiave. Senza fatturazione, Google può usare quello che inviano i tuoi agenti.",
-      "privacy": "{{provider}} passa ciò che inviano i tuoi agenti all'azienda che crea o ospita il modello, secondo i termini e le impostazioni sulla privacy di {{provider}}."
+      "privacy": "{{provider}} passa ciò che inviano i tuoi agenti all'azienda che crea o ospita il modello, secondo i termini e le impostazioni sulla privacy di {{provider}}.",
+      "savedOther": "Saved: {{other}}.",
+      "savedMade": "Saved.",
+      "savedFor": "Saved for {{agent}} ({{label}}).",
+      "savedAll": "Saved for every agent.",
+      "forAgent": "Key for {{agent}}"
     },
     "result": {
       "thinks": "{{name}} ora pensa con {{label}}",
@@ -7426,18 +7432,18 @@
         "model_refused": "Il modello si è rifiutato di rispondere.",
         "agent_archived": "L'agente è stato archiviato.",
         "code_session_unavailable": "Il worktree della sessione non è disponibile sul computer.",
-        "provider_error": "Il provider del modello ha restituito un errore: {{detail}}",
+        "provider_error": "Il provider IA ha avuto un problema temporaneo. Riprova tra un momento.",
         "provider_account": "Il provider ha rifiutato la chiave: potrebbe non essere valida, senza credito o oltre la quota.",
-        "provider_unavailable": "Il provider del modello non ha risposto: {{detail}}",
+        "provider_unavailable": "Il provider IA non ha risposto in tempo. Riprova tra un momento.",
         "provider_no_credit": "Credito esaurito su {{provider}}. Aggiungi credito lì o usa un'altra chiave.",
         "provider_invalid_key": "La chiave è stata rifiutata da {{provider}}: non è valida o è stata revocata. Usa un'altra chiave.",
-        "provider_no_access": "Rifiutato da {{provider}}: {{detail}}",
+        "provider_no_access": "L’accesso a {{provider}} è stato negato. Chiedi a un amministratore di controllare la configurazione.",
         "provider_model_unavailable": "Questo modello non è disponibile su {{provider}} al momento. Scegli un altro modello.",
         "provider_rate_limit": "Troppe richieste a {{provider}} in questo momento. Richiedilo tra poco.",
         "provider_down": "L'IA di {{provider}} è fuori servizio o sovraccarica. Richiedilo tra poco.",
         "provider_timeout": "Nessuna risposta in tempo da {{provider}}. Richiedilo tra poco.",
         "provider_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Richiedilo tra poco.",
-        "provider_said": "La risposta di {{provider}}: {{detail}}",
+        "provider_said": "Impossibile ottenere una risposta da {{provider}} in questo momento. Riprova tra un momento.",
         "canceled": "Qualcuno ha interrotto l'attività.",
         "interrupted": "Interrotta da un riavvio del server.",
         "missing_credential": "Lo spazio di lavoro non ha una chiave {{provider}}.",
@@ -7457,7 +7463,7 @@
         "computer_timeout": "Il computer ha impiegato troppo tempo a rispondere.",
         "computer_recovering": "Il computer ha avuto un problema e lo stiamo riavviando. Invia di nuovo il messaggio tra qualche minuto, quando sarà tornato.",
         "disk_full": "Il disco di questo computer è pieno. Elimina i file che non ti servono più (un agente può farlo appena c'è un po' di spazio), oppure chiedi a un admin di liberare spazio.",
-        "cli_failed": "Il programma {{brain}} si è fermato con un errore: {{detail}}",
+        "cli_failed": "{{brain}} si è interrotto con un errore.",
         "cli_stopped": "Il programma {{brain}} si è fermato con un errore.",
         "cli_closed": "Il programma {{brain}} si è chiuso all'improvviso.",
         "cli_empty": "Il programma {{brain}} ha finito il suo turno senza rispondere. Chiedi di nuovo. Se continua, aggiorna {{brain}} sul computer o scegli un'altra IA nelle impostazioni dell'agente.",
@@ -8604,7 +8610,8 @@
       "clients": "Rino, Anna, Bento, Lisa, Otto, Cleo",
       "clientsWords": "client, vendit, preventiv, sollecit",
       "any": "Sole, Lia, Teo, Bea, Nino, Iara, Caio, Luma, Gil, Rafa, Nara, Tom"
-    }
+    },
+    "lead": "What it does, who it answers and how it thinks."
   },
   "members": {
     "column": {
@@ -12141,7 +12148,8 @@
       "paste": "Incollala qui",
       "placeholder": "La tua chiave TypeSafe",
       "invalid": "TypeSafe non ha accettato questa chiave. Copiala di nuovo dalla pagina delle chiavi.",
-      "savedNoCredit": "Salvata. Aggiungi credito su TypeSafe e Jev parte da solo."
+      "savedNoCredit": "Salvata. Aggiungi credito su TypeSafe e Jev parte da solo.",
+      "sealed": "Its key is sealed."
     },
     "keyName": "Chiave TypeSafe",
     "month_one": "{{count, number}} decisione questo mese · {{cost}}",
@@ -12249,7 +12257,8 @@
     "remove": {
       "title": "Eliminare la chiave di Jev?",
       "text": "Gli agenti continuano a lavorare anche senza."
-    }
+    },
+    "lead": "Jev, the installation's own model, answers for your workspace."
   },
   "aiHub": {
     "tab": "Account IA",
@@ -17395,7 +17404,14 @@
     },
     "x": {
       "consent": "Gli agenti con accesso a X pubblicano da soli su questo account. Eliminare un post chiede prima, e la pagina di ogni agente limita cosa può fare. Un account X funziona in un solo workspace alla volta."
-    }
+    },
+    "accountNameHelp": "The name this account shows as.",
+    "customTitle": "Another server",
+    "customText": "Name, address and key, for a server you run.",
+    "everyoneCount_one": "{{count}} agent",
+    "everyoneCount_other": "{{count}} agents",
+    "everyoneLevel": "Everyone's level",
+    "asksDefault": "What agents ask for by default."
   },
   "database": {
     "name": "Database",
@@ -21068,6 +21084,14 @@
       "raise": "Alza a {{amount}} questo mese",
       "refuse": "Rifiuta",
       "see": "Vedi l'utilizzo"
+    },
+    "summary": {
+      "near_one": "{{n}} person near their limit",
+      "near_other": "{{n}} people near their limit",
+      "at_one": "{{n}} person at their limit",
+      "at_other": "{{n}} people at their limit",
+      "idle_one": "{{n}} person idle",
+      "idle_other": "{{n}} people idle"
     }
   },
   "usage": {
@@ -21990,7 +22014,7 @@
       "provider_wait_down": "{{provider}} è fuori servizio o sovraccarico in questo momento. Risponderò appena tornerà disponibile.",
       "provider_wait_timeout": "{{provider}} sta impiegando troppo tempo a rispondere. Risponderò appena lo farà.",
       "provider_wait_unreachable": "La connessione dal nostro server a {{provider}} non è riuscita. Risponderò appena tornerà.",
-      "provider_wait_said": "{{provider}} ha risposto con un errore ({{detail}}). Riprovo e risponderò appena funziona.",
+      "provider_wait_said": "{{provider}} ha avuto un problema temporaneo. Riprovo e risponderò appena torna disponibile.",
       "provider_wait_ours": "Qualcosa da parte nostra sta bloccando la mia IA, non il tuo account. Risponderò appena sarà risolto.",
       "provider_back": "La mia IA è tornata.",
       "confidential_removed": "Rimosso: il testo riservato viene conservato per {{days}} giorni.",
@@ -22039,7 +22063,7 @@
       "no_ai_computer_away": "Ora non posso rispondere: il computer del mio piano non è disponibile.",
       "no_ai_computer_failed": "Ora non posso rispondere: il computer del mio piano ha avuto un problema.",
       "no_ai_cli_failed": "Ora non posso rispondere: l'IA del mio piano si è fermata con un errore.",
-      "no_ai_cli_failedWhy": "Ora non posso rispondere: l'IA del mio piano si è fermata con un errore ({{why}}).",
+      "no_ai_cli_failedWhy": "Non posso rispondere ora perché l’IA del mio piano ha avuto un problema temporaneo.",
       "no_ai_plan_limit": "Ora non posso rispondere: il piano con cui penso ha raggiunto il limite.",
       "no_ai_plan_not_shared": "Non posso risponderti con il piano del workspace: risponde solo al suo proprietario. Collega il tuo piano e ti risponderò.",
       "no_ai_plans_not_yours": "Il {{plan}} qui è solo di {{owner}}. Collega il tuo e rispondo.",
@@ -22118,7 +22142,9 @@
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
       "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
-    }
+    },
+    "automatic": "Automatic",
+    "automaticTip": "The agent wrote this line itself, not its AI."
   },
   "builtinTools": {
     "ask_user": {
@@ -25113,7 +25139,9 @@
       "title": "Collega un'IA per far ragionare il tuo team",
       "others": "Un altro piano",
       "free": "Inizia gratis",
-      "later": "Non ora"
+      "later": "Non ora",
+      "without": "Without an AI, agents don't answer.",
+      "text": "Use a subscription you already have. Nothing changes in your plan."
     }
   },
   "supportChat": {

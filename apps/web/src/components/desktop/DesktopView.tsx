@@ -658,8 +658,7 @@ export function DesktopView({
     >
       {!preview && (
         <DialogHead
-          // The dock's line is the dialog's, without a second face beside the one it shows (ADR 0058 §19).
-          sub={head?.full ? head.watching : withAgentFace(sub, name, agentId)}
+          sub={withAgentFace(sub, name, agentId)}
           actions={
             <>
               {!inControl && watchActs}
@@ -790,23 +789,17 @@ export function DesktopView({
         </div>
       )}
       {inControl && (
-        <DialogFoot>
-          <HandBackFoot
-            title={t("browser.inCard.backTitle", g)}
-            label={handBackLabel}
-            grammar={g}
-            note={backNote}
-            onNote={setBackNote}
-            pending={actions.done.isPending}
-            locked={actions.failed.isPending}
-            onBack={finish}
-            other={
-              asked
-                ? { label: t("browser.inCard.couldnt"), loading: actions.failed.isPending, onClick: giveUp }
-                : undefined
-            }
-          />
-        </DialogFoot>
+        <HandBackFoot
+          title={t("browser.inCard.backTitle", g)}
+          label={handBackLabel}
+          grammar={g}
+          note={backNote}
+          onNote={setBackNote}
+          pending={actions.done.isPending}
+          locked={actions.failed.isPending}
+          onBack={finish}
+          other={asked ? { label: t("browser.inCard.couldnt"), loading: actions.failed.isPending, onClick: giveUp } : undefined}
+        />
       )}
       {/* Watching, under the screen and the covers it opens from by itself, so the window's foot is as deep as its
           sides and the screen opens in place. The ⓘ (what may be checked in control) comes with control;

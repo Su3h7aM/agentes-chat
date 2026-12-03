@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "决策服务无法验证此模型。请重试。" },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "本服务器无法连接该地址。请检查地址以及端点是否在线。" },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "端点没有及时响应。请检查它是否能快速响应，然后重试。" },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "端点拒绝了此账户的密钥。请在服务商密钥中检查密钥。" },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "此账户在该端点上已没有额度。" },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "该地址上没有决策路由。请检查地址。" },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "端点当前正在限制请求。请稍后重试。" },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "端点一侧出现故障。请稍后重试。" },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "端点拒绝了该请求。请检查模型 ID。" },
+    { "file": "app", "key": "jev.decision.error.format", "value": "端点已响应，但格式不是决策格式。其决策路由必须按该格式响应。" },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "端点回答了文本问题，但没有返回图片的框选结果。请选择支持图片的视觉模型，或不选。" }
+  ]
+}

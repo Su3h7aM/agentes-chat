@@ -1,0 +1,15 @@
+{
+  "items": [
+    { "file": "app", "key": "jev.decision.error.check", "value": "Karar hizmeti bu modeli doğrulayamadı. Tekrar deneyin." },
+    { "file": "app", "key": "jev.decision.error.unreachable", "value": "Bu sunucu adrese ulaşamadı. Adresi ve uç noktanın çevrimiçi olduğunu kontrol edin." },
+    { "file": "app", "key": "jev.decision.error.timeout", "value": "Uç nokta zamanında yanıt vermedi. Hızlı yanıt verip vermediğini kontrol edip tekrar deneyin." },
+    { "file": "app", "key": "jev.decision.error.refused", "value": "Uç nokta bu hesabın anahtarını reddetti. Sağlayıcı anahtarları bölümünde anahtarı kontrol edin." },
+    { "file": "app", "key": "jev.decision.error.noCredit", "value": "Bu hesabın uç noktada kalan kredisi yok." },
+    { "file": "app", "key": "jev.decision.error.noRoute", "value": "Uç noktanın bu adreste karar rotası yok. Adresi kontrol edin." },
+    { "file": "app", "key": "jev.decision.error.rateLimited", "value": "Uç nokta şu anda istekleri sınırlıyor. Birazdan tekrar deneyin." },
+    { "file": "app", "key": "jev.decision.error.endpointError", "value": "Uç nokta kendi tarafında bir hata verdi. Daha sonra tekrar deneyin." },
+    { "file": "app", "key": "jev.decision.error.requestRefused", "value": "Uç nokta isteği reddetti. Model kimliğini kontrol edin." },
+    { "file": "app", "key": "jev.decision.error.format", "value": "Uç nokta yanıt verdi ama karar biçiminde değil. Karar rotası bu biçimde yanıt vermeli." },
+    { "file": "app", "key": "jev.decision.error.vision", "value": "Uç nokta metin sorusunu yanıtladı ama görsel için kutu döndürmedi. Görselleri kabul eden bir görme modeli seçin ya da hiçbirini seçmeyin." }
+  ]
+}

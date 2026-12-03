@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { type KeyWrapper, OutboundAddressError } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import {
   customModelId,
   ENDPOINT_APIS,
@@ -18,12 +18,10 @@ import {
   normalizeEndpointDiscovery,
   ProviderError,
   parseCustomModel,
-  REASONING_EFFORTS,
   setCustomModels,
   shouldProbeAttachment,
   type ToolSpec,
 } from "@agenteschat/providers";
-import { planOf } from "@agenteschat/providers/plans";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { decryptCredentialRow } from "./credentials";
@@ -298,40 +296,14 @@ export async function loadEndpointModels(db: Executor, orgId: string) {
           isNull(schema.providerCredentials.revokedAt),
         ),
       ),
-  ) as Promise<EndpointRow[]>;
-
-/** Only the admin picks the models, names and prices. Listings may supply limits for those exact ids. */
-function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
-  const { listed, endpoint } = row.options;
-  const own = listed?.models.find((entry) => entry.id === m.id);
-  // Go's Anthropic list gives ids only. Its public plan list describes the same models on this exact address.
-  const go = planOf("opencode")?.claudeCode;
-  const plan =
-    endpoint?.style === "anthropic" && endpoint.baseURL === go?.baseUrl
-      ? go.models.find((entry) => entry.id === m.id)
-      : undefined;
-  const contextWindow = own?.contextWindow ?? plan?.contextWindow;
-  const maxOutputTokens = own?.maxOutputTokens ?? plan?.maxOutputTokens;
-  const efforts = own?.efforts ?? plan?.efforts;
-  return {
-    provider: "custom",
-    label: m.label ?? m.id,
-    endpoint: row.label,
-    prices: m.prices ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    ...(m.prices ? {} : { unpriced: true as const }),
-    ...(contextWindow ? { contextWindow } : {}),
-    ...(maxOutputTokens ? { maxOutputTokens } : {}),
-    ...(efforts ? { efforts } : {}),
-    ...(own?.reasoningContent ? { reasoningContent: true } : {}),
-    ...(listed ? { endpointListed: true } : {}),
-    serverSideFallback: false,
-    structuredOutput: false,
-  };
+  )) as { id: string; label: string; options: { endpoint?: StoredEndpoint } }[];
+  registerEndpointModels(orgId, rows);
 }
 
-/** Puts an organization's selected endpoint models in memory, including the last known limits. */
-export async function loadEndpointModels(db: Executor, orgId: string) {
-  const rows = await endpointRows(db, orgId);
+function registerEndpointModels(
+  orgId: string,
+  rows: { id: string; label: string; options: { endpoint?: StoredEndpoint } }[],
+) {
   setCustomModels(
     orgId,
     Object.fromEntries(
@@ -1014,7 +986,6 @@ export function pickerEndpoint(id: string, info: ModelInfo) {
   if (!credentialId) return {};
   return {
     endpoint: { credentialId, name: info.endpoint ?? "" },
-    ...(info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {}),
     ...(info.unpriced ? { unpriced: true } : {}),
   };
 }

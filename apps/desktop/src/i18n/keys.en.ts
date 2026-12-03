@@ -1280,6 +1280,7 @@ export const desktopEn = {
     stuck: "The page didn't open.",
     /** Something other than agentes.chat answers at the server's address (another program, an error page). */
     notAppTitle: "{{host}} isn't answering as agentes.chat",
+    notAppLine: "It may be another app or an older version.",
     showAnyway: "Show it anyway",
     copyFailed: "Couldn't copy",
     /** Stopped by the person to stay stopped (until Start, or until a time). */
@@ -1303,6 +1304,7 @@ export const desktopEn = {
     button: "Send a report",
     title: "Send a report to agentes.chat",
     noteLabel: "What happened?",
+    coverLead: "Something here didn't start. What you write below goes with the report.",
     emailLabel: "Email for a reply",
     showAll: "See everything that's sent",
     copy: "Copy report",

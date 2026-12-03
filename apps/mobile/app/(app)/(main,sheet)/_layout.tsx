@@ -1,20 +1,16 @@
 import { type ErrorBoundaryProps, type NativeStackNavigationOptions, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { Platform } from "react-native";
 import { slideListeners } from "@/agent/live";
-import { conversationSlide } from "@/features/chats/home-push";
-import { BASE_GROUP, CONVERSATION_ROUTE, SECTION_ROUTE, SHEET_GROUP, sectionLanding } from "@/features/dock/logic";
+import { BASE_GROUP, DOCK_HREF, isMenuSection, SECTION_ROUTE, sectionLanding, SHEET_GROUP } from "@/features/dock/logic";
 import { SectionSheetStack, useSectionOptions } from "@/features/dock/SectionSheet";
 import { noteBaseStack, type StackState } from "@/features/dock/sheets";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { isFromSky, YOU_SKY_PARAM, YOU_SKY_PUSH } from "@/features/you-sky/logic";
-import { youArrived } from "@/features/you-sky/opener";
-import { androidStackProps, type NativeStackRoute } from "@/lib/nav";
-import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
-import { AndroidTabsShown, chatBarOptions, LandOn } from "@/ui/navigation";
+import { LandOn } from "@/ui/navigation";
 import { noteTransitionEnd } from "@/ui/transition";
 
 /**
@@ -43,10 +39,9 @@ const stackListeners = ({
   route,
 }: {
   navigation: { setParams: (params: object) => void };
-  route: { key: string; name?: string; params?: object | undefined };
+  route: { key: string; params?: object | undefined };
 }) => ({
   transitionStart: (e: { data?: { closing?: boolean } }) => {
-    if (PERF_BENCH && !e.data?.closing && route.name === "chat/[channelId]") markChatOpening("transitionStart");
     slideListeners.transitionStart();
     noteScreenMove(route.key, e.data?.closing ? "disappear" : "appear");
   },
@@ -58,10 +53,7 @@ const stackListeners = ({
     if (!e.data?.closing) noteTransitionEnd(route.key);
     if (!e.data?.closing && isStill(route.params)) navigation.setParams({ [STILL_PARAM]: undefined });
     // The You screen opened by the swipe's sky drops its crossfade once it is up: going back slides (ADR 0035).
-    if (!e.data?.closing && isFromSky(route.params)) {
-      youArrived();
-      navigation.setParams({ [YOU_SKY_PARAM]: undefined });
-    }
+    if (!e.data?.closing && isFromSky(route.params)) navigation.setParams({ [YOU_SKY_PARAM]: undefined });
   },
 });
 
@@ -120,31 +112,11 @@ export default function AppScreens({ segment }: { segment?: string }) {
  * and slide for when it is pushed inside a sheet (`useSectionOptions`).
  */
 function MainStack() {
-  const defaults = useScreenOptions("main");
-  const tabsShown = useRef(false);
-  const screenOptions = useMemo(() => {
-    if (Platform.OS !== "android") return defaults;
-    return ({
-      route,
-      navigation,
-    }: {
-      route: NativeStackRoute;
-      navigation: { getState(): { routes: readonly NativeStackRoute[] } | undefined };
-    }): NativeStackNavigationOptions => {
-      const options = defaults({ route });
-      if (route.name === "(tabs)" || options.animation === "none") return options;
-      return {
-        ...options,
-        unstable_nativeProps: androidStackProps(tabsShown.current, navigation.getState()?.routes, route),
-      };
-    };
-  }, [defaults]);
+  const screenOptions = useScreenOptions();
   return (
-    <AndroidTabsShown.Provider value={tabsShown}>
-      <Stack screenOptions={screenOptions} screenListeners={mainListeners}>
-        <Stack.Screen name="(tabs)" />
-      </Stack>
-    </AndroidTabsShown.Provider>
+    <Stack screenOptions={screenOptions} screenListeners={mainListeners}>
+      <Stack.Screen name="(tabs)" />
+    </Stack>
   );
 }
 
@@ -165,14 +137,12 @@ function SheetCopy() {
 }
 
 function SheetStack() {
-  const screenOptions = useScreenOptions("sheet");
+  const screenOptions = useScreenOptions();
   return <SectionSheetStack screenOptions={screenOptions} screenListeners={stackListeners} />;
 }
 
-const iosVersion = Platform.OS === "ios" ? Number.parseInt(Platform.Version, 10) : 0;
-
-function useScreenOptions(stack: "main" | "sheet") {
-  const { colors, reducedMotion } = useTheme();
+function useScreenOptions() {
+  const { colors } = useTheme();
   const pushed = usePushedOptions();
   const scrollUnder = useScrollUnderPushedOptions();
   const side = useSideInsets();
@@ -189,13 +159,12 @@ function useScreenOptions(stack: "main" | "sheet") {
     const page = { ...solid, ...scrollUnder };
     // Over a full-bleed cover (a sky): a clear bar, the back button over the art.
     const cover = { ...solid, ...coverBarOptions };
-    const chat = { ...solid, ...chatBarOptions };
     // Screens that only find where to go and replace themselves: no bar, no slide.
     const bare = { ...base, animation: "none" as const };
     const connectAi = { ...page, contentStyle: { backgroundColor: colors.grouped, ...side } };
     const own: Record<string, NativeStackNavigationOptions> = {
       "(tabs)": base,
-      "chat/[channelId]": chat,
+      "chat/[channelId]": solid,
       // Writing a wiki page: its text and the tools over the keys lay out below an opaque bar (nothing under it).
       "wiki-write": solid,
       "block/[id]": solid,
@@ -205,14 +174,10 @@ function useScreenOptions(stack: "main" | "sheet") {
       // The wiki's graph: its night fills the screen behind the bar.
       "wiki-map": cover,
       "connectors/[id]": cover,
-      // A connection's "Who uses it": the connection's own art under a clear bar, as on its screen.
-      "connectors/who": cover,
       // A service's own page: its sky under a clear bar, the system's back over it.
       "connectors/service/[id]": cover,
       // A plugin's page in the store (ADR 0280): its sky under a clear bar, as a service's.
       "connectors/plugin/[id]": cover,
-      // Connecting by an address: a plug's art under a clear bar, as a service's page.
-      "connectors/address": cover,
       // Você: a pushed page with a clear bar over its sky; its screens pushed over it on the grouped gray.
       "me/index": cover,
       // On the sign-in's ruler, its own sky (the scanner: the camera): a clear bar, the system's back over it.
@@ -282,13 +247,9 @@ function useScreenOptions(stack: "main" | "sheet") {
       if (route.name === SECTION_ROUTE) return section(route.params);
       const options = own[route.name] ?? page;
       if (isStill(route.params)) return { ...options, animation: "none" };
-      if (route.name === CONVERSATION_ROUTE) {
-        const slide = conversationSlide(stack, iosVersion, reducedMotion, route.params);
-        if (slide) return { ...options, ...slide };
-      }
       // The You screen opened by the swipe on Chats: a crossfade between the two equal skies (`YOU_SKY_PUSH`).
       if (isFromSky(route.params)) return { ...options, ...YOU_SKY_PUSH };
       return options;
     };
-  }, [colors, pushed, scrollUnder, side, section, stack, reducedMotion]);
+  }, [colors, pushed, scrollUnder, side, section]);
 }

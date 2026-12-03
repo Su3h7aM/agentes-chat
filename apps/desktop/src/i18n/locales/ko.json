@@ -1126,7 +1126,8 @@
     "privateTray": "이 {{device}}에서 Tailscale이 꺼져 있어요. 작업 표시줄의 아이콘에서 켜세요.",
     "privateElsewhere": "이 {{device}}에서 Tailscale이 꺼져 있어요. 켜 주세요.",
     "useOther": "다른 워크스페이스 사용",
-    "getTailscale": "Tailscale 다운로드"
+    "getTailscale": "Tailscale 다운로드",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "보고서 보내기",
@@ -1149,7 +1150,8 @@
     "errorRefused": "agentes.chat이 이 보고서를 받지 않았어요(이전 버전일 수 있어요). 대신 보고서를 복사하세요.",
     "emailInvalid": "이메일이 올바르지 않아요. 고치거나 비워 두세요.",
     "oldApp": "이 컴퓨터의 agentes.chat 앱이 오래되어 세부 정보를 추가할 수 없어요. 업데이트한 후 다시 시도하세요.",
-    "offApp": "이 앱에서는 보내기가 꺼져 있어요(PROBLEM_REPORT_URL=off). 공유하려면 보고서를 복사하세요."
+    "offApp": "이 앱에서는 보내기가 꺼져 있어요(PROBLEM_REPORT_URL=off). 공유하려면 보고서를 복사하세요.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "agentes.chat 정보",

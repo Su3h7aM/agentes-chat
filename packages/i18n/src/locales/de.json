@@ -3106,7 +3106,8 @@
     "unreadDivider": "Neu",
     "sendingOffline": "geht raus, sobald die Verbindung wieder da ist",
     "endOfReply": "Ende der Antwort",
-    "mentionSuggestions": "Vorschläge für Erwähnungen"
+    "mentionSuggestions": "Vorschläge für Erwähnungen",
+    "composerPlaceholder": "Message to #{{channel}}"
   },
   "receipts": {
     "picked_one": "{{names}} wird antworten",
@@ -3852,7 +3853,7 @@
       "computer_away": "{{name}} kann gerade nicht antworten: Der Computer, auf dem das Abo angemeldet ist, ist nicht erreichbar.",
       "computer_failed": "{{name}} kann gerade nicht antworten: Der Computer des Abos hatte ein Problem.",
       "cli_failed": "{{name}} kann gerade nicht antworten: Die KI des Abos wurde mit einem Fehler beendet.",
-      "cli_failedWhy": "{{name}} kann gerade nicht antworten: Die KI des Abos wurde mit einem Fehler beendet ({{why}}).",
+      "cli_failedWhy": "{{name}} kann gerade nicht antworten, weil die KI des Tarifs ein vorübergehendes Problem hatte.",
       "plan_limit": "{{name}} kann gerade nicht antworten: Das Abo hat sein Limit erreicht.",
       "plan_not_shared": "Verbinde dein eigenes Abo, um mit {{name}} zu sprechen: Das Abo des Workspace antwortet nur der Person, der es gehört.",
       "plans_not_yours": "Das {{plan}} hier gehört nur {{owner}}. Verbinde deins, dann antworte ich.",
@@ -4074,7 +4075,12 @@
       "closed": "API-Schlüssel gibt es mit dem agentes.chat-Tarif des Workspace.",
       "notPlan": "Der Schlüssel eines Coding-Abos gehört in seine eigene Option oben.",
       "billing": "Aktiviere die Abrechnung für das Projekt des Schlüssels. Ohne Abrechnung darf Google nutzen, was deine Agenten senden.",
-      "privacy": "{{provider}} leitet, was deine Agenten senden, an das Unternehmen weiter, das das Modell entwickelt oder hostet, gemäß den Datenschutzbedingungen und -einstellungen von {{provider}}."
+      "privacy": "{{provider}} leitet, was deine Agenten senden, an das Unternehmen weiter, das das Modell entwickelt oder hostet, gemäß den Datenschutzbedingungen und -einstellungen von {{provider}}.",
+      "savedOther": "Saved: {{other}}.",
+      "savedMade": "Saved.",
+      "savedFor": "Saved for {{agent}} ({{label}}).",
+      "savedAll": "Saved for every agent.",
+      "forAgent": "Key for {{agent}}"
     },
     "result": {
       "thinks": "{{name}} denkt jetzt mit {{label}}",
@@ -7144,18 +7150,18 @@
         "model_refused": "Das Modell hat die Antwort verweigert.",
         "agent_archived": "Der Agent wurde archiviert.",
         "code_session_unavailable": "Der Worktree der Sitzung ist auf dem Computer nicht verfügbar.",
-        "provider_error": "Der Modellanbieter hat einen Fehler gemeldet: {{detail}}",
+        "provider_error": "Beim KI-Anbieter ist ein vorübergehendes Problem aufgetreten. Bitte versuche es gleich noch einmal.",
         "provider_account": "Der Anbieter hat den Schlüssel abgelehnt: Er ist vielleicht ungültig, ohne Guthaben oder über dem Kontingent.",
-        "provider_unavailable": "Der Modellanbieter hat nicht geantwortet: {{detail}}",
+        "provider_unavailable": "Der KI-Anbieter hat nicht rechtzeitig geantwortet. Bitte versuche es gleich noch einmal.",
         "provider_no_credit": "Kein Guthaben mehr bei {{provider}}. Lade dort Guthaben auf oder verwende einen anderen Schlüssel.",
         "provider_invalid_key": "Der Schlüssel wurde von {{provider}} abgelehnt: Er ist ungültig oder wurde widerrufen. Verwende einen anderen Schlüssel.",
-        "provider_no_access": "Von {{provider}} abgelehnt: {{detail}}",
+        "provider_no_access": "Der Zugriff auf {{provider}} wurde verweigert. Bitte einen Administrator, die Konfiguration zu prüfen.",
         "provider_model_unavailable": "Dieses Modell ist bei {{provider}} gerade nicht verfügbar. Wähle ein anderes Modell.",
         "provider_rate_limit": "Gerade zu viele Anfragen an {{provider}}. Frag gleich noch einmal.",
         "provider_down": "Die KI von {{provider}} ist ausgefallen oder überlastet. Frag gleich noch einmal.",
         "provider_timeout": "Keine rechtzeitige Antwort von {{provider}}. Frag gleich noch einmal.",
         "provider_unreachable": "Die Verbindung von unserem Server zu {{provider}} ist fehlgeschlagen. Frag gleich noch einmal.",
-        "provider_said": "Die Antwort von {{provider}}: {{detail}}",
+        "provider_said": "Von {{provider}} konnte gerade keine Antwort abgerufen werden. Bitte versuche es gleich noch einmal.",
         "canceled": "Jemand hat die Aufgabe gestoppt.",
         "interrupted": "Durch einen Neustart des Servers unterbrochen.",
         "missing_credential": "Der Workspace hat keinen Schlüssel für {{provider}}.",
@@ -7175,7 +7181,7 @@
         "computer_timeout": "Der Computer hat zu lange für eine Antwort gebraucht.",
         "computer_recovering": "Der Computer hatte ein Problem und wird gerade neu gestartet. Sende die Nachricht in ein paar Minuten noch einmal, sobald er wieder da ist.",
         "disk_full": "Die Festplatte dieses Computers ist voll. Lösche Dateien, die du dort nicht mehr brauchst (ein Agent kann das tun, sobald wieder etwas Platz ist), oder bitte einen Admin, Platz zu schaffen.",
-        "cli_failed": "Das Programm {{brain}} wurde mit einem Fehler beendet: {{detail}}",
+        "cli_failed": "{{brain}} wurde mit einem Fehler beendet.",
         "cli_stopped": "Das Programm {{brain}} wurde mit einem Fehler beendet.",
         "cli_closed": "Das Programm {{brain}} wurde unerwartet beendet.",
         "cli_empty": "Das Programm {{brain}} hat seinen Zug ohne Antwort beendet. Frag noch einmal. Wenn es wieder passiert, aktualisiere {{brain}} auf dem Computer oder wähle in den Einstellungen des Agenten eine andere KI.",
@@ -8301,7 +8307,8 @@
       "clients": "Rudi, Anna, Ben, Lisa, Otto, Clara",
       "clientsWords": "kunde, angebot, verkauf, rechnung, auftrag",
       "any": "Sol, Lia, Theo, Bea, Nino, Ida, Kai, Luma, Gil, Ole, Nara, Tom"
-    }
+    },
+    "lead": "What it does, who it answers and how it thinks."
   },
   "members": {
     "column": {
@@ -11688,7 +11695,8 @@
       "paste": "Hier einfügen",
       "placeholder": "Dein TypeSafe-Schlüssel",
       "invalid": "TypeSafe hat diesen Schlüssel nicht akzeptiert. Kopiere ihn noch einmal von der Schlüsselseite.",
-      "savedNoCredit": "Gespeichert. Lade Guthaben bei TypeSafe auf, dann startet Jev von selbst."
+      "savedNoCredit": "Gespeichert. Lade Guthaben bei TypeSafe auf, dann startet Jev von selbst.",
+      "sealed": "Its key is sealed."
     },
     "keyName": "TypeSafe-Schlüssel",
     "month_one": "{{count, number}} Entscheidung diesen Monat · {{cost}}",
@@ -11795,7 +11803,8 @@
     "remove": {
       "title": "Jev-Schlüssel löschen?",
       "text": "Die Agenten arbeiten ohne ihn weiter."
-    }
+    },
+    "lead": "Jev, the installation's own model, answers for your workspace."
   },
   "aiHub": {
     "tab": "KI-Konten",
@@ -16810,7 +16819,14 @@
     },
     "x": {
       "consent": "Agenten mit Zugriff auf X posten selbstständig auf diesem Konto. Einen Beitrag löschen fragt vorher, und die Seite jedes Agenten schränkt ein, was er darf. Ein X-Konto funktioniert in jeweils einem Workspace."
-    }
+    },
+    "accountNameHelp": "The name this account shows as.",
+    "customTitle": "Another server",
+    "customText": "Name, address and key, for a server you run.",
+    "everyoneCount_one": "{{count}} agent",
+    "everyoneCount_other": "{{count}} agents",
+    "everyoneLevel": "Everyone's level",
+    "asksDefault": "What agents ask for by default."
   },
   "database": {
     "name": "Datenbank",
@@ -20422,6 +20438,14 @@
       "raise": "Auf {{amount}} für diesen Monat erhöhen",
       "refuse": "Ablehnen",
       "see": "Nutzung ansehen"
+    },
+    "summary": {
+      "near_one": "{{n}} person near their limit",
+      "near_other": "{{n}} people near their limit",
+      "at_one": "{{n}} person at their limit",
+      "at_other": "{{n}} people at their limit",
+      "idle_one": "{{n}} person idle",
+      "idle_other": "{{n}} people idle"
     }
   },
   "usage": {
@@ -21323,7 +21347,7 @@
       "provider_wait_down": "{{provider}} ist gerade ausgefallen oder überlastet. Ich antworte, sobald es wieder da ist.",
       "provider_wait_timeout": "{{provider}} braucht zu lange für eine Antwort. Ich antworte, sobald es reagiert.",
       "provider_wait_unreachable": "Die Verbindung von unserem Server zu {{provider}} ist fehlgeschlagen. Ich antworte, sobald sie wieder steht.",
-      "provider_wait_said": "{{provider}} hat mit einem Fehler geantwortet ({{detail}}). Ich versuche es erneut und antworte, sobald es klappt.",
+      "provider_wait_said": "Bei {{provider}} ist ein vorübergehendes Problem aufgetreten. Ich versuche es erneut und antworte, sobald es wieder geht.",
       "provider_wait_ours": "Etwas auf unserer Seite blockiert meine KI, nicht dein Konto. Ich antworte, sobald es behoben ist.",
       "provider_back": "Meine KI ist wieder da.",
       "confidential_removed": "Entfernt: Vertraulicher Text wird {{days}} Tage aufbewahrt.",
@@ -21372,7 +21396,7 @@
       "no_ai_computer_away": "Ich kann gerade nicht antworten: Der Computer, auf dem mein Abo angemeldet ist, ist nicht erreichbar.",
       "no_ai_computer_failed": "Ich kann gerade nicht antworten: Der Computer meines Abos hatte ein Problem.",
       "no_ai_cli_failed": "Ich kann gerade nicht antworten: Die KI meines Abos wurde mit einem Fehler beendet.",
-      "no_ai_cli_failedWhy": "Ich kann gerade nicht antworten: Die KI meines Abos wurde mit einem Fehler beendet ({{why}}).",
+      "no_ai_cli_failedWhy": "Ich kann gerade nicht antworten, weil die KI meines Tarifs ein vorübergehendes Problem hatte.",
       "no_ai_plan_limit": "Ich kann gerade nicht antworten: Das Abo, mit dem ich denke, hat sein Limit erreicht.",
       "no_ai_plan_not_shared": "Über das Abo des Workspace kann ich dir nicht antworten: Es antwortet nur der Person, der es gehört. Verbinde dein eigenes Abo, dann antworte ich.",
       "no_ai_plans_not_yours": "Das {{plan}} hier gehört nur {{owner}}. Verbinde deins, dann antworte ich.",
@@ -21448,7 +21472,9 @@
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
       "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
-    }
+    },
+    "automatic": "Automatic",
+    "automaticTip": "The agent wrote this line itself, not its AI."
   },
   "builtinTools": {
     "ask_user": {
@@ -24295,7 +24321,9 @@
       "title": "Verbinde eine KI, damit dein Team denken kann",
       "others": "Anderes Abo",
       "free": "Kostenlos starten",
-      "later": "Nicht jetzt"
+      "later": "Nicht jetzt",
+      "without": "Without an AI, agents don't answer.",
+      "text": "Use a subscription you already have. Nothing changes in your plan."
     }
   },
   "supportChat": {

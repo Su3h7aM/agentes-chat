@@ -8658,6 +8658,12 @@ article.ac-msg[data-look="bubbles"] {
   --own-bubble: var(--action);
   --own-words: var(--on-action);
 }
+/* Dark theme: ink is near white there, so an ink bubble would glare; keep the tinted bubble, light words. */
+html[data-theme="dark"] .ac-msg[data-look="bubbles"][data-tone="ink"] {
+  --own-bubble: color-mix(in srgb, var(--msg-mine) var(--msg-mine-mix), var(--bg));
+  --own-words: var(--ink);
+}
+
 .ac-msg[data-look="bubbles"][data-tone="strong"] {
   --own-bubble: color-mix(in srgb, var(--msg-mine) 82%, black);
   --own-words: var(--on-dark);
@@ -14064,21 +14070,19 @@ html:not([data-pointer]) .ac-optcard > .ac-optrow:focus-visible {
   gap: 10px;
   outline: none;
 }
-/* The name, and what the step means at the line's end; when both don't fit, the meaning takes the line under it. */
 .ac-effort__head {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 2px 12px;
+  gap: 12px;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--faint);
 }
-/* Beside the name it ends the line (space-between); under it, it starts on the name's edge. */
 .ac-effort__hint {
   font-weight: 400;
   color: var(--muted);
+  text-align: right;
 }
 .ac-effort__ramp {
   display: block;

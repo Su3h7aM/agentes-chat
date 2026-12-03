@@ -14,8 +14,7 @@ import {
 } from "@agenteschat/client/lib/first-ask";
 import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { Button, Icon, ProviderLogo, Skeleton, SwapLabel, Textarea } from "@agenteschat/ui";
-import type { TFunction } from "i18next";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { GuideExtras, GuideInstalls, GuideWords } from "@/components/AiApps";
@@ -45,6 +44,7 @@ export function AskYourAi({
   onProposal,
   org = "",
   client: initial = null,
+  onClient,
 }: {
   orgId: string;
   variant: AskVariant;
@@ -52,6 +52,8 @@ export function AskYourAi({
   org?: string;
   /** The assistant picked before (`ASK_CLIENTS` id): the row starts on it. */
   client?: string | null;
+  /** The assistant picked in the row. */
+  onClient?: (client: AppClient) => void;
 }) {
   const { t } = useTranslation();
   const apps = useApps(orgId, false, APPS_POLL_MS);
@@ -75,6 +77,12 @@ export function AskYourAi({
       return m.kind !== "brand" || makerOf(m.id) === makerOf(client.mark);
     });
 
+  const report = useRef(onClient);
+  report.current = onClient;
+  useEffect(() => {
+    if (client) report.current?.(client);
+  }, [client]);
+
   // Without a connector (asked, or none possible here): the JSON request and the field for the answer.
   const [pasting, setPasting] = useState(false);
   const unavailable = apps.isError || (mcp !== null && !mcp.available);
@@ -84,7 +92,10 @@ export function AskYourAi({
   const proposals = useFirstAgents(orgId, { poll: PROPOSALS_POLL_MS });
   const latest = proposals.data ?? null;
   const seen = useRef<string | null | undefined>(undefined);
-  const reportProposal = useEffectEvent((proposal: FirstAgents) => onProposal(proposal, client ?? null));
+  const arrived = useRef(onProposal);
+  arrived.current = onProposal;
+  const clientNow = useRef(client ?? null);
+  clientNow.current = client ?? null;
   useEffect(() => {
     if (proposals.data === undefined) return;
     const id = latest?.id ?? null;
@@ -94,7 +105,7 @@ export function AskYourAi({
     }
     if (!latest || id === seen.current || latest.picked !== null || latest.options.length === 0) return;
     seen.current = id;
-    reportProposal(latest);
+    arrived.current(latest, clientNow.current);
   }, [proposals.data, latest]);
 
   const [late, setLate] = useState(false);

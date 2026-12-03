@@ -1141,7 +1141,8 @@
     "privateTray": "Tailscale выключен на этом {{device}}. Включите его через значок на панели задач.",
     "privateElsewhere": "Tailscale выключен на этом {{device}}. Включите его.",
     "useOther": "Открыть другое рабочее пространство",
-    "getTailscale": "Скачать Tailscale"
+    "getTailscale": "Скачать Tailscale",
+    "notAppLine": "It may be another app or an older version."
   },
   "report": {
     "button": "Отправить отчёт",
@@ -1164,7 +1165,8 @@
     "errorRefused": "agentes.chat не принял этот отчёт (возможно, он из старой версии). Скопируйте отчёт вместо этого.",
     "emailInvalid": "Этот адрес выглядит неверно. Исправьте его или оставьте поле пустым.",
     "oldApp": "Приложение agentes.chat на этом компьютере слишком старое, чтобы добавить подробности. Обновите его и попробуйте снова.",
-    "offApp": "В этом приложении отправка выключена (PROBLEM_REPORT_URL=off). Скопируйте отчёт, чтобы поделиться им."
+    "offApp": "В этом приложении отправка выключена (PROBLEM_REPORT_URL=off). Скопируйте отчёт, чтобы поделиться им.",
+    "coverLead": "Something here didn't start. What you write below goes with the report."
   },
   "menu": {
     "about": "Об agentes.chat",

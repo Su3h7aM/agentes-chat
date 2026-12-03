@@ -2,7 +2,7 @@ import type { AccountLoginStart, AccountLoginStatus, MachineAccount, MachineAcco
 import { keys, useAccountLogin, useAiAccounts, useMachines } from "@agenteschat/client";
 import { accountInLine, accountTitle, reusableAccount, signInOf } from "@agenteschat/client/lib/ai-accounts";
 import { useStalled } from "@agenteschat/client/lib/devices";
-import { errorText, loginStartErrorText } from "@agenteschat/client/lib/errors";
+import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
 import {
   beginLogin,
   freeDuplicate,
@@ -28,6 +28,8 @@ import { useTranslation } from "react-i18next";
 import { inDesktopApp } from "@/lib/desktop";
 import { openSignInTab, openWaitingTab, sendSignInTab } from "@/lib/sign-in-tab";
 import { finallyDo } from "./settle";
+import { useSignInCalls } from "./sign-in-host";
+import { useOrg } from "@/components/org-context";
 
 /*
  * "Add account" (ADR 0041 §2, ADR 0059): the computer starts the
@@ -310,6 +312,7 @@ function AddAccountFlow({
 }: AddAccountProps & { onRetry: () => void }) {
   const { t } = useTranslation();
   const { host, orgId, machines: calls, api } = useSignInCalls();
+  const { org } = useOrg();
   const qc = useQueryClient();
   const codeId = useId();
   // Cursor: its sign-in, or (chosen under it) its API key, which goes like a coding plan's key.
@@ -885,7 +888,7 @@ function AddAccountFlow({
         <Step
           n={1}
           side={
-            <OpenPage href={plan.site} primary={!opened && !code.trim() && !busy} onOpened={() => setOpened(true)}>
+            <OpenPage href={plan.site} primary={!opened && !code.trim()} onOpened={() => setOpened(true)}>
               {t("aiAccounts.add.openKeys", { site: site.host })}
             </OpenPage>
           }

@@ -85,8 +85,7 @@ function AudienceForm({
   const dir = useDirectory();
   const meId = useMeId();
   const roles = useRoles(orgId);
-  const [draft, setAudience] = useState<DeviceAudience | null>(null);
-  const audience = draft ?? saved;
+  const [audience, setAudience] = useState<DeviceAudience>(saved);
   const save = useDeviceMutation<DeviceAudience>((api, org, a) =>
     phone
       ? api.devices.updatePhone(org, deviceId, { audience: a })
@@ -96,25 +95,19 @@ function AudienceForm({
   const ownerName = firstName(ownerId ? (dir.memberById.get(ownerId)?.name ?? "") : "");
   // Someone else's device: only what narrows its rule as it stands.
   const allowed = (a: DeviceAudience) => mine || narrowsAudience(saved, a);
-  const selected = { userIds: new Set(audience.userIds), roleIds: new Set(audience.roleIds) };
-  const allowedIds = { userIds: new Set(saved.userIds), roleIds: new Set(saved.roleIds) };
   const canAdd = (kind: "userIds" | "roleIds", id: string) =>
-    mine || saved.mode === "everyone" || allowedIds[kind].has(id) || selected[kind].has(id);
+    mine || saved.mode === "everyone" || saved[kind].includes(id) || audience[kind].includes(id);
   const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
   const people = [...dir.memberById.values()].filter((m) => m.userId !== ownerId);
   const valid = audience.mode !== "people" || audience.userIds.length + audience.roleIds.length > 0;
   const changed = JSON.stringify(audience) !== JSON.stringify(saved);
   const pick = (mode: DeviceAudience["mode"]) => {
     tapHaptic();
-    setAudience((a) => ({ ...(a ?? saved), mode }));
+    setAudience((a) => ({ ...a, mode }));
   };
   const flip = (kind: "userIds" | "roleIds", id: string) => {
     tapHaptic();
-    setAudience((draft) => {
-      const current = draft ?? saved;
-      const ids = current[kind];
-      return { ...current, [kind]: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] };
-    });
+    setAudience((a) => ({ ...a, [kind]: a[kind].includes(id) ? a[kind].filter((x) => x !== id) : [...a[kind], id] }));
   };
   const submit = () =>
     save.mutate(audience.mode === "people" ? audience : { mode: audience.mode, userIds: [], roleIds: [] }, {
@@ -168,7 +161,8 @@ function AudienceForm({
                 key={r.id}
                 leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                 label={r.name}
-                checked={selected.roleIds.has(r.id)}
+                checked={audience.roleIds.includes(r.id)}
+                many
                 {...(canAdd("roleIds", r.id)
                   ? { onPress: () => flip("roleIds", r.id) }
                   : { faint: true, disabled: true })}
@@ -179,7 +173,8 @@ function AudienceForm({
                 key={m.userId}
                 leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
                 label={m.name}
-                checked={selected.userIds.has(m.userId)}
+                checked={audience.userIds.includes(m.userId)}
+                many
                 {...(canAdd("userIds", m.userId)
                   ? { onPress: () => flip("userIds", m.userId) }
                   : { faint: true, disabled: true })}

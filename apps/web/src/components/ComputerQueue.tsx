@@ -86,10 +86,9 @@ export function useAgentsMachineId(agentIds: readonly string[]) {
   const { org } = useOrg();
   const machines = useMachines(org.id, agentIds.length > 0);
   // ponytail: one computer per conversation; a channel whose agents split over several shows the busiest share only.
-  const wanted = new Set(agentIds);
   let best: { id: string; n: number } | null = null;
   for (const m of machines.data ?? []) {
-    const n = m.agents.reduce((count, a) => count + Number(wanted.has(a.id)), 0);
+    const n = m.agents.filter((a) => agentIds.includes(a.id)).length;
     if (n > 0 && (!best || n > best.n)) best = { id: m.id, n };
   }
   return best?.id ?? null;
@@ -448,10 +447,7 @@ const sameWaits = (a: ConversationWait[], b: ConversationWait[]) =>
  * waits, and its computer's line only adds to it.
  */
 export function QueueWaitTurns({ channelId, messages }: { channelId: string; messages: readonly Message[] }) {
-  const waits = useLive((s) => conversationWaits(messages, s.receipts, (id) => id in s.streams.runs), sameWaits, [
-    liveTopics.receipts,
-    liveTopics.runs,
-  ]);
+  const waits = useLive((s) => conversationWaits(messages, s.receipts, (id) => id in s.streams.runs), sameWaits);
   return (
     <>
       {waits.map((w) => (
@@ -505,7 +501,7 @@ export function FanOutStrip({ message, otherwise = null }: { message: Message; o
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const receipt = useLive((s) => s.receipts[message.id], undefined, [liveTopics.receipt(message.id)]);
+  const receipt = useLive((s) => s.receipts[message.id]);
   const plain = fanOutOf(receipt);
   const open = plain?.agents.filter((a) => a.state === "working" || a.state === "inLine") ?? [];
   const machineId = useAgentMachineId(open[0]?.agentId);
