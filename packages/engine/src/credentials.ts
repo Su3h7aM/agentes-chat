@@ -930,6 +930,7 @@ export async function decryptCredentialRow(
 
   return {
     provider: row.provider as ProviderId,
+    ...(row.label ? { label: row.label } : {}),
     apiKey,
     ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
     options: row.options ?? {},
@@ -938,6 +939,7 @@ export async function decryptCredentialRow(
 
 export interface DecryptedCredential {
   provider: ProviderId;
+  label?: string;
   apiKey: string;
   workspaceId?: string;
   options?: { organization?: string; project?: string; endpoint?: StoredEndpoint };
