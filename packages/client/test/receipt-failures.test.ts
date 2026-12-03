@@ -92,7 +92,7 @@ describe("a failed run as one line (runFailureLine)", () => {
     const cli = (code: string, params: Record<string, string>) =>
       runFailureLine(real, "Nick", { code, params }, "pt-BR");
     expect(cli("run.cli_failed", { brain: "Claude Code", detail: "prompt is too long: 215000 tokens" })).toBe(
-      "Nick não conseguiu responder: o Claude Code parou com um erro: prompt is too long: 215000 tokens",
+      "Nick não conseguiu responder: o Claude Code parou com um erro",
     );
     expect(cli("run.cli_stopped", { brain: "Claude Code" })).toBe(
       "Nick não conseguiu responder: o Claude Code parou com um erro",
@@ -121,7 +121,10 @@ describe("a failed run as one line (runFailureLine)", () => {
       "Ada não conseguiu responder: sem crédito no OpenRouter. Adicione crédito lá ou use outra chave",
     );
     expect(runFailureLine(real, "Ada", { code: "run.provider_said", params }, "pt-BR")).toBe(
-      "Ada não conseguiu responder: a resposta de OpenRouter: Insufficient credits",
+      "Ada não conseguiu responder: não foi possível obter resposta de OpenRouter agora. Tente novamente em instantes",
+    );
+    expect(runFailureLine(real, "Ada", { code: "run.provider_said", params }, "pt-BR")).not.toContain(
+      "Insufficient credits",
     );
     const note = { bodyCode: "provider_wait_rate_limit", bodyParams: params };
     expect(serverBody(real, "fallback", note)).toBe(

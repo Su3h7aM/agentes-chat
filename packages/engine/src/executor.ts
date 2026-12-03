@@ -3328,7 +3328,7 @@ async function executeRunInner(
               replyThreadId,
               own
                 ? words.bodyCode === "provider_wait_said"
-                  ? `${words.bodyParams.provider} answered with an error (${words.bodyParams.detail}). I'll try again and answer as soon as it works.`
+                  ? `${words.bodyParams.provider} ran into a temporary problem. I'll try again and answer as soon as it's back.`
                   : own === "shared_login_off"
                     ? SHARED_LOGIN_WAIT_TEXT
                     : `${words.bodyParams.brain} can't answer right now. I'll answer when it's back.`

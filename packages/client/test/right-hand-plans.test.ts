@@ -38,13 +38,13 @@ test("its plan's CLI failing: the line says what the CLI said, in the reader's l
   for (const [lng, line, body] of [
     [
       "pt-BR",
-      "Lodi não consegue responder agora: a IA do plano parou com um erro (spawn bwrap ENOENT).",
-      "Agora não consigo responder: a IA do meu plano parou com um erro (spawn bwrap ENOENT).",
+      "Lodi não consegue responder agora porque a IA do plano teve um problema temporário.",
+      "Agora não consigo responder porque a IA do meu plano teve um problema temporário.",
     ],
     [
       "en",
-      "Lodi can't answer now: the plan's AI stopped with an error (spawn bwrap ENOENT).",
-      "I can't answer now: my plan's AI stopped with an error (spawn bwrap ENOENT).",
+      "Lodi can't answer now because the plan's AI ran into a temporary problem.",
+      "I can't answer now because my plan's AI ran into a temporary problem.",
     ],
   ] as const) {
     const i18n = i18next.createInstance();
@@ -52,6 +52,7 @@ test("its plan's CLI failing: the line says what the CLI said, in the reader's l
     const t = i18n.t.bind(i18n) as TFunction;
     expect(t(planLineKey("cli_failed", card?.why), { name: "Lodi", why: card?.why })).toBe(line);
     expect(serverBody(t, "…", said("cli_failed", "spawn bwrap ENOENT"))).toBe(body);
+    expect(body).not.toContain("spawn bwrap ENOENT");
   }
   // A card from before, with no words: its line as it was.
   expect(planLineKey("cli_failed")).toBe("noAi.rightHand.cli_failed");

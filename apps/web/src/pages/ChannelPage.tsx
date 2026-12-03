@@ -132,9 +132,7 @@ import {
   errorCode,
   errorText,
   filesTextOnlyOf,
-  restrictionLine,
   runErrorText,
-  runErrorWords,
   runFailureLine,
   sendFailureText,
   sendNeedsEdit,
@@ -5911,9 +5909,6 @@ export const TimelineMessage = memo(function TimelineMessage({
   const { org, me } = useOrg();
   const dismissRun = useDismissRun();
   const liveFailed = live?.status === "failed";
-  const failedWhy = liveFailed ? runErrorText(t, live?.errorCode, live?.errorParams) : null;
-  // Refused by the workspace's standing: its own words, not the server's English.
-  const refusal = liveFailed ? restrictionLine(t, live?.errorCode, live?.errorParams) : null;
   const liveWaiting = live?.status === "waiting_approval";
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
@@ -6393,13 +6388,10 @@ export const TimelineMessage = memo(function TimelineMessage({
               <div className="ac-msg__error-row" role="alert">
                 <p className="ac-msg__error ac-iconline">
                   <Icon name="alert" size={16} />
-                  {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
-                      words already say what it said. */}
-                  <span title={!refusal && failedWhy && !live.errorParams?.detail ? live.error : undefined}>
+                  {/* End-user chat always shows a treated message; raw technical errors stay in admin/audit logs. */}
+                  <span>
                     {runFailureLine(t, name, { code: live.errorCode, params: live.errorParams }, i18n.language) ??
-                      (runErrorWords(live.error)
-                        ? t("channel.runFailed", { agent: name, reason: live.error })
-                        : t("channel.runFailedNoReason", { agent: name }))}
+                      t("channel.runFailedNoReason", { agent: name })}
                   </span>
                 </p>
                 {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
