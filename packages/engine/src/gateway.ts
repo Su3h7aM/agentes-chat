@@ -262,7 +262,7 @@ const withoutKey = (text: string, apiKey: string) => redactCredentials(maskValue
 const masked = (
   error: unknown,
   provider: string,
-  key: { apiKey: string; credentialId: string | null; endpoint?: Endpoint },
+  key: { apiKey: string; credentialId: string | null; label?: string; endpoint?: Endpoint },
 ) => {
   if (!(error instanceof ProviderError)) return error;
   const clean = (text: string) => withoutKey(text, key.apiKey);
@@ -273,10 +273,8 @@ const masked = (
     error.partial,
     error.said && clean(error.said),
   );
-  // A workspace's own endpoint has no name of its own: people know it by its address.
-  out.provider = key.endpoint
-    ? redactCredentials(key.endpoint.baseURL.replace(/^https?:\/\//, "").split("/")[0] ?? "")
-    : provider;
+  // Name a custom endpoint by its configured label, never by its URL/IP address.
+  out.provider = key.endpoint ? key.label?.trim() || provider : provider;
   out.platformKey = key.credentialId === null;
   return out;
 };
@@ -384,6 +382,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
   type Key = {
     apiKey: string;
+    label?: string;
     workspaceId?: string;
     organization?: string;
     project?: string;
@@ -398,6 +397,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     c
       ? {
           apiKey: c.apiKey,
+          ...(c.label ? { label: c.label } : {}),
           workspaceId: c.workspaceId,
           organization: c.options?.organization,
           project: c.options?.project,
