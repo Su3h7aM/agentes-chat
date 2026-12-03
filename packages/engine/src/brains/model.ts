@@ -31,8 +31,8 @@ export interface ModelConversation {
 
 export interface ModelBrainOptions {
   gateway: ModelGateway;
-  /** The agent row (saves the gateway a lookup). */
-  agent: Agent;
+  /** The agent row or a getter for the latest snapshot (saves the gateway a lookup while picking up mid-run edits). */
+  agent: Agent | (() => Agent);
   /** The server's cap (`AGENT_MAX_OUTPUT_TOKENS`); absent: the model's own room for the effort (`agentOutputTokens`). */
   maxOutputTokens?: number;
   /** Read at the start of every turn (the engine appends to the same transcript between turns). */
@@ -71,9 +71,13 @@ export class ModelBrain implements Brain {
     return this.turn(turn, io);
   }
 
+  private agent(): Agent {
+    return typeof this.options.agent === "function" ? this.options.agent() : this.options.agent;
+  }
+
   /** The gateway call a turn makes, as sent (a pre-warm sends the same with no output). */
   private request(turn: BrainTurn) {
-    const { agent } = this.options;
+    const agent = this.agent();
     const conversation = this.options.conversation();
     const { system, notesAt } = conversation;
     const messages = sentToolSteps(conversation.messages, turn.tools, agent.model);
@@ -107,12 +111,13 @@ export class ModelBrain implements Brain {
    * (token-trim B10): Claude's own API only, through the gateway (budget, usage and cost recorded), never failing.
    */
   async prewarm(turn: BrainTurn): Promise<void> {
-    if (modelProvider(this.options.agent.model) !== "anthropic") return;
+    if (modelProvider(this.agent().model) !== "anthropic") return;
     await this.options.gateway.stream({ ...this.request(turn), maxTokens: 0, onDelta: () => {} }).catch(() => {});
   }
 
   private async *turn(turn: BrainTurn, io: BrainIO): AsyncGenerator<BrainEvent> {
-    const { gateway, maxOutputTokens, agent } = this.options;
+    const { gateway, maxOutputTokens } = this.options;
+    const agent = this.agent();
     this.last = null;
     const deltas = eventQueue<BrainEvent>();
     const request = this.request(turn);

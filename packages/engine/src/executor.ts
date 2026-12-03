@@ -88,6 +88,7 @@ import {
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
+  brainEffortFor,
   brainSpeedFor,
   forgetModelLimit,
   forgetPlanLimit,
@@ -4057,7 +4058,7 @@ async function executeRunInner(
     }
     return true;
   };
-  let brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
+  let brain = createBrain(deps, () => thinker, run, plan.kind, turnToken, () => transcript as Transcript);
   /**
    * What the key stands in for since this claim's stand-in for the right hand, until it answers a turn: the plan and
    * the tools it listed, taken back if the key is refused first (`backToOwnBrain`).
@@ -4626,7 +4627,7 @@ async function executeRunInner(
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
         ...(autoEffort ? { effort: autoEffort } : {}),
       };
-      brain = createBrain(deps, thinker, run, "model", turnToken, () => transcript as Transcript);
+      brain = createBrain(deps, () => thinker, run, "model", turnToken, () => transcript as Transcript);
       onDemandForOtherBrain(t);
       await saveTranscript(db, t);
       await recordRunBrain(db, run.id, "model");
@@ -6507,6 +6508,39 @@ async function executeRunInner(
         // Held or suspended meanwhile: that is why, whatever the brain made of the refusal.
         const paused = await standingRefusal(db, run.orgId, run.agentId);
         if (paused) return fail(paused.message);
+        // Keep the run's model while it works (prompt cache), but if it fails and the agent was switched to another
+        // model or key meanwhile, fall back immediately to the current model instead of failing or parking.
+        if (
+          turnPlan.kind === "model" &&
+          !ctx.confidential &&
+          (error instanceof ProviderError || error instanceof MissingCredentialError) &&
+          !(error instanceof ProviderError && error.message === "request aborted")
+        ) {
+          const storedLatest = await getAgentCached(db, run.orgId, run.agentId);
+          const latest =
+            storedLatest && isRightHand(storedLatest)
+              ? (await withPersonalBrain(db, storedLatest, thinksFor)).agent
+              : storedLatest;
+          if (
+            latest &&
+            brainOf(latest.brain) === "model" &&
+            !isAutoModel(latest.model) &&
+            (latest.model !== thinker.model || latest.credentialId !== thinker.credentialId)
+          ) {
+            const from = thinker.model;
+            const effort = brainEffortFor(latest, "model");
+            thinker = {
+              ...thinker,
+              model: latest.model,
+              credentialId: latest.credentialId,
+              brainEffort: latest.brainEffort,
+            };
+            plan = { ...plan, model: latest.model, ...(effort ? { effort } : { effort: undefined }) };
+            const reason = error instanceof Error ? error.message : String(error);
+            later(() => addRunStep(db, run, "context", { modelFallback: { from, to: latest.model, reason } }));
+            continue;
+          }
+        }
         // The key standing in for the right hand's plan was refused before it answered: back to that plan.
         if (turnPlan.kind === "model" && error instanceof ProviderError && keyRefused(error)) {
           const back = await backToOwnBrain(error);
@@ -7592,14 +7626,14 @@ export async function warmAtClaim(
 /** Builds the brain of this kind (`resolveBrain` picks it): a registered factory, else the built-in model brain. */
 function createBrain(
   deps: EngineDeps,
-  agent: Agent,
+  agent: Agent | (() => Agent),
   run: AgentRun,
   kind: BrainKind,
   token: { current: string },
   transcript: () => Transcript,
 ): Brain {
   const factory = deps.brains?.[kind];
-  if (factory) return factory(agent, run, { mcpToken: () => token.current });
+  if (factory) return factory(typeof agent === "function" ? agent() : agent, run, { mcpToken: () => token.current });
   if (kind !== "model") {
     // No factory registered for it on this server: the turn is refused like an unavailable computer's.
     return {
@@ -7609,6 +7643,7 @@ function createBrain(
       },
     };
   }
+  const current = typeof agent === "function" ? agent() : agent;
   return new ModelBrain({
     gateway: deps.gateway,
     agent,
@@ -7618,7 +7653,7 @@ function createBrain(
       return { system: t.system, messages: t.messages, notesAt: t.notesAt };
     },
     // Where it answers, as a computer brain's session counts it: its thread, or the channel it answers in.
-    session: brainSessionId(agent.id, replyThreadOf(run) ?? run.channelId, "model"),
+    session: brainSessionId(current.id, replyThreadOf(run) ?? run.channelId, "model"),
   });
 }
 
