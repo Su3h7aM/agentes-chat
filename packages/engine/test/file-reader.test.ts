@@ -35,9 +35,14 @@ describe("openForModel", () => {
   test("past 100 pages its text goes to every AI, paged by the reader; a long one is cut where it is shown alone", async () => {
     const long = Array.from({ length: 4000 }, (_, i) => `Cláusula ${i + 1}: prazo de ${i + 1} dias.`).join("\n\n");
     const book = await open("contrato.pdf", markdownToPdf(long, { fonts: "standard" }));
-    expect(book.images).toBeUndefined();
+    expect(book.images?.length).toBe(3);
+    for (const picture of book.images ?? []) {
+      expect(picture.mediaType).toBe("image/png");
+      expect(Buffer.from(picture.data, "base64").subarray(0, 8)).toEqual(Buffer.from("89504e470d0a1a0a", "hex"));
+    }
     expect(book.note).toContain("pages, past the 4.8 MB and 100 pages an AI is shown at once");
     expect(book.note).toContain("its text, read out of it, follows");
+    expect(book.note).toContain("Its first 3 pages are shown as pictures.");
     expect(book.text).toStartWith("## Page 1\nCláusula 1: prazo de 1 dias.");
     expect(book.text).toContain("Cláusula 4000: prazo de 4000 dias.");
 
