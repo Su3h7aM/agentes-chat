@@ -1,9 +1,9 @@
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@agenteschat/providers";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
 import { untrustedBlock } from "./untrusted";
-import { inflateZipEntry, listZip, type ZipListing } from "./zip";
+import { crc32, inflateZipEntry, listZip, type ZipListing } from "./zip";
 
 /**
  * Any file as an AI reads it (`fileForModel`, `read_file`): a picture or a PDF as itself, text and code as text,
@@ -177,37 +177,128 @@ export function readForModel(file: { name: string; contentType: string; bytes: U
   };
 }
 
+/**
+ * The PDF engine: PDFium, compiled to WebAssembly, loaded once per process. It reads a PDF's text and draws its
+ * pages without a canvas, so it runs the same on every computer (ADR 0060: the server is JavaScript and
+ * WebAssembly, and its native packages carry no platform's binary).
+ */
+let pdfium: Promise<import("@hyzyla/pdfium").PDFiumLibrary> | null = null;
+const pdfiumLibrary = () =>
+  (pdfium ??= import("@hyzyla/pdfium")
+    .then((m) => m.PDFiumLibrary.init())
+    .catch((error) => {
+      pdfium = null;
+      throw error;
+    }));
+
 /** A PDF's text, page by page, as far as `PDF_TEXT_PAGES` and `PDF_TEXT_MS` go: "" when none can be read (a scan). */
 export async function pdfText(bytes: Uint8Array): Promise<{ text: string; pages: number; read: number }> {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  // Given here, a bundled server needs no worker file beside it.
-  // @ts-expect-error pdf.js ships no types for its worker module.
-  (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker ??= await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
-  const task = pdfjs.getDocument({ data: bytes.slice(), disableFontFace: true, verbosity: 0 });
   const out = { text: "", pages: 0, read: 0 };
+  const library = await pdfiumLibrary();
+  const doc = await library.loadDocument(bytes).catch(() => null);
+  if (!doc) return out;
   const parts: string[] = [];
-  // ponytail: parsed on the server's own thread, as pdf.js does with no Worker; a Worker if big PDFs ever stall it.
-  const timer = setTimeout(() => void task.destroy(), PDF_TEXT_MS);
+  const started = Date.now();
   try {
-    const doc = await task.promise;
-    out.pages = doc.numPages;
-    for (let n = 1; n <= Math.min(doc.numPages, PDF_TEXT_PAGES); n++) {
-      const content = await (await doc.getPage(n)).getTextContent();
-      const page = content.items
-        .map((i) => ("str" in i ? `${i.str}${i.hasEOL ? "\n" : ""}` : ""))
-        .join("")
-        .trim();
-      if (page) parts.push(`## Page ${n}\n${page}`);
-      out.read = n;
+    out.pages = doc.getPageCount();
+    for (let n = 0; n < Math.min(out.pages, PDF_TEXT_PAGES); n++) {
+      if (Date.now() - started > PDF_TEXT_MS) break;
+      const page = doc.getPage(n);
+      try {
+        // PDFium ends its lines with CRLF (the PDF's own): the reader's text uses LF, as the rest of the server does.
+        const text = page.getText().replace(/\r\n?/g, "\n").trim();
+        if (text) parts.push(`## Page ${n + 1}\n${text}`);
+        out.read = n + 1;
+      } finally {
+        page.close();
+      }
     }
   } catch {
     // Not readable as a PDF, encrypted, or past the time: what was read stays.
   } finally {
-    clearTimeout(timer);
-    await task.destroy().catch(() => undefined);
+    doc.destroy();
   }
   out.text = parts.join("\n\n");
   return out;
+}
+
+/** The first pages of a PDF as pictures: what an AI that reads pictures sees of one too big to show as itself. */
+const PDF_PAGE_PICTURES = 3;
+/** 1.5 × 72 dpi: a page's words stay readable without a picture past what a model takes. */
+const PDF_PAGE_SCALE = 1.5;
+/** All the page pictures of one PDF together: past it the next page would cost more than it shows. */
+const PDF_PAGE_PICTURE_BYTES = 4_000_000;
+
+/**
+ * A PDF's first pages, drawn as PNG pictures (at most `PDF_PAGE_PICTURES` and `PDF_PAGE_PICTURE_BYTES` together):
+ * [] when it can't be read. A page that can't be drawn is left out; the others still come.
+ */
+export async function pdfPageImages(
+  bytes: Uint8Array,
+  options: { pages?: number; scale?: number; maxBytes?: number } = {},
+): Promise<ToolImage[]> {
+  const pages = options.pages ?? PDF_PAGE_PICTURES;
+  const scale = options.scale ?? PDF_PAGE_SCALE;
+  const maxBytes = options.maxBytes ?? PDF_PAGE_PICTURE_BYTES;
+  const library = await pdfiumLibrary();
+  const doc = await library.loadDocument(bytes).catch(() => null);
+  if (!doc) return [];
+  const out: ToolImage[] = [];
+  let total = 0;
+  try {
+    for (let n = 0; n < Math.min(doc.getPageCount(), pages); n++) {
+      const page = doc.getPage(n);
+      try {
+        const drawn = await page.render({ scale, render: "bitmap" });
+        const png = pngOf(drawn.width, drawn.height, drawn.data);
+        if (total + png.byteLength > maxBytes) break;
+        total += png.byteLength;
+        out.push({ mediaType: "image/png", data: Buffer.from(png).toString("base64") });
+      } catch {
+        // A page that can't be drawn: the others still are.
+      } finally {
+        page.close();
+      }
+    }
+  } finally {
+    doc.destroy();
+  }
+  return out;
+}
+
+/** RGBA pixels as a PNG (8-bit truecolor with alpha): the smallest encoder our page pictures need. */
+function pngOf(width: number, height: number, rgba: Uint8Array): Uint8Array {
+  const stride = width * 4;
+  const raw = new Uint8Array((stride + 1) * height);
+  for (let y = 0; y < height; y++) raw.set(rgba.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8; // bits per channel
+  header[9] = 6; // red, green, blue and alpha
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = new Uint8Array(12 + data.byteLength);
+    const at = new DataView(out.buffer);
+    at.setUint32(0, data.byteLength);
+    out.set(new TextEncoder().encode(type), 4);
+    out.set(data, 8);
+    at.setUint32(8 + data.byteLength, crc32(out.subarray(4, 8 + data.byteLength)));
+    return out;
+  };
+  const parts = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", new Uint8Array(0)),
+  ];
+  const png = new Uint8Array(parts.reduce((sum, p) => sum + p.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    png.set(part, at);
+    at += part.byteLength;
+  }
+  return png;
 }
 
 /**
@@ -218,16 +309,23 @@ export async function openForModel(file: { name: string; contentType: string; by
   const read = readForModel(file);
   if (!isPdf(file.bytes)) return read;
   const { text, pages, read: pagesRead } = await pdfText(file.bytes);
-  if (!text) return read;
   const unread = pagesRead < pages ? ` Only its first ${pagesRead} of ${pages} pages were read.` : "";
   const pdf = read.images?.[0];
   if (pdf) {
+    if (!text) return read;
     const body = unread ? `${text}\n[${unread.trim()}]` : text;
     return { ...read, images: [{ ...pdf, text: untrustedBlock(`file ${file.name}`, body, MODEL_PDF_TEXT_CHARS) }] };
   }
+  // Past what an AI is shown as itself: its text, and its first pages drawn, for the AIs that read pictures.
+  const pictures = await pdfPageImages(file.bytes).catch(() => []);
+  if (!text && pictures.length === 0) return read;
+  const drawn = pictures.length
+    ? ` Its first ${pictures.length} ${pictures.length === 1 ? "page is" : "pages are"} shown as ${pictures.length === 1 ? "a picture" : "pictures"}.`
+    : "";
   return {
-    text,
-    note: `It is a PDF of ${formatBytes(file.bytes.byteLength)} and ${pages} pages, past the ${formatBytes(MODEL_PDF_BYTES)} and ${MODEL_PDF_PAGES} pages an AI is shown at once, so its pages aren't shown to you: its text, read out of it, follows, without its pictures, scanned pages or layout.${unread} If the answer hangs on those, tell the person exactly that: the pages that matter as a smaller PDF would go through.`,
+    ...(text ? { text } : {}),
+    ...(pictures.length ? { images: pictures } : {}),
+    note: `It is a PDF of ${formatBytes(file.bytes.byteLength)} and ${pages} pages, past the ${formatBytes(MODEL_PDF_BYTES)} and ${MODEL_PDF_PAGES} pages an AI is shown at once, so its pages aren't shown to you: its text, read out of it, follows, without its pictures, scanned pages or layout.${drawn}${unread} If the answer hangs on those, tell the person exactly that: the pages that matter as a smaller PDF would go through.`,
   };
 }
 

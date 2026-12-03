@@ -38,6 +38,7 @@ export const EXTERNAL = [
   "@electric-sql/pglite",
   "@electric-sql/pglite-pgvector",
   "@electric-sql/pglite-tools",
+  "@hyzyla/pdfium",
   "libpg-query",
   "@resvg/resvg-wasm",
 ];
@@ -181,6 +182,7 @@ export async function buildRelease(base: string, entry: string) {
   const from = {
     "libpg-query": join(ROOT, "packages/engine"),
     "@resvg/resvg-wasm": join(ROOT, "packages/engine"),
+    "@hyzyla/pdfium": join(ROOT, "packages/engine"),
   } as Record<string, string>;
   for (const name of EXTERNAL) copyPackage(name, from[name] ?? join(ROOT, "packages/db"), server);
 
