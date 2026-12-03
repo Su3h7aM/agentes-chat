@@ -102,13 +102,14 @@ export function createOpenAIProvider(
       const supportKey = custom && !efforts ? `${options.baseURL}|${request.model}` : undefined;
       let reasons = custom ? !(supportKey && noReasoning.has(supportKey)) : info?.reasoning === true;
       const call = async (summary: boolean) => {
-        const stream = client(apiKey, organization, project).responses.stream(
+        const stream = await client(apiKey, organization, project).responses.create(
           {
             model: request.model,
             instructions: systemText(request.system),
             input: toInput(request.messages, options.customScope ?? "openai"),
             max_output_tokens: request.maxTokens,
             store: false,
+            stream: true,
             ...(options.customScope ? {} : { include: ["reasoning.encrypted_content" as const] }),
             ...(request.tools && request.tools.length > 0 ? { tools: toTools(request) } : {}),
             ...(request.outputSchema
@@ -127,7 +128,11 @@ export function createOpenAIProvider(
           },
           { signal: request.signal },
         );
-        stream.on("event", (event: ResponseStreamEvent) => {
+        // Consume SSE events directly instead of `responses.stream()`'s strict ResponseAccumulator, which aborts on
+        // streams whose proxies emit `response.in_progress` before `response.created`.
+        let finalResponse: Response | undefined;
+        const doneItems = new Map<number, ResponseOutputItem>();
+        for await (const event of stream as AsyncIterable<ResponseStreamEvent>) {
           if (event.type === "response.output_text.delta") {
             partial.outputChars += event.delta.length;
             onDelta(event.delta);
@@ -135,15 +140,36 @@ export function createOpenAIProvider(
             partial.outputChars += event.delta.length;
           } else if (event.type === "response.reasoning_summary_text.done" && event.text.trim()) {
             onNote?.(event.text.trim());
+          } else if (event.type === "response.output_item.done") {
+            doneItems.set(event.output_index, event.item);
+          } else if (
+            event.type === "response.completed" ||
+            event.type === "response.incomplete" ||
+            event.type === "response.failed"
+          ) {
+            finalResponse = event.response;
+          } else if (event.type === "error") {
+            throw new OpenAI.APIError(undefined, event, event.message, undefined);
           }
-        });
-        const response = await stream.finalResponse();
-        // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
-        if (response.status === "failed") {
-          throw new OpenAI.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
         }
+        if (!finalResponse) {
+          throw new ProviderError("could not read the model's reply: the stream ended early", true);
+        }
+        // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
+        if (finalResponse.status === "failed") {
+          throw new OpenAI.APIError(
+            undefined,
+            finalResponse.error ?? undefined,
+            finalResponse.error?.message,
+            undefined,
+          );
+        }
+        const output =
+          finalResponse.output?.length
+            ? finalResponse.output
+            : [...doneItems.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
         return fromResponse(
-          response as unknown as Response,
+          { ...finalResponse, output },
           options.customScope ?? "openai",
           Boolean(options.customScope),
         );

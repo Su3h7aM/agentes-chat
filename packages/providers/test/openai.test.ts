@@ -381,6 +381,105 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
     expect((error as ProviderError).partial).toMatchObject({ inputTokens: null, outputChars: 7 });
   });
 
+  test("tolerates response.in_progress arriving before response.created", async () => {
+    const callItem = {
+      type: "function_call",
+      id: "fc_1",
+      call_id: "call_1",
+      name: "say_now",
+      arguments: '{"text":"Vou conferir."}',
+      status: "completed",
+    };
+    const body =
+      `event: response.in_progress\ndata: ${JSON.stringify({
+        type: "response.in_progress",
+        sequence_number: 1,
+        response: baseResponse({ status: "in_progress", output: [] }),
+      })}\n\n` +
+      `event: response.created\ndata: ${JSON.stringify({
+        type: "response.created",
+        sequence_number: 0,
+        response: baseResponse({ status: "in_progress", output: [] }),
+      })}\n\n` +
+      `event: response.output_item.added\ndata: ${JSON.stringify({
+        type: "response.output_item.added",
+        sequence_number: 2,
+        output_index: 0,
+        item: { ...callItem, arguments: "", status: "in_progress" },
+      })}\n\n` +
+      `event: response.function_call_arguments.delta\ndata: ${JSON.stringify({
+        type: "response.function_call_arguments.delta",
+        sequence_number: 3,
+        item_id: "fc_1",
+        output_index: 0,
+        delta: '{"text":"Vou conferir."}',
+      })}\n\n` +
+      `event: response.output_item.done\ndata: ${JSON.stringify({
+        type: "response.output_item.done",
+        sequence_number: 4,
+        output_index: 0,
+        item: callItem,
+      })}\n\n` +
+      `event: response.completed\ndata: ${JSON.stringify({
+        type: "response.completed",
+        sequence_number: 5,
+        response: baseResponse({ output: [callItem] }),
+      })}\n\n`;
+    const { fetcher } = scripted(body);
+    const provider = createOpenAIProvider({ fetch: fetcher, maxRetries: 0 });
+    const result = await provider.stream(
+      { model: "gpt-6-luna", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 100 },
+      { apiKey: "k", onDelta: () => {} },
+    );
+    expect(result.stopReason).toBe("tool_use");
+    expect(result.content).toEqual([{ type: "tool_use", id: "call_1", name: "say_now", input: { text: "Vou conferir." } }]);
+  });
+
+  test("falls back to output_item.done items when response.completed omits output, and fails retryably on truncated stream", async () => {
+    const msg = {
+      type: "message",
+      id: "m1",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_text", text: "Done.", annotations: [] }],
+    };
+    const { fetcher } = scripted(
+      sse([
+        { type: "response.in_progress", response: baseResponse({ status: "in_progress", output: [] }) },
+        { type: "response.output_item.done", output_index: 0, item: msg },
+        { type: "response.completed", response: baseResponse({ output: [] }) },
+      ]),
+    );
+    const result = await createOpenAIProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+      { model: "gpt-6-luna", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 100 },
+      { apiKey: "k", onDelta: () => {} },
+    );
+    expect(result.text).toBe("Done.");
+
+    const truncated = scripted(
+      sse([
+        { type: "response.created", response: baseResponse({ status: "in_progress", output: [] }) },
+        {
+          type: "response.output_text.delta",
+          item_id: "m1",
+          output_index: 0,
+          content_index: 0,
+          delta: "Part",
+          logprobs: [],
+        },
+      ]),
+    );
+    const err = await createOpenAIProvider({ fetch: truncated.fetcher, maxRetries: 0 })
+      .stream(
+        { model: "gpt-6-luna", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 100 },
+        { apiKey: "k", onDelta: () => {} },
+      )
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect((err as ProviderError).retryable).toBe(true);
+    expect((err as ProviderError).partial).toMatchObject({ outputChars: 4 });
+  });
+
   test("catalog: OpenAI models priced per token; cheap model per provider", () => {
     expect(MODEL_CATALOG["gpt-6-sol"]?.provider).toBe("openai");
     expect(
