@@ -77,6 +77,83 @@ scenario("S29", "a provider outage parks the run, which finishes when the provid
   await assertInvariants(w);
 });
 
+scenario(
+  "S29b",
+  "a provider that keeps answering with the same unreadable thing is waited out twice, then the run fails",
+  async () => {
+    // The OpenAI SDK's words for a stream that began with response.in_progress, as a gateway sent it.
+    const words =
+      "could not read the model's reply: When snapshot hasn't been set yet, expected 'response.created' event, got response.in_progress";
+    const w = await world({
+      agents: ["otto"],
+      script: {
+        otto: () => {
+          const error = new ProviderError(words, true);
+          error.provider = "Magpie";
+          return { error };
+        },
+      },
+    });
+    const outage = async () =>
+      ((await w.runs("otto"))[0]?.transcript as { outage?: { n: number; unnamed?: number } } | null)?.outage;
+    await w.say("@otto o build passou?");
+    await w.settle();
+    // Parked once, the note naming the provider and what it answered.
+    expect((await w.runs("otto"))[0]?.status).toBe("waiting_input");
+    expect(await outage()).toMatchObject({ n: 1, unnamed: 1 });
+    expect((await w.posts("otto")).map((m) => m.meta.bodyCode)).toEqual(["provider_wait_said"]);
+    // Its wake brings the very same words back: one more wait, one rung up.
+    await w.advance(2);
+    expect(await outage()).toMatchObject({ n: 2, unnamed: 2 });
+    // And again: nothing of the provider is coming back, so the run fails with what it said, not on a day-long wait.
+    await w.advance(15);
+    const [run] = await w.runs("otto");
+    expect(run?.status).toBe("failed");
+    expect(runErrorDetail(run?.error)).toEqual({
+      errorCode: "run.provider_said",
+      errorParams: { provider: "Claude", detail: words },
+    });
+    await assertInvariants(w);
+  },
+);
+
+scenario(
+  "S29c",
+  "a provider that answers with a different unreadable thing each time still stops at the cap",
+  async () => {
+    let turn = 0;
+    let last = "";
+    const w = await world({
+      agents: ["otto"],
+      script: {
+        otto: () => {
+          turn += 1;
+          last = `could not read the model's reply: attempt ${turn}`;
+          const error = new ProviderError(last, true);
+          error.provider = "Magpie";
+          return { error };
+        },
+      },
+    });
+    const outage = async () =>
+      ((await w.runs("otto"))[0]?.transcript as { outage?: { n: number; unnamed?: number } } | null)?.outage;
+    await w.say("@otto o build passou?");
+    await w.settle();
+    expect(await outage()).toMatchObject({ n: 1, unnamed: 1 });
+    await w.advance(2);
+    expect(await outage()).toMatchObject({ n: 2, unnamed: 2 });
+    // Different words, the same answer: nothing of the provider is coming back either way.
+    await w.advance(15);
+    const [run] = await w.runs("otto");
+    expect(run?.status).toBe("failed");
+    expect(runErrorDetail(run?.error)).toEqual({
+      errorCode: "run.provider_said",
+      errorParams: { provider: "Claude", detail: last },
+    });
+    await assertInvariants(w);
+  },
+);
+
 scenario("S30", "a delegate that fails is reported back to the agent that handed it the work", async () => {
   const w = await world({
     agents: ["ada", "lia"],
