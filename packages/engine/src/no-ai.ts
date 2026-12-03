@@ -64,7 +64,7 @@ const REASON_TEXT: Partial<Record<NoAiCardReason, string>> = {
   plan_hold: "I kept your message. I'll answer here once the workspace has an agentes.chat plan and an AI connected.",
 };
 /** `cli_failed` with what the plan's CLI said (`NoAiCard.why`). */
-const cliFailedText = (why: string) => `I can't answer now: my plan's AI stopped with an error (${why}).`;
+const cliFailedText = () => "I can't answer now because my plan's AI ran into a temporary problem.";
 
 /**
  * `plan_hold`: no word on its AI: a billing hold stopped the run, and the card keeps the message for after the plan.
@@ -211,7 +211,7 @@ export async function postNoAiCard(
       body: own
         ? noAiNotSignedInText(own, computer)
         : noAi.why
-          ? cliFailedText(noAi.why)
+          ? cliFailedText()
           : (REASON_TEXT[reason] ?? (reason === "not_signed_in" ? NO_AI_SIGNED_OUT_TEXT : NO_AI_TEXT)),
       meta: { ...bodyCode(NO_AI), noAi },
     });

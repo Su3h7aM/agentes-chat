@@ -135,9 +135,7 @@ import {
   errorCode,
   errorText,
   filesTextOnlyOf,
-  restrictionLine,
   runErrorText,
-  runErrorWords,
   runFailureLine,
   sendFailureText,
   sendNeedsEdit,
@@ -669,7 +667,6 @@ export const MESSAGES_KEPT = 300;
 /** Trimmed once this many more came, not at each one: every trim draws the conversation again. */
 const TRIM_SLACK = 50;
 /** Pinned this long, it lets go of what is far above (shorter in tests). */
-/** Pinned this long, it lets go of what is far above (shorter in tests). */
 export const trimming = {
   afterMs: 10_000,
   /** Waits `afterMs`, then runs: returns how to call the wait off; a test ends it by hand. */
@@ -682,7 +679,6 @@ export const trimming = {
  * Older rows drawn per frame as a page arrives: a whole page at once is one long layout, and WebKitGTK paints
  * the frame before the scroll position is restored, so the conversation jumps under the reader.
  */
-const OLDER_REVEAL = 10;
 /** The rows drawn ahead of what is on screen where the browser's anchoring is not used (`drawAhead`), at least. */
 const DRAW_AHEAD = 1200;
 /** Fallback idle timeout after the last wheel/scroll event when the engine does not emit `scrollend` (e.g. at bounds). */
@@ -1881,12 +1877,12 @@ function ChannelView({
   // The channel's messages: only what was said in the channel (agents asked there answer there).
   const channelList = useMemo(() => {
     if (thread) return null;
-    const top = gap ? older : mergeTimeline([...above, ...(channelMessages.data ?? [])], []);
+    const top = gap ? older : mergeTimeline([...older, ...(channelMessages.data ?? [])], []);
     const hidden = hiddenByThreads(threadList, top);
     // My replies from the panel wait in the channel's page until sent: they belong to the thread.
     const visible = top.filter((m) => !m.threadId && !hidden(m));
     return { visible, lines: threadLines };
-  }, [thread, older, above, gap, channelMessages.data, threadList, threadLines]);
+  }, [thread, older, gap, channelMessages.data, threadList, threadLines]);
   // The channel's threads as the timeline draws them (none in a thread view). Every row reads this context, so it
   // must not change with the messages: a new message or an older page would draw every row again.
   const threadsView = useMemo<ChannelThreadsView | null>(() => {
@@ -3071,8 +3067,8 @@ function ChannelView({
       // Found in a saved copy that the server's page is on its way to replace: its rows stay as the page around the
       // message, or the message would leave with them when that page starts after it.
       if (!thread && channelMessages.isFetching && !older.some((m) => m.id === focusTarget)) {
-        setOlder(mergeTimeline([...older, ...(channelMessages.data ?? []).filter((m) => !m.local)], []));
-        setAroundPage(true);
+        setOlderWindow({ pages: mergeTimeline([...older, ...(channelMessages.data ?? []).filter((m) => !m.local)], []), joined: null });
+
       }
       return;
     }
@@ -6083,9 +6079,6 @@ export const TimelineMessage = memo(function TimelineMessage({
   const { org, me } = useOrg();
   const dismissRun = useDismissRun();
   const liveFailed = live?.status === "failed";
-  const failedWhy = liveFailed ? runErrorText(t, live?.errorCode, live?.errorParams) : null;
-  // Refused by the workspace's standing: its own words, not the server's English.
-  const refusal = liveFailed ? restrictionLine(t, live?.errorCode, live?.errorParams) : null;
   const liveWaiting = live?.status === "waiting_approval";
   // At work: its words show whole once posted. Meanwhile its face and what it has to show (its browser card, a quiet
   // run's notice), no name or time; the bar above the composer says what it does, for how long, and stops it.
@@ -6587,13 +6580,10 @@ export const TimelineMessage = memo(function TimelineMessage({
               <div className="ac-msg__error-row" role="alert">
                 <p className="ac-msg__error ac-iconline">
                   <Icon name="alert" size={16} />
-                  {/* A known code is said in words; the stored error (a computer's code) only on hover, unless the
-                      words already say what it said. */}
-                  <span title={!refusal && failedWhy && !live.errorParams?.detail ? live.error : undefined}>
+                  {/* End-user chat always shows a treated message; raw technical errors stay in admin/audit logs. */}
+                  <span>
                     {runFailureLine(t, name, { code: live.errorCode, params: live.errorParams }, i18n.language) ??
-                      (runErrorWords(live.error)
-                        ? t("channel.runFailed", { agent: name, reason: live.error })
-                        : t("channel.runFailedNoReason", { agent: name }))}
+                      t("channel.runFailedNoReason", { agent: name })}
                   </span>
                 </p>
                 {live.agentId && <FailedRunFix code={live.errorCode} agentId={live.agentId} />}
