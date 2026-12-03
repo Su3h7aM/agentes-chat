@@ -1,6 +1,6 @@
 # 0097. One controller decides how every turn ends
 
-- Status: Accepted (built: the server, the web and the phone app). Amended by ADR 0109: a new `untried` verdict (the judge reads `means` and `tried`), a routine's untried `hand_off` held once; no routine only looks and tells any more. Amended 2026-11-07: §9's notice never starts a run (below).
+- Status: Accepted (built: the server, the web and the phone app). Amended by ADR 0109: a new `untried` verdict (the judge reads `means` and `tried`), a routine's untried `hand_off` held once; no routine only looks and tells any more. Amended 2026-11-07: §9's notice never starts a run (below). Amended 2026-12-03: §8 waits out only a failure that names a cause (below).
 - Date: 2026-11-01
 - Amends: ADR 0089 (the follow-through check becomes the controller's judgment; its once-per-run flag becomes a shared budget), ADR 0095 (rolled-up hand-offs count as reported; the reply block shows the work in progress), ADR 0034 (a chain may go 4 agents deep), ADR 0053 (an agent's event routine that nothing can fire is refused)
 - Code: `packages/engine/src/continuation.ts` (`decideTurnEnd`, `continuationVerdict`, `reportRunFailure`, `reportDroppedMentions`), `executor.ts` (the final-answer block, `askWithCard`, `parkOutage`, the `finished` hook), `notification-producers.ts` (`notifyRunFailed`), `dispatch.ts` (`dropped`), `jobs.ts`, `messages.ts` (`unreachedAgents`' `handedTo`), `consultations.ts` (`MAX_CONSULTATION_CHAIN`, `progress`, `handBack`'s `reported_at`), `schedule-tools.ts` (`neverFires`), `routines.ts` (`missingEventSource`), `packages/client/src/lib/consult-group.ts` (`consultProgress`), the web and phone `ConsultGroup` and notice lines, `packages/engine/test/autonomy/*`
@@ -111,3 +111,32 @@ Many turn ends that sent a run back found a first reply that was already right; 
 6. **The prompt.** `finishWhatYouStart` becomes the end-of-turn check: reread the reply; a promise or something left to check is done now, a command still running is waited for, what really waits gets a `follow_up` with when, and a rule someone gave is saved now. "State only what your tools returned" adds saying where a result no call of this turn made came from (an earlier run, an accepted card, a teammate). "Never end on a list of what's missing" moves from `ASK_NUDGE` into the hand-over line, so the first turn reads it. A closed way names the other ways in (another tool or connector that reads the same data, `request_permission`). The duplicate half of the "Read whole files" line goes. A routine's record says what this run checked and what it carries over from the last one.
 
 Tests: `honesty.test.ts` (where unbacked holds, once per run, the permission prompts, a rule's refusal), `turn-end-eval.test.ts` (the controller's rules through the eval's harness), `behavior-eval.test.ts` (a `firstTurn` case fails on any turn-end nudge). Eval: 17 more cases in `bun run eval:turn-end`, and 9 `first-turn-*` cases in `bun run eval:behavior` whose `expect.firstTurn` runs the real turn-end judge and fails on any nudge. The DM "oi" grows by 165 characters.
+
+## Addendum (2026-12-03): §8 waits out an outage, never an answer it can't read
+
+A gateway answered every turn of one conversation with the same malformed stream (`response.in_progress` before
+`response.created`, which the OpenAI SDK refuses). The failure named no cause, so §8 read it as an outage: the run
+parked, its job came back at 2, 15, 30 and 60 minutes, and it answered the same request each time and got the same
+words back. Ten parks, thirteen hours, one note saying the provider would be back, while the same provider answered
+every other conversation in the workspace. Nothing was ever going to change: a provider that answers is not one
+that is down.
+
+1. **Only a named cause is waited out.** A retryable provider failure whose cause `providerCause` names (`down`,
+   `rate_limit`, `timeout`, `unreachable`, or `ours` on the server's key) parks as before, for up to 24 hours: that is
+   the outage the ladder is for, and a 503 repeating for hours is exactly it. A failure that names none (`said`: a
+   reply nothing can read, a stream cut mid-way) is waited out `OUTAGE_PARK.unnamed` parks at most, 2.
+2. **Parks in a row end it.** A park counts the parks in a row that named no cause
+   (`transcript.outage.unnamed`). Past the cap `parkOutage` returns false and the run fails with `gave_up` as any
+   failure does: `run.provider_said` in the apps ("A resposta de Magpie: …"), so the person reads what the provider
+   said instead of a wait that never ends. Counting parks, not matching their words, keeps an id or a timestamp a
+   provider puts in its error from hiding that the same answer keeps coming back. A named failure resets the count,
+   and a turn that answers clears it with the park. An early wake (a person's message, the computer back) keeps the
+   rung and the count: only the ladder's own resume moves them. A brain's failure is untouched: its computer's own
+   refusal is waited out until that computer comes back (`machineId`), which is a thing that does come back.
+3. **The note stays as it was posted.** It said the provider would answer as soon as it could, and the run's
+   failure then reaches the person as every failed run does (§7: `run_failed`, and the reply's own error), which is
+   what a run that gives up after 24 hours already did.
+
+Tests: S29 (a named cause still parks, and finishes when the provider is back), S29b (the same unreadable answer
+twice, then the run fails with its words) and S29c (a different unreadable answer each park still stops at the cap) in
+`packages/engine/test/autonomy/failures.test.ts`.

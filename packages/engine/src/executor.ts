@@ -38,6 +38,7 @@ import {
   type ModelResult,
   PROVIDERS,
   ProviderError,
+  providerCause,
   type StopReason,
   type SystemBlock,
   type ToolImage,
@@ -899,9 +900,18 @@ export interface Transcript {
    * (`waitId`: the job that resumes it, at `at`) since `since` (ms), `n` times so far. Cleared by the next model call
    * that answers. On a rate limit it also waits in its key's line (`key-line.ts`). `machineId`: the computer whose own
    * failure it is (`computersOwn`), online when it refused: its reconnecting resumes the run too
-   * (`resumeRunsWaitingForMachine`), and no app reads it as waiting for that computer.
+   * (`resumeRunsWaitingForMachine`), and no app reads it as waiting for that computer. `unnamed` counts the parks in
+   * a row whose failure named no cause: a provider that answers with something unreadable isn't one that's down, so
+   * `OUTAGE_PARK.unnamed` of those are waited out.
    */
-  outage?: { since: number; n: number; waitId: string; noteId?: string; machineId?: string } & KeyLinePlace;
+  outage?: {
+    since: number;
+    n: number;
+    waitId: string;
+    noteId?: string;
+    machineId?: string;
+    unnamed?: number;
+  } & KeyLinePlace;
   /**
    * Tries in a row that failed with a retryable error since its last turn that answered (`OUTAGE_PARK.tries`). Counted
    * on the run, not the job: a wait for room between two tries hands the run a new job whose attempts start over.
@@ -1209,6 +1219,13 @@ const gaveUp = (error: ProviderError | BrainFailure, account?: { provider?: stri
 const retryableOutage = (error: unknown) =>
   (error instanceof ProviderError || error instanceof BrainFailure) && error.retryable;
 
+/**
+ * A provider's failure that names no cause (`providerCause`): the provider answered, and what it said is no reply we
+ * can read. Nothing is being waited for there, so only `OUTAGE_PARK.unnamed` of those are waited out.
+ */
+const unnamedFailure = (error: unknown) =>
+  error instanceof ProviderError && error.retryable && providerCause(error) === null;
+
 /** The card's words when the person behind a run is at their monthly limit (`bodyCode` `person_limit`). */
 const PERSON_LIMIT_TEXT = "The person who asked reached their usage limit for this month.";
 
@@ -1301,10 +1318,17 @@ const toolResultFor = (approval: Approval | undefined, by?: string | null): { co
  * gave up on an error that is the app's to fix (`JobContext.failed`).
  */
 /**
- * A provider outage's resume ladder (minutes, the last repeats), how long a run waits before failing, and how many
- * failed tries in a row park it (as many as each of its jobs' attempts, `maxAttempts: 4`).
+ * A provider outage's resume ladder (minutes, the last repeats), how long a run waits before failing, how many
+ * failed tries in a row park it (as many as each of its jobs' attempts, `maxAttempts: 4`), and how many parks in a
+ * row a failure that names no cause may have (`unnamed`): a provider that answered with something unreadable comes
+ * back with the same words however long the run waits, so it fails with them instead of waiting out the day.
  */
-export const OUTAGE_PARK = { ladderMinutes: [2, 15, 30, 60], maxMs: 24 * 60 * 60_000, tries: 4 } as const;
+export const OUTAGE_PARK = {
+  ladderMinutes: [2, 15, 30, 60],
+  maxMs: 24 * 60 * 60_000,
+  tries: 4,
+  unnamed: 2,
+} as const;
 
 /** The job that resumes a run parked on an outage, once per park (`parkOutage`). */
 export const outageJobKey = (runId: string, waitId: string) => `agent_run.execute:${runId}:outage:${waitId}`;
@@ -3222,7 +3246,8 @@ async function executeRunInner(
   /**
    * The provider is down past the job's own retries (I5): instead of `gave_up`, the run waits on the ladder and
    * resumes the same turn, nothing repeated. Past `OUTAGE_PARK.maxMs` it fails for good, and the failure is
-   * reported (`reportRunFailure`). False when it can't park anymore.
+   * reported (`reportRunFailure`). So does a provider that keeps answering with the very same unreadable thing
+   * (`OUTAGE_PARK.unnamed`): a wait brings that back, never the provider. False when it can't park anymore.
    */
   const parkOutage = async (error: unknown, line?: string): Promise<boolean> => {
     const t = transcript as Transcript;
@@ -3230,11 +3255,19 @@ async function executeRunInner(
     const since = t.outage?.since ?? Date.now();
     const n = t.outage?.n ?? 0;
     if (Date.now() - since >= OUTAGE_PARK.maxMs) return false;
-    const waitId = Bun.randomUUIDv7();
-    const people = Boolean(t.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null);
     // Woken before its resume (a person's message, its computer reconnecting) and refused again: that resume keeps its
     // time and the ladder its rung. Only the resume itself climbs, or a few messages would put the next try an hour off.
     const early = t.outage !== undefined && options.wait !== t.outage.waitId && (t.outage.at ?? 0) > Date.now();
+    // A provider that answered with something unreadable is not one that's down: a wait brings the same answer back.
+    // `OUTAGE_PARK.unnamed` parks of those in a row are waited out, then the run fails with what it said (`gave_up`,
+    // worded by its cause), which reaches the person instead of a day of "not back yet".
+    const unnamedFailureNow = unnamedFailure(error);
+    const repeats = unnamedFailureNow ? (t.outage?.unnamed ?? 0) + 1 : 0;
+    if (!early && repeats > OUTAGE_PARK.unnamed) return false;
+    // An early wake kept the rung above; it keeps the count too (a named failure still starts one over).
+    const unnamed = early && unnamedFailureNow ? (t.outage?.unnamed ?? 0) : repeats;
+    const waitId = Bun.randomUUIDv7();
+    const people = Boolean(t.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null);
     const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
     const minutes = line && people ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
     const at = early ? (t.outage?.at ?? 0) : Date.now() + minutes * 60_000;
@@ -3263,6 +3296,7 @@ async function executeRunInner(
       ...(noteId ? { noteId } : {}),
       ...(machineId ? { machineId } : {}),
       ...(line ? { line, people } : {}),
+      ...(unnamed > 0 ? { unnamed } : {}),
     };
     const brain = isComputerBrain(plan.kind) ? plan.kind : "claude_code";
     const words = outageNote(error, plan.account, BRAIN_NAMES[brain]);
