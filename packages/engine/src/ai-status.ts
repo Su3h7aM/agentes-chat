@@ -454,7 +454,10 @@ export async function orgRouting(
     checks: AiChecks | null,
   ) => ({ routing: { by, mine, model, noSmallModel }, checks, apiKey });
   if (!routing) return of("off", "off", null, null, null);
-  if (await routing.jev()) return of("jev", "jev", null, null, { by: "jev", model: null, plan: null });
+  if (await routing.jev(orgId)) {
+    const decision = (await routing.decisionModel?.(orgId)) ?? null;
+    return of("jev", "jev", decision, null, { by: "jev", model: null, plan: null });
+  }
   const model = await routing.smallModel(orgId);
   if (model) return of("model", "model", model, null, { by: "model", model, plan: null });
   const [plans, signedIn] = routing.plans

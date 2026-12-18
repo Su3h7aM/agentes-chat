@@ -13012,6 +13012,20 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   flex-direction: column;
   gap: 12px;
 }
+.jev-decision,
+.jev-decision__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.jev-decision__endpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
 .jev:focus {
   outline: none;
 }
@@ -13023,6 +13037,12 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 /* A fact breaks between facts, never inside one ("US$ 0,13"). */
 .jev__fact {
   white-space: nowrap;
+}
+/* A decision model id may run 200 characters with no space: the id breaks anywhere, facts stay whole. */
+.jev__id,
+.jev-decision__endpoint .ac-inlinecode {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .jev__title {
   margin: 0;

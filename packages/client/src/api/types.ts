@@ -142,6 +142,25 @@ export interface JevKey {
 /** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
 export type JevKeyInput = string | { orgId: string; credentialId: string };
 
+/** A workspace's decision models on an existing provider credential. The key never leaves the server. */
+export interface DecisionSettings {
+  credentialId: string;
+  model: string;
+  /** Null: no image or Box judgments for this workspace. */
+  visionModel: string | null;
+  /**
+   * A custom endpoint's complete decision URL. Absent: derived from the endpoint's base.
+   * Never set for OpenRouter, which decides at its own route.
+   */
+  endpoint?: string;
+}
+
+export interface DecisionSettingsView {
+  settings: DecisionSettings | null;
+  /** The chosen credential is live and can reach a decision route. */
+  available: boolean;
+}
+
 /**
  * The installation's GIPHY key, for its pinned owner on a server that isn't agentes.chat's own (`GET
  * /api/app/gif-key`, ADR 0091): with it, every workspace has GIFs (`OrgSettings.gifsAvailable`).

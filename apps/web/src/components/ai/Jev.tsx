@@ -41,6 +41,7 @@ import { useApi } from "@/api/context";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
 import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
+import { DecisionModels } from "./DecisionModels";
 
 /*
  * Who picks the agents for a message nobody mentioned (ADR 0074), and Jev on a self-hosted server (ADR 0073):
@@ -237,7 +238,7 @@ export function WhoPicksSection() {
   const cloud = useQuery(instanceQuery(useApi())).data?.cloud;
   const line = admin ? routingLineOf(status.data, modelLabel) : null;
   const checks = line ? checksLineOf(t, status.data, modelLabel) : null;
-  if (!line && !jev.data) return null;
+  if (!line && !jev.data && !admin) return null;
   return (
     <Card aria-labelledby="sec-routing" className="who-card">
       <CardHeader
@@ -260,7 +261,8 @@ export function WhoPicksSection() {
       {line && status.data?.reflection === false && cloud === false && (
         <p className="who-line">{t("routing.reflectionOff")}</p>
       )}
-      {jev.data && <JevCard />}
+      {jev.data && !admin && <JevCard />}
+      {admin && <DecisionModels routing={status.data?.routing?.by} />}
     </Card>
   );
 }
@@ -280,7 +282,7 @@ const CHIP: Record<
  * Setting it up (or replacing it) asks where Jev is paid: TypeSafe, or OpenRouter, where an OpenRouter key the
  * workspace already has turns it on with one press.
  */
-function JevCard() {
+export function JevCard() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   // Read here rather than handed down: a save or a removal shows its key at once, so focus lands on what stays.

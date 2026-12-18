@@ -12806,6 +12806,57 @@ export const ptBR = {
           "O OpenRouter não aceitou esta chave. Troque nas configurações deste servidor (`TYPESAFE_API_KEY`).",
       },
     },
+    /** A workspace's own decision models (ADR 0312), one card with Jev, OpenRouter or a custom endpoint. */
+    decision: {
+      provider: "Provedor de decisões",
+      jevTypeSafe: "Jev (TypeSafe)",
+      custom: "Personalizado",
+      about: "Estes modelos ajudam a escolher quem responde, organizar a memória e entender capturas de tela.",
+      jevManaged: "O dono deste servidor configura o Jev.",
+      jevMobile: "A chave do Jev é gerenciada no site. As decisões usam a configuração da instalação.",
+      unknownAccount: "Conta indisponível",
+      accountGone: "Esta conta foi removida ou revogada. Escolha outra conta para salvar.",
+      visionLabel: "Modelo de visão",
+      unavailableOption: "Indisponível",
+      account: "Conta",
+      chooseAccount: "Escolha uma conta",
+      model: "Modelo de decisão",
+      modelInvalid: "Escolha um id de modelo válido.",
+      modelPlaceholder: "Ex.: vendor/decision-1",
+      visionHelp: "Imagens e perguntas de Box. Em branco, este workspace não usa visão.",
+      visionPlaceholder: "Opcional",
+      saved: "Salvo. O teste passou.",
+      testing: "Testando e salvando…",
+      save: "Testar e salvar",
+      noOpenRouter: "Não há chave da OpenRouter neste workspace.",
+      noCustom: "Não há endpoint personalizado neste workspace.",
+      addInKeys: "Adicione uma em Chaves de provedor, acima.",
+      requestsTo: "As chamadas vão para",
+      reset: {
+        title: "Voltar ao Jev da instalação?",
+        text: "Este workspace deixa de usar a própria conta de decisões. O Jev continua igual para os outros.",
+        confirm: "Usar o Jev da instalação",
+      },
+      error: {
+        model: "Escolha um id de modelo de decisão válido.",
+        account: "Escolha uma conta ativa deste workspace.",
+        endpoint:
+          "Um endpoint completo vale só para uma conta de decisão Personalizada. Limpe o campo para usar Jev ou OpenRouter.",
+        check: "Não foi possível testar este modelo. Tente de novo.",
+        unreachable: "Este servidor não conseguiu alcançar o endereço. Confira o endereço e se o endpoint está no ar.",
+        timeout: "O endpoint não respondeu a tempo. Confira se ele responde rápido e tente de novo.",
+        refused: "O endpoint recusou a chave desta conta. Confira a chave em Chaves de provedores.",
+        noCredit: "Esta conta não tem mais crédito no endpoint.",
+        noRoute: "O endpoint não tem uma rota de decisão neste endereço. Confira o endereço.",
+        rateLimited: "O endpoint está limitando as requisições agora. Tente de novo em instantes.",
+        endpointError: "O endpoint falhou do lado dele. Tente de novo mais tarde.",
+        requestRefused: "O endpoint recusou a requisição. Confira o id do modelo.",
+        format:
+          "O endpoint respondeu, mas não no formato de decisão. A rota de decisão dele precisa responder nesse formato.",
+        vision:
+          "O endpoint respondeu a pergunta de texto, mas não devolveu a caixa da imagem. Escolha um modelo de visão que aceite imagens, ou nenhum.",
+      },
+    },
     remove: {
       title: "Apagar a chave do Jev?",
       text: "Os agentes continuam trabalhando sem ele.",
@@ -21457,6 +21508,8 @@ export const ptBR = {
       "{{provider}} não deixou esta chave fazer uma chamada. Veja as permissões dela lá e salve de novo. Nada foi salvo.",
     keySaid: "{{provider}} disse: {{said}}",
     keyInUse: "{{agents}} ainda pensam com esta chave.",
+    keyDecisionInUse:
+      "Esta chave escolhe o modelo de decisões do workspace. Escolha outra ou desligue a escolha primeiro.",
     keyManagement: "Esta é uma chave de gerenciamento. Crie uma chave de API comum.",
     /** Saving a key the workspace already had: that key was updated, no copy added. */
     keyResaved: "Essa chave já estava salva. Atualizei os dados.",
@@ -21488,6 +21541,9 @@ export const ptBR = {
     remove: "Apagar",
     removeTitle: "Apagar {{label}}?",
     removeUnused: "A chave some de vez. Nenhum agente pensa com ela.",
+    removeDecisionUnknown: "Se ela escolhe o modelo de decisões deste workspace, essa escolha também desliga.",
+    removeDecisionInUse:
+      "Ela também escolhe o modelo de decisões deste workspace, então essa escolha desliga e o Jev da instalação volta.",
     removeUsedOther_one:
       "{{agents}} pensa com esta chave. Sem ela, passa para outra chave, ou pede uma IA se nenhuma servir para o modelo.",
     removeUsedOther_other:

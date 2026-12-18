@@ -837,6 +837,32 @@ async function refuseIfDefault(db: Database, orgId: string, credentialId: string
   }
 }
 
+/** A decision credential is chosen by name: removing it would leave the workspace with no decision model. */
+async function refuseIfDecisionCredential(db: Database, orgId: string, credentialId: string) {
+  const [row] = await db
+    .select({ decisions: schema.organizationSettings.decisions })
+    .from(schema.organizationSettings)
+    .where(eq(schema.organizationSettings.orgId, orgId));
+  if (row?.decisions?.credentialId === credentialId) {
+    throw new ConflictError(
+      "This key chooses the workspace's decision model. Choose another or turn it off first.",
+      "credential.decision_in_use",
+    );
+  }
+}
+
+/** The person read what happens: the workspace goes back to the installation's decision model. */
+async function dropDecisionCredential(tx: Executor, orgId: string, credentialId: string) {
+  await tx
+    .update(schema.organizationSettings)
+    .set({
+      decisions: sql`case when ${schema.organizationSettings.decisions}->>'credentialId' = ${credentialId}
+        then null else ${schema.organizationSettings.decisions} end`,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.organizationSettings.orgId, orgId));
+}
+
 /** The key stops being a default: its provider's next call takes the newest key left, as with no default set. */
 async function dropDefault(tx: Executor, orgId: string, credentialId: string) {
   await tx
@@ -936,6 +962,7 @@ async function copyGroups(keyWrappers: KeyWrapper[], rows: readonly CredentialRo
 export async function revokeCredential(db: Database, actorId: string, orgId: string, credentialId: string) {
   await requirePermission(db, actorId, orgId, "manage_credentials");
   await refuseIfDefault(db, orgId, credentialId);
+  await refuseIfDecisionCredential(db, orgId, credentialId);
   const [row] = await db
     .update(providerCredentials)
     .set({ revokedAt: new Date() })
@@ -1121,6 +1148,7 @@ export async function deleteCredential(
     );
   if (!options.release) {
     await refuseIfDefault(db, orgId, credentialId);
+    await refuseIfDecisionCredential(db, orgId, credentialId);
     if (users.length > 0) {
       throw new ConflictError(
         `In use by ${users.map((u) => `@${u.handle}`).join(", ")}. Point them at another key first.`,
@@ -1131,6 +1159,7 @@ export async function deleteCredential(
   }
   const deleted = await db.transaction(async (tx) => {
     if (options.release) await dropDefault(tx, orgId, credentialId);
+    if (options.release) await dropDecisionCredential(tx, orgId, credentialId);
     return tx
       .delete(providerCredentials)
       .where(and(eq(providerCredentials.id, credentialId), eq(providerCredentials.orgId, orgId)))
@@ -1233,6 +1262,9 @@ export async function removeCredentialCopies(
             model: renamed(setup.model),
             ...(setup.key ? { key: swapId(setup.key) } : {}),
           },
+          ...(settings.decisions && ids.includes(settings.decisions.credentialId)
+            ? { decisions: { ...settings.decisions, credentialId: kept.id } }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(organizationSettings.orgId, orgId));

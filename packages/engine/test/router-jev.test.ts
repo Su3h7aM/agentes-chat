@@ -14,6 +14,7 @@ import {
   createLlmJudge,
   DEFAULT_PICKS_PER_HOUR,
   DEFAULT_ROUTER_POLICY,
+  decisionUsage,
   drainOutbox,
   insertMessage,
   JevOffError,
@@ -116,6 +117,36 @@ describe("routeChain", () => {
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(RouterChainEnd);
     expect((error as RouterChainEnd).failures).toEqual(["jev: TypeSafe answered 529"]);
+  });
+});
+
+describe("typed decision answers", () => {
+  test("workspace target answers are strictly validated; decision usage keeps reported cost", async () => {
+    const routed = {
+      orgId: "o",
+      channel: { id: "c", name: "geral", topic: "" },
+      message: { id: "m", author: "ana", body: "hello", names: [] },
+      thread: [],
+      candidates: [cand("a")],
+    };
+    const strategy = (answers: unknown) =>
+      createJevRouterStrategy({
+        key: "k",
+        resolve: async () => ({ key: "k", transport: "systemone", baseURL: "https://decision.example/v1/systemone" }),
+        recordUsage: async () => {},
+        fetch: (async () => Response.json({ answers })) as unknown as typeof fetch,
+      });
+    await expect(strategy({ needs_agent: { noul: 0.9 } }).decide(routed)).rejects.toThrow('no answer for "agent_0"');
+    await expect(strategy({ needs_agent: { noul: 2 }, agent_0: { noul: 1 } }).decide(routed)).rejects.toThrow(
+      'invalid Noul for "needs_agent"',
+    );
+    expect(decisionUsage("systemone", { cost: 0 })).toEqual({ provider: "systemone", costNanoUsd: 0 });
+    expect(decisionUsage("openrouter", { cost: 0.000001 })).toEqual({
+      provider: "openrouter-decisions",
+      costNanoUsd: 1000,
+    });
+    expect(decisionUsage("systemone", { cost: Number.NaN })).toEqual({ provider: "systemone", costNanoUsd: 0 });
+    expect(() => decisionUsage("openrouter", {})).toThrow("invalid cost");
   });
 });
 

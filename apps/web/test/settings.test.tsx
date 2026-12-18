@@ -653,8 +653,9 @@ describe("Configurações do workspace", () => {
     expect(state.calls.findLast((c) => c.method === "orgs.updateSettings")?.args[1]).toEqual({
       defaultAgentBudgetUsd: 80,
     });
-    // An admin who isn't the server's owner: no Jev anywhere (its key is the owner's, jev.test.tsx).
-    expect(document.body.textContent).not.toMatch(/jev|typesafe/i);
+    // An admin who isn't the server's owner: no Jev key card.
+    expect(screen().queryByRole("region", { name: "Jev" })).toBeNull();
+    expect(document.body.textContent).not.toContain("Configurar o Jev");
   });
 
   test("on the Cloud, Jev is named only in who picks the agents: no card, no TypeSafe", async () => {
@@ -668,16 +669,16 @@ describe("Configurações do workspace", () => {
     });
     await go(state, "settings/keys");
     const section = screen().getByRole("region", { name: "Quem escolhe os agentes" });
-    expect(section.textContent).toBe(
+    expect(section.textContent).toStartWith(
       "Quem escolhe os agentesComo os agentes são escolhidosO Jev escolhe quem responde cada mensagem sem menção.",
     );
+    expect(section.textContent).toContain("Jev (TypeSafe)");
     expect(screen().queryByRole("region", { name: "Jev" })).toBeNull();
-    expect(document.body.textContent).not.toMatch(/typesafe/i);
-    // A workspace with no AI says nothing about who picks.
+    // A workspace with no AI says nothing about who picks, but its decision choice stays configurable.
     cleanup();
     state.aiStatus = { ...(state.aiStatus as NonNullable<typeof state.aiStatus>), any: false };
     await go(state, "settings/keys");
-    expect(screen().queryByRole("region", { name: "Quem escolhe os agentes" })).toBeNull();
+    expect(screen().getByRole("region", { name: "Quem escolhe os agentes" }).textContent).toContain("Jev (TypeSafe)");
     // Members don't read it.
     cleanup();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";

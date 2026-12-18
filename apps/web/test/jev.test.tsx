@@ -136,7 +136,8 @@ describe("Jev's key in Configurações › IA e uso", () => {
       "https://agentes.chat/pt/docs/who-answers",
     );
     expect(screen().queryByRole("region", { name: "Jev" })).toBeNull();
-    expect(document.body.textContent).not.toMatch(/jev|typesafe/i);
+    expect(document.body.textContent).toMatch(/Jev \(TypeSafe\)/);
+    expect(document.body.textContent).not.toMatch(/configurar o jev|set up jev/i);
   });
 
   test("what checks replies: the viewer's own plan, else each agent's, with an ⓘ saying what the check is for", async () => {

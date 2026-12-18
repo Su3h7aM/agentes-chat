@@ -4,6 +4,7 @@ import {
   useAuthConfig,
   useComposioUsage,
   useCredentials,
+  useDecisionSettings,
   useJoinRequests,
   usePlatformKey,
   useRemoveCredential,
@@ -772,6 +773,7 @@ function KeysGroup() {
   const { org } = useOrg();
   const allowed = can(org, "manage_credentials");
   const credentials = useCredentials(org.id, allowed);
+  const decisions = useDecisionSettings(org.id, allowed);
   const settings = useSettings(org.id);
   const platform = usePlatformKey(org.id);
   const updateSettings = useUpdateSettings(org.id);
@@ -898,7 +900,17 @@ function KeysGroup() {
         open={dialog?.type === "remove"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={t("settings.removeTitle", { label: dialog?.type === "remove" ? dialog.cred.label : "" })}
-        description={dialog?.type === "remove" ? keyRemovalText(t, dialog.cred, all, platform.data === true) : ""}
+        description={
+          dialog?.type === "remove"
+            ? keyRemovalText(
+                t,
+                dialog.cred,
+                all,
+                platform.data === true,
+                decisions.isSuccess ? decisions.data.settings?.credentialId === dialog.cred.id : undefined,
+              )
+            : ""
+        }
         closeLabel={t("common.close")}
         size="sm"
       >
@@ -1167,7 +1179,10 @@ function UsageTabsSection({ person, opens }: { person?: string; opens?: "account
         {...(opens ? { opens } : {})}
         accounts={
           <>
-            <AiAccountsTab keys={<KeysGroup />} />
+            {/* The accounts themselves, the place a decision model's "Accounts" link points at. */}
+            <div id="sec-ai-accounts">
+              <AiAccountsTab keys={<KeysGroup />} />
+            </div>
             <WhoPicksSection />
           </>
         }

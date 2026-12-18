@@ -216,6 +216,27 @@ describe("removing a key", () => {
       code: "credential.default",
     });
   });
+
+  test("a decision credential is not revoked or deleted silently; an explicit delete resets the choice", async () => {
+    const decisions = {
+      credentialId: f.credential.id,
+      model: "jaredpalmer/kev-4b",
+      visionModel: null,
+    };
+    await f.db
+      .insert(schema.organizationSettings)
+      .values({ orgId: f.org.id, decisions })
+      .onConflictDoUpdate({ target: schema.organizationSettings.orgId, set: { decisions } });
+    await expect(revokeCredential(f.db, f.owner.id, f.org.id, f.credential.id)).rejects.toMatchObject({
+      code: "credential.decision_in_use",
+    });
+    await expect(deleteCredential(f.db, f.owner.id, f.org.id, f.credential.id)).rejects.toMatchObject({
+      code: "credential.decision_in_use",
+    });
+    await deleteCredential(f.db, f.owner.id, f.org.id, f.credential.id, { release: true });
+    const [settings] = await f.db.select().from(schema.organizationSettings);
+    expect(settings?.decisions).toBeNull();
+  });
 });
 
 describe("an OpenRouter key", () => {
@@ -379,7 +400,12 @@ describe("copies saved before", () => {
       { name: "Rio", handle: "rio", role: "x", instructions: "x", credentialId: copy },
       NEW_AGENT_DEFAULTS,
     );
-    const defaults = { defaultCredentialId: copy, defaultCredentialIds: { anthropic: copy, openai: "x" } };
+    const decisions = { credentialId: copy, model: "jaredpalmer/kev-4b", visionModel: null };
+    const defaults = {
+      defaultCredentialId: copy,
+      defaultCredentialIds: { anthropic: copy, openai: "x" },
+      decisions,
+    };
     await f.db
       .insert(schema.organizationSettings)
       .values({ orgId: f.org.id, ...defaults })
@@ -407,6 +433,8 @@ describe("copies saved before", () => {
       legacy: f.credential.id,
       perProvider: { anthropic: f.credential.id, openai: "x" },
     });
+    const [settings] = await f.db.select().from(schema.organizationSettings);
+    expect(settings?.decisions).toEqual({ ...decisions, credentialId: f.credential.id });
     const [spent] = await f.db.select().from(schema.usageRecords);
     expect(spent?.credentialId).toBe(f.credential.id);
     expect(await removeCredentialCopies(f.db, [f.keyWrapper], f.owner.id, f.org.id, f.credential.id)).toEqual({

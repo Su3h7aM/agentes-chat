@@ -4,9 +4,9 @@ import { isConfidentialRun } from "./confidential";
 import { sha256 } from "./crypto";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
-import { callJev, DEFAULT_JEV_MEMORY_MODEL, DEFAULT_JEV_MODEL, type JevKeySource } from "./jev-key";
+import { callJev, DEFAULT_JEV_MEMORY_MODEL, DEFAULT_JEV_MODEL, type JevKeySource, type JevTransport } from "./jev-key";
 import { firstWord, fold, namesIn } from "./names-in";
-import { jevCostOf } from "./router-jev";
+import { decisionUsage, jevCostOf } from "./router-jev";
 
 /**
  * Small semantic judgments about what people write ("is this asking the agent
@@ -92,8 +92,12 @@ export interface JudgeRequest {
 
 export interface Judge {
   name: string;
+  nameFor?(orgId: string): Promise<string>;
   ask(request: JudgeRequest): Promise<Record<string, JudgeAnswer>>;
 }
+
+export const judgeName = (judge: Judge, orgId: string): Promise<string> =>
+  judge.nameFor?.(orgId).catch(() => judge.name) ?? Promise.resolve(judge.name);
 
 /** The model call a judge made, as an error report tags it (`judgeCallOf`). */
 export interface JudgeCallTags {
@@ -134,6 +138,75 @@ function boxOf(v: unknown): JudgeBox {
   return { top, left, bottom: Math.max(top, clamp(b.bottom)), right: Math.max(left, clamp(b.right)) };
 }
 
+const unit = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
+
+function probabilitiesOf(id: string, raw: unknown, options: readonly string[]): Record<string, number> | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    throw new Error(`The decision service returned an invalid distribution for "${id}"`);
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length === 0) return undefined;
+  const out: Record<string, number> = {};
+  let total = 0;
+  for (const [option, probability] of entries) {
+    if (!options.includes(option) || !unit(probability))
+      throw new Error(`The decision service returned an invalid probability for "${id}"`);
+    out[option] = probability;
+    total += probability;
+  }
+  if (total > 1 + 1e-6) throw new Error(`The decision service returned an incoherent distribution for "${id}"`);
+  return out;
+}
+
+function strictBoxOf(id: string, raw: unknown): JudgeBox {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`Invalid box for "${id}"`);
+  const b = raw as Partial<Record<keyof JudgeBox, unknown>>;
+  if (![b.top, b.bottom, b.left, b.right].every(unit)) throw new Error(`Invalid box for "${id}"`);
+  const { top, bottom, left, right } = b as JudgeBox;
+  if (top > bottom || left > right) throw new Error(`Invalid box for "${id}"`);
+  return { top, left, bottom, right };
+}
+
+export function validateJudgeAnswers(
+  questions: Record<string, JudgeQuestion>,
+  raw: unknown,
+): Record<string, JudgeAnswer> {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+    throw new Error("The decision service returned no typed answers");
+  const answers = raw as Record<string, unknown>;
+  const out: Record<string, JudgeAnswer> = {};
+  for (const [id, question] of Object.entries(questions)) {
+    const value = answers[id];
+    if (value === null || typeof value !== "object" || Array.isArray(value))
+      throw new Error(`The decision service returned no answer for "${id}"`);
+    const answer = value as Partial<JudgeAnswer>;
+    if (answer.confidence !== undefined && !unit(answer.confidence))
+      throw new Error(`The decision service returned an invalid confidence for "${id}"`);
+    const confidence = answer.confidence === undefined ? {} : { confidence: answer.confidence };
+    if (question.type === "noul") {
+      if (!unit(answer.noul)) throw new Error(`The decision service returned an invalid Noul for "${id}"`);
+      out[id] = { noul: answer.noul };
+    } else if (question.type === "box") out[id] = { box: strictBoxOf(id, answer.box), ...confidence };
+    else if (question.type === "score") {
+      const score = answer.score;
+      if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > question.criteria.length - 1)
+        throw new Error(`The decision service returned an invalid Score for "${id}"`);
+      const options = question.criteria.map((_, i) => String(i));
+      out[id] = { score, probabilities: probabilitiesOf(id, answer.probabilities, options) ?? {}, ...confidence };
+    } else {
+      const options = Object.keys(question.criteria);
+      const choice = answer.choice;
+      if (typeof choice !== "string" || !options.includes(choice))
+        throw new Error(`The decision service returned an invalid Choice for "${id}"`);
+      const probabilities = probabilitiesOf(id, answer.probabilities, options);
+      if (probabilities && !(choice in probabilities))
+        throw new Error(`The decision service returned an incoherent Choice for "${id}"`);
+      out[id] = { choice, probabilities: probabilities ?? {}, ...confidence };
+    }
+  }
+  return out;
+}
+
 /**
  * TypeSafe Jev (`POST /v1/systemone`, or OpenRouter's Decisions route with an OpenRouter key): one request, all
  * questions answered in parallel. A text-only request sent the same way within 15 minutes gets the answers Jev gave it
@@ -152,6 +225,9 @@ export function createJevJudge(options: {
   visionModel?: string;
   /** Images make a request bigger and slower: its own timeout (default 6 s). */
   visionTimeoutMs?: number;
+  /** Explicit destination for a workspace's own credential; absent: inferred from the key's prefix. */
+  transport?: JevTransport;
+  credentialId?: string;
   fetch?: typeof fetch;
 }): Judge {
   const modelFor = (request: JudgeRequest, vision: boolean) =>
@@ -175,6 +251,7 @@ export function createJevJudge(options: {
     }>(options.key, {
       fetch: options.fetch,
       baseURL: options.baseURL,
+      transport: options.transport,
       // Images and Box questions are off unless asked for on each request.
       headers: vision ? { "TypeSafe-Danger-Zone-Images": "true" } : undefined,
       body: {
@@ -187,8 +264,19 @@ export function createJevJudge(options: {
         ? (options.visionTimeoutMs ?? Math.max(6000, options.timeoutMs ?? 0))
         : (request.timeoutMs ?? options.timeoutMs ?? 2000),
     }).catch((error: unknown) => {
-      throw withJudgeCall(error, model, "typesafe");
+      throw withJudgeCall(
+        error,
+        model,
+        options.transport === "openrouter"
+          ? "openrouter-decisions"
+          : options.transport === "systemone"
+            ? "systemone"
+            : "typesafe",
+      );
     });
+    const used = options.transport
+      ? decisionUsage(options.transport, body.usage)
+      : { provider: "typesafe", costNanoUsd: jevCostOf(body.usage) };
     const inputTokens = body.usage?.input_tokens ?? 0;
     request.onUsage?.({ inputTokens, outputTokens: body.usage?.output_tokens ?? 0 });
     await options.gateway
@@ -197,14 +285,16 @@ export function createJevJudge(options: {
         agentId: request.agentId,
         runId: request.runId,
         kind: "router",
-        provider: "typesafe",
+        credentialId: options.credentialId,
+        provider: used.provider,
         model: body.model ?? model,
         requestedModel: request.kind,
         inputTokens,
         outputTokens: body.usage?.output_tokens ?? 0,
-        costNanoUsd: jevCostOf(body.usage),
+        costNanoUsd: used.costNanoUsd,
       })
       .catch(() => {});
+    if (options.transport) return validateJudgeAnswers(request.questions, body.answers);
     const out: Record<string, JudgeAnswer> = {};
     for (const [id, q] of Object.entries(request.questions)) {
       const a = body.answers?.[id];
@@ -229,7 +319,15 @@ export function createJevJudge(options: {
   };
   const textCall = (request: JudgeRequest) =>
     caches.jevAnswers.getOrLoad(
-      `${request.orgId}:${sha256(JSON.stringify([modelFor(request, false), request.state, request.questions]))}`,
+      `${request.orgId}:${sha256(
+        JSON.stringify([
+          modelFor(request, false),
+          options.credentialId,
+          options.transport,
+          request.state,
+          request.questions,
+        ]),
+      )}`,
       () => call(request, false),
     ) as Promise<Record<string, JudgeAnswer>>;
   return {
@@ -492,6 +590,7 @@ export function withJudgeBudget(judge: Judge, budgetMs: number, slow: { timedOut
     get name() {
       return judge.name;
     },
+    nameFor: (orgId) => judgeName(judge, orgId),
     async ask(request) {
       if (slow.timedOut) throw new JudgeBudgetError();
       until ??= Date.now() + budgetMs;

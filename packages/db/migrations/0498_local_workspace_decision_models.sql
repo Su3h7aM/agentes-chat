@@ -1,0 +1,1 @@
+ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "decisions" jsonb;

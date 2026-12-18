@@ -178,6 +178,8 @@ import type {
   DatabaseConnection,
   DatabaseConnectionInput,
   DatabaseTable,
+  DecisionSettings,
+  DecisionSettingsView,
   DeletionProofInput,
   DesktopPictureView,
   DesktopRelease,
@@ -515,6 +517,9 @@ export interface ApiClient {
     saveJev(input: JevKeyInput): Promise<JevKey>;
     checkJev(): Promise<JevKey>;
     removeJev(): Promise<JevKey>;
+    decisions(orgId: string): Promise<DecisionSettingsView>;
+    saveDecisions(orgId: string, settings: DecisionSettings | null): Promise<DecisionSettingsView>;
+    resetDecisions(orgId: string): Promise<DecisionSettingsView>;
     /** The GIPHY key (ADR 0091): `null` unless I am the installation's owner on a self-hosted server. */
     gifKey(): Promise<GifKey | null>;
     /** Checked with GIPHY first: `gif_key_invalid` (422) when it refuses, `gif_key_env` (409) with an env key. */
