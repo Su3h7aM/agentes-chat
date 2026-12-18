@@ -22,9 +22,9 @@ import { isEmail } from "@agenteschat/client/lib/text";
 import { filterZones, type ZoneOption, zoneId, zoneOptions } from "@agenteschat/ui/timezones";
 import { type SheetDetent, TrueSheet } from "@lodev09/react-native-true-sheet";
 import { useQueryClient } from "@tanstack/react-query";
-import { memo, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { FlatList, type ListRenderItem, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { authClient } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
@@ -91,18 +91,16 @@ export function AccountPage() {
   const photo = usePersonPhoto(mine?.avatarUrl ?? mine?.image ?? me.data?.user.image);
   // The form starts from the profile when Conta opens (Fuso, over it, changes its zone) and is dropped when it closes.
   // Taken once both the account and this workspace's profile are in, so an @ still loading never reads as empty.
-  const loaded = Boolean(me.data && mine);
-  const [initial, setInitial] = useState<AccountDraft>(() => ({
-    name: me.data?.user.name ?? "",
-    handle: mine?.handle ?? "",
-    zone: mine?.timezone ?? null,
+  const [seed, setSeed] = useState<{ loaded: boolean; initial: AccountDraft }>(() => ({
+    loaded: Boolean(me.data && mine),
+    initial: { name: me.data?.user.name ?? "", handle: mine?.handle ?? "", zone: mine?.timezone ?? null },
   }));
-  const [seeded, setSeeded] = useState(loaded);
-  useEffect(() => {
-    if (seeded || !loaded) return;
-    setSeeded(true);
-    setInitial({ name: me.data?.user.name ?? "", handle: mine?.handle ?? "", zone: mine?.timezone ?? null });
-  }, [seeded, loaded, me.data, mine]);
+  if (!seed.loaded && me.data && mine)
+    setSeed({
+      loaded: true,
+      initial: { name: me.data.user.name, handle: mine.handle ?? "", zone: mine.timezone ?? null },
+    });
+  const { initial } = seed;
   useEffect(() => {
     setAccountDraft(initial);
     return () => setAccountDraft(null);
@@ -111,12 +109,12 @@ export function AccountPage() {
   const setDraft = setAccountDraft;
   const [saving, setSaving] = useState(false);
   const { changePhoto, uploading } = useChangePhoto();
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ draft: AccountDraft; text: string } | null>(null);
   const handleField = useRef<TextInputInstance | null>(null);
 
   // A message from the last OK goes away once the form changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: cleared on every edit of the form
-  useEffect(() => setError(null), [draft]);
+  const error = failure?.draft === draft ? failure.text : null;
+  const fail = (text: string) => setFailure({ draft, text });
 
   const problem = accountProblem(draft);
   const changes = accountChanges(initial, draft);
@@ -132,9 +130,9 @@ export function AccountPage() {
     if (saving) return;
     // Nothing to save (a new photo saves on its own): OK just closes, as it says.
     if (!changed) return leavePage();
-    if (problem) return setError(t(`mobile.me.account.${problem}`));
+    if (problem) return fail(t(`mobile.me.account.${problem}`));
     setSaving(true);
-    setError(null);
+    setFailure(null);
     try {
       if (changes.name) {
         const res = await authClient().updateUser({ name: changes.name });
@@ -147,7 +145,7 @@ export function AccountPage() {
       leavePage();
     } catch (e) {
       const key = e instanceof ApiError ? handleErrorKey(e.code) : null;
-      setError(key ? t(`mobile.me.account.${key}`) : t("mobile.app.failed"));
+      fail(key ? t(`mobile.me.account.${key}`) : t("mobile.app.failed"));
     } finally {
       setSaving(false);
     }
@@ -563,6 +561,8 @@ function useZoneOptions(value: string | null, orgZone: string | null, people: st
 /** A zone of the list, or the header of its group ("Sugeridos", "Todos"). */
 type ZoneItem = ZoneOption | { header: string };
 
+const zoneGroupEdge = (row: ZoneItem | undefined) => row === undefined || "header" in row;
+
 /**
  * The zones sheet's height: the whole screen however many zones the search leaves, so it never jumps at a keystroke or
  * collapses when nothing matches (its list is virtual: it has no height of its own to take).
@@ -661,13 +661,28 @@ function ZoneSheetRows({
   );
   // One pick for every row, whatever the owner hands down on each render: the rows stay as they were drawn.
   const pickRef = useRef(onPick);
-  pickRef.current = onPick;
+  useLayoutEffect(() => {
+    pickRef.current = onPick;
+  }, [onPick]);
   const pick = useCallback((zone: string) => pickRef.current(zone), []);
-  // A group starts after a header (or the top) and ends before the next one (or the end).
-  const edge = (i: number) => {
-    const row = rows[i];
-    return row === undefined || "header" in row;
-  };
+  const renderZone = useCallback<ListRenderItem<ZoneItem>>(
+    ({ item, index }) =>
+      "header" in item ? (
+        // The sheet's rhythm between a header and its group, and before the next header.
+        <View style={index === 0 ? styles.zoneHeadFirst : styles.zoneHead}>
+          <GroupedHeader>{item.header}</GroupedHeader>
+        </View>
+      ) : (
+        <ZoneRow
+          option={item}
+          checked={item.zone === zoneId(value ?? "")}
+          first={zoneGroupEdge(rows[index - 1])}
+          last={zoneGroupEdge(rows[index + 1])}
+          onPick={pick}
+        />
+      ),
+    [rows, value, pick],
+  );
   return (
     <FlatList
       ref={listRef}
@@ -681,22 +696,7 @@ function ZoneSheetRows({
       initialNumToRender={20}
       contentContainerStyle={styles.zoneSheetList}
       ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
-      renderItem={({ item, index }) =>
-        "header" in item ? (
-          // The sheet's rhythm between a header and its group, and before the next header.
-          <View style={index === 0 ? styles.zoneHeadFirst : styles.zoneHead}>
-            <GroupedHeader>{item.header}</GroupedHeader>
-          </View>
-        ) : (
-          <ZoneRow
-            option={item}
-            checked={item.zone === zoneId(value ?? "")}
-            first={edge(index - 1)}
-            last={edge(index + 1)}
-            onPick={pick}
-          />
-        )
-      }
+      renderItem={renderZone}
     />
   );
 }
@@ -719,20 +719,33 @@ function ZonePicker({
   const [query, setQuery] = useState("");
   const options = useZoneOptions(value, orgZone, people);
   const q = query.trim();
-  const rows: (ZoneOption | { header: string })[] = q
-    ? filterZones([...options.suggested, ...options.rest], q)
-    : [
-        { header: t("mobile.me.zone.suggested") },
-        ...options.suggested,
-        { header: t("mobile.me.zone.all") },
-        ...options.rest,
-      ];
-  // A group starts after a header (or the top) and ends before the next one (or the end).
-  const edge = (i: number) => {
-    const row = rows[i];
-    return row === undefined || "header" in row;
-  };
-
+  const rows = useMemo<ZoneItem[]>(
+    () =>
+      q
+        ? filterZones([...options.suggested, ...options.rest], q)
+        : [
+            { header: t("mobile.me.zone.suggested") },
+            ...options.suggested,
+            { header: t("mobile.me.zone.all") },
+            ...options.rest,
+          ],
+    [q, options, t],
+  );
+  const renderZone = useCallback<ListRenderItem<ZoneItem>>(
+    ({ item, index }) =>
+      "header" in item ? (
+        <GroupedHeader>{item.header}</GroupedHeader>
+      ) : (
+        <ZoneRow
+          option={item}
+          checked={item.zone === zoneId(value ?? "")}
+          first={zoneGroupEdge(rows[index - 1])}
+          last={zoneGroupEdge(rows[index + 1])}
+          onPick={onPick}
+        />
+      ),
+    [rows, value, onPick],
+  );
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
       <PushedHeader title={title} solid={false} grouped />
@@ -763,19 +776,7 @@ function ZonePicker({
           </>
         }
         ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
-        renderItem={({ item, index }) =>
-          "header" in item ? (
-            <GroupedHeader>{item.header}</GroupedHeader>
-          ) : (
-            <ZoneRow
-              option={item}
-              checked={item.zone === zoneId(value ?? "")}
-              first={edge(index - 1)}
-              last={edge(index + 1)}
-              onPick={onPick}
-            />
-          )
-        }
+        renderItem={renderZone}
       />
     </View>
   );
