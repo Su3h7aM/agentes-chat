@@ -965,6 +965,8 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
             health::start(&handle);
+            #[cfg(target_os = "linux")]
+            graphics::capture_backend();
             // Before the tray (it lists them).
             servers::load(&handle);
             tray::create(&handle)?;

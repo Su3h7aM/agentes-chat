@@ -461,9 +461,9 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             }
             _ => true,
         });
-    let builder = match place {
-        Some(p) => builder.position(p.x, p.y),
-        None => builder.center(),
+    let builder = match (place, crate::graphics::native_wayland()) {
+        (Some(p), false) => builder.position(p.x, p.y),
+        _ => builder.center(),
     };
     // No title bar of the system's: the pages draw the bar and the window's buttons (title_bar.rs, ADR 0306). Its
     // shadow stays, and with it Windows 11's rounded corners and the resizing borders.
