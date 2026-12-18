@@ -996,9 +996,12 @@ pub fn run() {
             // immediately BEFORE sidecar runners and background loops start so the site begins loading on frame 0.
             let at_login = started_at_login(std::env::args(), reopened);
             let resume = prepare::resume(&handle, at_login);
+            let background = at_login;
+            #[cfg(target_os = "linux")]
+            let background = background && tray::shown_at_startup(&handle);
             if servers::current(&handle).is_none() {
                 let _ = app_layer::show(&handle, app_layer::Route::first_run(None));
-            } else if !at_login {
+            } else if !background {
                 vitals::window_at_launch();
                 let page = bench::url().or_else(|| resume.as_ref().and_then(|r| r.page.clone()));
                 let _ = main_window::open(&handle, page);
@@ -1103,11 +1106,13 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             main_window::focused(window.app_handle());
             // The window came back (maybe from System Settings): this computer's essentials again (ADR 0265 §7).
             always_on::on_front(window.app_handle());
+            tray::window_changed(window.app_handle());
             title_bar::focused(window.app_handle(), true);
         }
         WindowEvent::Focused(false) if window.label() == main_window::LABEL => {
             health::set_active(false);
             main_window::keep_lights(window.app_handle());
+            tray::window_changed(window.app_handle());
             title_bar::focused(window.app_handle(), false);
         }
         WindowEvent::CloseRequested { .. } if window.label() == microphone::LABEL => {}

@@ -150,6 +150,12 @@ export const desktopEn = {
     pauseManual: "Until I resume",
     resume: "Resume the agents",
     open: "Open agentes.chat",
+    /** The tray icon's own menu on Windows and Linux: under the app's icon, so without its name. */
+    menu: {
+      show: "Show",
+      hide: "Hide",
+      quit: "Quit",
+    },
     /** The tray's item on Windows and Linux: this computer's settings in the app's window (ADR 0265). */
     thisMac: "This {{device}} settings",
     quit: "Quit agentes.chat",

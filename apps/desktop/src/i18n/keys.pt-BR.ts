@@ -141,6 +141,11 @@ export const desktopPtBR = {
     pauseManual: "Até eu retomar",
     resume: "Retomar os agentes",
     open: "Abrir o agentes.chat",
+    menu: {
+      show: "Mostrar",
+      hide: "Ocultar",
+      quit: "Sair",
+    },
     thisMac: "Configurações deste {{device}}",
     quit: "Sair do agentes.chat",
     pausedFor1h: "Pausado por 1 hora",

@@ -186,6 +186,8 @@ fn apply(app: &AppHandle, picked: Picked) {
         for window in app.webview_windows().values() {
             let _ = window.set_icon(image.clone());
         }
+        // The tray shows the same picture as the windows (tray.rs).
+        crate::tray::set_app_icon(app, image);
     }
     #[cfg(target_os = "linux")]
     if let Err(err) = linux::keep_entry(app, &bytes) {
