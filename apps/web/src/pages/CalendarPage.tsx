@@ -47,6 +47,7 @@ import {
   useDelayed,
   useElementWidth,
   useMatchMedia,
+  useNow as useUiNow,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactElement, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -122,7 +123,8 @@ export function CalendarPage({ day, zone, view: requested }: CalendarLocation & 
   const compact = phone || Boolean(width && width < 760);
   const action = useCalendarAction(org.id);
   const reminders = useReminderAction(org.id);
-  const [now, setNow] = useState(() => new Date());
+  // The current-time line moves every minute; the shared clock pauses while the tab is hidden.
+  const now = new Date(useUiNow(60_000));
   const [linked, setLinked] = useOpenParam("open", WITH_OPEN);
   const [landing] = useState<CalendarView>(() => (linked ? (phone ? "day" : "week") : "agenda"));
   const view = requested ?? landing;
@@ -155,12 +157,6 @@ export function CalendarPage({ day, zone, view: requested }: CalendarLocation & 
   const [dialog, setDialog] = useState<EventDraft | CalendarEvent | null>(null);
   const [ask, setAsk] = useState<SeriesAsk | null>(null);
   const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
-
-  // The current-time line moves every minute.
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const days = viewDays(view, focus, businessOnly);
   const { from, to } = viewRange(view, focus);
