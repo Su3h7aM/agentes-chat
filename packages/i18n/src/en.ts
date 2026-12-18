@@ -4492,7 +4492,7 @@ export const en = {
       /** The plan's CLI on that computer failed, not the computer. */
       cli_failed: "{{name}} can't answer now: the plan's AI stopped with an error.",
       /** The same, with what the CLI said (`why`: its own words, often in English). */
-      cli_failedWhy: "{{name}} can't answer now: the plan's AI stopped with an error ({{why}}).",
+      cli_failedWhy: "{{name}} can't answer now because the plan's AI ran into a temporary problem.",
       plan_limit: "{{name}} can't answer now: the plan reached its limit.",
       plan_not_shared: "Connect your own plan to talk to {{name}}: the workspace's plan serves only its owner.",
       plans_not_yours: "The {{plan}} here is only {{owner}}'s. Connect your own and I'll answer.",
@@ -23671,7 +23671,7 @@ export const en = {
       no_ai_computer_away: "I can't answer now: the computer my plan is signed in on is away.",
       no_ai_computer_failed: "I can't answer now: the computer my plan is signed in on had a problem.",
       no_ai_cli_failed: "I can't answer now: my plan's AI stopped with an error.",
-      no_ai_cli_failedWhy: "I can't answer now: my plan's AI stopped with an error ({{why}}).",
+      no_ai_cli_failedWhy: "I can't answer now because my plan's AI ran into a temporary problem.",
       no_ai_plan_limit: "I can't answer now: the plan I think with reached its limit.",
       /** `owner`: whom the plan answers, its agent's owner ("Answers other people" off). */
       no_ai_plan_not_shared:

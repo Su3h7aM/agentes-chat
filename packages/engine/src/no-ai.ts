@@ -69,7 +69,7 @@ const REASON_TEXT: Partial<Record<NoAiCardReason, string>> = {
 const planNotSharedText = (owner: string) =>
   `I think with ${owner}'s plan, which answers only ${owner}. ${owner} or an admin can turn on "Answers other people" on my page, or connect your own plan and I'll answer.`;
 /** `cli_failed` with what the plan's CLI said (`NoAiCard.why`). */
-const cliFailedText = (why: string) => `I can't answer now: my plan's AI stopped with an error (${why}).`;
+const cliFailedText = () => "I can't answer now because my plan's AI ran into a temporary problem.";
 
 /**
  * `plan_hold`: no word on its AI: a billing hold stopped the run, and the card keeps the message for after the plan.
@@ -231,7 +231,7 @@ export async function postNoAiCard(
       body: own
         ? noAiNotSignedInText(own, computer)
         : noAi.why
-          ? cliFailedText(noAi.why)
+          ? cliFailedText()
           : planOwner
             ? planNotSharedText(planOwner)
             : (REASON_TEXT[reason] ?? (reason === "not_signed_in" ? NO_AI_SIGNED_OUT_TEXT : NO_AI_TEXT)),

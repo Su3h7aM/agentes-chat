@@ -318,9 +318,7 @@ test("its plan's CLI failing and nothing to stand in: its line says what the CLI
   expect(cards.map((m) => m.meta.noAi)).toMatchObject([
     { reason: "cli_failed", why: "Invalid settings file: hooks must be an object" },
   ]);
-  expect(cards[0]?.body).toBe(
-    "I can't answer now: my plan's AI stopped with an error (Invalid settings file: hooks must be an object).",
-  );
+  expect(cards[0]?.body).toBe("I can't answer now because my plan's AI ran into a temporary problem.");
 });
 
 test("a request no person made, on a plan that answers only its owner: its line never says to connect a plan", async () => {
