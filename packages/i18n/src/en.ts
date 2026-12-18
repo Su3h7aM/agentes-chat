@@ -8390,13 +8390,13 @@ export const en = {
         model_refused: "The model refused to answer.",
         agent_archived: "The agent was archived.",
         code_session_unavailable: "The session's worktree isn't available on its computer.",
-        provider_error: "The model provider returned an error: {{detail}}",
+        provider_error: "The AI provider ran into a temporary problem. Please try again in a moment.",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "The provider refused the key: it may be invalid, out of credit or over its quota.",
-        provider_unavailable: "The model provider didn't answer: {{detail}}",
+        provider_unavailable: "The AI provider didn't respond in time. Please try again in a moment.",
         provider_no_credit: "No credit left at {{provider}}. Add credit there or use another key.",
         provider_invalid_key: "The key was refused by {{provider}}: it's invalid or was revoked. Use another key.",
-        provider_no_access: "Refused by {{provider}}: {{detail}}",
+        provider_no_access: "Access to {{provider}} was denied. Ask an administrator to check the configuration.",
         /** A plan sign-in its provider refused: its own words (`detail`), with its link when it gave one. */
         provider_plan_no_access: "{{provider}} refused this account for now: {{detail}}",
         provider_model_unavailable: "This model isn't available at {{provider}} right now. Choose another model.",
@@ -8404,7 +8404,7 @@ export const en = {
         provider_down: "The AI at {{provider}} is down or overloaded. Ask again in a little while.",
         provider_timeout: "No answer from {{provider}} in time. Ask again in a little while.",
         provider_unreachable: "The connection from our server to {{provider}} failed. Ask again in a little while.",
-        provider_said: "The answer from {{provider}}: {{detail}}",
+        provider_said: "Couldn't get a response from {{provider}} right now. Please try again in a moment.",
         canceled: "Someone stopped the task.",
         interrupted: "Interrupted by a server restart.",
         captcha_budget_mismatch:
@@ -8448,8 +8448,8 @@ export const en = {
         /** The agent's computer has no disk space left (ENOSPC/EDQUOT): nothing runs there until someone frees some. */
         disk_full:
           "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space.",
-        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; `detail`: what it said. */
-        cli_failed: "The {{brain}} program stopped with an error: {{detail}}",
+        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; raw detail stays in logs. */
+        cli_failed: "The {{brain}} program stopped with an error.",
         /** The same, when it said nothing about it. */
         cli_stopped: "The {{brain}} program stopped with an error.",
         /** The agent's CLI ended without its answer and without a word (it crashed or was killed). */
@@ -23599,8 +23599,7 @@ export const en = {
       provider_wait_timeout: "{{provider}} is taking too long to answer. I'll answer as soon as it responds.",
       provider_wait_unreachable:
         "The connection from our server to {{provider}} failed. I'll answer as soon as it's back.",
-      provider_wait_said:
-        "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works.",
+      provider_wait_said: "{{provider}} ran into a temporary problem. I'll try again and answer as soon as it's back.",
       provider_wait_ours:
         "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed.",
       provider_back: "My AI is back.",

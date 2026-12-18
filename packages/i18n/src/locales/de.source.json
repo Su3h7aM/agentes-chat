@@ -18255,13 +18255,13 @@
     "value": "The session's worktree isn't available on its computer."
   },
   "agentPage.activity.errors.provider_error": {
-    "value": "The model provider returned an error: {{detail}}"
+    "value": "The AI provider ran into a temporary problem. Please try again in a moment."
   },
   "agentPage.activity.errors.provider_account": {
     "value": "The provider refused the key: it may be invalid, out of credit or over its quota."
   },
   "agentPage.activity.errors.provider_unavailable": {
-    "value": "The model provider didn't answer: {{detail}}"
+    "value": "The AI provider didn't respond in time. Please try again in a moment."
   },
   "agentPage.activity.errors.provider_no_credit": {
     "value": "No credit left at {{provider}}. Add credit there or use another key."
@@ -18270,7 +18270,7 @@
     "value": "The key was refused by {{provider}}: it's invalid or was revoked. Use another key."
   },
   "agentPage.activity.errors.provider_no_access": {
-    "value": "Refused by {{provider}}: {{detail}}"
+    "value": "Access to {{provider}} was denied. Ask an administrator to check the configuration."
   },
   "agentPage.activity.errors.provider_plan_no_access": {
     "value": "{{provider}} refused this account for now: {{detail}}"
@@ -18291,7 +18291,7 @@
     "value": "The connection from our server to {{provider}} failed. Ask again in a little while."
   },
   "agentPage.activity.errors.provider_said": {
-    "value": "The answer from {{provider}}: {{detail}}"
+    "value": "Couldn't get a response from {{provider}} right now. Please try again in a moment."
   },
   "agentPage.activity.errors.canceled": {
     "value": "Someone stopped the task."
@@ -18354,7 +18354,7 @@
     "value": "This computer's disk is full. Delete files you no longer need on it (an agent can do it once there's a little room), or ask an admin to free space."
   },
   "agentPage.activity.errors.cli_failed": {
-    "value": "The {{brain}} program stopped with an error: {{detail}}"
+    "value": "The {{brain}} program stopped with an error."
   },
   "agentPage.activity.errors.cli_stopped": {
     "value": "The {{brain}} program stopped with an error."
@@ -53566,7 +53566,7 @@
     "value": "The connection from our server to {{provider}} failed. I'll answer as soon as it's back."
   },
   "chat.body.provider_wait_said": {
-    "value": "{{provider}} answered with an error ({{detail}}). I'll try again and answer as soon as it works."
+    "value": "{{provider}} ran into a temporary problem. I'll try again and answer as soon as it's back."
   },
   "chat.body.provider_wait_ours": {
     "value": "Something on our side is blocking my AI, not your account. I'll answer as soon as it's fixed."

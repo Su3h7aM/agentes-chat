@@ -8065,13 +8065,14 @@ export const ptBR = {
         model_refused: "O modelo se recusou a responder.",
         agent_archived: "O agente foi arquivado.",
         code_session_unavailable: "A worktree da sessão não está disponível no computador.",
-        provider_error: "O provedor do modelo deu erro: {{detail}}",
+        provider_error: "O provedor de IA teve um problema temporário. Tente novamente em instantes.",
         /** Its 401, 402, 403 or 429: the provider's own words (`detail`) show only on hover. */
         provider_account: "O provedor recusou a chave: ela pode estar inválida, sem crédito ou sem cota.",
-        provider_unavailable: "O provedor do modelo não respondeu: {{detail}}",
+        provider_unavailable: "O provedor de IA não respondeu a tempo. Tente novamente em instantes.",
         provider_no_credit: "Sem crédito no {{provider}}. Adicione crédito lá ou use outra chave.",
         provider_invalid_key: "A chave foi recusada por {{provider}}: ela é inválida ou foi revogada. Use outra chave.",
-        provider_no_access: "Recusado por {{provider}}: {{detail}}",
+        provider_no_access:
+          "O acesso a {{provider}} foi recusado. Peça a um administrador para verificar a configuração.",
         /** A plan sign-in its provider refused: its own words (`detail`), with its link when it gave one. */
         provider_plan_no_access: "O {{provider}} recusou esta conta por enquanto: {{detail}}",
         provider_model_unavailable: "Este modelo não está disponível no {{provider}} agora. Escolha outro modelo.",
@@ -8079,7 +8080,7 @@ export const ptBR = {
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
-        provider_said: "A resposta de {{provider}}: {{detail}}",
+        provider_said: "Não foi possível obter resposta de {{provider}} agora. Tente novamente em instantes.",
         canceled: "Alguém parou a tarefa.",
         interrupted: "Interrompida porque o servidor reiniciou.",
         captcha_budget_mismatch:
@@ -8119,8 +8120,8 @@ export const ptBR = {
           "O programa de IA do computador abriu sem as ferramentas do agentes.chat, duas vezes. Reinicie o programa do agentes.chat nesse computador (ou atualize ele) e envie a mensagem de novo.",
         disk_full:
           "O disco deste computador está cheio. Apague arquivos de que você não precisa mais nele (um agente consegue fazer isso quando houver um pouco de espaço) ou peça a um admin para liberar espaço.",
-        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; `detail`: what it said. */
-        cli_failed: "O {{brain}} parou com um erro: {{detail}}",
+        /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; raw detail stays in logs. */
+        cli_failed: "O {{brain}} parou com um erro.",
         /** The same, when it said nothing about it. */
         cli_stopped: "O {{brain}} parou com um erro.",
         /** The agent's CLI ended without its answer and without a word (it crashed or was killed). */
@@ -22962,8 +22963,7 @@ export const ptBR = {
       provider_wait_down: "{{provider}} está fora do ar ou sobrecarregado agora. Respondo assim que voltar.",
       provider_wait_timeout: "{{provider}} está demorando demais para responder. Respondo assim que ele responder.",
       provider_wait_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Respondo assim que ela voltar.",
-      provider_wait_said:
-        "{{provider}} respondeu com um erro ({{detail}}). Tento de novo e respondo assim que funcionar.",
+      provider_wait_said: "{{provider}} teve um problema temporário. Tento de novo e respondo assim que voltar.",
       provider_wait_ours: "Algo do nosso lado está travando minha IA, não a sua conta. Respondo assim que resolver.",
       provider_back: "Minha IA voltou.",
       confidential_removed: "Removido: texto confidencial fica guardado por {{days}} dias.",
