@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -243,5 +243,85 @@ describe("a saved copy's newest 50", () => {
     await up(layout());
     expect(shown()).toEqual([0, 249]);
     await c.release("latest");
+  }, 15_000);
+});
+
+describe("the round button from far up", () => {
+  // The test DOM asks for reduced motion: these glide.
+  let media: { mockRestore(): void } | undefined;
+  beforeEach(() => {
+    const real = window.matchMedia.bind(window);
+    media = spyOn(window, "matchMedia").mockImplementation((query: string) =>
+      query.includes("reduce")
+        ? ({
+            matches: false,
+            media: query,
+            addEventListener() {},
+            removeEventListener() {},
+          } as unknown as MediaQueryList)
+        : real(query),
+    );
+  });
+  afterEach(() => media?.mockRestore());
+  /** The list's glides: where each started and where it was headed. */
+  function glides(list: HTMLElement) {
+    const seen: { from: number; to: number }[] = [];
+    list.scrollTo = ((o: ScrollToOptions) => {
+      if (o.behavior === "smooth") seen.push({ from: list.scrollTop, to: o.top ?? 0 });
+    }) as typeof list.scrollTo;
+    return seen;
+  }
+
+  test("300 messages up: back to the latest page with no page read, a screen above its end, and one glide down", async () => {
+    const c = longChannel(400);
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: c.api });
+    await settle(10);
+    const list = layout();
+    for (let i = 0; i < 20 && (shown()[0] ?? 0) > 100; i++) await up(list);
+    expect(shown()).toEqual([100, 399]);
+    const seen = glides(list);
+    const readsBefore = c.reads.length;
+    await act(async () => fireEvent.click(toLatest()));
+    await settle(6);
+    expect(shown()).toEqual([300, 399]);
+    // At most the latest page again: no chain of newer pages on the way down.
+    expect(c.reads.slice(readsBefore).filter((r) => r !== "latest")).toEqual([]);
+    expect(c.reads.slice(readsBefore).length).toBeLessThanOrEqual(1);
+    expect(seen).toEqual([{ from: list.scrollHeight - 2 * 500, to: list.scrollHeight }]);
+  }, 15_000);
+
+  test("away from the latest page (opened at a message far back): no newer page read on the way", async () => {
+    const c = longChannel(400);
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}?m=far-150`, { api: c.api });
+    await waitFor(() => expect(row("far-150")).not.toBeNull(), { timeout: 4000 });
+    await settle(6);
+    const list = layout();
+    const seen = glides(list);
+    const readsBefore = c.reads.length;
+    await act(async () => fireEvent.click(toLatest()));
+    await settle(6);
+    expect(shown()).toEqual([300, 399]);
+    expect(c.reads.slice(readsBefore).filter((r) => r === "after" || r === "before")).toEqual([]);
+    expect(seen).toEqual([{ from: list.scrollHeight - 2 * 500, to: list.scrollHeight }]);
+  }, 15_000);
+
+  test("a little above the end: it glides from where it is", async () => {
+    const c = longChannel(400);
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: c.api });
+    await settle(10);
+    const list = layout();
+    const rows = shown();
+    const from = list.scrollHeight - 500 - 600;
+    await act(async () => {
+      list.scrollTop = from;
+      fireEvent.wheel(list, { deltaY: -120 });
+      fireEvent.scroll(list);
+    });
+    await settle(4);
+    const seen = glides(list);
+    await act(async () => fireEvent.click(toLatest()));
+    await settle(6);
+    expect(shown()).toEqual(rows);
+    expect(seen).toEqual([{ from, to: list.scrollHeight }]);
   }, 15_000);
 });

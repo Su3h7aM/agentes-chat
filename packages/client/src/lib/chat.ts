@@ -65,6 +65,8 @@ export const nearBottom = (el: { scrollHeight: number; scrollTop: number; client
   el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
 /** More than one screen of conversation below what is shown: the round "to the latest" button appears. */
 export const screenAboveEnd = (distanceFromEnd: number, viewport: number) => distanceFromEnd > viewport;
+/** Far enough above the end that going there jumps to a screen above it and glides only that screen. */
+export const leapsToEnd = (distanceFromEnd: number, viewport: number) => distanceFromEnd > 2 * viewport;
 
 /** A key that scrolls a focused list up (Shift+Space is the browser's page up). */
 export const isScrollUpKey = (e: { key: string; shiftKey: boolean }) =>
