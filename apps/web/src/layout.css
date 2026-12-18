@@ -1118,6 +1118,7 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
   /* Its sides, which the greeting standing on it keeps too (`.sky-welcome-dock`). */
   --composer-side: var(--space-6);
   position: relative;
+  flex-shrink: 0;
   padding: 8px var(--composer-side) 20px;
   /* The 24px above the composer (same as its sides) is the list's own bottom padding, where messages fade out. */
   padding-top: 0;

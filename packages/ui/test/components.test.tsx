@@ -581,7 +581,7 @@ describe("boxes as tall as their text", () => {
       expect(box.style.height).toBe("");
     }));
 
-  test("typing at the end never lets the box go to auto: the page around it isn't laid out twice per key", () =>
+  test("the box itself never goes to auto, growing or shrinking: the page around it isn't laid out twice per key", () =>
     measured(async () => {
       function Box() {
         const [value, setValue] = useState("");
@@ -600,7 +600,8 @@ describe("boxes as tall as their text", () => {
       expect(box.style.height).toBe("66px");
       await type(box, "oi");
       watch.disconnect();
-      expect(replaced.some((v) => v.includes("auto"))).toBe(true);
+      // Shrinking is measured on a hidden copy (`textHeight`), so the box goes straight to its new height.
+      expect(replaced.filter((v) => v.includes("auto"))).toEqual([]);
       expect(box.style.height).toBe("44px");
     }));
 });

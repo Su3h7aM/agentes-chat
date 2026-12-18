@@ -2274,11 +2274,28 @@ function ChannelView({
     // words on screen stay where they are. Only up: what appears above it as the conversation opens is where the
     // opening lands it. Pinned to the end, `pin` keeps the newest message in place.
     // In the page's own terms: the window moving (Safari pushing the page up for the keyboard) folds nothing.
+    // When the composer below grows or shrinks (attachments, multiline text, reply bar), the list's height changes
+    // without its top edge moving: read further up, shift by the height change so the words at the bottom stay just
+    // above the composer. Pinned to the end, `pin` already follows it (and keeps a landing reply's start in view).
+    const edge = () => el.getBoundingClientRect().top + window.scrollY;
     let top: number | undefined;
+    let height: number | undefined;
     const keep = () => {
-      const now = el.getBoundingClientRect().top + window.scrollY;
-      if (top !== undefined && now < top && !stick.current && Date.now() >= autoScrollUntil.current) move.by(now - top);
+      const now = edge();
+      const nowHeight = el.clientHeight;
+      const topDelta = top === undefined ? 0 : now - top;
+      const heightDelta = height === undefined ? 0 : height - nowHeight;
       top = now;
+      height = nowHeight;
+      // Pinned to the end and the list grew shorter from below (the composer taking more lines): the newest answer
+      // was on screen whole, so it never jumps back to its start because it no longer fits (a narrow column, a code
+      // session's, makes that common). An answer still growing past the list is held at its start as before.
+      if (stick.current && heightDelta > 0 && Math.abs(topDelta) < 1) markRead();
+      if (stick.current || Date.now() < autoScrollUntil.current) return;
+      if (topDelta < 0) move.by(topDelta);
+      else if (heightDelta !== 0 && Math.abs(topDelta) < 1) move.by(heightDelta);
+      else return;
+      lastScrollTop.current = el.scrollTop;
     };
     const ro = new ResizeObserver((entries) => {
       // The first delivery includes the list. A message growing inside it does not move its top edge.

@@ -211,13 +211,43 @@ export function Locked({ when, children }: { when: boolean; children: ReactNode 
  */
 function fitText(el: HTMLTextAreaElement, grows = false) {
   const border = el.offsetHeight - el.clientHeight;
-  const room = grows ? null : el.parentElement;
-  const was = room?.style.minHeight ?? "";
-  if (room) room.style.minHeight = getComputedStyle(room).height;
-  if (!grows) el.style.height = "auto";
-  const height = `${el.scrollHeight + border}px`;
+  const height = `${grows ? el.scrollHeight + border : textHeight(el)}px`;
   if (el.style.height !== height) el.style.height = height;
-  if (room) room.style.minHeight = was;
+}
+
+/**
+ * The border-box height `el`'s text takes at `width` px (its own width by default), read from a hidden copy beside it
+ * and never by setting the box itself to "auto": that folds it to one line for a layout, the page around it lays out
+ * at that size too, and a list scrolled to its end above it is clamped up by the line it gained and stays there when
+ * the box grows back (a Korean syllable replacing its first letter in the Mac app scrolled the chat up by a line). The
+ * copy is out of the flow (absolute, hidden), so nothing else moves; it sits in the same parent to take the same CSS.
+ */
+export function textHeight(el: HTMLTextAreaElement, width?: number): number {
+  const parent = el.parentElement;
+  if (!parent) return el.scrollHeight + el.offsetHeight - el.clientHeight;
+  const copy = el.cloneNode(false) as HTMLTextAreaElement;
+  for (const name of ["id", "name", "aria-describedby", "aria-labelledby", "aria-controls", "aria-activedescendant"])
+    copy.removeAttribute(name);
+  copy.setAttribute("aria-hidden", "true");
+  copy.tabIndex = -1;
+  const s = copy.style;
+  s.position = "absolute";
+  s.visibility = "hidden";
+  s.pointerEvents = "none";
+  s.top = "0";
+  s.left = "0";
+  // At a given width, as a border box (`oneLineAt`); else exactly as wide as the box, in its own box sizing.
+  if (width !== undefined) {
+    s.boxSizing = "border-box";
+    s.width = `${width}px`;
+  } else s.width = getComputedStyle(el).width;
+  s.height = "auto";
+  s.overflow = "hidden";
+  copy.value = el.value;
+  parent.appendChild(copy);
+  const height = copy.scrollHeight + copy.offsetHeight - copy.clientHeight;
+  copy.remove();
+  return height;
 }
 
 /**

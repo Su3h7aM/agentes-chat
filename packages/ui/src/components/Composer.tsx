@@ -35,7 +35,7 @@ import { typeInto } from "../type-into";
 import { Button } from "./Button";
 import { ComposerFiles } from "./ComposerFile";
 import { type EmojiPickerLabels, EmojiPickerPopover, type PickerTab } from "./EmojiPicker";
-import { useAutoGrow, useLocked, useStillDefaultText } from "./Field";
+import { textHeight, useAutoGrow, useLocked, useStillDefaultText } from "./Field";
 import { Kbd, modKey } from "./Kbd";
 import { Menu, MenuItem } from "./Menu";
 import { PixelStop } from "./PixelMarks";
@@ -534,20 +534,7 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
  * features, so it measured the words narrower than the box draws them.
  */
 function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boolean {
-  const room = el.parentElement;
-  const wasRoom = room?.style.minHeight ?? "";
-  // Hold the parent's height while measuring at "auto" so WebKit doesn't clamp the conversation scroller above it.
-  if (room) room.style.minHeight = getComputedStyle(room).height;
-  const { width: w, height: h, boxSizing: b } = el.style;
-  el.style.boxSizing = "border-box";
-  el.style.width = `${width}px`;
-  el.style.height = "auto";
-  const fits = el.scrollHeight + el.offsetHeight - el.clientHeight <= oneLine;
-  el.style.boxSizing = b;
-  el.style.width = w;
-  el.style.height = h;
-  if (room) room.style.minHeight = wasRoom;
-  return fits;
+  return textHeight(el, width) <= oneLine;
 }
 
 /**
