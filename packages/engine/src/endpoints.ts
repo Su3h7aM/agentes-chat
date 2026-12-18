@@ -5,6 +5,7 @@ import {
   ENDPOINT_STYLES,
   type EndpointStyle,
   LISTED_PROVIDERS,
+  type ListedEndpointModel,
   listEndpointModels,
   type ModelInfo,
   parseCustomModel,
@@ -15,6 +16,7 @@ import {
 import { planOf } from "@agenteschat/providers/plans";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
+import { enrichListedModel, loadEndpointCatalog } from "./endpoint-catalog";
 import { NotFoundError, ValidationError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import { assertPublicHttpsUrl, internalAddress, publicHttpsFetch, type ResolveHost } from "./net-guard";
@@ -137,7 +139,7 @@ export const endpointRows = (db: Executor, orgId: string) =>
       ),
   ) as Promise<EndpointRow[]>;
 
-/** Only the admin picks the models, names and prices. Listings may supply limits for those exact ids. */
+/** Only the admin picks the models; listings and the catalog supply limits, prices, modalities and efforts for those ids. */
 function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
   const { listed, endpoint } = row.options;
   const own = listed?.models.find((entry) => entry.id === m.id);
@@ -150,14 +152,23 @@ function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
   const contextWindow = own?.contextWindow ?? plan?.contextWindow;
   const maxOutputTokens = own?.maxOutputTokens ?? plan?.maxOutputTokens;
   const efforts = own?.efforts ?? plan?.efforts;
+  const { input, output, cacheRead, cacheWrite } = { ...own?.prices, ...m.prices };
+  const priced = input !== undefined && output !== undefined;
+  const image = own?.image;
+  const pdf = own?.pdf;
   return {
     provider: "custom",
     label: m.label ?? m.id,
     endpoint: row.label,
-    prices: m.prices ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    ...(m.prices ? {} : { unpriced: true as const }),
+    prices: priced
+      ? { input, output, cacheRead: cacheRead ?? input, cacheWrite: cacheWrite ?? input }
+      : { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    ...(priced ? {} : { unpriced: true as const }),
     ...(contextWindow ? { contextWindow } : {}),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
+    ...(image === undefined && pdf === undefined
+      ? {}
+      : { reads: { ...(image === undefined ? {} : { image }), ...(pdf === undefined ? {} : { pdf }) } }),
     ...(efforts ? { efforts } : {}),
     ...(own?.reasoningContent ? { reasoningContent: true } : {}),
     ...(listed ? { endpointListed: true } : {}),
@@ -189,16 +200,22 @@ export async function listEndpoint(
   orgId: string,
   input: { style: EndpointStyle; baseURL: string; apiKey?: string },
   net: EndpointNet,
-): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }> {
+): Promise<{ baseURL: string; models: ListedEndpointModel[]; error?: string }> {
   await requirePermission(db, actorId, orgId, "manage_credentials");
   const baseURL = await endpointAddress(input.baseURL, input.style, net);
   try {
-    const models = await listEndpointModels(
+    const listed = await listEndpointModels(
       { style: input.style, baseURL },
       input.apiKey?.trim() || ENDPOINT_NO_KEY,
       endpointFetch(net),
     );
-    return { baseURL, models: models.map(({ id, label }) => ({ id, ...(label ? { label } : {}) })) };
+    const catalog = listed.length ? await loadEndpointCatalog(net.fetch ?? fetch) : undefined;
+    const models = listed.map((model) => {
+      const enriched = catalog ? enrichListedModel(model, baseURL, catalog, model.hint) : model;
+      const { hint: _hint, reasoningContent: _reasoning, ...shown } = enriched;
+      return shown;
+    });
+    return { baseURL, models };
   } catch (error) {
     if (error instanceof OutboundAddressError) throw internalAddress(new URL(baseURL).hostname);
     return { baseURL, models: [], error: redactCredentials(error instanceof Error ? error.message : String(error)) };

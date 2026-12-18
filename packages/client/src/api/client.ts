@@ -260,6 +260,7 @@ import type {
   JoinRequest,
   LearnedSkill,
   LinkPreview,
+  ListedEndpointModel,
   LiveActivityInput,
   LocalSpeech,
   Machine,
@@ -680,7 +681,7 @@ export interface ApiClient {
     endpointModels(
       session: string,
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>;
+    ): Promise<{ baseURL: string; models: ListedEndpointModel[]; error?: string }>;
     /** Uses a row of what the person already has (`ViewConnectAi.have`), and ends the page. */
     pickHave(session: string, input: ViewHaveUse): Promise<{ label: string }>;
     /** Begins a plan's sign-in on the workspace's computer. `view.no_computer` (409) where there is none. */
@@ -1099,7 +1100,7 @@ export interface ApiClient {
     endpointModels(
       orgId: string,
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>;
+    ): Promise<{ baseURL: string; models: ListedEndpointModel[]; error?: string }>;
     /** Changes an endpoint's models and prices, then tests each again. */
     setEndpointModels(
       orgId: string,

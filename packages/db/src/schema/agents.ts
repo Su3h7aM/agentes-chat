@@ -52,6 +52,10 @@ export interface StoredModelList {
     label?: string;
     contextWindow?: number;
     maxOutputTokens?: number;
+    /** Prices discovered from the endpoint or the catalog (nano-USD per token), when the admin set none. */
+    prices?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
+    image?: boolean;
+    pdf?: boolean;
     efforts?: string[];
     reasoningContent?: true;
     leastThinking?: "off";

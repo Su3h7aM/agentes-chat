@@ -18,6 +18,7 @@ import {
   customModelOf,
   customModelsOf,
   disputedModels,
+  type EndpointCatalogHint,
   type EndpointStyle,
   ensureOpenRouterModels,
   estimatedModelInfo,
@@ -38,8 +39,11 @@ import {
   modelInfo,
   modelProvider,
   PROVIDERS,
+  ProviderError,
   type ProviderId,
   parseCustomModel,
+  REASONING_EFFORTS,
+  type ReasoningEffort,
   readFeeds,
   setEstimatedModels,
   setLearnedModels,
@@ -47,6 +51,7 @@ import {
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { openSecret, SealedValueError, sealSecret } from "./crypto";
+import { enrichListedModel, loadEndpointCatalog } from "./endpoint-catalog";
 import {
   cleanEndpointModels,
   ENDPOINT_NO_KEY,
@@ -352,30 +357,107 @@ async function refreshEndpointModels(
   await loadEndpointModels(db, orgId);
 }
 
+type StoredPrices = NonNullable<
+  NonNullable<typeof schema.providerCredentials.$inferSelect.options.listed>["models"][number]["prices"]
+>;
+type ListedPrices = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
+
+/** Nano-USD per token as US dollars per million tokens (the listing's own unit). */
+const listedPricesToUsd = (p?: StoredPrices): ListedPrices | undefined => {
+  if (!p) return undefined;
+  return Object.fromEntries(
+    Object.entries(p).flatMap(([key, value]) => (value === undefined ? [] : [[key, value / 1000]])),
+  ) as ListedPrices;
+};
+
+/** US dollars per million tokens as nano-USD per token (stored in the JSON options). */
+const listedPricesToStored = (p?: ListedPrices): StoredPrices | undefined => {
+  if (!p) return undefined;
+  const stored = Object.fromEntries(
+    Object.entries(p).flatMap(([key, value]) => (value === undefined ? [] : [[key, Math.round(value * 1000)]])),
+  ) as StoredPrices;
+  return Object.keys(stored).length ? stored : undefined;
+};
+
 async function listEndpointKey(db: Executor, orgId: string, id: string, wrappers: KeyWrapper[], http: typeof fetch) {
   const row = await usableCredentialRow(db, orgId, id);
   const endpoint = row?.options.endpoint;
   if (!row || !endpoint || row.provider !== "custom") return;
+  const allowed = new Set(endpoint.models.map((m) => m.id));
   let models = row.options.listed?.models ?? [];
+  const hints = new Map<string, EndpointCatalogHint>();
+  let catalogAllowed = false;
   try {
     const key = await secretOf(wrappers, row);
     if (key) {
-      const allowed = new Set(endpoint.models.map((m) => m.id));
       const found = await listEndpointModels(endpoint, key, http);
+      catalogAllowed = true;
       // A broken or partial list must not shrink a running model's window back to the fallback.
       const known = new Map(models.map((m) => [m.id, m]));
-      for (const { label: _label, ...entry } of found) {
+      for (const entry of found) {
         if (!allowed.has(entry.id)) continue;
+        if (entry.hint) hints.set(entry.id, entry.hint);
+        const before = known.get(entry.id);
+        const prices = listedPricesToStored({ ...listedPricesToUsd(before?.prices), ...entry.prices });
         // Replay requires an explicit declaration on the current list, even when a token limit is missing.
-        const next = { ...known.get(entry.id), ...entry, reasoningContent: entry.reasoningContent };
+        const next = {
+          ...before,
+          id: entry.id,
+          ...(entry.contextWindow === undefined ? {} : { contextWindow: entry.contextWindow }),
+          ...(entry.maxOutputTokens === undefined ? {} : { maxOutputTokens: entry.maxOutputTokens }),
+          ...(prices ? { prices } : {}),
+          ...(entry.image === undefined ? {} : { image: entry.image }),
+          ...(entry.pdf === undefined ? {} : { pdf: entry.pdf }),
+          ...(entry.efforts === undefined ? {} : { efforts: entry.efforts }),
+          reasoningContent: entry.reasoningContent,
+        };
         if (next.maxOutputTokens && next.contextWindow)
           next.maxOutputTokens = Math.min(next.contextWindow, next.maxOutputTokens);
         known.set(entry.id, next);
       }
       models = [...known.values()].filter((m) => allowed.has(m.id));
     }
-  } catch {
+  } catch (error) {
     // Keep the last good limits. An endpoint without a list still runs with the catalog defaults.
+    if (error instanceof ProviderError && (error.status === 404 || error.status === 405)) catalogAllowed = true;
+  }
+  if (catalogAllowed) {
+    const catalog = await loadEndpointCatalog(listing?.fetch ?? fetch);
+    if (catalog) {
+      const known = new Map(models.map((m) => [m.id, m]));
+      for (const modelId of allowed) {
+        const before = known.get(modelId) ?? { id: modelId };
+        const efforts = before.efforts?.filter((level): level is ReasoningEffort =>
+          (REASONING_EFFORTS as readonly string[]).includes(level),
+        );
+        const { efforts: _storedEfforts, prices: _storedPrices, ...kept } = before;
+        const {
+          hint: _hint,
+          prices: enrichedPrices,
+          ...enriched
+        } = enrichListedModel(
+          {
+            ...kept,
+            id: modelId,
+            ...(efforts ? { efforts } : {}),
+            ...(before.prices ? { prices: listedPricesToUsd(before.prices) } : {}),
+          },
+          endpoint.baseURL,
+          catalog,
+          hints.get(modelId),
+        );
+        const prices = listedPricesToStored(enrichedPrices) ?? before.prices;
+        const next = {
+          ...before,
+          ...enriched,
+          ...(prices ? { prices } : {}),
+        };
+        if (next.maxOutputTokens && next.contextWindow)
+          next.maxOutputTokens = Math.min(next.contextWindow, next.maxOutputTokens);
+        known.set(modelId, next);
+      }
+      models = [...known.values()].filter((m) => allowed.has(m.id));
+    }
   }
   const listed = { at: new Date().toISOString(), models };
   await db

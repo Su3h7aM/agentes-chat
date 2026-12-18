@@ -66,6 +66,24 @@ describe("the endpoint form", () => {
     expect(endpointReady(d)).toBe(true);
   });
 
+  test("prices a listing told fill a new model's fields; a model already in the form keeps what was typed", () => {
+    const d = withListedModels(emptyEndpointDraft(), [
+      { id: "a", prices: { input: 2.5, output: 10 } },
+      { id: "b", prices: { input: 0.1 } },
+      { id: "c" },
+    ]);
+    expect(endpointModelsOf({ models: d.models.map((m) => ({ ...m, on: true })) })).toEqual([
+      { id: "a", prices: { input: 2.5, output: 10 } },
+      { id: "b" },
+      { id: "c" },
+    ]);
+    let edited = d.models.map((m) => (m.id === "a" ? { ...m, on: true, input: "3", output: "12" } : m));
+    const again = withListedModels({ ...d, models: edited }, [{ id: "a", prices: { input: 9, output: 9 } }]);
+    expect(again.models.find((m) => m.id === "a")).toMatchObject({ input: "3", output: "12" });
+    edited = [];
+    expect(again.models.map((m) => m.id)).toEqual(["a", "b", "c"]);
+  });
+
   test("prices: both or neither, a comma reads as a point, junk is refused", () => {
     expect(parsePrice("")).toBeUndefined();
     expect(parsePrice("0,5")).toBe(0.5);

@@ -39,10 +39,23 @@ export const endpointBaseExample = (style: EndpointStyle) =>
 const MODEL_ID = /^[\w.:/@+-]{1,200}$/;
 export const MAX_ENDPOINT_MODELS = 100;
 
-/** The models an endpoint listed, merged in: the ones already there keep their choice and prices, new ones start off. */
-export function withListedModels(draft: EndpointDraft, listed: readonly { id: string }[]): EndpointDraft {
+/**
+ * The models an endpoint listed, merged in: the ones already there keep their choice and prices, new ones start off,
+ * with the prices the server or catalog told (US$ per million tokens) already in their fields.
+ */
+export function withListedModels(
+  draft: EndpointDraft,
+  listed: readonly { id: string; prices?: { input?: number; output?: number } }[],
+): EndpointDraft {
   const have = new Set(draft.models.map((m) => m.id));
-  const fresh = listed.filter((m) => !have.has(m.id)).map((m) => ({ id: m.id, on: false, input: "", output: "" }));
+  const fresh = listed
+    .filter((m) => !have.has(m.id))
+    .map((m) => ({
+      id: m.id,
+      on: false,
+      input: m.prices?.input !== undefined && m.prices.output !== undefined ? String(m.prices.input) : "",
+      output: m.prices?.input !== undefined && m.prices.output !== undefined ? String(m.prices.output) : "",
+    }));
   return { ...draft, models: [...draft.models, ...fresh] };
 }
 

@@ -1100,6 +1100,18 @@ export interface EndpointModel {
   check?: EndpointCheckResult;
 }
 
+/** A model an endpoint lists before saving (ADR 0146), with the metadata its server or the catalog told. */
+export interface ListedEndpointModel {
+  id: string;
+  label?: string;
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  prices?: Partial<EndpointPrices>;
+  image?: boolean;
+  pdf?: boolean;
+  efforts?: string[];
+}
+
 export interface EndpointCheck {
   model: string;
   check: EndpointCheckResult;

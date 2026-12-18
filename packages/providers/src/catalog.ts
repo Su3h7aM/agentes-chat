@@ -1,6 +1,7 @@
 import { listedEffort, type ReasoningEffort } from "./model-limits";
-import type { ModelRequest, ModelUsage } from "./types";
+import type { AttachmentReads, ModelRequest, ModelUsage } from "./types";
 
+export type { ReasoningEffort } from "./model-limits";
 export { listedEffort, REASONING_EFFORTS } from "./model-limits";
 
 /**
@@ -132,6 +133,8 @@ export interface ModelInfo {
   tier?: ModelTier;
   /** Context window in tokens (prompt + output); absent = `DEFAULT_CONTEXT_WINDOW`. */
   contextWindow?: number;
+  /** Attachment formats this connection reads (a workspace endpoint's listing or catalog entry, ADR 0146). */
+  reads?: AttachmentReads;
   /** The most output tokens one call may ask for; the gateway caps each call at it. */
   maxOutputTokens?: number;
   /**

@@ -79,6 +79,7 @@ import {
   EndpointCheck,
   EndpointModel,
   EndpointStyle,
+  ListedEndpointModel,
   MachineAccount,
   ProviderId,
 } from "./schemas";
@@ -710,7 +711,7 @@ export function viewRoutes(deps: AppDeps) {
         200: json(
           z.object({
             baseURL: z.string(),
-            models: z.array(z.object({ id: z.string(), label: z.string().optional() })),
+            models: z.array(ListedEndpointModel),
             error: z.string().optional(),
           }),
         ),

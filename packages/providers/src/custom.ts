@@ -1,7 +1,8 @@
 import OpenAI from "openai";
 import { createAnthropicProvider } from "./anthropic";
 import { modelInfo, parseCustomModel } from "./catalog";
-import { type ModelLimits, readModelLimits } from "./model-limits";
+import { type ListedEndpointModel, parseEndpointModels, parseModelGroupPrices } from "./endpoint-discovery";
+import { readModelLimits } from "./model-limits";
 import { openAIImages } from "./openai";
 import { createOpenRouterProvider } from "./openrouter";
 import { type Endpoint, type ModelProvider, type ModelResult, ProviderError } from "./types";
@@ -12,42 +13,9 @@ export const ENDPOINT_STYLES = ["openai", "anthropic"] as const satisfies readon
 
 const LIST_TIMEOUT_MS = 10_000;
 const LIST_MAX_BYTES = 2_000_000;
-const MAX_LISTED = 500;
-const MODEL_ID = /^[\w.:/@+-]{1,200}$/;
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
-
-export interface ListedEndpointModel extends ModelLimits {
-  id: string;
-  label?: string;
-}
-
-/**
- * The model ids an endpoint lists: `{ data: [{ id }] }` (OpenAI's and Anthropic's `GET /v1/models`, LiteLLM, vLLM,
- * LM Studio, Ollama's `/v1`), or Ollama's own `{ models: [{ model | name }] }`. Outside data: ids that don't look
- * like one are dropped, repeats too, at most 500.
- */
-export function parseEndpointModels(body: unknown): ListedEndpointModel[] {
-  const root = obj(body);
-  const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.models) ? root.models : [];
-  const seen = new Set<string>();
-  const out: ListedEndpointModel[] = [];
-  for (const row of rows) {
-    const r = obj(row);
-    const id = r && [r.id, r.model, r.name].find((v): v is string => typeof v === "string");
-    if (!id || !MODEL_ID.test(id) || seen.has(id)) continue;
-    seen.add(id);
-    const name = r.display_name ?? (id !== r.name ? r.name : undefined);
-    out.push({
-      id,
-      ...(typeof name === "string" && name.trim() && name.length <= 120 ? { label: name.trim() } : {}),
-      ...readModelLimits(r),
-    });
-    if (out.length >= MAX_LISTED) break;
-  }
-  return out;
-}
 
 /**
  * The most output tokens `model` takes, as an endpoint's model list tells it: its own output limit (`max_output_tokens`,
@@ -93,7 +61,65 @@ export async function listEndpointModels(
   apiKey: string,
   http: typeof fetch,
 ): Promise<ListedEndpointModel[]> {
-  return parseEndpointModels(await endpointModelList(endpoint, apiKey, http));
+  const body = await endpointModelList(endpoint, apiKey, http);
+  const models = parseEndpointModels(body);
+  if (models.length === 0) return models;
+  // A list whose rows carry metadata needs no LiteLLM lookup; a bare one gets the proxy's prices when it has them.
+  if (rowsHaveMetadata(body)) return models;
+  const prices = await modelGroupPrices(endpoint, apiKey, http);
+  if (prices.size === 0) return models;
+  return models.map((m) => {
+    const p = prices.get(m.id);
+    return p ? { ...m, prices: { ...p, ...m.prices } } : m;
+  });
+}
+
+const STANDARD_ROW_KEYS = new Set([
+  "id",
+  "object",
+  "created",
+  "owned_by",
+  "name",
+  "model",
+  "display_name",
+  "root",
+  "parent",
+]);
+function rowsHaveMetadata(body: unknown): boolean {
+  const root = obj(body);
+  const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.models) ? root.models : [];
+  return rows.some((row) => {
+    const r = obj(row);
+    return !!r && Object.keys(r).some((key) => !STANDARD_ROW_KEYS.has(key));
+  });
+}
+
+const LIST_INFO_TIMEOUT_MS = 5_000;
+
+/**
+ * The prices a LiteLLM proxy knows for its models, read from `{root}/model_group/info` (the address without its
+ * `/v1`) with the same key and the same guarded fetch, five seconds and 2 MB at most. Anything else answers it with
+ * a refusal, a 404 or junk: no prices, and the list stays as the server gave it.
+ */
+async function modelGroupPrices(
+  endpoint: Endpoint,
+  apiKey: string,
+  http: typeof fetch,
+): Promise<Map<string, { input: number; output: number }>> {
+  const root = endpoint.baseURL.replace(/\/v1$/, "");
+  try {
+    const res = await http(`${root}/model_group/info`, {
+      headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
+      signal: AbortSignal.timeout(LIST_INFO_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return new Map();
+    }
+    return parseModelGroupPrices(await cappedJson(res, LIST_MAX_BYTES));
+  } catch {
+    return new Map();
+  }
 }
 
 /** An endpoint's `GET /models` body (`listEndpointModels`). */
@@ -213,12 +239,17 @@ export function createCustomProvider(
       const info = modelInfo(request.model);
       const extra = endpointHeaders(endpoint.baseURL, streamOptions.session ?? crypto.randomUUID(), options.version);
       const http = extra ? withHeaders(bounded, extra) : bounded;
+      // What the model reads: its listing/catalog entry (`info.reads`) or the old defaults (Claude ids read both,
+      // other Anthropic-compatible models and Chat Completions models read text only).
+      const reads =
+        info?.reads ?? (endpoint.style === "anthropic" && readsImages(parsed.model) ? { image: true, pdf: true } : {});
+      const streamOptionsForModel = { ...streamOptions, endpoint: { ...endpoint, reads } };
       const inner =
         endpoint.style === "anthropic"
           ? createAnthropicProvider({
               id: "custom",
               baseURL: endpoint.baseURL,
-              compat: { toolChoiceAny: false, images: readsImages(parsed.model), efforts: info?.efforts },
+              compat: { toolChoiceAny: false, efforts: info?.efforts },
               fetch: http,
               maxRetries: options.maxRetries,
             })
@@ -229,7 +260,7 @@ export function createCustomProvider(
             });
       const { costNanoUsd: _reported, ...result } = await inner.stream(
         { ...request, model: parsed.model },
-        streamOptions,
+        streamOptionsForModel,
       );
       return { ...result, model: request.model };
     },

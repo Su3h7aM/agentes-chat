@@ -59,3 +59,11 @@ When a Chat Completions endpoint declares `reasoning_content`, the adapter keeps
 ### Plain-text summaries (2026-12-15)
 
 The workspace summary model takes priority when it has a usable credential. Otherwise the API agent's selected custom model can summarize its own run and thread, including a request through `get_summary` (ADR 0051). The executor supplies the credential-qualified model id. The tool caller cannot choose an endpoint. These are plain-text calls without tools through the Model Gateway. Structured reflection, routing and judging keep their existing requirements.
+
+### Discovery and catalog enrichment (2026-12-18)
+
+An endpoint's model list now carries more than ids: `parseEndpointModels` (providers `endpoint-discovery.ts`) reads limits, per-token prices, input modalities (image/PDF), reasoning efforts and Chat Completions' replay flag, plus upstream identity hints. A bare list (ids only, as LiteLLM proxies answer) also reads `GET {root}/model_group/info` for prices in US$ per million tokens, both or neither and never free (`parseModelGroupPrices`).
+
+`engine/endpoint-catalog.ts` reads models.dev's public catalog (`https://models.dev/api.json`, cached a day, retried after a minute fails) and fills the fields an endpoint did not name: context/output, prices, image/PDF modalities and efforts. Identification is exact: the endpoint's API URL prefix, an explicit canonical/owned-by hint, or a unique canonical id for a bare proxy id; an unidentified bare name never borrows another provider's price. The endpoint's own values and the admin's manual prices always win. `MODEL_FEEDS=off` (the switch for the public model lists) stops this read too.
+
+The discovered fields live in the existing `listed` option JSON (`prices` in nano-USD, `image`, `pdf`, next to the limits already there), so no migration. `infoOf` uses listed prices when the admin set none and exposes `ModelInfo.reads` ({ image, pdf }); the custom adapters pass tool pictures or PDFs only for formats the model reads, and leave them out with the existing note otherwise. The forms prefill a newly listed model's price fields from what the server or catalog told (web and phone share `withListedModels`); per-field overrides and automatic attachment probing stay out of this change.

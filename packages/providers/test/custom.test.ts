@@ -133,7 +133,8 @@ describe("model lists", () => {
       { id: "fixed", efforts: [] },
     ]);
     const local = customModelId(CRED, "local");
-    setCustomModels(ORG, { [local]: { ...unpriced, ...models[1] } });
+    const { id: _id, label: _label, hint: _hint, prices: _prices, ...localInfo } = models[1] ?? { id: "" };
+    setCustomModels(ORG, { [local]: { ...unpriced, ...localInfo } });
     expect(agentOutputTokens(local)).toBe(2048);
   });
 
@@ -186,10 +187,10 @@ describe("model lists", () => {
       { id: "m1" },
     ]);
     await listEndpointModels({ style: "anthropic", baseURL: "https://gw.example/anthropic" }, "k-123456789", ok);
-    expect(seen[0]?.url).toBe("https://gw.example/v1/models");
-    expect(seen[0]?.headers.get("authorization")).toBe("Bearer k-123456789");
-    expect(seen[1]?.url).toBe("https://gw.example/anthropic/v1/models");
-    expect(seen[1]?.headers.get("x-api-key")).toBe("k-123456789");
+    const lists = seen.filter((s) => s.url.endsWith("/models"));
+    expect(lists.map((s) => s.url)).toEqual(["https://gw.example/v1/models", "https://gw.example/anthropic/v1/models"]);
+    expect(lists[0]?.headers.get("authorization")).toBe("Bearer k-123456789");
+    expect(lists[1]?.headers.get("x-api-key")).toBe("k-123456789");
     const refused = listEndpointModels({ style: "openai", baseURL: "https://gw.example/v1" }, "k", answer("", 401));
     await expect(refused).rejects.toThrow("the provider answered 401");
     const huge = answer(JSON.stringify({ data: [{ id: "x".repeat(2_100_000) }] }));

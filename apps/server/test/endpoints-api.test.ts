@@ -47,7 +47,10 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
   });
   expect(await listed.json()).toEqual({
     baseURL: "https://gw.example/v1",
-    models: [{ id: "llama-4" }, { id: "qwen-3" }],
+    models: [
+      { id: "llama-4", contextWindow: 1_000_000, maxOutputTokens: 384_000, efforts: ["low", "high", "max"] },
+      { id: "qwen-3" },
+    ],
   });
 
   const created = await api("/credentials", {

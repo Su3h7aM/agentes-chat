@@ -392,6 +392,19 @@ export const EndpointPrices = z
   })
   .openapi("EndpointPrices");
 
+export const ListedEndpointModel = z
+  .object({
+    id: z.string(),
+    label: z.string().optional(),
+    contextWindow: z.number().int().positive().optional(),
+    maxOutputTokens: z.number().int().positive().optional(),
+    prices: EndpointPrices.partial().optional(),
+    image: z.boolean().optional(),
+    pdf: z.boolean().optional(),
+    efforts: z.array(z.string()).optional(),
+  })
+  .openapi("ListedEndpointModel");
+
 export const EndpointModel = z
   .object({
     id: z.string().min(1).max(200).openapi({ description: "The id the endpoint takes." }),

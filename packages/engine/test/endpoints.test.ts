@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import {
   agentOutputTokens,
   contextWindowOf,
   customModelId,
+  enableModelFeeds,
   MODEL_CATALOG,
   ProviderError,
 } from "@agenteschat/providers";
@@ -34,7 +35,10 @@ import { turnEffort } from "../src/brains/model";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
+// The server's switch (`MODEL_FEEDS`): the catalog is read through the fetch each test hands in, never the network.
+beforeEach(() => enableModelFeeds((async () => new Response("", { status: 404 })) as unknown as typeof fetch));
 afterEach(() => {
+  enableModelFeeds(null);
   enableModelListing(null);
   return f?.close();
 });
@@ -321,6 +325,111 @@ describe("saved endpoint lists", () => {
     release.resolve();
     expect((await pending)?.contextWindow).toBeUndefined();
     expect((await modelInfoFor(f.db, model, f.org.id))?.contextWindow).toBe(64_000);
+  });
+});
+
+describe("endpoint discovery and catalog enrichment", () => {
+  const catalog = {
+    openai: {
+      api: "https://gw.example/v1",
+      models: {
+        "gpt-x": {
+          limit: { context: 128_000, output: 8192 },
+          cost: { input: 1, output: 2 },
+          modalities: { input: ["text", "image"] },
+          reasoning_options: [{ type: "effort", values: ["high", "low"] }],
+        },
+      },
+    },
+  };
+
+  test("a listing's prices, modalities and efforts reach the model info; the admin's prices win", async () => {
+    f = await setup();
+    const key = await addEndpoint(f, [
+      { id: "llama-4" },
+      { id: "paid", prices: endpointPricesFromUsd({ input: 9, output: 9 }) },
+    ]);
+    enableModelListing({
+      keyWrappers: () => [f.keyWrapper],
+      fetch: (async () => {
+        throw Error("unguarded fetch");
+      }) as unknown as typeof fetch,
+      endpointFetch: (async () =>
+        Response.json({
+          data: [
+            {
+              id: "llama-4",
+              limit: { context: 200_000, output: 8192 },
+              pricing: { prompt: 1e-6, completion: 2e-6 },
+              architecture: { input_modalities: ["text", "image"], modality: "text+image" },
+              reasoning: { supported_efforts: ["high", "low"] },
+            },
+            { id: "paid", pricing: { prompt: 1e-6, completion: 2e-6 } },
+          ],
+        })) as unknown as typeof fetch,
+    });
+    const info = await modelInfoFor(f.db, customModelId(key.id, "llama-4"), f.org.id);
+    expect(info).toMatchObject({
+      contextWindow: 200_000,
+      maxOutputTokens: 8192,
+      prices: { input: 1000, output: 2000, cacheRead: 1000, cacheWrite: 1000 },
+      reads: { image: true, pdf: false },
+      efforts: ["low", "high"],
+    });
+    expect(info?.unpriced).toBeUndefined();
+    const paid = await modelInfoFor(f.db, customModelId(key.id, "paid"), f.org.id);
+    expect(paid?.prices.input).toBe(9000);
+  });
+
+  test("a model the endpoint's list doesn't describe is filled from models.dev (404 or bare list)", async () => {
+    f = await setup();
+    const key = await addEndpoint(f, [{ id: "gpt-x" }]);
+    const read = (async (url: string | URL | Request) =>
+      String(url) === "https://models.dev/api.json"
+        ? Response.json(catalog)
+        : new Response("", { status: 404 })) as unknown as typeof fetch;
+    enableModelListing({
+      keyWrappers: () => [f.keyWrapper],
+      fetch: read,
+      endpointFetch: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
+    });
+    expect(await modelInfoFor(f.db, customModelId(key.id, "gpt-x"), f.org.id)).toMatchObject({
+      contextWindow: 128_000,
+      maxOutputTokens: 8192,
+      prices: { input: 1000, output: 2000, cacheRead: 1000, cacheWrite: 1000 },
+      reads: { image: true, pdf: false },
+      efforts: ["low", "high"],
+    });
+  });
+
+  test("the list before saving carries prices and capabilities the catalog knows", async () => {
+    f = await setup();
+    const read = (async (url: string | URL | Request) => {
+      if (String(url) === "https://models.dev/api.json") return Response.json(catalog);
+      if (String(url) === "https://gw.example/v1/models")
+        return Response.json({ data: [{ id: "gpt-x" }, { id: "plain" }] });
+      return new Response("", { status: 404 });
+    }) as unknown as typeof fetch;
+    const listed = await listEndpoint(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { style: "openai", baseURL: "https://gw.example/v1", apiKey: "k" },
+      { ...cloud, fetch: read },
+    );
+    expect(listed.baseURL).toBe("https://gw.example/v1");
+    expect(listed.models).toEqual([
+      {
+        id: "gpt-x",
+        contextWindow: 128_000,
+        maxOutputTokens: 8192,
+        prices: { input: 1, output: 2 },
+        image: true,
+        pdf: false,
+        efforts: ["low", "high"],
+      },
+      { id: "plain" },
+    ]);
   });
 });
 
