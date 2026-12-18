@@ -27,14 +27,14 @@
 //! child counts as the server: it answers health and names its pid in `server.json` (in the folder only this
 //! person may write). Until then nothing gets the owner key, the computer's token or the main window's bridge.
 
-use std::collections::VecDeque;
-use std::fs;
-use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::collections::{HashMap, VecDeque};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -157,11 +157,18 @@ pub fn installed(folder: &Folder) -> Installed {
 /// unquoted ` # …` is a comment).
 fn env_line(line: &str) -> Option<(&str, String)> {
     let line = line.trim_start();
-    let line = line.strip_prefix("export ").map(str::trim_start).unwrap_or(line);
+    let line = line
+        .strip_prefix("export ")
+        .map(str::trim_start)
+        .unwrap_or(line);
     let (key, value) = line.split_once('=')?;
     let key = key.trim_end();
     let mut chars = key.chars();
-    if !chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if !chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
         return None;
     }
     let raw = value.trim();
@@ -180,13 +187,19 @@ fn env_line(line: &str) -> Option<(&str, String)> {
 }
 
 pub fn env_get(text: &str, key: &str) -> Option<String> {
-    text.lines().filter_map(env_line).find(|(k, _)| *k == key).map(|(_, v)| v)
+    text.lines()
+        .filter_map(env_line)
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v)
 }
 
 /// Every value the app writes is plain (`[A-Za-z0-9_@%+=:,./-]`); anything else goes in single quotes.
 fn env_value(value: &str) -> String {
     let flat: String = value.chars().filter(|c| *c != '\n' && *c != '\r').collect();
-    if flat.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) {
+    if flat
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c))
+    {
         flat
     } else {
         format!("'{}'", flat.replace('\'', ""))
@@ -209,7 +222,10 @@ pub fn env_set(text: &str, entries: &[(&str, String)]) -> String {
             }
         }
     }
-    let missing: Vec<_> = entries.iter().filter(|(k, _)| !written.contains(k)).collect();
+    let missing: Vec<_> = entries
+        .iter()
+        .filter(|(k, _)| !written.contains(k))
+        .collect();
     if !missing.is_empty() {
         while lines.last().is_some_and(|l| l.is_empty()) {
             lines.pop();
@@ -226,6 +242,89 @@ fn read_env(folder: &Folder) -> String {
     fs::read_to_string(folder.env()).unwrap_or_default()
 }
 
+/// The `.env` text as last read, with the file's size and modification time: status checks read
+/// the file on every call, while it changes rarely, so the cached text is reused while both match.
+#[derive(Clone, Debug, Default)]
+struct EnvCache {
+    path: PathBuf,
+    len: Option<u64>,
+    modified: Option<SystemTime>,
+    text: String,
+}
+
+/// The `.env` text for `path` through `cache`, re-read only when the file's size or modification
+/// time changed since the last read. Same content as a direct read for a changed file; purely an
+/// in-memory shortcut. The core takes the cache slot itself (no `AppHandle`), so tests cover the
+/// hit, the miss and the invalidation without a Tauri app; the `AppHandle` wrappers below lock
+/// the slot out of `Inner`.
+fn cached_text(cache: &mut Option<EnvCache>, path: &Path) -> String {
+    let (len, modified) = fs::metadata(path)
+        .ok()
+        .map(|m| (Some(m.len()), m.modified().ok()))
+        .unwrap_or((None, None));
+    if let Some(hit) = cache.as_ref() {
+        if hit.path == path && hit.len == len && hit.modified == modified {
+            return hit.text.clone();
+        }
+    }
+    let text = fs::read_to_string(path).unwrap_or_default();
+    *cache = Some(EnvCache { path: path.to_path_buf(), len, modified, text: text.clone() });
+    text
+}
+
+/// Stores `text` as the cached entry for `path`, with the file's metadata as written. Unconditional:
+/// a write that leaves the size and time unchanged still reads back the write.
+fn store_text(cache: &mut Option<EnvCache>, path: &Path, text: String) {
+    let (len, modified) = fs::metadata(path)
+        .ok()
+        .map(|m| (Some(m.len()), m.modified().ok()))
+        .unwrap_or((None, None));
+    *cache = Some(EnvCache { path: path.to_path_buf(), len, modified, text });
+}
+
+/// Drops the cached entry for `path`: a move or a write the cache didn't make. The next read goes
+/// back to the file, so a moved-in `.env` is never mistaken for the moved-away one.
+fn drop_text(cache: &mut Option<EnvCache>, path: &Path) {
+    if cache.as_ref().is_some_and(|hit| hit.path == path) {
+        *cache = None;
+    }
+}
+
+/// The `.env` text, re-read only when the file's size or modification time changed since the last
+/// read. Same content as `read_env` for a changed file; purely an in-memory shortcut.
+fn cached_env(app: &AppHandle, folder: &Folder) -> String {
+    cached_text(&mut state(app).env_cache, &folder.env())
+}
+
+/// Writes `.env` entries and refreshes the cache, so the next read sees the write even where the
+/// filesystem reports the same size and time for the replaced file.
+fn write_env_cached(app: &AppHandle, folder: &Folder, entries: &[(&str, String)]) -> io::Result<()> {
+    let next = env_set(&cached_env(app, folder), entries);
+    let result = write_private(&folder.env(), next.as_bytes(), true);
+    if result.is_ok() {
+        store_text(&mut state(app).env_cache, &folder.env(), next.clone());
+    } else {
+        // A failed write leaves no cache, so the next read goes back to the file.
+        drop_text(&mut state(app).env_cache, &folder.env());
+    }
+    result
+}
+
+/// Drops the cached `.env` text for `folder`: after a write that bypassed the cache (`prepare`,
+/// which has no `AppHandle`) or after its `.env` moved (`restore`, `erase`). The next read goes
+/// back to the file.
+fn invalidate_env_cache(app: &AppHandle, folder: &Folder) {
+    drop_text(&mut state(app).env_cache, &folder.env());
+}
+
+/// The port from already-read `.env` text, without touching the file again.
+fn port_in(text: &str) -> Option<u16> {
+    env_get(text, "PORT")?.parse().ok()
+}
+
+/// Writes `.env` entries straight to the file, without touching the cache: only for contexts with
+/// no `AppHandle` (`prepare`, tests). A caller with an `AppHandle` uses `write_env_cached`, or
+/// calls `invalidate_env_cache` right after, or the cache keeps serving the text from before.
 fn write_env(folder: &Folder, entries: &[(&str, String)]) -> io::Result<()> {
     let next = env_set(&read_env(folder), entries);
     write_private(&folder.env(), next.as_bytes(), true)
@@ -234,11 +333,6 @@ fn write_env(folder: &Folder, entries: &[(&str, String)]) -> io::Result<()> {
 const ENV_HEADER: &str = "# agentes.chat on this computer, run by the agentes.chat app. Help:\n\
 # https://agentes.chat/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n\
 # travels with the folder in a backup, and changing it makes them unreadable.\n";
-
-/// The port the server takes and the address it answers at.
-pub fn port_of(folder: &Folder) -> Option<u16> {
-    env_get(&read_env(folder), "PORT")?.parse().ok()
-}
 
 pub fn loopback_url(port: u16) -> String {
     format!("http://127.0.0.1:{port}")
@@ -256,7 +350,10 @@ fn random(n: usize) -> io::Result<Vec<u8>> {
 
 pub fn sha256_hex(text: &str) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 pub(crate) fn make_private_dir(dir: &Path) -> io::Result<()> {
@@ -331,7 +428,11 @@ pub struct Choice {
 
 /// Makes the folder and its settings the first time (the secrets, a free port, the address), and keeps the
 /// person's usage choice and the install's kind in `.env` every time. Never replaces a secret it already has.
-pub fn prepare(folder: &Folder, usage: bool, free_port: impl Fn() -> Option<u16>) -> io::Result<()> {
+pub fn prepare(
+    folder: &Folder,
+    usage: bool,
+    free_port: impl Fn() -> Option<u16>,
+) -> io::Result<()> {
     use base64::Engine;
     make_private_dir(&folder.0)?;
     if !folder.owner_key().exists() {
@@ -352,10 +453,14 @@ pub fn prepare(folder: &Folder, usage: bool, free_port: impl Fn() -> Option<u16>
         ("HOST_COMPUTER_TOKEN", token.trim().to_string()),
     ];
     if env_get(&env, "AGENTES_SECRET").is_none() {
-        entries.push(("AGENTES_SECRET", base64::engine::general_purpose::STANDARD.encode(random(48)?)));
+        entries.push((
+            "AGENTES_SECRET",
+            base64::engine::general_purpose::STANDARD.encode(random(48)?),
+        ));
     }
     if env_get(&env, "PORT").is_none() {
-        let port = free_port().ok_or_else(|| io::Error::other("no free port between 4310 and 4329"))?;
+        let port =
+            free_port().ok_or_else(|| io::Error::other("no free port between 4310 and 4329"))?;
         entries.push(("PORT", port.to_string()));
         entries.push(("PUBLIC_URL", loopback_url(port)));
     }
@@ -367,19 +472,33 @@ pub fn prepare(folder: &Folder, usage: bool, free_port: impl Fn() -> Option<u16>
 
 /// `TELEMETRY` as the server reads it (packages/config: a boolean string, on when unset).
 fn telemetry_on(value: Option<&str>) -> bool {
-    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "false" | "0" | "no" | "n" | "disabled"))
+    !value.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "off" | "false" | "0" | "no" | "n" | "disabled"
+        )
+    })
 }
 
 /// The first port of the range nothing listens on.
 pub fn free_port() -> Option<u16> {
-    PORTS.into_iter().find(|p| port_free(*p))
+    first_free_port(PORTS, port_free)
+}
+
+fn first_free_port(
+    ports: impl IntoIterator<Item = u16>,
+    mut is_free: impl FnMut(u16) -> bool,
+) -> Option<u16> {
+    ports.into_iter().find(|port| is_free(*port))
 }
 
 /// Free as the server judges it (it exits 5 when something answers on 127.0.0.1 there), and bindable. A bind alone
 /// isn't enough: on a Mac, Rust's bind of 127.0.0.1 succeeds beside another program's `*:port` or `[::]:port`.
 fn port_free(port: u16) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    std::net::TcpListener::bind(addr).is_ok() && TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_err()
+    let Ok(listener) = TcpListener::bind(addr) else { return false };
+    drop(listener);
+    TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_err()
 }
 
 // ───────────────────────────── the app's copies of the server ─────────────────────────────
@@ -402,12 +521,20 @@ fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
 pub fn current_version(folder: &Folder) -> Option<String> {
     #[cfg(unix)]
     {
-        fs::read_link(folder.current()).ok()?.file_name()?.to_str().map(str::to_string)
+        fs::read_link(folder.current())
+            .ok()?
+            .file_name()?
+            .to_str()
+            .map(str::to_string)
     }
     #[cfg(not(unix))]
     {
-        let version = fs::read_to_string(folder.current()).ok()?.trim().to_string();
-        (!version.is_empty() && !version.contains(['/', '\\']) && version != "..").then_some(version)
+        let version = fs::read_to_string(folder.current())
+            .ok()?
+            .trim()
+            .to_string();
+        (!version.is_empty() && !version.contains(['/', '\\']) && version != "..")
+            .then_some(version)
     }
 }
 
@@ -423,18 +550,34 @@ fn set_current(folder: &Folder, version: &str) -> io::Result<()> {
 
 /// The newest entries of `dir` whose names start with `prefix` stay (`keep` of them); the rest go.
 fn prune(dir: &Path, prefix: &str, keep: usize, except: &[&str]) {
-    let Ok(entries) = fs::read_dir(dir) else { return };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     let mut names: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
         .filter(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
-            name.starts_with(prefix) && !except.contains(&name.as_str()) && name != "current" && !name.ends_with(".tmp")
+            name.starts_with(prefix)
+                && !except.contains(&name.as_str())
+                && name != "current"
+                && !name.ends_with(".tmp")
         })
-        .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), e.path()))
+        .map(|e| {
+            (
+                e.metadata()
+                    .and_then(|m| m.modified())
+                    .unwrap_or(UNIX_EPOCH),
+                e.path(),
+            )
+        })
         .collect();
-    names.sort_by(|a, b| b.0.cmp(&a.0));
+    names.sort_by_key(|a| std::cmp::Reverse(a.0));
     for (_, path) in names.into_iter().skip(keep) {
-        let _ = if path.is_dir() { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+        let _ = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
     }
 }
 
@@ -494,7 +637,9 @@ pub fn go_back(folder: &Folder, from: &str, to: &str) -> io::Result<()> {
     let aside = folder.backups().join(format!("db-{to}"));
     if aside.is_dir() {
         not_held(folder)?;
-        let failed = folder.backups().join(format!("failed-db-{from}-{}", stamp()));
+        let failed = folder
+            .backups()
+            .join(format!("failed-db-{from}-{}", stamp()));
         if folder.db().is_dir() {
             fs::rename(folder.db(), &failed)?;
         }
@@ -505,7 +650,11 @@ pub fn go_back(folder: &Folder, from: &str, to: &str) -> io::Result<()> {
 }
 
 fn stamp() -> String {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string()
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+        .to_string()
 }
 
 // ───────────────────────────── talking to it ─────────────────────────────
@@ -517,45 +666,111 @@ pub fn http(port: u16, method: &str, path: &str, body: Option<&Value>) -> Option
 }
 
 /// `http`, waiting at most `read` for each read of the answer.
-pub fn http_within(port: u16, method: &str, path: &str, body: Option<&Value>, read: Duration) -> Option<(u16, String)> {
+pub fn http_within(
+    port: u16,
+    method: &str,
+    path: &str,
+    body: Option<&Value>,
+    read: Duration,
+) -> Option<(u16, String)> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).ok()?;
     stream.set_read_timeout(Some(read)).ok()?;
-    let body = body.map(Value::to_string).unwrap_or_default();
-    let request = format!(
+    let body = body.map(serde_json::to_vec).transpose().ok()?.unwrap_or_default();
+    let mut request = Vec::with_capacity(256 + body.len());
+    write!(
+        request,
         "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nAccept: application/json\r\n\
-         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
         body.len()
-    );
-    stream.write_all(request.as_bytes()).ok()?;
-    let mut raw = Vec::new();
-    stream.take(4 * 1024 * 1024).read_to_end(&mut raw).ok()?;
-    let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = String::from_utf8_lossy(&raw[..split]);
-    let rest = &raw[split + 4..];
-    let status = head.split_whitespace().nth(1)?.parse().ok()?;
-    let chunked = head.lines().any(|l| {
-        let l = l.to_ascii_lowercase();
-        l.starts_with("transfer-encoding:") && l.contains("chunked")
-    });
-    let body = if chunked { dechunk(rest) } else { rest.to_vec() };
+    )
+    .ok()?;
+    request.extend_from_slice(&body);
+    stream.write_all(&request).ok()?;
+
+    let mut reader = BufReader::new(stream);
+    let (status, content_length, chunked) = read_http_headers(&mut reader)?;
+    let body = if chunked {
+        read_chunked(&mut reader)?
+    } else if let Some(length) = content_length {
+        if length > 4 * 1024 * 1024 {
+            return None;
+        }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).ok()?;
+        body
+    } else {
+        let mut body = Vec::new();
+        reader.take(4 * 1024 * 1024).read_to_end(&mut body).ok()?;
+        body
+    };
+    let _: Value = serde_json::from_slice(&body).ok()?;
     Some((status, String::from_utf8_lossy(&body).into_owned()))
 }
 
-/// A chunked body, by bytes: chunk sizes count bytes, which may end inside a character.
-fn dechunk(mut rest: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
-    while let Some(end) = rest.windows(2).position(|w| w == b"\r\n") {
-        let size = std::str::from_utf8(&rest[..end]).ok().and_then(|s| s.split(';').next());
-        let Some(n) = size.and_then(|s| usize::from_str_radix(s.trim(), 16).ok()) else { break };
-        let after = &rest[end + 2..];
-        if n == 0 || after.len() < n {
+fn read_http_headers(reader: &mut impl BufRead) -> Option<(u16, Option<usize>, bool)> {
+    let mut line = Vec::new();
+    reader.read_until(b'\n', &mut line).ok()?;
+    let status = std::str::from_utf8(&line).ok()?.split_whitespace().nth(1)?.parse().ok()?;
+    let (mut content_length, mut chunked) = (None, false);
+    let mut total = line.len();
+    loop {
+        line.clear();
+        let count = reader.read_until(b'\n', &mut line).ok()?;
+        if count == 0 {
+            return None;
+        }
+        total += count;
+        if total > 4 * 1024 * 1024 {
+            return None;
+        }
+        if line == b"\r\n" || line == b"\n" {
             break;
         }
-        out.extend_from_slice(&after[..n]);
-        rest = after[n..].strip_prefix(b"\r\n").unwrap_or(&after[n..]);
+        let line = line.strip_suffix(b"\n").unwrap_or(&line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let Some(colon) = line.iter().position(|byte| *byte == b':') else { continue };
+        let (name, value) = (
+            &line[..colon],
+            std::str::from_utf8(&line[colon + 1..]).ok()?.trim(),
+        );
+        if name.eq_ignore_ascii_case(b"content-length") {
+            content_length = value.parse().ok();
+        } else if name.eq_ignore_ascii_case(b"transfer-encoding") {
+            chunked = value
+                .as_bytes()
+                .windows(7)
+                .any(|part| part.eq_ignore_ascii_case(b"chunked"));
+        }
     }
-    out
+    Some((status, content_length, chunked))
+}
+
+fn read_chunked(reader: &mut impl BufRead) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        reader.read_until(b'\n', &mut line).ok()?;
+        let line = line.strip_suffix(b"\n").unwrap_or(&line);
+        let size = line.strip_suffix(b"\r").unwrap_or(line);
+        let size = std::str::from_utf8(size).ok()?.split(';').next()?;
+        let size = usize::from_str_radix(size.trim(), 16).ok()?;
+        if size == 0 {
+            return Some(out);
+        }
+        if out.len().checked_add(size)? > 4 * 1024 * 1024 {
+            return None;
+        }
+        let start = out.len();
+        out.resize(start + size, 0);
+        reader.read_exact(&mut out[start..]).ok()?;
+        let mut crlf = [0; 2];
+        reader.read_exact(&mut crlf).ok()?;
+        if crlf != *b"\r\n" {
+            return None;
+        }
+    }
 }
 
 pub fn healthy(port: u16) -> bool {
@@ -583,14 +798,22 @@ pub fn owner_refusal(status: u16, body: &str) -> Option<&'static str> {
 /// A one-time sign-in for the owner, and the owner's account id when the server says it (newer servers do).
 pub fn owner_sign_in_as(folder: &Folder, port: u16) -> Result<(String, Option<String>), Refused> {
     let key = fs::read_to_string(folder.owner_key()).map_err(|_| NO_ANSWER)?;
-    match http(port, "POST", "/api/auth/owner-key", Some(&json!({ "key": key.trim() }))) {
+    match http(
+        port,
+        "POST",
+        "/api/auth/owner-key",
+        Some(&json!({ "key": key.trim() })),
+    ) {
         Some((200, text)) => {
             let body = serde_json::from_str::<Value>(&text).map_err(|_| NO_ANSWER)?;
             let token = body["token"]
                 .as_str()
                 .filter(|t| crate::servers::page_path(&format!("/desktop/handover#token={t}")))
                 .ok_or(NO_ANSWER)?;
-            Ok((token.to_string(), body["userId"].as_str().map(str::to_string)))
+            Ok((
+                token.to_string(),
+                body["userId"].as_str().map(str::to_string),
+            ))
         }
         Some((status, text)) => Err((status, owner_refusal(status, &text))),
         None => Err(NO_ANSWER),
@@ -611,7 +834,13 @@ pub fn sign_in_owner(was: Option<&str>, owner: Option<&str>) -> bool {
 /// The window comes back to the server here at its loopback address `url` after it was signed in elsewhere as `was`
 /// (an older app's tailnet address, ADR 0265 §5): signed in as the owner when it was the owner (`sign_in_owner`), else
 /// on the sign-in page, where the owner still continues on this computer in one click.
-fn sign_in_again(app: &AppHandle, folder: &Folder, port: u16, url: &str, was: Option<String>) -> Result<(), String> {
+fn sign_in_again(
+    app: &AppHandle,
+    folder: &Folder,
+    port: u16,
+    url: &str,
+    was: Option<String>,
+) -> Result<(), String> {
     if was.is_some() {
         if let Ok((token, owner)) = owner_sign_in_as(folder, port) {
             if sign_in_owner(was.as_deref(), owner.as_deref()) {
@@ -625,7 +854,11 @@ fn sign_in_again(app: &AppHandle, folder: &Folder, port: u16, url: &str, was: Op
 
 /// A one-time sign-in for the owner (`POST /api/auth/owner-key`, ADR 0060 §6); with `who`, the owner is made
 /// first when there is none.
-pub fn owner_sign_in(folder: &Folder, port: u16, who: Option<(&str, &str)>) -> Result<String, Refused> {
+pub fn owner_sign_in(
+    folder: &Folder,
+    port: u16,
+    who: Option<(&str, &str)>,
+) -> Result<String, Refused> {
     let key = fs::read_to_string(folder.owner_key()).map_err(|_| NO_ANSWER)?;
     let mut body = json!({ "key": key.trim() });
     if let Some((name, email)) = who {
@@ -668,7 +901,12 @@ impl Launch {
             // over the folder's own settings.
             .env_clear()
             .env("BUN_BE_BUN", "1");
-        for key in ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TZ"].iter().chain(WINDOWS_ENV) {
+        for key in [
+            "HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "TZ",
+        ]
+        .iter()
+        .chain(WINDOWS_ENV)
+        {
             if let Ok(value) = std::env::var(key) {
                 command.env(key, value);
             }
@@ -678,7 +916,12 @@ impl Launch {
 
     /// `agentes-server <args> --data <folder>` to its end (migrate, db dump/restore), at most `wait` and until
     /// `stop` says so.
-    pub fn run(&self, args: &[&str], wait: Duration, stop: &dyn Fn() -> bool) -> io::Result<crate::Ran> {
+    pub fn run(
+        &self,
+        args: &[&str],
+        wait: Duration,
+        stop: &dyn Fn() -> bool,
+    ) -> io::Result<crate::Ran> {
         crate::run_program(&mut self.command(args), wait, stop)
     }
 
@@ -689,7 +932,10 @@ impl Launch {
         }
         #[cfg(not(unix))]
         {
-            let mut child = self.command(&["--until-stdin-ends"]).stdin(Stdio::piped()).spawn()?;
+            let mut child = self
+                .command(&["--until-stdin-ends"])
+                .stdin(Stdio::piped())
+                .spawn()?;
             if let Some(pipe) = child.stdin.take() {
                 stop_pipes().push((child.id(), pipe));
             }
@@ -802,7 +1048,10 @@ fn live_server(file: &Path) -> Option<(u32, String)> {
         if pid == std::process::id() || !pid_alive(pid) {
             return None;
         }
-        let out = Command::new("ps").args(["-o", "command=", "-p", &pid.to_string()]).output().ok()?;
+        let out = Command::new("ps")
+            .args(["-o", "command=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
         let line = String::from_utf8_lossy(&out.stdout).into_owned();
         line.contains("native.js").then_some((pid, line))
     }
@@ -816,7 +1065,8 @@ fn live_server(file: &Path) -> Option<(u32, String)> {
 /// A server of this folder that `file` names and that still runs: its own command line names `native.js` and
 /// this folder. Anything else is left alone.
 fn folder_server(folder: &Folder, file: &Path) -> Option<u32> {
-    live_server(file).and_then(|(pid, line)| line.contains(&*folder.0.to_string_lossy()).then_some(pid))
+    live_server(file)
+        .and_then(|(pid, line)| line.contains(&*folder.0.to_string_lossy()).then_some(pid))
 }
 
 /// The server that holds this folder's lock now, even one whose command line doesn't name the folder (started by
@@ -824,7 +1074,10 @@ fn folder_server(folder: &Folder, file: &Path) -> Option<u32> {
 /// while it runs.
 fn not_held(folder: &Folder) -> io::Result<()> {
     match live_server(&folder.lock()) {
-        Some((pid, _)) => Err(io::Error::other(format!("another agentes-server (pid {pid}) uses {}", folder.0.display()))),
+        Some((pid, _)) => Err(io::Error::other(format!(
+            "another agentes-server (pid {pid}) uses {}",
+            folder.0.display()
+        ))),
         None => Ok(()),
     }
 }
@@ -836,7 +1089,10 @@ fn leftover(folder: &Folder) -> Option<u32> {
 
 fn stop_leftover(app: &AppHandle, folder: &Folder) {
     if let Some(pid) = leftover(folder) {
-        note(app, format!("stopping a server left running from this folder (pid {pid})"));
+        note(
+            app,
+            format!("stopping a server left running from this folder (pid {pid})"),
+        );
         stop_pid(pid, STOP_GRACE, || leftover(folder).is_none());
     }
 }
@@ -884,17 +1140,27 @@ pub enum Next {
 /// The supervisor's rule. `failed`: starts in a row that never answered, this one included when `answered`
 /// is false; `update_from`: the version that was current before this start's version, while it hasn't
 /// answered yet.
-pub fn next_after(on_purpose: bool, code: Option<i32>, answered: bool, failed: u32, update_from: Option<&str>) -> Next {
+pub fn next_after(
+    on_purpose: bool,
+    code: Option<i32>,
+    answered: bool,
+    failed: u32,
+    update_from: Option<&str>,
+) -> Next {
     if on_purpose {
         return Next::Nothing;
     }
     if !answered && code == Some(exit::UPGRADE) {
-        return Next::Upgrade { from: update_from.map(str::to_string) };
+        return Next::Upgrade {
+            from: update_from.map(str::to_string),
+        };
     }
     if !answered && failed >= MAX_FAILED_STARTS {
         // A port or a folder another program holds says nothing about the version: going back wouldn't help.
         return match update_from {
-            Some(to) if !matches!(code, Some(exit::PORT | exit::LOCKED)) => Next::GoBack { to: to.to_string() },
+            Some(to) if !matches!(code, Some(exit::PORT | exit::LOCKED)) => {
+                Next::GoBack { to: to.to_string() }
+            }
             _ => Next::GiveUp,
         };
     }
@@ -984,7 +1250,10 @@ struct Hold {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// What a saved hold means at `now`: it stays stopped (until Start, or until a time still ahead), or the hold is
@@ -1045,6 +1314,8 @@ struct Inner {
     /// The window was on an older app's tailnet address of the server here (`servers.json` now names its loopback
     /// one): once it answers, the owner is signed in again there when that is who the window was (`migrate_list`).
     sign_in_again: Option<String>,
+    /// The `.env` text as last read through `cached_env`, with the size and time it was read at.
+    env_cache: Option<EnvCache>,
 }
 
 #[derive(Default)]
@@ -1061,7 +1332,11 @@ pub struct LocalServer {
 }
 
 fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, Inner> {
-    app.state::<LocalServer>().inner().inner.lock().unwrap_or_else(|e| e.into_inner())
+    app.state::<LocalServer>()
+        .inner()
+        .inner
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 pub fn cancelled(app: &AppHandle) -> bool {
@@ -1093,7 +1368,10 @@ fn bundle(app: &AppHandle) -> Option<PathBuf> {
 
 /// The runner binary the app ships, which runs the server as Bun (next to the app's own program).
 pub fn runner_binary() -> Option<PathBuf> {
-    let path = std::env::current_exe().ok()?.parent()?.join(format!("agentes-runner{}", std::env::consts::EXE_SUFFIX));
+    let path = std::env::current_exe()
+        .ok()?
+        .parent()?
+        .join(format!("agentes-runner{}", std::env::consts::EXE_SUFFIX));
     path.is_file().then_some(path)
 }
 
@@ -1117,12 +1395,17 @@ pub fn runs(app: &AppHandle) -> bool {
     here.run && folder(app).is_some_and(|f| installed(&f) == Installed::App)
 }
 
+/// The port from the folder's `.env`, through the cache: status checks call this on every poll.
+fn cached_port(app: &AppHandle, folder: &Folder) -> Option<u16> {
+    port_in(&cached_env(app, folder))
+}
+
 /// The server here's loopback address (where its host homes point, `host_sync.rs`), while the app runs it.
 pub fn loopback(app: &AppHandle) -> Option<String> {
     if !runs(app) {
         return None;
     }
-    port_of(&folder(app)?).map(loopback_url)
+    cached_port(app, &folder(app)?).map(loopback_url)
 }
 
 /// Its loopback address while its own child answers there: its host homes run only then (`Runners::rescan`),
@@ -1131,12 +1414,14 @@ pub fn answering_loopback(app: &AppHandle) -> Option<String> {
     is_running(app).then(|| loopback(app)).flatten()
 }
 
-/// Its `PUBLIC_URL`: the Tailscale address with reach on, else the loopback one.
+/// Its address for people: `PUBLIC_URL` (the Tailscale one with reach on), else the loopback one.
+/// Reads `.env` once through the cache instead of once per key.
 pub fn public_url(app: &AppHandle) -> Option<String> {
     let folder = folder(app)?;
-    env_get(&read_env(&folder), "PUBLIC_URL")
+    let env = cached_env(app, &folder);
+    env_get(&env, "PUBLIC_URL")
         .and_then(|u| crate::servers::origin_of(&u))
-        .or_else(|| port_of(&folder).map(loopback_url))
+        .or_else(|| port_in(&env).map(loopback_url))
 }
 
 /// Its address for people (the phone, the team, links): the Tailscale one, only with reach on.
@@ -1146,7 +1431,8 @@ pub fn people_url(app: &AppHandle) -> Option<String> {
 
 /// Whether `origin` is the server here, at either of its addresses.
 pub fn is_here(app: &AppHandle, origin: &str) -> bool {
-    runs(app) && (loopback(app).as_deref() == Some(origin) || public_url(app).as_deref() == Some(origin))
+    runs(app)
+        && (loopback(app).as_deref() == Some(origin) || public_url(app).as_deref() == Some(origin))
 }
 
 /// The origin the app keeps and opens for `origin`: the server here's loopback address for its address for people
@@ -1219,13 +1505,16 @@ pub fn phase(app: &AppHandle) -> Phase {
 /// A page of the server here at its address for people (a link someone shared, a deep link, a notification, a page
 /// typed in) opens at its loopback address, the one the window on this computer signs in at (ADR 0265 §5).
 pub fn page_here(app: &AppHandle, url: Url) -> Url {
-    let (Some(people), Some(local)) = (people_url(app), loopback(app)) else { return url };
+    let (Some(people), Some(local)) = (people_url(app), loopback(app)) else {
+        return url;
+    };
     moved_page(url, &people, &local)
 }
 
 /// Whether `url` is a page of the server here at its address for people (the window opens it at loopback instead).
 pub fn is_people_page(app: &AppHandle, url: &Url) -> bool {
-    people_url(app).is_some_and(|people| url.origin().ascii_serialization() == people) && loopback(app).is_some()
+    people_url(app).is_some_and(|people| url.origin().ascii_serialization() == people)
+        && loopback(app).is_some()
 }
 
 fn moved_page(url: Url, from: &str, to: &str) -> Url {
@@ -1318,18 +1607,34 @@ pub struct BackupFile {
 }
 
 fn system_name() -> Option<String> {
+    static NAME: OnceLock<Option<String>> = OnceLock::new();
+    NAME.get_or_init(system_name_uncached).clone()
+}
+
+fn system_name_uncached() -> Option<String> {
     #[cfg(target_os = "macos")]
     let out = Command::new("id").arg("-F").output().ok()?;
     #[cfg(all(unix, not(target_os = "macos")))]
     let out = {
         let user = std::env::var("USER").ok()?;
-        Command::new("getent").args(["passwd", &user]).output().ok()?
+        Command::new("getent")
+            .args(["passwd", &user])
+            .output()
+            .ok()?
     };
     #[cfg(unix)]
     {
         let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
         #[cfg(not(target_os = "macos"))]
-        let text = text.split(':').nth(4).unwrap_or("").split(',').next().unwrap_or("").trim().to_string();
+        let text = text
+            .split(':')
+            .nth(4)
+            .unwrap_or("")
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string();
         (!text.is_empty() && text.chars().count() <= 100).then_some(text)
     }
     // Windows hands out no full name without a slow query: the person types it.
@@ -1340,10 +1645,16 @@ fn system_name() -> Option<String> {
 }
 
 /// The installed bundle and the running server report different versions.
-fn server_versions(folder: Option<&Folder>, ready: Option<&Value>, phase: Phase) -> (Option<String>, Option<String>) {
+fn server_versions(
+    folder: Option<&Folder>,
+    ready: Option<&Value>,
+    phase: Phase,
+) -> (Option<String>, Option<String>) {
     let installed = folder.and_then(current_version);
     let server = if matches!(phase, Phase::Running) {
-        ready.and_then(|r| r["version"].as_str()).map(str::to_string)
+        ready
+            .and_then(|r| r["version"].as_str())
+            .map(str::to_string)
     } else {
         None
     };
@@ -1401,7 +1712,8 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
         )
     };
     let folder = folder(app);
-    let env = folder.as_ref().map(read_env).unwrap_or_default();
+    // The checks call this often; the cached text avoids re-reading the file while it is unchanged.
+    let env = folder.as_ref().map(|f| cached_env(app, f)).unwrap_or_default();
     let installed = folder.as_ref().map(installed).unwrap_or(Installed::None);
     let run = here.run && installed == Installed::App;
     let port = env_get(&env, "PORT").and_then(|p| p.parse::<u16>().ok());
@@ -1413,7 +1725,9 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
         .and_then(|t| serde_json::from_str(&t).ok());
     let serving = welcome
         && installed == Installed::Terminal
-        && folder.as_ref().is_some_and(|f| folder_server(f, &f.ready()).is_some());
+        && folder
+            .as_ref()
+            .is_some_and(|f| folder_server(f, &f.ready()).is_some());
     // Only while its own server holds the port: anything else listening there must never see the claim.
     let claim = folder
         .as_ref()
@@ -1421,8 +1735,13 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
         .and_then(|f| fs::read_to_string(f.claim()).ok())
         .map(|c| c.trim().to_string())
         .filter(|c| crate::servers::page_path(&format!("/owner#claim={c}")));
-    let phase = if run { phase.unwrap_or(Phase::Stopped) } else { Phase::Off };
-    let (installed_version, server_version) = server_versions(folder.as_ref(), ready.as_ref(), phase);
+    let phase = if run {
+        phase.unwrap_or(Phase::Stopped)
+    } else {
+        Phase::Off
+    };
+    let (installed_version, server_version) =
+        server_versions(folder.as_ref(), ready.as_ref(), phase);
     let way = here.way.clone().or_else(|| reach.then_some(Way::Tailscale));
     let health = reach_health(ReachFacts {
         reach,
@@ -1437,7 +1756,11 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
         run,
         owner: here.owner,
         phase,
-        url: port.map(loopback_url).or_else(|| ready.as_ref().and_then(|r| r["url"].as_str().map(str::to_string))),
+        url: port.map(loopback_url).or_else(|| {
+            ready
+                .as_ref()
+                .and_then(|r| r["url"].as_str().map(str::to_string))
+        }),
         local_url: port.filter(|_| run).map(loopback_url),
         reach,
         public_url: public.filter(|_| reach),
@@ -1448,8 +1771,13 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
         usage: telemetry_on(env_get(&env, "TELEMETRY").as_deref()),
         installed_version,
         server_version,
-        dir: folder.as_ref().map(|f| f.0.to_string_lossy().into_owned()).unwrap_or_default(),
-        system_name: (welcome && installed != Installed::App).then(system_name).flatten(),
+        dir: folder
+            .as_ref()
+            .map(|f| f.0.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        system_name: (welcome && installed != Installed::App)
+            .then(system_name)
+            .flatten(),
         serving,
         claim,
         back_to,
@@ -1465,7 +1793,10 @@ pub fn status(app: &AppHandle, welcome: bool) -> Status {
                 .into_iter()
                 .map(|(at, path)| BackupFile {
                     path: path.to_string_lossy().into_owned(),
-                    at: at.duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
+                    at: at
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_millis() as u64)
+                        .unwrap_or(0),
                 })
                 .collect(),
             copy_to: here.backup_copy,
@@ -1512,7 +1843,11 @@ fn note(app: &AppHandle, line: String) {
 
 fn launch_of(app: &AppHandle) -> Option<Launch> {
     let folder = folder(app)?;
-    Some(Launch { bun: runner_binary()?, version: current_version(&folder)?, folder })
+    Some(Launch {
+        bun: runner_binary()?,
+        version: current_version(&folder)?,
+        folder,
+    })
 }
 
 /// Starts the server (copying a new version's files first) unless it runs; returns at once.
@@ -1544,7 +1879,10 @@ fn start_now(app: &AppHandle) -> Result<(), String> {
     let current = current_version(&folder);
     // This version's server didn't start before, and it went back: it stays back until the next version.
     let skipped = state(app).here.skip.as_deref() == Some(version.as_str());
-    if let Some(back) = current.clone().filter(|c| skipped && *c != version && folder.entry(c).is_file()) {
+    if let Some(back) = current
+        .clone()
+        .filter(|c| skipped && *c != version && folder.entry(c).is_file())
+    {
         state(app).back_to = Some(back);
         set_phase(app, Phase::Starting);
         stop_leftover(app, &folder);
@@ -1552,23 +1890,46 @@ fn start_now(app: &AppHandle) -> Result<(), String> {
     }
     // From the first moment (copying a new version's files takes a little while).
     let updating = current.is_some_and(|v| v != version);
-    set_phase(app, if updating { Phase::Updating } else { Phase::Starting });
+    set_phase(
+        app,
+        if updating {
+            Phase::Updating
+        } else {
+            Phase::Starting
+        },
+    );
     // Before the database is copied aside: never while a server runs on it.
     stop_leftover(app, &folder);
     let bundle = bundle(app).ok_or("this build doesn't carry the server")?;
     let copied = install_version(&folder, &bundle, &version).map_err(|e| e.to_string())?;
     let saved = state(app).here.updating_from.clone();
-    let from = update_from_after(&copied, saved.as_deref(), &version, |v| folder.entry(v).is_file());
+    let from = update_from_after(&copied, saved.as_deref(), &version, |v| {
+        folder.entry(v).is_file()
+    });
     set_update_from(app, from.clone());
-    spawn(app, if from.is_some() { Phase::Updating } else { Phase::Starting })
+    spawn(
+        app,
+        if from.is_some() {
+            Phase::Updating
+        } else {
+            Phase::Starting
+        },
+    )
 }
 
 /// The version this start updates from: a new copy's previous one, or, when this version's copy was already in place,
 /// the update a quit cut short (its previous copy still there), so its database still moves or goes back.
-pub fn update_from_after(copied: &Copied, saved: Option<&str>, version: &str, has_copy: impl Fn(&str) -> bool) -> Option<String> {
+pub fn update_from_after(
+    copied: &Copied,
+    saved: Option<&str>,
+    version: &str,
+    has_copy: impl Fn(&str) -> bool,
+) -> Option<String> {
     match copied {
         Copied::Update { from } => Some(from.clone()),
-        Copied::Same => saved.filter(|f| *f != version && has_copy(f)).map(str::to_string),
+        Copied::Same => saved
+            .filter(|f| *f != version && has_copy(f))
+            .map(str::to_string),
         Copied::First => None,
     }
 }
@@ -1590,11 +1951,14 @@ fn set_update_from(app: &AppHandle, from: Option<String>) {
 /// The folder's port, or, when another program listens there now, the next free one (its address moves with
 /// it): the server never starts behind someone else's answers.
 fn port_here(app: &AppHandle, folder: &Folder) -> Result<u16, String> {
-    let port = port_of(folder).ok_or("no PORT in .env")?;
+    let port = cached_port(app, folder).ok_or("no PORT in .env")?;
     if port_free(port) {
         return Ok(port);
     }
-    note(app, format!("port {port} is taken on this computer: moving to another"));
+    note(
+        app,
+        format!("port {port} is taken on this computer: moving to another"),
+    );
     move_port(app, folder, port)
 }
 
@@ -1664,7 +2028,11 @@ fn watch(app: &AppHandle, mut child: Child, generation: u64, port: u16, folder: 
                 let _ = child.kill();
             }
         }
-        std::thread::sleep(Duration::from_millis(if state(app).answered { 1000 } else { 300 }));
+        std::thread::sleep(Duration::from_millis(if state(app).answered {
+            1000
+        } else {
+            300
+        }));
     };
     let _ = child.wait();
     forget_pipe(pid);
@@ -1682,11 +2050,21 @@ fn watch(app: &AppHandle, mut child: Child, generation: u64, port: u16, folder: 
         if !inner.on_purpose {
             let now = Instant::now();
             inner.stops.push_back(now);
-            while inner.stops.front().is_some_and(|t| now.duration_since(*t) > STOPS_WINDOW) {
+            while inner
+                .stops
+                .front()
+                .is_some_and(|t| now.duration_since(*t) > STOPS_WINDOW)
+            {
                 inner.stops.pop_front();
             }
         }
-        let next = next_after(inner.on_purpose, code, answered, inner.failed, inner.update_from.as_deref());
+        let next = next_after(
+            inner.on_purpose,
+            code,
+            answered,
+            inner.failed,
+            inner.update_from.as_deref(),
+        );
         // Starting again by itself is never "stopped": nobody has to start it.
         if !matches!(next, Next::Nothing | Next::GiveUp) {
             inner.phase = Some(Phase::Restarting);
@@ -1716,7 +2094,10 @@ fn watch(app: &AppHandle, mut child: Child, generation: u64, port: u16, folder: 
             std::thread::sleep(delay);
             let wanted = {
                 let inner = state(app);
-                inner.generation == generation && !inner.on_purpose && inner.pid.is_none() && inner.here.run
+                inner.generation == generation
+                    && !inner.on_purpose
+                    && inner.pid.is_none()
+                    && inner.here.run
             };
             if wanted {
                 if let Err(err) = spawn(app, Phase::Starting) {
@@ -1772,19 +2153,39 @@ fn watch(app: &AppHandle, mut child: Child, generation: u64, port: u16, folder: 
 fn upgrade(app: &AppHandle, from: Option<&str>) -> Result<(), String> {
     let launch = launch_of(app).ok_or("the server's files aren't in place")?;
     let from = from.ok_or("no previous version to read the database with")?;
-    let old = Launch { version: from.to_string(), ..launch.clone() };
+    let old = Launch {
+        version: from.to_string(),
+        ..launch.clone()
+    };
     set_phase(app, Phase::Updating);
     make_private_dir(&launch.folder.backups()).map_err(|e| e.to_string())?;
-    let dump = launch.folder.backups().join(format!("upgrade-{from}-{}.sql", stamp()));
+    let dump = launch
+        .folder
+        .backups()
+        .join(format!("upgrade-{from}-{}.sql", stamp()));
     let out = dump.to_string_lossy().into_owned();
     // A database move is never cut short by a click.
-    let ran = old.run(&["db", "dump", "--out", &out], MOVE_WAIT, &|| false).map_err(|e| e.to_string())?;
+    let ran = old
+        .run(&["db", "dump", "--out", &out], MOVE_WAIT, &|| false)
+        .map_err(|e| e.to_string())?;
     if ran.code != Some(0) {
-        return Err(format!("dump ended with {:?} ({:?}): {}", ran.code, ran.cut, ran.err.trim()));
+        return Err(format!(
+            "dump ended with {:?} ({:?}): {}",
+            ran.code,
+            ran.cut,
+            ran.err.trim()
+        ));
     }
-    let ran = launch.run(&["db", "restore", "--in", &out], MOVE_WAIT, &|| false).map_err(|e| e.to_string())?;
+    let ran = launch
+        .run(&["db", "restore", "--in", &out], MOVE_WAIT, &|| false)
+        .map_err(|e| e.to_string())?;
     if ran.code != Some(0) {
-        return Err(format!("restore ended with {:?} ({:?}): {}", ran.code, ran.cut, ran.err.trim()));
+        return Err(format!(
+            "restore ended with {:?} ({:?}): {}",
+            ran.code,
+            ran.cut,
+            ran.err.trim()
+        ));
     }
     let _ = fs::remove_file(&dump);
     // The copy took its own time: the upgraded start gets the whole wait.
@@ -1800,7 +2201,7 @@ fn move_port(app: &AppHandle, folder: &Folder, old: u16) -> Result<u16, String> 
     if !reach {
         entries.push(("PUBLIC_URL", loopback_url(port)));
     }
-    write_env(folder, &entries).map_err(|e| e.to_string())?;
+    write_env_cached(app, folder, &entries).map_err(|e| e.to_string())?;
     if reach {
         // Its share still leads to the old port: it goes now, and comes back on the new one once the server
         // answers there (`ensure_served`).
@@ -1824,7 +2225,9 @@ fn reached(app: &AppHandle) -> bool {
 /// person's own address, which the app doesn't run (it leads here once the server answers, and `check_reach` says
 /// when it doesn't).
 pub fn ensure_served(app: &AppHandle) {
-    let Some(url) = public_url(app).filter(|u| u.starts_with("https://")) else { return };
+    let Some(url) = public_url(app).filter(|u| u.starts_with("https://")) else {
+        return;
+    };
     if !is_running(app) || state(app).served {
         return;
     }
@@ -1841,7 +2244,7 @@ pub fn ensure_served(app: &AppHandle) {
         return;
     }
     let Some(folder) = folder(app) else { return };
-    let Some(port) = port_of(&folder) else { return };
+    let Some(port) = cached_port(app, &folder) else { return };
     // Nobody is there to allow HTTPS now: asked for it, it stops (reach turned on again asks the person).
     let asked = std::cell::Cell::new(false);
     // On the port it was shared on so far: phones and other computers saved that address.
@@ -1857,8 +2260,13 @@ pub fn ensure_served(app: &AppHandle) {
         // address for people moves there instead of staying where nobody can open it. The window here stays on its
         // loopback address, signed in. Not while a reach change or a setup runs.
         let server = app.state::<LocalServer>();
-        let Ok(_busy) = server.busy.try_lock() else { return };
-        note(app, format!("Tailscale shares it at {now}, not {url}: moving there"));
+        let Ok(_busy) = server.busy.try_lock() else {
+            return;
+        };
+        note(
+            app,
+            format!("Tailscale shares it at {now}, not {url}: moving there"),
+        );
         if move_address(app, &folder, Some(&url), &now, true).is_ok() {
             emit_status(app);
         }
@@ -1901,7 +2309,9 @@ pub fn check_reach(app: &AppHandle) {
     }
     let down = match way(app) {
         Some(Way::Address { .. }) => {
-            let (Some(people), Some(local)) = (people_url(app), loopback(app)) else { return };
+            let (Some(people), Some(local)) = (people_url(app), loopback(app)) else {
+                return;
+            };
             // The address as it is now (`PUBLIC_URL`), asked through and compared with the server here.
             let led_here = crate::address::check(&people, &local).is_ok();
             if !is_running(app) {
@@ -1912,7 +2322,10 @@ pub fn check_reach(app: &AppHandle) {
             inner.address_misses = misses;
             down
         }
-        _ => !matches!(crate::tailscale::tailnet(), crate::tailscale::Tailnet::On { .. }),
+        _ => !matches!(
+            crate::tailscale::tailnet(),
+            crate::tailscale::Tailnet::On { .. }
+        ),
     };
     let changed = {
         let mut inner = state(app);
@@ -1961,7 +2374,9 @@ fn keep_awake(app: &AppHandle, server_pid: u32) {
 
 /// This Mac may sleep again (reach turned off; the server stopping ends `caffeinate` by itself).
 fn let_sleep(app: &AppHandle) {
-    let Some(pid) = state(app).awake.take() else { return };
+    let Some(pid) = state(app).awake.take() else {
+        return;
+    };
     // A function per platform: an attribute on an `if` statement isn't stable Rust.
     #[cfg(unix)]
     fn end(pid: u32) {
@@ -2015,7 +2430,10 @@ fn wait_running(app: &AppHandle) -> Phase {
     let deadline = Instant::now() + ANSWER_WITHIN + Duration::from_secs(30);
     loop {
         let phase = state(app).phase.unwrap_or(Phase::Stopped);
-        if matches!(phase, Phase::Running | Phase::Failing) || Instant::now() > deadline || cancelled(app) {
+        if matches!(phase, Phase::Running | Phase::Failing)
+            || Instant::now() > deadline
+            || cancelled(app)
+        {
             return phase;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -2041,8 +2459,10 @@ fn restart(app: &AppHandle) -> Result<(), String> {
 
 /// At the app's start: what it knew, and the server started when the app runs it.
 pub fn load(app: &AppHandle) {
-    let here: HereFile =
-        here_path(app).and_then(|p| fs::read_to_string(p).ok()).and_then(|t| read_here(&t)).unwrap_or_default();
+    let here: HereFile = here_path(app)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| read_here(&t))
+        .unwrap_or_default();
     let hold = here.hold;
     state(app).here = here;
     nightly(app);
@@ -2067,10 +2487,17 @@ pub fn load(app: &AppHandle) {
 /// opens. The window's sign-in there was the tailnet address's own (cookies are per origin), so once the server
 /// answers the owner is signed in again at the loopback address (`sign_in_after_migration`).
 fn migrate_list(app: &AppHandle) {
-    let (Some(people), Some(local)) = (people_url(app), loopback(app)) else { return };
-    let Some(showing) = list_migration(&crate::servers::get(app), &people) else { return };
+    let (Some(people), Some(local)) = (people_url(app), loopback(app)) else {
+        return;
+    };
+    let Some(showing) = list_migration(&crate::servers::get(app), &people) else {
+        return;
+    };
     crate::servers::migrate(app, &people, &local);
-    note(app, format!("the list named it at {people}: at {local} now"));
+    note(
+        app,
+        format!("the list named it at {people}: at {local} now"),
+    );
     if showing {
         state(app).sign_in_again = Some(people);
     }
@@ -2079,7 +2506,10 @@ fn migrate_list(app: &AppHandle) {
 /// Whether the app's list still names the server here at its address for people `people` (an older app's): Some, with
 /// whether that was the server open now (its window was signed in there), or None when there is nothing to move.
 pub fn list_migration(file: &crate::servers::ServerFile, people: &str) -> Option<bool> {
-    file.servers.iter().any(|s| s == people).then(|| file.current.as_deref() == Some(people))
+    file.servers
+        .iter()
+        .any(|s| s == people)
+        .then(|| file.current.as_deref() == Some(people))
 }
 
 /// After `migrate_list`, once the server answers: the window, on its loopback address now, signed in as the owner when
@@ -2087,15 +2517,22 @@ pub fn list_migration(file: &crate::servers::ServerFile, people: &str) -> Option
 /// sign-in page, whose "Continue on this computer" signs the owner in. Nothing when the window is signed in there
 /// already.
 fn sign_in_after_migration(app: &AppHandle) {
-    let Some(people) = state(app).sign_in_again.take() else { return };
-    let (Some(folder), Some(local)) = (folder(app), loopback(app)) else { return };
-    let Some(port) = port_of(&folder) else { return };
+    let Some(people) = state(app).sign_in_again.take() else {
+        return;
+    };
+    let (Some(folder), Some(local)) = (folder(app), loopback(app)) else {
+        return;
+    };
+    let Some(port) = cached_port(app, &folder) else { return };
     if crate::workspaces::window_user(app, &local).is_some() {
         return;
     }
     let was = crate::workspaces::window_user(app, &people);
     if let Err(why) = sign_in_again(app, &folder, port, &local, was) {
-        note(app, format!("signing the window in again at {local}: {why}"));
+        note(
+            app,
+            format!("signing the window in again at {local}: {why}"),
+        );
     }
 }
 
@@ -2177,7 +2614,9 @@ pub fn shutdown(app: &AppHandle) {
 /// The main window on the server here, signed in as its owner (a one-time sign-in the window trades itself).
 fn open_signed_in(app: &AppHandle, origin: &str, token: &str) -> Result<(), String> {
     crate::servers::choose(app, origin);
-    let url: Url = format!("{origin}/desktop/handover#token={token}").parse().map_err(|_| "not a URL")?;
+    let url: Url = format!("{origin}/desktop/handover#token={token}")
+        .parse()
+        .map_err(|_| "not a URL")?;
     crate::main_window::show_url(app, url)
 }
 
@@ -2189,14 +2628,15 @@ pub fn sign_in_window(app: &AppHandle, origin: &str) -> Result<(), String> {
         return Err("not running".into());
     }
     let folder = folder(app).ok_or("no folder")?;
-    let port = port_of(&folder).ok_or("no port")?;
+    let port = cached_port(app, &folder).ok_or("no port")?;
     let token = match owner_sign_in(&folder, port, None) {
         Ok(token) => token,
         Err((_, Some(code))) => {
             // A setup on screen makes the owner itself: its account step may be under way.
             if code == "owner_none" && !setting_up(app) {
                 save_owner(app, false);
-                let route = crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Owner));
+                let route =
+                    crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Owner));
                 let _ = crate::app_layer::show(app, route);
             }
             return Err(code.into());
@@ -2225,11 +2665,18 @@ fn save_owner(app: &AppHandle, owner: bool) {
 fn notify(app: &AppHandle, title: &str, body: &str, version: Option<&str>) {
     use tauri_plugin_notification::NotificationExt;
     let labels = crate::menus::labels(app);
-    let Some(title) = labels.get(title) else { return };
+    let Some(title) = labels.get(title) else {
+        return;
+    };
     let body = labels.get(body).cloned().unwrap_or_default();
     let fill = |s: &str| s.replace("{version}", version.unwrap_or(""));
     *NOTICE_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-    let _ = app.notification().builder().title(fill(title)).body(fill(&body)).show();
+    let _ = app
+        .notification()
+        .builder()
+        .title(fill(title))
+        .body(fill(&body))
+        .show();
 }
 
 /// When the server here last told something with the system's notification.
@@ -2241,7 +2688,11 @@ const NOTICE_OPENS_FOR: Duration = Duration::from_secs(30);
 /// The app came forward (its Dock icon, its window): true once, within `NOTICE_OPENS_FOR` of a notification of the
 /// server here, and the caller opens the popover.
 pub fn take_notice_click() -> bool {
-    NOTICE_AT.lock().unwrap_or_else(|e| e.into_inner()).take().is_some_and(|at| at.elapsed() <= NOTICE_OPENS_FOR)
+    NOTICE_AT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+        .is_some_and(|at| at.elapsed() <= NOTICE_OPENS_FOR)
 }
 
 // ───────────────────────────── setting it up ─────────────────────────────
@@ -2256,13 +2707,25 @@ struct StepEvent {
 }
 
 fn step(app: &AppHandle, step: &'static str, state: &'static str) {
-    say_step(app, StepEvent { step, state, reason: None });
+    say_step(
+        app,
+        StepEvent {
+            step,
+            state,
+            reason: None,
+        },
+    );
 }
 
 /// A step's change on screen, and in Copy details' timeline.
 fn say_step(app: &AppHandle, event: StepEvent) {
-    let secs = state(app).setting_up.map_or(0.0, |since| since.elapsed().as_secs_f64());
-    note(app, format!("setup {secs:.1} s: {} {}", event.step, event.state));
+    let secs = state(app)
+        .setting_up
+        .map_or(0.0, |since| since.elapsed().as_secs_f64());
+    note(
+        app,
+        format!("setup {secs:.1} s: {} {}", event.step, event.state),
+    );
     let _ = app.emit_to(crate::app_layer::LABEL, STEP_EVENT, event);
 }
 
@@ -2297,27 +2760,52 @@ fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
     step(app, "database", "active");
     let folder = folder(app).ok_or_else(|| fail("database", "no home folder".into()))?;
     if installed(&folder) == Installed::Terminal {
-        return Err(fail("database", "a server installed from the terminal uses this folder".into()));
+        return Err(fail(
+            "database",
+            "a server installed from the terminal uses this folder".into(),
+        ));
     }
     let version = app.package_info().version.to_string();
-    let bundle = bundle(app).ok_or_else(|| fail("database", "this build doesn't carry the server".into()))?;
-    let bun = runner_binary().ok_or_else(|| fail("database", "the app's runner binary isn't there".into()))?;
+    let bundle = bundle(app)
+        .ok_or_else(|| fail("database", "this build doesn't carry the server".into()))?;
+    let bun = runner_binary()
+        .ok_or_else(|| fail("database", "the app's runner binary isn't there".into()))?;
     // A setup that never finished (a crash, a power cut) left its database: it goes first.
     discard_unowned(&folder);
+    // `prepare` writes without the cache (it has no `AppHandle`): drop the entry, so the reads
+    // below see the setup it just wrote.
     let first = prepare(&folder, choice.usage, free_port)
+        .map(|()| invalidate_env_cache(app, &folder))
         .and_then(|_| install_version(&folder, &bundle, &version))
-        .map_err(|e| fail("database", format!("setting up {}: {e}", folder.0.display())))?;
+        .map_err(|e| {
+            fail(
+                "database",
+                format!("setting up {}: {e}", folder.0.display()),
+            )
+        })?;
     if first == Copied::First || !folder.db().is_dir() {
         if !folder.db().is_dir() {
             write_private(&folder.pending(), b"", true)
                 .map_err(|e| fail("database", format!("the setup's mark: {e}")))?;
         }
-        let launch = Launch { bun, folder: folder.clone(), version: version.clone() };
+        let launch = Launch {
+            bun,
+            folder: folder.clone(),
+            version: version.clone(),
+        };
         let ran = launch
             .run(&["migrate"], ANSWER_WITHIN, &|| cancelled(app))
             .map_err(|e| fail("database", format!("migrate: {e}")))?;
         if ran.code != Some(0) {
-            return Err(fail("database", format!("migrate ended with {:?} ({:?}): {}", ran.code, ran.cut, ran.err.trim())));
+            return Err(fail(
+                "database",
+                format!(
+                    "migrate ended with {:?} ({:?}): {}",
+                    ran.code,
+                    ran.cut,
+                    ran.err.trim()
+                ),
+            ));
         }
     }
     // Only on this computer this time: its address is this computer's again before it starts.
@@ -2358,7 +2846,14 @@ fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
         go_on(app)?;
         match reach {
             Ok(_) => step(app, "reach", "done"),
-            Err(reason) => say_step(app, StepEvent { step: "reach", state: "warn", reason: Some(reason) }),
+            Err(reason) => say_step(
+                app,
+                StepEvent {
+                    step: "reach",
+                    state: "warn",
+                    reason: Some(reason),
+                },
+            ),
         }
     }
 
@@ -2366,9 +2861,8 @@ fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
     let _ = fs::remove_file(folder.pending());
     let here = state(app).here.clone();
     save_here(app, &here);
-    {
-        use tauri_plugin_autostart::ManagerExt;
-        let _ = app.autolaunch().enable();
+    if let Err(err) = crate::autostart::enable(app) {
+        eprintln!("agentes.chat: could not enable autostart: {err}");
     }
     emit_status(app);
     Ok(())
@@ -2407,10 +2901,14 @@ fn start_with_owner(
     step(app, "start", "done");
 
     step(app, "account", "active");
-    let port = port_of(folder).ok_or_else(|| fail("account", "no PORT in .env".into()))?;
+    let port = cached_port(app, folder).ok_or_else(|| fail("account", "no PORT in .env".into()))?;
     let who = choice.name.as_deref().zip(choice.email.as_deref());
-    let token = owner_sign_in(folder, port, who)
-        .map_err(|(status, _)| fail("account", format!("the owner's account: the server answered {status}")))?;
+    let token = owner_sign_in(folder, port, who).map_err(|(status, _)| {
+        fail(
+            "account",
+            format!("the owner's account: the server answered {status}"),
+        )
+    })?;
     state(app).here.owner = true;
     Ok((port, token))
 }
@@ -2436,7 +2934,9 @@ fn reach_stage(app: &AppHandle, stage: &'static str, url: Option<&str>) {
 fn reach_on(app: &AppHandle, way: Option<Way>) -> Result<String, crate::tailscale::ServeError> {
     use crate::address::{AddressFail, AddressProblem};
     let way = match way {
-        Some(way) => way.clean().ok_or(AddressFail::new(AddressProblem::NotHttps))?,
+        Some(way) => way
+            .clean()
+            .ok_or(AddressFail::new(AddressProblem::NotHttps))?,
         None => self::way(app).unwrap_or(Way::Tailscale),
     };
     match way {
@@ -2451,7 +2951,7 @@ fn reach_on(app: &AppHandle, way: Option<Way>) -> Result<String, crate::tailscal
 fn reach_by_tailscale(app: &AppHandle) -> Result<String, crate::tailscale::ServeError> {
     use crate::tailscale::ServeError;
     let folder = folder(app).ok_or(ServeError::Serve)?;
-    let port = port_of(&folder).ok_or(ServeError::Serve)?;
+    let port = cached_port(app, &folder).ok_or(ServeError::Serve)?;
     let server = app.state::<LocalServer>();
     server.reach_stop.store(false, SeqCst);
     // "Stop waiting", or Cancel and quitting while it is set up.
@@ -2498,7 +2998,7 @@ fn reach_by_tailscale(app: &AppHandle) -> Result<String, crate::tailscale::Serve
 fn reach_by_address(app: &AppHandle, typed: &str) -> Result<String, crate::tailscale::ServeError> {
     use crate::tailscale::ServeError;
     let folder = folder(app).ok_or(ServeError::Serve)?;
-    let port = port_of(&folder).ok_or(ServeError::Serve)?;
+    let port = cached_port(app, &folder).ok_or(ServeError::Serve)?;
     let local = loopback_url(port);
     if !is_running(app) {
         return Err(ServeError::Start);
@@ -2536,7 +3036,10 @@ fn reach_by_address(app: &AppHandle, typed: &str) -> Result<String, crate::tails
         }
         reach_stage(app, "checking", None);
         if let Err(fail) = crate::address::check(&url, &local) {
-            note(app, format!("{url} didn't lead here after the restart: {:?}", fail.why));
+            note(
+                app,
+                format!("{url} didn't lead here after the restart: {:?}", fail.why),
+            );
             return Err(back(fail.into()));
         }
     }
@@ -2557,13 +3060,21 @@ fn reach_by_address(app: &AppHandle, typed: &str) -> Result<String, crate::tails
 /// Its address for people moves from `old` to `new` (`PUBLIC_URL`) and it starts again with it. The window stays on
 /// the loopback address (ADR 0265 §5). When it doesn't answer again, back to `old`, and with Tailscale (`tailscale`)
 /// its share at `new` stops when `old` was this computer's own, so the switch never says on while nobody reaches it.
-fn move_address(app: &AppHandle, folder: &Folder, old: Option<&str>, new: &str, tailscale: bool) -> Result<(), ()> {
-    write_env(folder, &[("PUBLIC_URL", new.to_string())]).map_err(|_| ())?;
+fn move_address(
+    app: &AppHandle,
+    folder: &Folder,
+    old: Option<&str>,
+    new: &str,
+    tailscale: bool,
+) -> Result<(), ()> {
+        // The cached text is refreshed by the write, so the address reads above see the move at once.
+    write_env_cached(app, folder, &[("PUBLIC_URL", new.to_string())]).map_err(|_| ())?;
     if restart(app).is_ok() {
         return Ok(());
     }
     if let Some(old) = old {
-        let _ = write_env(folder, &[("PUBLIC_URL", old.to_string())]);
+        let _ = write_env_cached(app, folder, &[("PUBLIC_URL", old.to_string())]);
+        crate::servers::replace(app, new, old);
         if tailscale && crate::servers::is_loopback(old) {
             crate::tailscale::unserve(new);
             state(app).served = false;
@@ -2588,7 +3099,7 @@ fn address_here(app: &AppHandle, folder: &Folder) -> Result<String, String> {
 /// `PUBLIC_URL` back to this computer's loopback address, asking nothing of Tailscale (the person's own address that
 /// didn't lead here, whatever the way saved says).
 fn loopback_again(app: &AppHandle, folder: &Folder) -> Result<String, String> {
-    let port = port_of(folder).ok_or("no port")?;
+    let port = cached_port(app, folder).ok_or("no port")?;
     let local = loopback_url(port);
     {
         let mut inner = state(app);
@@ -2598,7 +3109,7 @@ fn loopback_again(app: &AppHandle, folder: &Folder) -> Result<String, String> {
         inner.https_url = None;
     }
     let_sleep(app);
-    write_env(folder, &[("PUBLIC_URL", local.clone())]).map_err(|e| e.to_string())?;
+    write_env_cached(app, folder, &[("PUBLIC_URL", local.clone())]).map_err(|e| e.to_string())?;
     Ok(local)
 }
 
@@ -2621,13 +3132,28 @@ fn backup(app: &AppHandle) -> Result<String, String> {
     if was_running {
         stop(app, false);
     }
-    let parts: Vec<&str> = ["db", "files", ".env"].into_iter().filter(|p| folder.0.join(p).exists()).collect();
+    let parts: Vec<&str> = ["db", "files", ".env"]
+        .into_iter()
+        .filter(|p| folder.0.join(p).exists())
+        .collect();
     // Windows 10 and later carry `tar` too.
     // Under a temporary name until it's whole: a quit in the middle (the night's update) never leaves a cut file
     // that lists as the newest backup.
     let tmp = folder.backups().join(format!("{name}.tmp"));
-    let tar = crate::no_console(&mut Command::new("tar")).arg("-czf").arg(&tmp).arg("-C").arg(&folder.0).args(&parts).status();
-    let tar = tar.and_then(|s| if s.success() { fs::rename(&tmp, &out).map(|()| s) } else { Ok(s) });
+    let tar = crate::no_console(&mut Command::new("tar"))
+        .arg("-czf")
+        .arg(&tmp)
+        .arg("-C")
+        .arg(&folder.0)
+        .args(&parts)
+        .status();
+    let tar = tar.and_then(|s| {
+        if s.success() {
+            fs::rename(&tmp, &out).map(|()| s)
+        } else {
+            Ok(s)
+        }
+    });
     if !tar.as_ref().is_ok_and(|s| s.success()) {
         let _ = fs::remove_file(&tmp);
     }
@@ -2661,32 +3187,67 @@ const KEEP_BACKUPS: usize = 2;
 /// The nightly backup's hour, local time.
 const NIGHTLY_HOUR: &str = "030000";
 
-/// Now on this computer's clock as `YYYY-MM-DD-HHMMSS` (backups' names), read from the system's time zone without
-/// starting a program (the nightly check asks every minute). None only when the clock can't be read; the nightly
-/// backup never runs without it.
+/// Now on this computer's clock as `YYYY-MM-DD-HHMMSS` (backups' names); None only when the clock can't be read,
+/// so the nightly backup never runs without it. On Unix, `localtime_r` reads the system's own timezone tables
+/// without forking a process every minute; it reads the same local timezone as `date` (`TZ`, else the system's
+/// `/etc/localtime` on macOS and Linux) and formats the same zero-padded fields. Windows uses `GetLocalTime`.
 fn local_stamp() -> Option<String> {
     #[cfg(unix)]
     let (year, month, day, hour, minute, second) = {
+        // SAFETY: `localtime_r` fills `broken` from `now`; both live on this stack frame for the call.
         let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as libc::time_t;
-        // SAFETY: `localtime_r` fills `tm` from `now`; both live on this stack frame for the call.
-        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-        if unsafe { libc::localtime_r(&now, &mut tm) }.is_null() {
+        let mut broken: libc::tm = unsafe { std::mem::zeroed() };
+        if unsafe { libc::localtime_r(&now, &mut broken) }.is_null() {
             return None;
         }
-        (tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
+        (
+            broken.tm_year + 1900,
+            broken.tm_mon + 1,
+            broken.tm_mday,
+            broken.tm_hour,
+            broken.tm_min,
+            broken.tm_sec,
+        )
     };
     #[cfg(windows)]
     let (year, month, day, hour, minute, second) = {
         // SAFETY: `GetLocalTime` takes nothing and returns the local time by value.
         let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        (t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
+        (
+            i32::from(t.wYear),
+            i32::from(t.wMonth),
+            i32::from(t.wDay),
+            i32::from(t.wHour),
+            i32::from(t.wMinute),
+            i32::from(t.wSecond),
+        )
     };
-    Some(format!("{year:04}-{month:02}-{day:02}-{hour:02}{minute:02}{second:02}"))
+    #[cfg(not(any(unix, windows)))]
+    return None;
+    format_stamp(year, month, day, hour, minute, second)
+}
+
+/// A broken-down local time as `YYYY-MM-DD-HHMMSS`, the shape `date +%Y-%m-%d-%H%M%S` prints: each
+/// field zero-padded, `%S` reaching `60` on a leap second just as `tm_sec` does. None unless the
+/// text is 17 bytes, the same gate the `date` fork's output passed through.
+fn format_stamp(year: i32, mon: i32, mday: i32, hour: i32, min: i32, sec: i32) -> Option<String> {
+    let stamp = format!("{year:04}-{mon:02}-{mday:02}-{hour:02}{min:02}{sec:02}");
+    (stamp.len() == 17).then_some(stamp)
 }
 
 /// The backups `backup` wrote in `dir` (`agentes-*.tar.gz`), newest first. Only those: the "Copy to" folder is the
 /// person's own and may hold anything else.
+type CachedBackupFiles = HashMap<PathBuf, (SystemTime, Vec<(SystemTime, PathBuf)>)>;
+
 fn backup_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
+    static CACHE: OnceLock<Mutex<CachedBackupFiles>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let modified = fs::metadata(dir).and_then(|metadata| metadata.modified()).ok();
+    if let Some(modified) = modified {
+        if let Some((_, files)) = cache.lock().unwrap_or_else(|e| e.into_inner()).get(dir).filter(|(mtime, _)| *mtime == modified) {
+            return files.clone();
+        }
+    }
     let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
     let mut files: Vec<(SystemTime, PathBuf)> = entries
         .flatten()
@@ -2694,19 +3255,45 @@ fn backup_files(dir: &Path) -> Vec<(SystemTime, PathBuf)> {
             let name = e.file_name().to_string_lossy().into_owned();
             name.starts_with("agentes-") && name.ends_with(".tar.gz") && e.path().is_file()
         })
-        .map(|e| (e.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), e.path()))
+        .map(|e| {
+            (
+                e.metadata()
+                    .and_then(|m| m.modified())
+                    .unwrap_or(UNIX_EPOCH),
+                e.path(),
+            )
+        })
         .collect();
-    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.sort_by_key(|a| std::cmp::Reverse(a.0));
+    // Directory mtime changes invalidate names and timestamps; backup writes finish by renaming files into it.
+    if let Some(modified) = modified {
+        cache.lock().unwrap_or_else(|e| e.into_inner()).insert(dir.to_path_buf(), (modified, files.clone()));
+    }
     files
+}
+
+fn read_tail(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let length = file.seek(SeekFrom::End(0))?;
+    let tail_length = length.min(limit as u64);
+    file.seek(SeekFrom::End(-(tail_length as i64)))?;
+    let mut tail = Vec::with_capacity(tail_length as usize);
+    file.read_to_end(&mut tail)?;
+    Ok(tail)
 }
 
 /// The new backup copied to the "Copy to" folder too (under a temporary name until it's whole), where the two
 /// newest stay. False when it didn't get there; true with no such folder.
 fn copy_out(app: &AppHandle, file: &Path) -> bool {
-    let Some(dir) = state(app).here.backup_copy.clone().map(PathBuf::from) else { return true };
-    let Some(name) = file.file_name() else { return false };
+    let Some(dir) = state(app).here.backup_copy.clone().map(PathBuf::from) else {
+        return true;
+    };
+    let Some(name) = file.file_name() else {
+        return false;
+    };
     let tmp = dir.join(format!("{}.tmp", name.to_string_lossy()));
-    let copied = dir.is_dir() && fs::copy(file, &tmp).is_ok() && fs::rename(&tmp, dir.join(name)).is_ok();
+    let copied =
+        dir.is_dir() && fs::copy(file, &tmp).is_ok() && fs::rename(&tmp, dir.join(name)).is_ok();
     if !copied {
         let _ = fs::remove_file(&tmp);
         note(app, format!("backup: it didn't reach {}", dir.display()));
@@ -2721,7 +3308,9 @@ fn copy_out(app: &AppHandle, file: &Path) -> bool {
 /// Whether the nightly backup is due at `now` (both `YYYY-MM-DD-HHMMSS`, local time): past 3:00 and no backup since
 /// 3:00 today, and not tried yet tonight. A computer that slept or was off at 3:00 backs up when it's back.
 pub fn nightly_due(now: &str, last: Option<&str>, tried: Option<&str>) -> bool {
-    let (Some(today), Some(time)) = (now.get(..10), now.get(11..)) else { return false };
+    let (Some(today), Some(time)) = (now.get(..10), now.get(11..)) else {
+        return false;
+    };
     let since = format!("{today}-{NIGHTLY_HOUR}");
     time >= NIGHTLY_HOUR && tried != Some(today) && last.map_or(true, |l| l < since.as_str())
 }
@@ -2744,14 +3333,20 @@ pub fn nightly(app: &AppHandle) {
         let last = backup_files(&folder.backups())
             .first()
             .and_then(|(_, p)| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-            .and_then(|n| n.strip_prefix("agentes-").and_then(|n| n.strip_suffix(".tar.gz")).map(str::to_string));
+            .and_then(|n| {
+                n.strip_prefix("agentes-")
+                    .and_then(|n| n.strip_suffix(".tar.gz"))
+                    .map(str::to_string)
+            });
         let tried = state(&app).nightly_tried.clone();
         if !nightly_due(&now, last.as_deref(), tried.as_deref()) {
             continue;
         }
         // Not under another long operation (a restart, reach, a backup by hand): the next minute then.
         let server = app.state::<LocalServer>();
-        let Ok(_busy) = server.busy.try_lock() else { continue };
+        let Ok(_busy) = server.busy.try_lock() else {
+            continue;
+        };
         state(&app).nightly_tried = now.get(..10).map(str::to_string);
         match backup(&app) {
             Ok(_) => note(&app, format!("nightly backup: done {now}")),
@@ -2766,42 +3361,70 @@ pub fn nightly(app: &AppHandle) {
 fn restore(app: &AppHandle, file: &str) -> Result<(), String> {
     let folder = folder(app).ok_or("no folder")?;
     let file = PathBuf::from(file);
-    if !backup_files(&folder.backups()).iter().any(|(_, p)| *p == file) {
+    if !backup_files(&folder.backups())
+        .iter()
+        .any(|(_, p)| *p == file)
+    {
         return Err("not one of its backups".into());
     }
     let at = stamp();
     let unpacked = folder.backups().join(format!("restore-{at}.tmp"));
     make_private_dir(&unpacked).map_err(|e| e.to_string())?;
-    let tar = crate::no_console(&mut Command::new("tar")).arg("-xzf").arg(&file).arg("-C").arg(&unpacked).status();
+    let tar = crate::no_console(&mut Command::new("tar"))
+        .arg("-xzf")
+        .arg(&file)
+        .arg("-C")
+        .arg(&unpacked)
+        .status();
     if !tar.is_ok_and(|s| s.success()) || !unpacked.join("db").is_dir() {
         let _ = fs::remove_dir_all(&unpacked);
         return Err("unreadable".into());
     }
-    let env_now = read_env(&folder);
+    let env_now = cached_env(app, &folder);
     let kept: Vec<(&str, String)> =
         ["PORT", "PUBLIC_URL"].into_iter().filter_map(|k| env_get(&env_now, k).map(|v| (k, v))).collect();
     let aside = folder.backups().join(format!("before-restore-{at}"));
-    let had: Vec<&str> = DATA_PARTS.into_iter().filter(|p| folder.0.join(p).exists()).collect();
+    let had: Vec<&str> = DATA_PARTS
+        .into_iter()
+        .filter(|p| folder.0.join(p).exists())
+        .collect();
     let started = |app: &AppHandle| {
         fresh_start(app);
         spawn(app, Phase::Starting).is_ok() && wait_running(app) == Phase::Running
     };
     stop(app, false);
+    // The moves swap `.env` itself: drop the entry read above, so the write below bases on the
+    // backup's `.env` just moved in, never on the moved-away one with the same size and time.
     let swapped = make_private_dir(&aside)
         .and_then(|()| move_parts(&folder.0, &aside))
         .and_then(|()| move_parts(&unpacked, &folder.0))
-        .and_then(|()| write_env(&folder, &kept));
+        .and_then(|()| {
+            invalidate_env_cache(app, &folder);
+            write_env_cached(app, &folder, &kept)
+        });
     if swapped.is_ok() && started(app) {
         let _ = fs::remove_dir_all(&unpacked);
         return Ok(());
     }
-    note(app, format!("restore: it didn't start ({swapped:?}), putting back what was there"));
+    note(
+        app,
+        format!("restore: it didn't start ({swapped:?}), putting back what was there"),
+    );
     stop(app, false);
     let failed = folder.backups().join(format!("failed-restore-{at}"));
     let back = make_private_dir(&failed).and_then(|()| put_back(&folder.0, &aside, &failed, &had));
+    // Whatever `.env` is there now moved back; the entry (the backup's, or none after a failed
+    // write) must not survive it.
+    invalidate_env_cache(app, &folder);
     let _ = fs::remove_dir_all(&unpacked);
     if back.is_err() {
-        note(app, format!("restore: putting it back failed, the old data is in {}", aside.display()));
+        note(
+            app,
+            format!(
+                "restore: putting it back failed, the old data is in {}",
+                aside.display()
+            ),
+        );
     }
     let _ = started(app);
     Err("start".into())
@@ -2843,13 +3466,15 @@ fn put_back(folder: &Path, aside: &Path, failed: &Path, had: &[&str]) -> io::Res
 /// secret.
 fn diagnostics(app: &AppHandle) -> String {
     let status = status(app, false);
-    let lines = state(app).lines.iter().cloned().collect::<Vec<_>>().join("\n");
+    let lines = state(app)
+        .lines
+        .iter()
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
     let log = folder(app)
-        .and_then(|f| fs::read(f.log()).ok())
-        .map(|bytes| {
-            let tail = &bytes[bytes.len().saturating_sub(16 * 1024)..];
-            String::from_utf8_lossy(tail).into_owned()
-        })
+        .and_then(|f| read_tail(&f.log(), 16 * 1024).ok())
+        .map(|tail| String::from_utf8_lossy(&tail).into_owned())
         .unwrap_or_default();
     // The way people reach it (ADR 0265 §4), and the Tailscale installed here.
     let way = match &status.way {
@@ -2862,7 +3487,11 @@ fn diagnostics(app: &AppHandle) -> String {
         crate::tailscale::Tailnet::Off { .. } => "off",
         crate::tailscale::Tailnet::On { .. } => "on",
     };
-    let app_store = if crate::tailscale::mac_app_store() { " (App Store)" } else { "" };
+    let app_store = if crate::tailscale::mac_app_store() {
+        " (App Store)"
+    } else {
+        ""
+    };
     format!(
         "agentes.chat app {} ({} {})\nserver here: {:?}, installed package version {}, internal server version {}, at {}, reach {} ({}, by {}), Tailscale {}{}, usage statistics {}\n\n{}\n\n{}",
         app.package_info().version,
@@ -2925,12 +3554,15 @@ fn taken(path: &Path) -> bool {
 
 /// Today on this computer's clock, `YYYY-MM-DD`.
 fn today() -> String {
-    local_stamp().and_then(|s| s.get(..10).map(str::to_string)).unwrap_or_else(stamp)
+    local_stamp()
+        .and_then(|s| s.get(..10).map(str::to_string))
+        .unwrap_or_else(stamp)
 }
 
 /// The data folder moves whole to `erased_folder`'s place in `home`: a rename, so nothing is copied or deleted.
 fn move_away(folder: &Path, home: &Path, date: &str) -> io::Result<PathBuf> {
-    let to = erased_folder(home, date, taken).ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))?;
+    let to = erased_folder(home, date, taken)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::AlreadyExists, "no free name"))?;
     fs::rename(folder, &to)?;
     Ok(to)
 }
@@ -2959,7 +3591,10 @@ impl Drop for Erasing<'_> {
 
 /// The server here's addresses in the list: its public one and its loopback one (read from its folder's `.env`).
 fn addresses(app: &AppHandle) -> Vec<String> {
-    let mut all: Vec<String> = public_url(app).into_iter().chain(folder(app).and_then(|f| port_of(&f)).map(loopback_url)).collect();
+    let mut all: Vec<String> = public_url(app)
+        .into_iter()
+        .chain(folder(app).and_then(|f| cached_port(app, &f)).map(loopback_url))
+        .collect();
     all.dedup();
     all
 }
@@ -2995,14 +3630,17 @@ fn erase(app: &AppHandle) -> Result<String, String> {
     let home = folder.0.parent().ok_or("no home folder")?.to_path_buf();
     let (moving, was_run) = {
         let inner = state(app);
-        (files_moving(inner.launching, inner.pid, inner.phase), inner.here.run)
+        (
+            files_moving(inner.launching, inner.pid, inner.phase),
+            inner.here.run,
+        )
     };
     if let Some(why) = erase_refusal(installed(&folder), setting_up(app), moving) {
         return Err(why.into());
     }
     // Read while the folder is there: they live in its `.env`.
     let addresses = addresses(app);
-    let local = port_of(&folder).map(loopback_url);
+    let local = cached_port(app, &folder).map(loopback_url);
     let result = erase_in_order(
         // Not forgotten yet: until the folder moved, it is still the server here that stopped.
         || {
@@ -3024,7 +3662,11 @@ fn erase(app: &AppHandle) -> Result<String, String> {
         },
         || {
             let runners = app.state::<crate::runners::Runners>();
-            for (id, dir) in local.as_deref().map(|s| crate::runners::host_homes(app, s)).unwrap_or_default() {
+            for (id, dir) in local
+                .as_deref()
+                .map(|s| crate::runners::host_homes(app, s))
+                .unwrap_or_default()
+            {
                 let _ = runners.remove(app, &id);
                 // Gone from the runners' list once the server stopped, so `remove` alone leaves it on disk.
                 let _ = fs::remove_dir_all(dir);
@@ -3052,15 +3694,25 @@ fn erase(app: &AppHandle) -> Result<String, String> {
     );
     match result {
         Ok(to) => {
+            // Its folder moved away whole: the cached `.env` text moved with it and must not serve
+            // a setup that later reuses the path.
+            invalidate_env_cache(app, &folder);
             let to = to.to_string_lossy().into_owned();
             state(app).erased = Some(to.clone());
             emit_status(app);
-            let route = crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Owner));
+            let route =
+                crate::app_layer::Route::first_run(Some(crate::app_layer::FirstRunMode::Owner));
             let _ = crate::app_layer::show(app, route);
             Ok(to)
         }
         Err((why, cause)) => {
-            note(app, format!("erase: the folder didn't move ({cause}), it stays in {}", folder.0.display()));
+            note(
+                app,
+                format!(
+                    "erase: the folder didn't move ({cause}), it stays in {}",
+                    folder.0.display()
+                ),
+            );
             if was_run && why != "running" {
                 // As after Stop: stopped until Start, and a page of it on screen offers Start.
                 set_hold(app, Some(Hold { until: None }));
@@ -3090,17 +3742,33 @@ const ANY: &[&str] = &["main-app", "popover", "main-cover"];
 /// window stands still while it waits (`status` reads the folder, and for the first run asks the system for the
 /// person's name).
 #[tauri::command]
-pub async fn local_server_status(app: AppHandle, webview: tauri::Webview) -> Result<Status, String> {
+pub async fn local_server_status(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<Status, String> {
     app_window(&webview, ANY)?;
-    let welcome = webview.label() == crate::app_layer::LABEL && crate::app_layer::first_run_on_screen(&app);
-    tauri::async_runtime::spawn_blocking(move || status(&app, welcome)).await.map_err(|e| e.to_string())
+    let welcome =
+        webview.label() == crate::app_layer::LABEL && crate::app_layer::first_run_on_screen(&app);
+    tauri::async_runtime::spawn_blocking(move || status(&app, welcome))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn local_server_install(app: AppHandle, webview: tauri::Webview, choice: Choice) -> Result<(), String> {
+pub async fn local_server_install(
+    app: AppHandle,
+    webview: tauri::Webview,
+    choice: Choice,
+) -> Result<(), String> {
     app_window(&webview, &["main-app"])?;
-    let check = |s: &Option<String>, max: usize| s.as_ref().map_or(true, |v| !v.trim().is_empty() && v.chars().count() <= max);
-    if !check(&choice.name, 100) || !check(&choice.email, 254) || choice.name.is_some() != choice.email.is_some() {
+    let check = |s: &Option<String>, max: usize| {
+        s.as_ref()
+            .map_or(true, |v| !v.trim().is_empty() && v.chars().count() <= max)
+    };
+    if !check(&choice.name, 100)
+        || !check(&choice.email, 254)
+        || choice.name.is_some() != choice.email.is_some()
+    {
         return Err("bad name or email".into());
     }
     let app2 = app.clone();
@@ -3154,11 +3822,13 @@ fn set_up(app: &AppHandle, choice: &Choice) -> Result<(), String> {
     }
     // Its screen closed meanwhile (the main window hidden, or the first run no longer in it): a failure is said with a
     // notification, and opening the app brings the first run back on that step.
-    let window_shown = app.get_window(crate::main_window::LABEL).is_some_and(|w| w.is_visible().unwrap_or(false));
-    if !window_shown || !crate::app_layer::first_run_on_screen(app) {
-        if matches!(&result, Err(why) if why != "cancelled") {
-            notify(app, "setupFailed", "setupFailedBody", None);
-        }
+    let window_shown = app
+        .get_window(crate::main_window::LABEL)
+        .is_some_and(|w| w.is_visible().unwrap_or(false));
+    if (!window_shown || !crate::app_layer::first_run_on_screen(app))
+        && matches!(&result, Err(why) if why != "cancelled")
+    {
+        notify(app, "setupFailed", "setupFailedBody", None);
     }
     state(app).setting_up = None;
     app.state::<LocalServer>().cancel.store(false, SeqCst);
@@ -3169,14 +3839,21 @@ fn set_up(app: &AppHandle, choice: &Choice) -> Result<(), String> {
 /// address leaves the list again unless it was there before (`listed`), and a window on it goes to the server open
 /// now, or to a blank page under the first run, which stays on screen with what went wrong.
 fn unlist(app: &AppHandle, listed: &[String]) {
-    let Some(local) = folder(app).and_then(|f| port_of(&f)).map(loopback_url) else { return };
+    let Some(local) = folder(app).and_then(|f| cached_port(app, &f)).map(loopback_url) else {
+        return;
+    };
     if listed.contains(&local) || !crate::servers::get(app).servers.contains(&local) {
         return;
     }
     crate::servers::remove(app, &local);
     crate::workspaces::trigger(app);
-    let Some(page) = app.get_webview(crate::main_window::LABEL) else { return };
-    if !page.url().is_ok_and(|u| u.origin().ascii_serialization() == local) {
+    let Some(page) = app.get_webview(crate::main_window::LABEL) else {
+        return;
+    };
+    if !page
+        .url()
+        .is_ok_and(|u| u.origin().ascii_serialization() == local)
+    {
         return;
     }
     match crate::servers::current(app) {
@@ -3331,7 +4008,13 @@ pub fn phone_link(app: &AppHandle) -> Result<Value, String> {
     if people_url(app).is_none() || !state(app).served {
         return Err("not_served".into());
     }
-    let answer = crate::workspaces::session_request(app, &local, "POST", "/api/app/phone-sign-in", Some("{}"))?;
+    let answer = crate::workspaces::session_request(
+        app,
+        &local,
+        "POST",
+        "/api/app/phone-sign-in",
+        Some("{}"),
+    )?;
     match answer.status {
         200 | 201 => {}
         401 => return Err("signed_out".into()),
@@ -3349,13 +4032,20 @@ pub fn phone_link(app: &AppHandle) -> Result<Value, String> {
 /// https server and a plain token pass; a code of another shape is left out.
 pub fn phone_link_of(body: &str) -> Option<Value> {
     let answer: Value = serde_json::from_str(body).ok()?;
-    let server = answer["server"].as_str().and_then(crate::servers::origin_of).filter(|s| s.starts_with("https://"))?;
-    let token = answer["token"]
+    let server = answer["server"]
         .as_str()
-        .filter(|t| (20..=200).contains(&t.len()) && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))?;
+        .and_then(crate::servers::origin_of)
+        .filter(|s| s.starts_with("https://"))?;
+    let token = answer["token"].as_str().filter(|t| {
+        (20..=200).contains(&t.len())
+            && t.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    })?;
     let expires_in = answer["expiresIn"].as_u64().unwrap_or(180);
     let mut link = Url::parse("agenteschat://connect").ok()?;
-    link.query_pairs_mut().append_pair("server", &server).append_pair("token", token);
+    link.query_pairs_mut()
+        .append_pair("server", &server)
+        .append_pair("token", token);
     let mut sign_in = Url::parse(&server).ok()?;
     sign_in.set_path("/desktop/handover");
     sign_in.set_fragment(Some(&format!("token={token}")));
@@ -3375,9 +4065,14 @@ fn is_sign_in_code(code: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn local_server_phone_link(app: AppHandle, webview: tauri::Webview) -> Result<Value, String> {
+pub async fn local_server_phone_link(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<Value, String> {
     app_window(&webview, &["main-app"])?;
-    tauri::async_runtime::spawn_blocking(move || phone_link(&app)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || phone_link(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Whether an address of the person's own leads to the server here (ADR 0265 §4, control/local-server.ts
@@ -3385,21 +4080,27 @@ pub async fn local_server_phone_link(app: AppHandle, webview: tauri::Webview) ->
 /// `address::CHECK_WAIT`. Refused with `not_running` while the server here doesn't answer (nothing to compare with):
 /// the first run checks it in the setup's reach step.
 #[tauri::command]
-pub async fn local_server_check_address(app: AppHandle, webview: tauri::Webview, url: String) -> Result<Value, String> {
+pub async fn local_server_check_address(
+    app: AppHandle,
+    webview: tauri::Webview,
+    url: String,
+) -> Result<Value, String> {
     app_window(&webview, &["main-app"])?;
     if url.len() > 2048 {
-        return Ok(crate::address::check_json(&Err(crate::address::AddressFail::new(
-            crate::address::AddressProblem::NotHttps,
-        ))));
+        return Ok(crate::address::check_json(&Err(
+            crate::address::AddressFail::new(crate::address::AddressProblem::NotHttps),
+        )));
     }
     tauri::async_runtime::spawn_blocking(move || {
         if crate::address::normalize(&url).is_none() {
-            return Ok(crate::address::check_json(&Err(crate::address::AddressFail::new(
-                crate::address::AddressProblem::NotHttps,
-            ))));
+            return Ok(crate::address::check_json(&Err(
+                crate::address::AddressFail::new(crate::address::AddressProblem::NotHttps),
+            )));
         }
         let local = answering_loopback(&app).ok_or_else(|| "not_running".to_string())?;
-        Ok(crate::address::check_json(&crate::address::check(&url, &local)))
+        Ok(crate::address::check_json(&crate::address::check(
+            &url, &local,
+        )))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -3415,13 +4116,17 @@ pub fn local_server_reach_stop(app: AppHandle, webview: tauri::Webview) -> Resul
 
 /// The usage-statistics switch: `TELEMETRY` in `.env` (the server reads it at start, so it starts again).
 #[tauri::command]
-pub async fn local_server_usage(app: AppHandle, webview: tauri::Webview, on: bool) -> Result<(), String> {
+pub async fn local_server_usage(
+    app: AppHandle,
+    webview: tauri::Webview,
+    on: bool,
+) -> Result<(), String> {
     app_window(&webview, &["main-app"])?;
     tauri::async_runtime::spawn_blocking(move || {
         let server = app.state::<LocalServer>();
         let _busy = server.busy.lock().unwrap_or_else(|e| e.into_inner());
         let folder = folder(&app).ok_or("no folder")?;
-        write_env(&folder, &[("TELEMETRY", if on { "on" } else { "off" }.to_string())]).map_err(|e| e.to_string())?;
+        write_env_cached(&app, &folder, &[("TELEMETRY", if on { "on" } else { "off" }.to_string())]).map_err(|e| e.to_string())?;
         let running = state(&app).pid.is_some();
         let result = if running { restart(&app) } else { Ok(()) };
         emit_status(&app);
@@ -3432,7 +4137,10 @@ pub async fn local_server_usage(app: AppHandle, webview: tauri::Webview, on: boo
 }
 
 #[tauri::command]
-pub async fn local_server_backup(app: AppHandle, webview: tauri::Webview) -> Result<String, String> {
+pub async fn local_server_backup(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<String, String> {
     app_window(&webview, &["main-app"])?;
     tauri::async_runtime::spawn_blocking(move || {
         let server = app.state::<LocalServer>();
@@ -3452,7 +4160,10 @@ pub async fn local_server_backups_set(
     copy_to: Option<String>,
 ) -> Result<(), String> {
     app_window(&webview, &["main-app"])?;
-    if copy_to.as_deref().is_some_and(|d| !Path::new(d).is_absolute() || !Path::new(d).is_dir()) {
+    if copy_to
+        .as_deref()
+        .is_some_and(|d| !Path::new(d).is_absolute() || !Path::new(d).is_dir())
+    {
         return Err("not a folder".into());
     }
     let here = {
@@ -3470,7 +4181,11 @@ pub async fn local_server_backups_set(
 }
 
 #[tauri::command]
-pub async fn local_server_restore(app: AppHandle, webview: tauri::Webview, file: String) -> Result<(), String> {
+pub async fn local_server_restore(
+    app: AppHandle,
+    webview: tauri::Webview,
+    file: String,
+) -> Result<(), String> {
     app_window(&webview, &["main-app"])?;
     tauri::async_runtime::spawn_blocking(move || {
         let server = app.state::<LocalServer>();
@@ -3504,10 +4219,17 @@ pub fn auto_restart_in(pmset: &str) -> Option<bool> {
 /// (`always_on.rs`).
 pub fn keep_running_now() -> KeepRunning {
     if !cfg!(target_os = "macos") {
-        return KeepRunning { auto_login: None, auto_restart: None };
+        return KeepRunning {
+            auto_login: None,
+            auto_restart: None,
+        };
     }
     let auto_login = Command::new("/usr/bin/defaults")
-        .args(["read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"])
+        .args([
+            "read",
+            "/Library/Preferences/com.apple.loginwindow",
+            "autoLoginUser",
+        ])
         .output()
         .map(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty())
         .ok();
@@ -3516,13 +4238,18 @@ pub fn keep_running_now() -> KeepRunning {
         .output()
         .ok()
         .and_then(|o| auto_restart_in(&String::from_utf8_lossy(&o.stdout)));
-    KeepRunning { auto_login, auto_restart }
+    KeepRunning {
+        auto_login,
+        auto_restart,
+    }
 }
 
 #[tauri::command]
 pub async fn keep_running(webview: tauri::Webview) -> Result<KeepRunning, String> {
     app_window(&webview, &["main-app"])?;
-    tauri::async_runtime::spawn_blocking(keep_running_now).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(keep_running_now)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// System Settings at Users & Groups (automatic login) or Energy (start after a power failure). macOS only.
@@ -3545,9 +4272,14 @@ pub async fn open_system_settings(webview: tauri::Webview, page: String) -> Resu
 }
 
 #[tauri::command]
-pub async fn local_server_diagnostics(app: AppHandle, webview: tauri::Webview) -> Result<String, String> {
+pub async fn local_server_diagnostics(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<String, String> {
     app_window(&webview, ANY)?;
-    tauri::async_runtime::spawn_blocking(move || diagnostics(&app)).await.map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || diagnostics(&app))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// What "Send a report" on the cover adds: the facts `diagnostics` copies, as fields, and the end of the server's log
@@ -3568,11 +4300,16 @@ pub struct ReportParts {
 }
 
 #[tauri::command]
-pub async fn problem_report_parts(app: AppHandle, webview: tauri::Webview) -> Result<ReportParts, String> {
+pub async fn problem_report_parts(
+    app: AppHandle,
+    webview: tauri::Webview,
+) -> Result<ReportParts, String> {
     app_window(&webview, &["main-cover"])?;
     tauri::async_runtime::spawn_blocking(move || {
         let status = status(&app, false);
-        let server_log_tail = folder(&app).and_then(|f| tail(&f.log(), 64 * 1024)).unwrap_or_default();
+        let server_log_tail = folder(&app)
+            .and_then(|f| tail(&f.log(), 64 * 1024))
+            .unwrap_or_default();
         ReportParts {
             app_version: app.package_info().version.to_string(),
             os: std::env::consts::OS,
@@ -3603,7 +4340,11 @@ fn tail(path: &Path, bytes: u64) -> Option<String> {
 
 /// The popover: a host home's organization refused its token; the next sync asks for a new one.
 #[tauri::command]
-pub async fn local_server_sync(app: AppHandle, webview: tauri::Webview, rotate: Vec<String>) -> Result<(), String> {
+pub async fn local_server_sync(
+    app: AppHandle,
+    webview: tauri::Webview,
+    rotate: Vec<String>,
+) -> Result<(), String> {
     app_window(&webview, &["popover"])?;
     if rotate.len() > 50 || rotate.iter().any(|o| !crate::runners::valid_id(o)) {
         return Err("bad organization id".into());
@@ -3621,9 +4362,17 @@ mod tests {
     #[test]
     fn a_reports_log_tail_is_read_from_the_end() {
         let file = std::env::temp_dir().join(format!("agentes-tail-{}.log", std::process::id()));
-        fs::write(&file, (0..100).map(|n| format!("line {n}\n")).collect::<String>()).unwrap();
+        fs::write(
+            &file,
+            (0..100).map(|n| format!("line {n}\n")).collect::<String>(),
+        )
+        .unwrap();
         assert_eq!(tail(&file, 8).as_deref(), Some("line 99\n"));
-        assert_eq!(tail(&file, 1 << 20).map(|t| t.lines().count()), Some(100), "a short file whole");
+        assert_eq!(
+            tail(&file, 1 << 20).map(|t| t.lines().count()),
+            Some(100),
+            "a short file whole"
+        );
         assert_eq!(tail(&file.with_extension("gone"), 8), None);
         let _ = fs::remove_file(&file);
     }
@@ -3631,15 +4380,32 @@ mod tests {
     #[test]
     fn an_update_cut_short_is_still_an_update() {
         let has = |v: &str| v == "0.6.0";
-        let update = Copied::Update { from: "0.6.0".into() };
-        assert_eq!(update_from_after(&update, None, "0.7.0", has).as_deref(), Some("0.6.0"));
+        let update = Copied::Update {
+            from: "0.6.0".into(),
+        };
+        assert_eq!(
+            update_from_after(&update, None, "0.7.0", has).as_deref(),
+            Some("0.6.0")
+        );
         // Quit before it answered: the copy is in place now, the record still names where it came from.
-        assert_eq!(update_from_after(&Copied::Same, Some("0.6.0"), "0.7.0", has).as_deref(), Some("0.6.0"));
+        assert_eq!(
+            update_from_after(&Copied::Same, Some("0.6.0"), "0.7.0", has).as_deref(),
+            Some("0.6.0")
+        );
         // Nothing under way, that copy gone, or a record naming this very version: no update.
         assert_eq!(update_from_after(&Copied::Same, None, "0.7.0", has), None);
-        assert_eq!(update_from_after(&Copied::Same, Some("0.5.0"), "0.7.0", has), None);
-        assert_eq!(update_from_after(&Copied::Same, Some("0.7.0"), "0.7.0", |_| true), None);
-        assert_eq!(update_from_after(&Copied::First, Some("0.6.0"), "0.7.0", has), None);
+        assert_eq!(
+            update_from_after(&Copied::Same, Some("0.5.0"), "0.7.0", has),
+            None
+        );
+        assert_eq!(
+            update_from_after(&Copied::Same, Some("0.7.0"), "0.7.0", |_| true),
+            None
+        );
+        assert_eq!(
+            update_from_after(&Copied::First, Some("0.6.0"), "0.7.0", has),
+            None
+        );
         let older: HereFile = serde_json::from_str(r#"{"run":true,"owner":true}"#).unwrap();
         assert_eq!(older.updating_from, None);
     }
@@ -3647,9 +4413,18 @@ mod tests {
     #[test]
     fn the_window_follows_as_the_owner_only_when_it_was() {
         assert!(sign_in_owner(Some("u-1"), Some("u-1")));
-        assert!(!sign_in_owner(Some("u-2"), Some("u-1")), "a teammate signed in there gets the sign-in page");
-        assert!(!sign_in_owner(None, Some("u-1")), "signed out there: the sign-in page");
-        assert!(sign_in_owner(Some("u-1"), None), "an older server that doesn't say: as before");
+        assert!(
+            !sign_in_owner(Some("u-2"), Some("u-1")),
+            "a teammate signed in there gets the sign-in page"
+        );
+        assert!(
+            !sign_in_owner(None, Some("u-1")),
+            "signed out there: the sign-in page"
+        );
+        assert!(
+            sign_in_owner(Some("u-1"), None),
+            "an older server that doesn't say: as before"
+        );
     }
 
     #[test]
@@ -3658,23 +4433,46 @@ mod tests {
         assert_eq!(owner_refusal(409, &says("OWNER_NONE")), Some("owner_none"));
         assert_eq!(owner_refusal(409, &says("OWNER_GONE")), Some("owner_gone"));
         assert_eq!(owner_refusal(409, &says("SOMETHING_ELSE")), None);
-        assert_eq!(owner_refusal(401, &says("OWNER_GONE")), None, "only the server's conflict carries it");
-        assert_eq!(owner_refusal(400, "{\"message\":\"The owner's name and email are needed\"}"), None, "an older server");
+        assert_eq!(
+            owner_refusal(401, &says("OWNER_GONE")),
+            None,
+            "only the server's conflict carries it"
+        );
+        assert_eq!(
+            owner_refusal(
+                400,
+                "{\"message\":\"The owner's name and email are needed\"}"
+            ),
+            None,
+            "an older server"
+        );
         assert_eq!(owner_refusal(409, "not json"), None);
     }
 
     #[test]
     fn the_backups_clock_reads_on_every_platform() {
         let stamp = local_stamp().expect("the nightly backup needs this computer's clock");
-        let shape = |(i, c): (usize, char)| if [4, 7, 10].contains(&i) { c == '-' } else { c.is_ascii_digit() };
-        assert!(stamp.len() == 17 && stamp.char_indices().all(shape), "{stamp}");
+        let shape = |(i, c): (usize, char)| {
+            if [4, 7, 10].contains(&i) {
+                c == '-'
+            } else {
+                c.is_ascii_digit()
+            }
+        };
+        assert!(
+            stamp.len() == 17 && stamp.char_indices().all(shape),
+            "{stamp}"
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn the_backups_clock_reads_like_date_without_running_it() {
         let stamp = local_stamp().unwrap();
-        let date = Command::new("date").arg("+%Y-%m-%d-%H%M%S").output().unwrap();
+        let date = Command::new("date")
+            .arg("+%Y-%m-%d-%H%M%S")
+            .output()
+            .unwrap();
         let date = String::from_utf8_lossy(&date.stdout).trim().to_string();
         assert_eq!(stamp.len(), 17, "{stamp}");
         // The same minute as `date` (a second may tick between the two reads).
@@ -3691,13 +4489,22 @@ mod tests {
         assert!(due("2026-11-11-091500", Some("2026-11-11-010000"), None));
         assert!(!due("2026-11-11-091500", Some("2026-11-11-030005"), None));
         // Tried tonight already (it failed): tomorrow.
-        assert!(!due("2026-11-11-091500", Some("2026-11-10-030012"), Some("2026-11-11")));
+        assert!(!due(
+            "2026-11-11-091500",
+            Some("2026-11-10-030012"),
+            Some("2026-11-11")
+        ));
         assert!(!due("nonsense", None, None));
     }
 
     #[test]
     fn power_failure_restart_from_pmset() {
-        assert_eq!(auto_restart_in("System-wide power settings:\n Sleep On Power Button 1\n autorestart          1\n"), Some(true));
+        assert_eq!(
+            auto_restart_in(
+                "System-wide power settings:\n Sleep On Power Button 1\n autorestart          1\n"
+            ),
+            Some(true)
+        );
         assert_eq!(auto_restart_in(" autorestart          0\n"), Some(false));
         assert_eq!(auto_restart_in(" womp                 1\n"), None);
     }
@@ -3716,11 +4523,18 @@ mod tests {
         fs::write(folder.join(".env"), "old").unwrap();
         fs::create_dir_all(folder.join("db")).unwrap();
         fs::create_dir_all(folder.join("files")).unwrap();
-        assert!(move_parts(&aside, &folder).is_err(), "never over a part that is there");
+        assert!(
+            move_parts(&aside, &folder).is_err(),
+            "never over a part that is there"
+        );
         put_back(&folder, &aside, &failed, &["db", ".env"]).unwrap();
         assert_eq!(fs::read_to_string(folder.join("db/mark")).unwrap(), "old");
         assert_eq!(fs::read_to_string(folder.join(".env")).unwrap(), "old");
-        assert!(!folder.join("files").exists() && failed.join("files").is_dir() && failed.join("db").is_dir());
+        assert!(
+            !folder.join("files").exists()
+                && failed.join("files").is_dir()
+                && failed.join("db").is_dir()
+        );
     }
 
     #[test]
@@ -3731,10 +4545,16 @@ mod tests {
         assert_eq!(hold_left(Some(1_000), 1_000), HoldLeft::Over);
         assert_eq!(hold_left(Some(900), 1_000), HoldLeft::Over);
         // Saved and read back; a record from before holds existed reads as none.
-        let here = HereFile { run: true, owner: true, hold: Some(Hold { until: Some(1_060) }), ..Default::default() };
+        let here = HereFile {
+            run: true,
+            owner: true,
+            hold: Some(Hold { until: Some(1_060) }),
+            ..Default::default()
+        };
         let back: HereFile = serde_json::from_str(&serde_json::to_string(&here).unwrap()).unwrap();
         assert_eq!(back.hold, Some(Hold { until: Some(1_060) }));
-        let until_start: HereFile = serde_json::from_str(r#"{"run":true,"owner":true,"hold":{}}"#).unwrap();
+        let until_start: HereFile =
+            serde_json::from_str(r#"{"run":true,"owner":true,"hold":{}}"#).unwrap();
         assert_eq!(until_start.hold, Some(Hold { until: None }));
         let older: HereFile = serde_json::from_str(r#"{"run":true,"owner":true}"#).unwrap();
         assert_eq!(older.hold, None);
@@ -3751,10 +4571,22 @@ mod tests {
     #[test]
     fn erase_runs_only_on_the_app_s_own_folder_and_never_during_a_setup_or_a_start() {
         assert_eq!(erase_refusal(Installed::App, false, false), None);
-        assert_eq!(erase_refusal(Installed::Terminal, false, false), Some("not set up here"));
-        assert_eq!(erase_refusal(Installed::None, false, false), Some("not set up here"));
-        assert_eq!(erase_refusal(Installed::App, true, false), Some("setting up"));
-        assert_eq!(erase_refusal(Installed::Terminal, true, false), Some("setting up"));
+        assert_eq!(
+            erase_refusal(Installed::Terminal, false, false),
+            Some("not set up here")
+        );
+        assert_eq!(
+            erase_refusal(Installed::None, false, false),
+            Some("not set up here")
+        );
+        assert_eq!(
+            erase_refusal(Installed::App, true, false),
+            Some("setting up")
+        );
+        assert_eq!(
+            erase_refusal(Installed::Terminal, true, false),
+            Some("setting up")
+        );
         // A start copying files, or an update moving its database, with no server to stop yet.
         assert_eq!(erase_refusal(Installed::App, false, true), Some("starting"));
         assert!(files_moving(true, None, Some(Phase::Starting)));
@@ -3773,9 +4605,15 @@ mod tests {
     fn an_erased_folder_is_named_with_the_day_and_a_number_when_that_name_is_taken() {
         let home = Path::new("/home/ana");
         let first = home.join("agentes.chat erased 2026-11-14");
-        assert_eq!(erased_folder(home, "2026-11-14", |_| false), Some(first.clone()));
+        assert_eq!(
+            erased_folder(home, "2026-11-14", |_| false),
+            Some(first.clone())
+        );
         let second = home.join("agentes.chat erased 2026-11-14 2");
-        assert_eq!(erased_folder(home, "2026-11-14", |p| p == first), Some(second.clone()));
+        assert_eq!(
+            erased_folder(home, "2026-11-14", |p| p == first),
+            Some(second.clone())
+        );
         assert_eq!(
             erased_folder(home, "2026-11-14", |p| p == first || p == second),
             Some(home.join("agentes.chat erased 2026-11-14 3"))
@@ -3817,7 +4655,10 @@ mod tests {
             },
             || steps.borrow_mut().push("clean up"),
         );
-        assert_eq!(done, Ok(PathBuf::from("/home/ana/agentes.chat erased 2026-11-14")));
+        assert_eq!(
+            done,
+            Ok(PathBuf::from("/home/ana/agentes.chat erased 2026-11-14"))
+        );
         assert_eq!(*steps.borrow(), vec!["stop", "move", "clean up"]);
         steps.borrow_mut().clear();
         let failed = erase_in_order(
@@ -3829,18 +4670,28 @@ mod tests {
             || steps.borrow_mut().push("clean up"),
         );
         assert_eq!(failed, Err("held"));
-        assert_eq!(*steps.borrow(), vec!["stop", "move"], "a folder that didn't move leaves everything else");
+        assert_eq!(
+            *steps.borrow(),
+            vec!["stop", "move"],
+            "a folder that didn't move leaves everything else"
+        );
     }
 
     #[test]
     fn env_lines_as_the_server_reads_them() {
         let text = "# comment\nexport PORT=4311\nPUBLIC_URL='http://127.0.0.1:4311'\nNAME=\"a \\\"b\\\"\"\nX=1 # note\n";
         assert_eq!(env_get(text, "PORT").as_deref(), Some("4311"));
-        assert_eq!(env_get(text, "PUBLIC_URL").as_deref(), Some("http://127.0.0.1:4311"));
+        assert_eq!(
+            env_get(text, "PUBLIC_URL").as_deref(),
+            Some("http://127.0.0.1:4311")
+        );
         assert_eq!(env_get(text, "NAME").as_deref(), Some("a \"b\""));
         assert_eq!(env_get(text, "X").as_deref(), Some("1"));
         assert_eq!(env_get(text, "MISSING"), None);
-        let next = env_set(text, &[("PORT", "4312".into()), ("TELEMETRY", "off".into())]);
+        let next = env_set(
+            text,
+            &[("PORT", "4312".into()), ("TELEMETRY", "off".into())],
+        );
         assert_eq!(
             next,
             "# comment\nPORT=4312\nPUBLIC_URL='http://127.0.0.1:4311'\nNAME=\"a \\\"b\\\"\"\nX=1 # note\nTELEMETRY=off\n"
@@ -3857,12 +4708,23 @@ mod tests {
         let key = fs::read_to_string(folder.owner_key()).unwrap();
         assert_eq!(env_get(&env, "OWNER_KEY_SHA256"), Some(sha256_hex(&key)));
         assert_eq!(env_get(&env, "PORT").as_deref(), Some("4317"));
-        assert_eq!(env_get(&env, "PUBLIC_URL").as_deref(), Some("http://127.0.0.1:4317"));
+        assert_eq!(
+            env_get(&env, "PUBLIC_URL").as_deref(),
+            Some("http://127.0.0.1:4317")
+        );
         assert_eq!(env_get(&env, "TELEMETRY").as_deref(), Some("on"));
         assert_eq!(env_get(&env, "INSTALL_MODE").as_deref(), Some("desktop"));
-        assert_eq!(env_get(&env, "HOST_COMPUTER_TOKEN"), Some(fs::read_to_string(folder.host_token()).unwrap()));
+        assert_eq!(
+            env_get(&env, "HOST_COMPUTER_TOKEN"),
+            Some(fs::read_to_string(folder.host_token()).unwrap())
+        );
         assert!(env_get(&env, "AGENTES_SECRET").is_some_and(|s| s.len() == 64));
-        assert!(key.len() >= 43 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
+        assert!(
+            key.len() >= 43
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -3890,7 +4752,11 @@ mod tests {
         assert_eq!(installed(&folder), Installed::None);
         fs::create_dir_all(&folder.0).unwrap();
         fs::write(folder.env(), "PORT=4310\n").unwrap();
-        assert_eq!(installed(&folder), Installed::Terminal, "a terminal install's folder is never the app's");
+        assert_eq!(
+            installed(&folder),
+            Installed::Terminal,
+            "a terminal install's folder is never the app's"
+        );
         fs::write(folder.owner_key(), "k").unwrap();
         assert_eq!(installed(&folder), Installed::App);
         fs::remove_dir_all(folder.0.parent().unwrap()).unwrap();
@@ -3933,19 +4799,40 @@ mod tests {
         let folder = Folder(root.join(".agentes"));
         let one = fake_bundle(&root, "one");
         let two = fake_bundle(&root, "two");
-        assert_eq!(install_version(&folder, &one, "0.6.0").unwrap(), Copied::First);
+        assert_eq!(
+            install_version(&folder, &one, "0.6.0").unwrap(),
+            Copied::First
+        );
         assert_eq!(current_version(&folder).as_deref(), Some("0.6.0"));
-        assert_eq!(install_version(&folder, &one, "0.6.0").unwrap(), Copied::Same);
+        assert_eq!(
+            install_version(&folder, &one, "0.6.0").unwrap(),
+            Copied::Same
+        );
         fs::create_dir_all(folder.db()).unwrap();
         fs::write(folder.db().join("PG_VERSION"), "17").unwrap();
-        assert_eq!(install_version(&folder, &two, "0.7.0").unwrap(), Copied::Update { from: "0.6.0".into() });
+        assert_eq!(
+            install_version(&folder, &two, "0.7.0").unwrap(),
+            Copied::Update {
+                from: "0.6.0".into()
+            }
+        );
         assert_eq!(current_version(&folder).as_deref(), Some("0.7.0"));
         assert_eq!(fs::read_to_string(folder.entry("0.7.0")).unwrap(), "two");
-        assert_eq!(fs::read_to_string(folder.entry("0.6.0")).unwrap(), "one", "the previous copy stays");
-        assert_eq!(fs::read_to_string(folder.backups().join("db-0.6.0/PG_VERSION")).unwrap(), "17");
+        assert_eq!(
+            fs::read_to_string(folder.entry("0.6.0")).unwrap(),
+            "one",
+            "the previous copy stays"
+        );
+        assert_eq!(
+            fs::read_to_string(folder.backups().join("db-0.6.0/PG_VERSION")).unwrap(),
+            "17"
+        );
         let three = fake_bundle(&root, "three");
         install_version(&folder, &three, "0.8.0").unwrap();
-        assert!(!folder.copy("0.6.0").exists(), "only the current copy and the one before it stay");
+        assert!(
+            !folder.copy("0.6.0").exists(),
+            "only the current copy and the one before it stay"
+        );
         assert!(folder.copy("0.7.0").exists());
         fs::remove_dir_all(&root).unwrap();
     }
@@ -3963,7 +4850,9 @@ mod tests {
         make_database();
         fs::write(folder.pending(), "").unwrap();
         discard_unowned(&folder);
-        assert!(!folder.db().exists() && !folder.0.join("files").exists() && !folder.pending().exists());
+        assert!(
+            !folder.db().exists() && !folder.0.join("files").exists() && !folder.pending().exists()
+        );
         for kept in [folder.env(), folder.owner_key(), folder.host_token()] {
             assert!(kept.is_file(), "{}", kept.display());
         }
@@ -3975,7 +4864,10 @@ mod tests {
         #[cfg(unix)]
         {
             fs::write(folder.pending(), "").unwrap();
-            let mut held = Command::new("sh").args(["-c", "sleep 30; :", "native.js"]).spawn().unwrap();
+            let mut held = Command::new("sh")
+                .args(["-c", "sleep 30; :", "native.js"])
+                .spawn()
+                .unwrap();
             fs::write(folder.lock(), format!(r#"{{"pid":{}}}"#, held.id())).unwrap();
             discard_unowned(&folder);
             assert!(folder.db().is_dir() && folder.pending().is_file());
@@ -3994,9 +4886,15 @@ mod tests {
         let folder = Folder(root.join(".agentes"));
         // The copy's entry is a shell script that never ends, with /bin/sh as Bun.
         install_version(&folder, &fake_bundle(&root, "exec sleep 30"), "0.6.0").unwrap();
-        let launch = Launch { bun: "/bin/sh".into(), folder: folder.clone(), version: "0.6.0".into() };
+        let launch = Launch {
+            bun: "/bin/sh".into(),
+            folder: folder.clone(),
+            version: "0.6.0".into(),
+        };
         let started = Instant::now();
-        let ran = launch.run(&["migrate"], Duration::from_millis(300), &|| false).unwrap();
+        let ran = launch
+            .run(&["migrate"], Duration::from_millis(300), &|| false)
+            .unwrap();
         assert_eq!((ran.code, ran.cut), (None, Some(crate::Cut::TooLong)));
         let ran = launch.run(&["migrate"], ANSWER_WITHIN, &|| true).unwrap();
         assert_eq!((ran.code, ran.cut), (None, Some(crate::Cut::Stopped)));
@@ -4020,35 +4918,76 @@ mod tests {
         );
         // Not while a server holds the folder, even one started by hand that doesn't name it.
         fs::write(folder.db().join("data"), "migrated").unwrap();
-        let mut held = Command::new("sh").args(["-c", "sleep 30; :", "native.js"]).spawn().unwrap();
+        let mut held = Command::new("sh")
+            .args(["-c", "sleep 30; :", "native.js"])
+            .spawn()
+            .unwrap();
         fs::write(folder.lock(), format!(r#"{{"pid":{}}}"#, held.id())).unwrap();
         assert!(go_back(&folder, "0.7.0", "0.6.0").is_err());
-        assert_eq!(fs::read_to_string(folder.db().join("data")).unwrap(), "migrated");
-        assert!(install_version(&folder, &fake_bundle(&root, "three"), "0.8.0").is_err(), "no copy aside under it");
+        assert_eq!(
+            fs::read_to_string(folder.db().join("data")).unwrap(),
+            "migrated"
+        );
+        assert!(
+            install_version(&folder, &fake_bundle(&root, "three"), "0.8.0").is_err(),
+            "no copy aside under it"
+        );
         let _ = held.kill();
         let _ = held.wait();
         fs::remove_file(folder.lock()).unwrap();
         go_back(&folder, "0.7.0", "0.6.0").unwrap();
         assert_eq!(current_version(&folder).as_deref(), Some("0.6.0"));
-        assert_eq!(fs::read_to_string(folder.db().join("data")).unwrap(), "before");
+        assert_eq!(
+            fs::read_to_string(folder.db().join("data")).unwrap(),
+            "before"
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
     fn after_an_exit() {
         assert_eq!(next_after(true, Some(0), true, 0, None), Next::Nothing);
-        assert_eq!(next_after(false, Some(1), true, 0, None), Next::Restart(Duration::from_secs(1)));
-        assert_eq!(next_after(false, Some(1), false, 1, None), Next::Restart(Duration::from_secs(2)));
-        assert_eq!(next_after(false, Some(1), false, 2, None), Next::Restart(Duration::from_secs(4)));
-        assert_eq!(next_after(false, None, false, MAX_FAILED_STARTS, None), Next::GiveUp);
-        assert_eq!(next_after(false, Some(4), false, 1, Some("0.6.0")), Next::Upgrade { from: Some("0.6.0".into()) });
+        assert_eq!(
+            next_after(false, Some(1), true, 0, None),
+            Next::Restart(Duration::from_secs(1))
+        );
+        assert_eq!(
+            next_after(false, Some(1), false, 1, None),
+            Next::Restart(Duration::from_secs(2))
+        );
+        assert_eq!(
+            next_after(false, Some(1), false, 2, None),
+            Next::Restart(Duration::from_secs(4))
+        );
+        assert_eq!(
+            next_after(false, None, false, MAX_FAILED_STARTS, None),
+            Next::GiveUp
+        );
+        assert_eq!(
+            next_after(false, Some(4), false, 1, Some("0.6.0")),
+            Next::Upgrade {
+                from: Some("0.6.0".into())
+            }
+        );
         assert_eq!(next_after(false, Some(5), false, 1, None), Next::NewPort);
         // A crash after it answered is a restart, never the way back.
-        assert_eq!(next_after(false, Some(1), true, 5, Some("0.6.0")), Next::Restart(Duration::from_secs(1)));
+        assert_eq!(
+            next_after(false, Some(1), true, 5, Some("0.6.0")),
+            Next::Restart(Duration::from_secs(1))
+        );
         // A taken port or folder counts toward the limit, and never sends an update back.
-        assert_eq!(next_after(false, Some(5), false, MAX_FAILED_STARTS, None), Next::GiveUp);
-        assert_eq!(next_after(false, Some(5), false, MAX_FAILED_STARTS, Some("0.6.0")), Next::GiveUp);
-        assert_eq!(next_after(false, Some(3), false, MAX_FAILED_STARTS, Some("0.6.0")), Next::GiveUp);
+        assert_eq!(
+            next_after(false, Some(5), false, MAX_FAILED_STARTS, None),
+            Next::GiveUp
+        );
+        assert_eq!(
+            next_after(false, Some(5), false, MAX_FAILED_STARTS, Some("0.6.0")),
+            Next::GiveUp
+        );
+        assert_eq!(
+            next_after(false, Some(3), false, MAX_FAILED_STARTS, Some("0.6.0")),
+            Next::GiveUp
+        );
     }
 
     #[test]
@@ -4059,6 +4998,17 @@ mod tests {
         let port = wide.local_addr().unwrap().port();
         drop(wide);
         assert!(port_free(port));
+    }
+
+    #[test]
+    fn free_port_probes_in_preference_order_and_stops_at_the_first_free_port() {
+        let mut probed = Vec::new();
+        let selected = first_free_port([4310, 4311, 4312, 4313], |port| {
+            probed.push(port);
+            port == 4312
+        });
+        assert_eq!(selected, Some(4312));
+        assert_eq!(probed, [4310, 4311, 4312]);
     }
 
     #[test]
@@ -4075,16 +5025,30 @@ mod tests {
     fn a_start_that_hangs_gets_no_more_tries() {
         assert_eq!(failed_starts(0, false), 1);
         // Killed after the whole wait: the way back at once (an update), or no more tries.
-        assert_eq!(next_after(false, None, false, failed_starts(0, true), Some("0.6.0")), Next::GoBack { to: "0.6.0".into() });
-        assert_eq!(next_after(false, None, false, failed_starts(0, true), None), Next::GiveUp);
+        assert_eq!(
+            next_after(false, None, false, failed_starts(0, true), Some("0.6.0")),
+            Next::GoBack { to: "0.6.0".into() }
+        );
+        assert_eq!(
+            next_after(false, None, false, failed_starts(0, true), None),
+            Next::GiveUp
+        );
     }
 
     #[test]
     fn only_the_child_that_wrote_server_json_is_the_server() {
         let folder = Folder(temp("ready").join(".agentes"));
         fs::create_dir_all(&folder.0).unwrap();
-        assert_eq!(ready_pid(&folder), None, "nothing listens for this folder yet");
-        fs::write(folder.ready(), r#"{"pid":4242,"url":"http://127.0.0.1:4310"}"#).unwrap();
+        assert_eq!(
+            ready_pid(&folder),
+            None,
+            "nothing listens for this folder yet"
+        );
+        fs::write(
+            folder.ready(),
+            r#"{"pid":4242,"url":"http://127.0.0.1:4310"}"#,
+        )
+        .unwrap();
         assert_eq!(ready_pid(&folder), Some(4242));
         fs::write(folder.ready(), r#"{"pid":"4242"}"#).unwrap();
         assert_eq!(ready_pid(&folder), None);
@@ -4097,7 +5061,11 @@ mod tests {
         let _ = other.kill();
         let _ = other.wait();
         // A live server of this folder: its command line names native.js and the folder.
-        let mut server = Command::new("sh").args(["-c", "sleep 30; :", "native.js"]).arg(&folder.0).spawn().unwrap();
+        let mut server = Command::new("sh")
+            .args(["-c", "sleep 30; :", "native.js"])
+            .arg(&folder.0)
+            .spawn()
+            .unwrap();
         fs::write(folder.ready(), format!(r#"{{"pid":{}}}"#, server.id())).unwrap();
         assert_eq!(folder_server(&folder, &folder.ready()), Some(server.id()));
         let _ = server.kill();
@@ -4111,16 +5079,35 @@ mod tests {
         let (people, local) = ("https://agentes.tail1234.ts.net", "http://127.0.0.1:4310");
         // A link someone shared, a notification, a deep link: at the address for people, opened at loopback.
         assert_eq!(
-            moved_page(page("https://agentes.tail1234.ts.net/org/o1/c/c2?m=1#x"), people, local).as_str(),
+            moved_page(
+                page("https://agentes.tail1234.ts.net/org/o1/c/c2?m=1#x"),
+                people,
+                local
+            )
+            .as_str(),
             "http://127.0.0.1:4310/org/o1/c/c2?m=1#x"
         );
-        assert_eq!(moved_page(page("https://agentes.tail1234.ts.net"), people, local).as_str(), "http://127.0.0.1:4310/");
+        assert_eq!(
+            moved_page(page("https://agentes.tail1234.ts.net"), people, local).as_str(),
+            "http://127.0.0.1:4310/"
+        );
         // Other servers, and a page already at loopback, stay as they are.
-        assert_eq!(moved_page(page("https://app.agentes.chat/org/o1"), people, local).as_str(), "https://app.agentes.chat/org/o1");
-        assert_eq!(moved_page(page("http://127.0.0.1:4310/x"), people, local).as_str(), "http://127.0.0.1:4310/x");
+        assert_eq!(
+            moved_page(page("https://app.agentes.chat/org/o1"), people, local).as_str(),
+            "https://app.agentes.chat/org/o1"
+        );
+        assert_eq!(
+            moved_page(page("http://127.0.0.1:4310/x"), people, local).as_str(),
+            "http://127.0.0.1:4310/x"
+        );
         // The same name on another port is another address.
         assert_eq!(
-            moved_page(page("https://agentes.tail1234.ts.net:8443/x"), people, local).as_str(),
+            moved_page(
+                page("https://agentes.tail1234.ts.net:8443/x"),
+                people,
+                local
+            )
+            .as_str(),
             "https://agentes.tail1234.ts.net:8443/x"
         );
     }
@@ -4134,14 +5121,24 @@ mod tests {
             current: Some(people.into()),
             servers: vec!["https://app.agentes.chat".into(), people.into()],
         };
-        assert_eq!(list_migration(&file, people), Some(true), "open now: the owner signs in again there");
+        assert_eq!(
+            list_migration(&file, people),
+            Some(true),
+            "open now: the owner signs in again there"
+        );
         file.replace(people, local);
-        assert_eq!(file.servers, vec!["https://app.agentes.chat".to_string(), local.to_string()]);
+        assert_eq!(
+            file.servers,
+            vec!["https://app.agentes.chat".to_string(), local.to_string()]
+        );
         assert_eq!(file.current.as_deref(), Some(local));
         // Done once: nothing left to move.
         assert_eq!(list_migration(&file, people), None);
         // In the list but not open: moved, nobody to sign in again.
-        let other = ServerFile { current: Some("https://app.agentes.chat".into()), servers: vec![people.into()] };
+        let other = ServerFile {
+            current: Some("https://app.agentes.chat".into()),
+            servers: vec![people.into()],
+        };
         assert_eq!(list_migration(&other, people), Some(false));
     }
 
@@ -4150,31 +5147,91 @@ mod tests {
         let choice: Choice =
             serde_json::from_value(json!({ "name": "Ana", "email": "ana@example.com", "place": "everywhere", "usage": true })).unwrap();
         assert_eq!(choice.place, Place::Everywhere);
-        let here: Choice = serde_json::from_value(json!({ "place": "here", "usage": false })).unwrap();
-        assert_eq!((here.place, here.name, here.usage), (Place::Here, None, false));
+        let here: Choice =
+            serde_json::from_value(json!({ "place": "here", "usage": false })).unwrap();
+        assert_eq!(
+            (here.place, here.name, here.usage),
+            (Place::Here, None, false)
+        );
         // The old switch is no longer a choice.
         assert!(serde_json::from_value::<Choice>(json!({ "reach": true, "usage": true })).is_err());
     }
 
     #[test]
     fn reach_in_one_word() {
-        let on = ReachFacts { reach: true, address: false, served: true, approving: false, down: false };
+        let on = ReachFacts {
+            reach: true,
+            address: false,
+            served: true,
+            approving: false,
+            down: false,
+        };
         assert_eq!(reach_health(on), "on");
         assert_eq!(reach_health(ReachFacts { reach: false, ..on }), "off");
-        assert_eq!(reach_health(ReachFacts { reach: false, down: true, approving: true, ..on }), "off");
+        assert_eq!(
+            reach_health(ReachFacts {
+                reach: false,
+                down: true,
+                approving: true,
+                ..on
+            }),
+            "off"
+        );
         // Through Tailscale: HTTPS waiting for the tailnet's admin, or Tailscale not connected here.
-        assert_eq!(reach_health(ReachFacts { served: false, approving: true, ..on }), "approve");
+        assert_eq!(
+            reach_health(ReachFacts {
+                served: false,
+                approving: true,
+                ..on
+            }),
+            "approve"
+        );
         assert_eq!(reach_health(ReachFacts { down: true, ..on }), "down");
         // HTTPS allowed since (it shares now): no longer waiting.
-        assert_eq!(reach_health(ReachFacts { approving: true, ..on }), "on");
+        assert_eq!(
+            reach_health(ReachFacts {
+                approving: true,
+                ..on
+            }),
+            "on"
+        );
         // A start still sharing it again isn't "down".
-        assert_eq!(reach_health(ReachFacts { served: false, ..on }), "on");
+        assert_eq!(
+            reach_health(ReachFacts {
+                served: false,
+                ..on
+            }),
+            "on"
+        );
         // Through the person's own address: it doesn't lead here now, or it does.
-        let address = ReachFacts { address: true, ..on };
+        let address = ReachFacts {
+            address: true,
+            ..on
+        };
         assert_eq!(reach_health(address), "on");
-        assert_eq!(reach_health(ReachFacts { down: true, ..address }), "address");
-        assert_eq!(reach_health(ReachFacts { served: false, approving: true, ..address }), "on");
-        assert_eq!(reach_health(ReachFacts { reach: false, down: true, ..address }), "off");
+        assert_eq!(
+            reach_health(ReachFacts {
+                down: true,
+                ..address
+            }),
+            "address"
+        );
+        assert_eq!(
+            reach_health(ReachFacts {
+                served: false,
+                approving: true,
+                ..address
+            }),
+            "on"
+        );
+        assert_eq!(
+            reach_health(ReachFacts {
+                reach: false,
+                down: true,
+                ..address
+            }),
+            "off"
+        );
     }
 
     #[test]
@@ -4189,12 +5246,26 @@ mod tests {
 
     #[test]
     fn the_way_as_the_windows_send_and_read_it() {
-        assert_eq!(serde_json::to_value(Way::Tailscale).unwrap(), json!({ "kind": "tailscale" }));
-        let address = Way::Address { url: "https://agentes.example.com".into() };
-        assert_eq!(serde_json::to_value(&address).unwrap(), json!({ "kind": "address", "url": "https://agentes.example.com" }));
-        let typed: Way = serde_json::from_value(json!({ "kind": "address", "url": " https://Agentes.Example.com/ " })).unwrap();
+        assert_eq!(
+            serde_json::to_value(Way::Tailscale).unwrap(),
+            json!({ "kind": "tailscale" })
+        );
+        let address = Way::Address {
+            url: "https://agentes.example.com".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(&address).unwrap(),
+            json!({ "kind": "address", "url": "https://agentes.example.com" })
+        );
+        let typed: Way = serde_json::from_value(
+            json!({ "kind": "address", "url": " https://Agentes.Example.com/ " }),
+        )
+        .unwrap();
         assert_eq!(typed.clean(), Some(address));
-        let plain: Way = serde_json::from_value(json!({ "kind": "address", "url": "http://agentes.example.com" })).unwrap();
+        let plain: Way = serde_json::from_value(
+            json!({ "kind": "address", "url": "http://agentes.example.com" }),
+        )
+        .unwrap();
         assert_eq!(plain.clean(), None);
         assert!(serde_json::from_value::<Way>(json!({ "kind": "funnel" })).is_err());
         let choice: Choice = serde_json::from_value(json!({
@@ -4203,32 +5274,71 @@ mod tests {
             "usage": true
         }))
         .unwrap();
-        assert_eq!(choice.way, Some(Way::Address { url: "https://agentes.example.com".into() }));
-        let no_way: Choice = serde_json::from_value(json!({ "place": "everywhere", "usage": true })).unwrap();
+        assert_eq!(
+            choice.way,
+            Some(Way::Address {
+                url: "https://agentes.example.com".into()
+            })
+        );
+        let no_way: Choice =
+            serde_json::from_value(json!({ "place": "everywhere", "usage": true })).unwrap();
         assert_eq!(no_way.way, None);
     }
 
     #[test]
     fn the_way_is_kept_with_the_server_here() {
-        let here = HereFile { run: true, owner: true, way: Some(Way::Address { url: "https://agentes.example.com".into() }), ..Default::default() };
+        let here = HereFile {
+            run: true,
+            owner: true,
+            way: Some(Way::Address {
+                url: "https://agentes.example.com".into(),
+            }),
+            ..Default::default()
+        };
         let text = serde_json::to_string(&here).unwrap();
-        assert!(text.contains(r#""way":{"kind":"address","url":"https://agentes.example.com"}"#), "{text}");
+        assert!(
+            text.contains(r#""way":{"kind":"address","url":"https://agentes.example.com"}"#),
+            "{text}"
+        );
         assert!(!text.contains("tailnet"), "{text}");
         assert_eq!(read_here(&text).unwrap().way, here.way);
-        assert_eq!(read_here(r#"{"run":true,"owner":true,"way":{"kind":"tailscale"}}"#).unwrap().way, Some(Way::Tailscale));
+        assert_eq!(
+            read_here(r#"{"run":true,"owner":true,"way":{"kind":"tailscale"}}"#)
+                .unwrap()
+                .way,
+            Some(Way::Tailscale)
+        );
         // An earlier build's choice of Tailscale (the system's, or one the app carried) reads as the Tailscale way, and
         // is never written again.
         for old in ["system", "app"] {
-            let read = read_here(&format!(r#"{{"run":true,"owner":true,"tailnet":"{old}"}}"#)).unwrap();
+            let read =
+                read_here(&format!(r#"{{"run":true,"owner":true,"tailnet":"{old}"}}"#)).unwrap();
             assert_eq!(read.way, Some(Way::Tailscale), "{old}");
             assert!(!serde_json::to_string(&read).unwrap().contains("tailnet"));
         }
         // A way saved wins over the old field; nothing saved stays nothing; a saved address that isn't one goes.
         let both = read_here(r#"{"run":true,"owner":true,"tailnet":"app","way":{"kind":"address","url":"https://agentes.example.com"}}"#).unwrap();
-        assert_eq!(both.way, Some(Way::Address { url: "https://agentes.example.com".into() }));
+        assert_eq!(
+            both.way,
+            Some(Way::Address {
+                url: "https://agentes.example.com".into()
+            })
+        );
         assert_eq!(read_here(r#"{"run":true,"owner":true}"#).unwrap().way, None);
-        assert_eq!(read_here(r#"{"run":true,"owner":true,"tailnet":null}"#).unwrap().way, None);
-        assert_eq!(read_here(r#"{"run":true,"owner":true,"way":{"kind":"address","url":"http://x.example.com"}}"#).unwrap().way, None);
+        assert_eq!(
+            read_here(r#"{"run":true,"owner":true,"tailnet":null}"#)
+                .unwrap()
+                .way,
+            None
+        );
+        assert_eq!(
+            read_here(
+                r#"{"run":true,"owner":true,"way":{"kind":"address","url":"http://x.example.com"}}"#
+            )
+            .unwrap()
+            .way,
+            None
+        );
         assert!(read_here("not json").is_none());
     }
 
@@ -4240,7 +5350,9 @@ mod tests {
         let link = phone_link_of(&body).unwrap();
         assert_eq!(
             link["link"],
-            json!(format!("agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net&token={token}"))
+            json!(format!(
+                "agenteschat://connect?server=https%3A%2F%2Fagentes.tail1234.ts.net&token={token}"
+            ))
         );
         // Another computer's: the browser's link keeps the token in the fragment, and the code typed on the sign-in page.
         assert_eq!(link["signIn"], json!(format!("https://agentes.tail1234.ts.net/desktop/handover#token={token}")));
@@ -4248,8 +5360,14 @@ mod tests {
         assert_eq!(link["server"], json!("https://agentes.tail1234.ts.net"));
         assert_eq!(link["expiresIn"], json!(180));
         // Only an https server the phone can reach, and a plain token.
-        assert!(phone_link_of(&json!({ "token": token, "server": "http://127.0.0.1:4310" }).to_string()).is_none());
-        assert!(phone_link_of(&json!({ "token": "x&y=z", "server": "https://agentes.tail1234.ts.net" }).to_string()).is_none());
+        assert!(phone_link_of(
+            &json!({ "token": token, "server": "http://127.0.0.1:4310" }).to_string()
+        )
+        .is_none());
+        assert!(phone_link_of(
+            &json!({ "token": "x&y=z", "server": "https://agentes.tail1234.ts.net" }).to_string()
+        )
+        .is_none());
         assert!(phone_link_of("not json").is_none());
         // A code of another shape is left out; the links stay.
         for code in [json!("k7qm-2xpa"), json!("K7QM2XPA"), json!("K7QM-2XPA\n"), json!("<b>-1234"), json!(12345678)] {
@@ -4262,16 +5380,17 @@ mod tests {
 
     #[test]
     fn http_reads_plain_and_chunked_bodies() {
-        assert_eq!(dechunk(b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"), b"hello world");
-        // Sizes count bytes: a chunk may end inside a character, and a crafted one never panics.
-        assert_eq!(dechunk("1\r\n\u{e9}\r\n0\r\n\r\n".as_bytes()), vec![0xc3]);
-        assert_eq!(dechunk(b"1\r\n\xc3\r\n1\r\n\xa9\r\n0\r\n\r\n"), "\u{e9}".as_bytes());
-        assert_eq!(dechunk(b"zz\r\nhello\r\n"), b"");
+        assert_eq!(read_chunked(&mut BufReader::new(&b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"[..])).unwrap(), b"hello world");
+        // Chunk sizes count bytes, so a chunk can end inside a character.
+        assert_eq!(
+            read_chunked(&mut BufReader::new(&b"1\r\n\xc3\r\n1\r\n\xa9\r\n0\r\n\r\n"[..])).unwrap(),
+            "\u{e9}".as_bytes()
+        );
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             for reply in [
-                "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}",
+                "HTTP/1.1 200 OK\r\ncontent-length: 15\r\n\r\n{\"status\":\"ok\"}",
                 "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nb\r\n{\"token\":1}\r\n0\r\n\r\n",
             ] {
                 let (mut s, _) = listener.accept().unwrap();
@@ -4281,9 +5400,36 @@ mod tests {
                 s.write_all(reply.as_bytes()).unwrap();
             }
         });
-        assert_eq!(http(port, "GET", "/api/health", None), Some((200, "{\"status\":\"ok\"}".into())));
-        assert_eq!(http(port, "POST", "/x", Some(&json!({}))), Some((200, "{\"token\":1}".into())));
+        assert_eq!(
+            http(port, "GET", "/api/health", None),
+            Some((200, "{\"status\":\"ok\"}".into()))
+        );
+        assert_eq!(
+            http(port, "POST", "/x", Some(&json!({}))),
+            Some((200, "{\"token\":1}".into()))
+        );
         server.join().unwrap();
+    }
+
+    #[test]
+    fn http_headers_match_content_length_name_case_insensitively() {
+        let response = b"HTTP/1.1 200 OK\r\ncOnTeNt-LeNgTh: 2\r\n\r\n{}";
+        let (status, length, chunked) = read_http_headers(&mut BufReader::new(&response[..])).unwrap();
+        assert_eq!((status, length, chunked), (200, Some(2), false));
+    }
+
+    #[test]
+    fn log_tail_reads_the_whole_short_file_and_exact_tail_lengths() {
+        let root = temp("tail");
+        fs::create_dir_all(&root).unwrap();
+        let path = root.join("log");
+        fs::write(&path, b"small").unwrap();
+        assert_eq!(read_tail(&path, 8).unwrap(), b"small");
+        fs::write(&path, b"12345678").unwrap();
+        assert_eq!(read_tail(&path, 8).unwrap(), b"12345678");
+        fs::write(&path, b"0123456789").unwrap();
+        assert_eq!(read_tail(&path, 8).unwrap(), b"23456789");
+        fs::remove_dir_all(root).unwrap();
     }
 
     /// The real server, end to end, as the app runs it: `AGENTES_TEST_RUNNER` (the runner compiled with
@@ -4291,7 +5437,10 @@ mod tests {
     /// `bun scripts/native-package.ts folders`, holding `server/` and `web/`). Skipped without them.
     #[test]
     fn the_real_server_from_setup_to_stop() {
-        let (Ok(bun), Ok(built)) = (std::env::var("AGENTES_TEST_RUNNER"), std::env::var("AGENTES_TEST_SERVER")) else {
+        let (Ok(bun), Ok(built)) = (
+            std::env::var("AGENTES_TEST_RUNNER"),
+            std::env::var("AGENTES_TEST_SERVER"),
+        ) else {
             eprintln!("skipped: AGENTES_TEST_RUNNER and AGENTES_TEST_SERVER aren't set");
             return;
         };
@@ -4299,8 +5448,15 @@ mod tests {
         let folder = Folder(root.join(".agentes"));
         let port = free_port().unwrap();
         prepare(&folder, false, || Some(port)).unwrap();
-        assert_eq!(install_version(&folder, Path::new(&built), "0.0.1").unwrap(), Copied::First);
-        let launch = Launch { bun: bun.into(), folder: folder.clone(), version: "0.0.1".into() };
+        assert_eq!(
+            install_version(&folder, Path::new(&built), "0.0.1").unwrap(),
+            Copied::First
+        );
+        let launch = Launch {
+            bun: bun.into(),
+            folder: folder.clone(),
+            version: "0.0.1".into(),
+        };
         let started = Instant::now();
         let ran = launch.run(&["migrate"], ANSWER_WITHIN, &|| false).unwrap();
         assert_eq!(ran.code, Some(0), "migrate: {}", ran.err);
@@ -4309,12 +5465,16 @@ mod tests {
         let mut child = launch.spawn().unwrap();
         let since = Instant::now();
         while !healthy(port) {
-            assert!(child.try_wait().unwrap().is_none(), "the server stopped before it answered");
+            assert!(
+                child.try_wait().unwrap().is_none(),
+                "the server stopped before it answered"
+            );
             assert!(since.elapsed() < ANSWER_WITHIN, "no answer in 3 minutes");
             std::thread::sleep(Duration::from_millis(200));
         }
         eprintln!("answered in {:?}", since.elapsed());
-        let ready: Value = serde_json::from_str(&fs::read_to_string(folder.ready()).unwrap()).unwrap();
+        let ready: Value =
+            serde_json::from_str(&fs::read_to_string(folder.ready()).unwrap()).unwrap();
         assert_eq!(ready["url"], json!(loopback_url(port)));
         // The app trusts the answer only from the process it spawned: the server names that very pid.
         assert_eq!(ready_pid(&folder), Some(child.id()));
@@ -4324,28 +5484,51 @@ mod tests {
         assert_eq!(second.code, Some(exit::LOCKED), "{}", second.err);
 
         // No account yet, and no name and email: the server says so.
-        assert_eq!(owner_sign_in(&folder, port, None), Err((409, Some("owner_none"))));
+        assert_eq!(
+            owner_sign_in(&folder, port, None),
+            Err((409, Some("owner_none")))
+        );
         // The owner: made once with no password, then a one-time sign-in on every call.
         let first = owner_sign_in(&folder, port, Some(("Ana Souza", "ana@example.com"))).unwrap();
         let again = owner_sign_in(&folder, port, None).unwrap();
         assert_ne!(first, again);
-        let wrong = http(port, "POST", "/api/auth/owner-key", Some(&json!({ "key": "x".repeat(43) })));
+        let wrong = http(
+            port,
+            "POST",
+            "/api/auth/owner-key",
+            Some(&json!({ "key": "x".repeat(43) })),
+        );
         assert_eq!(wrong.map(|r| r.0), Some(401));
         let instance = http(port, "GET", "/api/instance", None).unwrap();
-        assert!(instance.1.contains("\"ownerClaim\":false"), "{}", instance.1);
+        assert!(
+            instance.1.contains("\"ownerClaim\":false"),
+            "{}",
+            instance.1
+        );
 
         // This computer as the agents' computer: the same binary, as the runner this time, once.
         let state = root.join(".agentes-runner");
         let out = Command::new(&launch.bun)
             .env_remove("BUN_BE_BUN")
-            .args(["host", "--once", "--server", &loopback_url(port), "--token-file"])
+            .args([
+                "host",
+                "--once",
+                "--server",
+                &loopback_url(port),
+                "--token-file",
+            ])
             .arg(folder.host_token())
             .arg("--state")
             .arg(&state)
             .output()
             .unwrap();
         let line: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
-        assert_eq!(line["status"], json!("on"), "{}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(
+            line["status"],
+            json!("on"),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         assert_eq!(line["homes"], json!([]), "no organization yet");
 
         // A graceful stop: SIGTERM, it drains and exits 0, and says it isn't ready any more.
@@ -4363,5 +5546,84 @@ mod tests {
         assert_eq!(*done.lock().unwrap(), Some(Some(0)));
         assert!(!folder.ready().exists());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_stamp_is_pinned_byte_for_byte() {
+        // What `date +%Y-%m-%d-%H%M%S` prints for the same broken-down time: zero-padded fields,
+        // `%S` reaching `60` on a leap second just as `tm_sec` does.
+        assert_eq!(format_stamp(2026, 11, 14, 3, 4, 5).as_deref(), Some("2026-11-14-030405"));
+        assert_eq!(format_stamp(1970, 1, 1, 0, 0, 0).as_deref(), Some("1970-01-01-000000"));
+        assert_eq!(format_stamp(2009, 2, 13, 23, 31, 30).as_deref(), Some("2009-02-13-233130"));
+        assert_eq!(format_stamp(2026, 12, 31, 23, 59, 60).as_deref(), Some("2026-12-31-235960"));
+        // The same gate the `date` fork's output passed through: only a 17-byte text counts.
+        assert_eq!(format_stamp(10000, 1, 1, 0, 0, 0), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_stamp_reads_the_same_clock_as_date() {
+        // Both read the process's local timezone (`tzset`: `TZ`, else `/etc/localtime`), so under
+        // `TZ=UTC` a known epoch prints its UTC stamp, exactly as `date` would with the same `TZ`.
+        let before = std::env::var("TZ").ok();
+        // glibc caches the timezone until `tzset`; changing `TZ` alone leaves `localtime_r` on the old one.
+        unsafe extern "C" {
+            fn tzset();
+        }
+        std::env::set_var("TZ", "UTC");
+        unsafe { tzset() };
+        let at = |secs: libc::time_t| {
+            let mut broken: libc::tm = unsafe { std::mem::zeroed() };
+            assert!(!unsafe { libc::localtime_r(&secs, &mut broken) }.is_null());
+            format_stamp(broken.tm_year + 1900, broken.tm_mon + 1, broken.tm_mday, broken.tm_hour, broken.tm_min, broken.tm_sec)
+        };
+        assert_eq!(at(0).as_deref(), Some("1970-01-01-000000"));
+        assert_eq!(at(1_234_567_890).as_deref(), Some("2009-02-13-233130"));
+        match before {
+            Some(tz) => std::env::set_var("TZ", tz),
+            None => std::env::remove_var("TZ"),
+        }
+        unsafe { tzset() };
+        // And now: the live stamp keeps the shape the nightly thread files backups under.
+        if let Some(now) = local_stamp() {
+            assert_eq!(now.len(), 17);
+            assert!(now.as_bytes().iter().enumerate().all(|(i, b)| match i {
+                4 | 7 => *b == b'-',
+                10 => *b == b'-',
+                _ => b.is_ascii_digit(),
+            }), "{now}");
+        }
+    }
+
+    #[test]
+    fn env_cache_hit_miss_write_and_move() {
+        // The cache core without a Tauri app: hit while size and time match, miss on a changed
+        // file, refresh on a write that leaves both unchanged, and nothing stale across a move.
+        let dir = temp("env-cache");
+        let env = dir.join(".env");
+        let mut cache: Option<EnvCache> = None;
+        // Nothing there yet: empty, and cached.
+        assert_eq!(cached_text(&mut cache, &env), "");
+        assert!(cache.is_some());
+        fs::write(&env, "PORT=4310\n").unwrap();
+        // Changed length: a miss, the new text.
+        assert_eq!(cached_text(&mut cache, &env), "PORT=4310\n");
+        // Unchanged: a hit, the same text without going back to the file.
+        assert_eq!(cached_text(&mut cache, &env), "PORT=4310\n");
+        // A write the metadata can't tell apart (same size, same second): the store is
+        // unconditional, so the write still reads back. The file still holds the old bytes here,
+        // standing in for a filesystem that reports the replaced file as unchanged.
+        store_text(&mut cache, &env, "PORT=4311\n".to_string());
+        assert_eq!(cached_text(&mut cache, &env), "PORT=4311\n");
+        // A move (`restore`, `erase`): the entry goes, the next read is the file now there.
+        let moved = dir.join(".env.moved");
+        fs::rename(&env, &moved).unwrap();
+        fs::write(&env, "PORT=4320\n").unwrap();
+        drop_text(&mut cache, &env);
+        assert_eq!(cached_text(&mut cache, &env), "PORT=4320\n");
+        // Dropping another path leaves this one alone.
+        drop_text(&mut cache, &moved);
+        assert_eq!(cached_text(&mut cache, &env), "PORT=4320\n");
+        let _ = fs::remove_dir_all(&dir);
     }
 }
