@@ -1,13 +1,20 @@
+import { isDeepStrictEqual } from "node:util";
 import { readCapped } from "@agenteschat/adapters";
 import {
   type EndpointCatalogHint,
+  type EndpointModelDiscovery,
   inputAttachmentCapabilities,
   type ListedEndpointModel,
   MODELS_DEV_URL,
+  mergeEndpointDiscovery,
   modelFeedsOn,
+  normalizeEndpointDiscovery,
   REASONING_EFFORTS,
   type ReasoningEffort,
 } from "@agenteschat/providers";
+import type { EndpointModel } from "./endpoints";
+
+export type { EndpointCatalogHint } from "@agenteschat/providers";
 
 /**
  * models.dev's public catalog (`https://models.dev/api.json`), read once a day and matched to a workspace endpoint's
@@ -293,4 +300,60 @@ export function enrichListedModel(
     ...(pdf === undefined ? {} : { pdf }),
     ...(efforts === undefined ? {} : { efforts }),
   };
+}
+
+function withoutCatalogDiscovery(value: EndpointModelDiscovery | undefined): EndpointModelDiscovery | undefined {
+  if (!value) return undefined;
+  const kept = Object.fromEntries(
+    Object.entries(value).filter(([key, field]) => key !== "prices" && record(field).source !== "catalog"),
+  ) as EndpointModelDiscovery;
+  if (value.prices) {
+    const prices = Object.fromEntries(
+      Object.entries(value.prices).filter(([, field]) => record(field).source !== "catalog"),
+    );
+    if (Object.keys(prices).length) kept.prices = prices;
+  }
+  return Object.keys(kept).length ? kept : undefined;
+}
+
+/** Fills stored discovery from the catalog (nano-USD prices), keeping endpoint and probe values. */
+export function enrichEndpointModel(
+  model: EndpointModel,
+  baseURL: string,
+  catalog: Catalog,
+  hint?: EndpointCatalogHint,
+): EndpointModel {
+  const known = lookupCatalogModel(model.id, baseURL, catalog, hint);
+  const normalized = normalizeEndpointDiscovery(model.discovered);
+  const existing = withoutCatalogDiscovery(normalized);
+  const now = new Date().toISOString();
+  const discovered: EndpointModelDiscovery = {};
+  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf", "efforts"] as const) {
+    const value = known?.[key];
+    if (value !== undefined && !existing?.[key]) {
+      const prior = normalized?.[key];
+      const field =
+        prior?.source === "catalog" && isDeepStrictEqual(prior.value, value)
+          ? prior
+          : { value, source: "catalog" as const, discoveredAt: now };
+      Object.assign(discovered, { [key]: field });
+    }
+  }
+  for (const key of ["input", "output", "cacheRead", "cacheWrite"] as const) {
+    const usd = known?.prices?.[key];
+    if (usd !== undefined && !existing?.prices?.[key]) {
+      discovered.prices ??= {};
+      const value = Math.round(usd * 1000);
+      const prior = normalized?.prices?.[key];
+      discovered.prices[key] =
+        prior?.source === "catalog" && prior.value === value ? prior : { value, source: "catalog", discoveredAt: now };
+    }
+  }
+  const merged = mergeEndpointDiscovery(existing, discovered);
+  if (!merged || !Object.keys(merged).length) {
+    if (!model.discovered) return model;
+    const { discovered: _discarded, ...withoutDiscovery } = model;
+    return withoutDiscovery;
+  }
+  return isDeepStrictEqual(merged, model.discovered) ? model : { ...model, discovered: merged };
 }

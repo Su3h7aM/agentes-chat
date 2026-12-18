@@ -203,6 +203,8 @@ export interface OrgCall {
   outputSchema?: Record<string, unknown>;
   /** Tools the model may call (an endpoint's test call, ADR 0146); none run here. */
   tools?: ToolSpec[];
+  /** Attachment types forced only by a custom endpoint capability probe. */
+  endpointReads?: ModelInfo["reads"];
   effort?: ModelRequest["effort"];
   /** Agent the call is about, if any (recorded, not billed to its budget). */
   agentId?: string | null;
@@ -348,6 +350,14 @@ const masked = (
   out.platformKey = key.credentialId === null;
   return out;
 };
+
+/** A workspace endpoint with what its model is known to take, as the adapter reads it (ADR 0146). */
+const endpointFor = (endpoint: Endpoint, info: ModelInfo, reads = info.reads): Endpoint => ({
+  ...endpoint,
+  ...(info.api ? { api: info.api } : {}),
+  ...(reads ? { reads } : {}),
+  ...(info.efforts ? { efforts: info.efforts } : {}),
+});
 
 /**
  * The only way to call a model (docs/adr/0007, 0012). For every call:
@@ -1199,7 +1209,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
             workspaceId: key.workspaceId,
             organization: key.organization,
             project: key.project,
-            endpoint: key.endpoint,
+            endpoint: key.endpoint && endpointFor(key.endpoint, info),
             ...(call.session ? { session: call.session } : {}),
             onDelta: call.onDelta,
             ...(call.onNote ? { onNote: call.onNote } : {}),
@@ -1801,14 +1811,13 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         ? { apiKey: server.apiKey, endpoint: server.endpoint, credentialId: null }
         : await orgKey(call.orgId, providerId, model);
       const priced = (usage: ModelUsage) => (server ? tokensCost(server.prices, usage) : undefined);
+      const info = server ? undefined : await infoFor(call.orgId, model, key);
       const request: ModelRequest = {
         model,
         system: call.system,
         messages: call.messages,
         // The server's endpoint takes the call's cap as is: reading its model list first would hold a spoken answer.
-        maxTokens: server
-          ? call.maxTokens
-          : await capOf(call.maxTokens, await infoFor(call.orgId, model, key), provider, model, key),
+        maxTokens: server || !info ? call.maxTokens : await capOf(call.maxTokens, info, provider, model, key),
         ...(call.tools ? { tools: call.tools } : {}),
         outputSchema: call.outputSchema,
         effort: call.effort,
@@ -1832,7 +1841,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           {
             apiKey: key.apiKey,
             workspaceId: key.workspaceId,
-            endpoint: key.endpoint,
+            endpoint: key.endpoint && (info ? endpointFor(key.endpoint, info, call.endpointReads) : key.endpoint),
             onDelta: call.onDelta ?? (() => {}),
           },
           key,

@@ -140,6 +140,58 @@ describe("the credential", () => {
     expect(row?.secretCiphertext).not.toContain("gw-key");
   });
 
+  test("discovered and manual capabilities reach the model info and the gateway calls", async () => {
+    f = await setup();
+    const at = "2026-11-25T00:00:00.000Z";
+    const saved = await addEndpoint(f, [
+      {
+        id: "m",
+        discovered: {
+          contextWindow: { source: "endpoint", value: 100_000, discoveredAt: at },
+          image: { source: "probe", value: false, discoveredAt: at },
+        },
+        overrides: {
+          maxOutputTokens: 4_000,
+          image: true,
+          pdf: false,
+          api: "responses",
+          efforts: ["low"],
+          prices: { input: 0, output: 125 },
+        },
+      },
+    ]);
+    const model = customModelId(saved.id, "m");
+    expect(await modelInfoFor(f.db, model, f.org.id)).toMatchObject({
+      contextWindow: 100_000,
+      maxOutputTokens: 4_000,
+      reads: { image: true, pdf: false },
+      api: "responses",
+      efforts: ["low"],
+      prices: { input: 0, output: 125 },
+    });
+    const agent = await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
+      model,
+      credentialId: saved.id,
+    });
+    await f.gateway.stream({
+      orgId: f.org.id,
+      agentId: agent.id,
+      system: "s",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 100,
+      effort: "high",
+      onDelta() {},
+    });
+    const sent = f.provider.calls.at(-1);
+    // The adapter fits the effort to the levels the endpoint carries.
+    expect(sent?.request.effort).toBe("high");
+    expect(sent?.endpoint).toMatchObject({
+      api: "responses",
+      reads: { image: true, pdf: false },
+      efforts: ["low"],
+    });
+  });
+
   test("a key-less server (a local Ollama) is saved with no key hint", async () => {
     f = await setup();
     const saved = await createCredential(
@@ -170,7 +222,14 @@ describe("the credential", () => {
         { style: "openai", baseURL: "https://gw.example/v1", apiKey: "k" },
         { ...cloud, fetch: ok },
       ),
-    ).toEqual({ baseURL: "https://gw.example/v1", models: [{ id: "a" }, { id: "b" }] });
+    ).toMatchObject({
+      baseURL: "https://gw.example/v1",
+      listingStyle: "openai",
+      models: [
+        { id: "a", apiCheckedAt: expect.any(String) },
+        { id: "b", apiCheckedAt: expect.any(String) },
+      ],
+    });
     const down = (async () => new Response("no", { status: 404 })) as unknown as typeof fetch;
     const r = await listEndpoint(
       f.db,
@@ -250,6 +309,47 @@ describe("saved endpoint lists", () => {
     expect(seen).toEqual([["https://gw.example/v1/models", "Bearer gw-key-1234567"]]);
     const [saved] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, agent.id));
     expect(saved?.contextTokens).toBe(120_000);
+  });
+
+  test("an effort goes to the gateway as asked when the model's levels are unknown", async () => {
+    f = await setup();
+    const key = await addEndpoint(f);
+    const model = customModelId(key.id, "llama-4");
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model, credentialId: key.id });
+    await f.gateway.stream({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      system: "s",
+      messages: [{ role: "user", content: "hi" }],
+      maxTokens: 100,
+      effort: "high",
+      onDelta() {},
+    });
+    expect(f.provider.calls.at(-1)?.request.effort).toBe("high");
+  });
+
+  test("a list already stored, which may hold catalog figures, doesn't hide what the endpoint gave at save", async () => {
+    f = await setup();
+    const key = await addEndpoint(f, [
+      {
+        id: flash,
+        discovered: { contextWindow: { source: "endpoint", value: 200_000, discoveredAt: "2026-11-25T00:00:00.000Z" } },
+      },
+    ]);
+    const [row] = await f.db.select().from(schema.providerCredentials).where(eq(schema.providerCredentials.id, key.id));
+    if (!row) throw new Error("Missing credential");
+    // What an earlier refresh wrote: the catalog's figure, with nothing saying where it came from.
+    await f.db
+      .update(schema.providerCredentials)
+      .set({
+        options: {
+          ...row.options,
+          listed: { at: new Date().toISOString(), models: [{ id: flash, contextWindow: 128_000 }] },
+        },
+      })
+      .where(eq(schema.providerCredentials.id, key.id));
+    invalidateDefaults(f.org.id);
+    expect((await modelInfoFor(f.db, customModelId(key.id, flash), f.org.id))?.contextWindow).toBe(200_000);
   });
 
   test("a failed read is throttled, a changed selection refreshes, and checking the key preserves the list", async () => {
@@ -418,15 +518,17 @@ describe("endpoint discovery and catalog enrichment", () => {
       { ...cloud, fetch: read },
     );
     expect(listed.baseURL).toBe("https://gw.example/v1");
-    expect(listed.models).toEqual([
+    expect(listed.models).toMatchObject([
       {
         id: "gpt-x",
-        contextWindow: 128_000,
-        maxOutputTokens: 8192,
-        prices: { input: 1, output: 2 },
-        image: true,
-        pdf: false,
-        efforts: ["low", "high"],
+        discovered: {
+          contextWindow: { value: 128_000, source: "catalog" },
+          maxOutputTokens: { value: 8192, source: "catalog" },
+          prices: { input: { value: 1000 }, output: { value: 2000 } },
+          image: { value: true, source: "catalog" },
+          pdf: { value: false, source: "catalog" },
+          efforts: { value: ["low", "high"], source: "catalog" },
+        },
       },
       { id: "plain" },
     ]);

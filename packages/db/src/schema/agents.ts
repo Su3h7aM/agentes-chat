@@ -28,16 +28,57 @@ import { organizationMembers, organizations, orgRoles } from "./tenancy";
  * (self-host: derived from AGENTES_SECRET; Cloud: a KMS key, via the
  * `KeyWrapper` adapter). Both ciphertexts are bound to (org_id, id).
  */
+type EndpointPrices = { input: number; output: number; cacheRead: number; cacheWrite: number };
+export type EndpointApi = "chat" | "messages" | "responses";
+export type DiscoverySource = "endpoint" | "probe" | "catalog";
+export type EndpointDiscovery<T> = { source: DiscoverySource; value: T; discoveredAt: string };
+
+export interface EndpointModelLimits {
+  contextWindow?: number;
+  maxOutputTokens?: number;
+}
+
+/** The effort levels an admin may pick by hand (ADR 0146): the apps' own levels. */
+export type EndpointEffortLevel = "low" | "medium" | "high" | "xhigh" | "max";
+
+export interface EndpointModelOverrides extends EndpointModelLimits {
+  prices?: Partial<EndpointPrices>;
+  image?: boolean;
+  pdf?: boolean;
+  api?: EndpointApi;
+  efforts?: EndpointEffortLevel[];
+}
+
+export interface EndpointModelDiscovery {
+  contextWindow?: EndpointDiscovery<number>;
+  maxOutputTokens?: EndpointDiscovery<number>;
+  prices?: Partial<Record<keyof EndpointPrices, EndpointDiscovery<number>>>;
+  image?: EndpointDiscovery<boolean>;
+  pdf?: EndpointDiscovery<boolean>;
+  efforts?: EndpointDiscovery<string[]>;
+  api?: EndpointDiscovery<EndpointApi>;
+}
+
 /** A workspace's own model endpoint as its credential keeps it (ADR 0146). Prices in nano-USD per token. */
 export interface StoredEndpoint {
   style: "openai" | "anthropic";
+  listingStyle?: "openai" | "anthropic";
   baseURL: string;
   models: {
     id: string;
     label?: string;
-    prices?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+    /** Manual prices saved before discovery. */
+    prices?: EndpointPrices;
+    overrides?: EndpointModelOverrides;
+    discovered?: EndpointModelDiscovery;
+    /** When the endpoint last listed this model's API metadata, including an unknown result. */
+    apiCheckedAt?: string;
     /** The last test call: answered and called a tool, answered without calling it, or failed. */
     check?: "ok" | "no_tools" | "failed";
+    /** When the model catalog was last matched against this model, found or not. */
+    catalogCheckedAt?: string;
+    /** Chat Completions asks for this field back on later tool calls. */
+    reasoningContent?: true;
   }[];
 }
 
