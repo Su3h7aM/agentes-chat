@@ -55,10 +55,21 @@ fn same_site(url: &Url, site: &Url) -> bool {
 
 /// A call's microphone, camera and screen go only to the server open now, never to another page the window shows
 /// (the bot check's): allowed without the web view's own prompt (the system's per-app prompt still shows once), and
-/// refused anywhere else. Every other permission keeps the web view's own behavior.
+/// refused anywhere else. Every other permission keeps the web view's own behavior. On Linux the audio-only microphone
+/// stays Default so WebKitGTK reaches the bundled confirmation (`microphone.rs`), which wry's handler would bypass.
 fn media_permission(kind: PermissionKind, page: Option<&Url>, site: Option<&Url>) -> PermissionResponse {
     match kind {
-        PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => match (page, site) {
+        PermissionKind::Microphone => match (page, site) {
+            (Some(page), Some(site)) if same_site(page, site) => {
+                if cfg!(target_os = "linux") {
+                    PermissionResponse::Default
+                } else {
+                    PermissionResponse::Allow
+                }
+            }
+            _ => PermissionResponse::Deny,
+        },
+        PermissionKind::Camera | PermissionKind::DisplayCapture => match (page, site) {
             (Some(page), Some(site)) if same_site(page, site) => PermissionResponse::Allow,
             _ => PermissionResponse::Deny,
         },
@@ -485,6 +496,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             use webkit2gtk::WebViewExt;
             let view = view.inner();
             tune_webkit(&view);
+            crate::microphone::install(&app, &view);
             // A terminated web process leaves the window blank until the page reloads.
             view.connect_web_process_terminated(move |view, reason| {
                 crate::health::note(&app, &format!("the web process of {LABEL} ended ({reason:?}): loading it again"));
@@ -2293,7 +2305,13 @@ mod tests {
         let page: Url = "https://app.agentes.chat/o/acme/c/standup".parse().unwrap();
         let other: Url = "https://challenges.cloudflare.com/x".parse().unwrap();
         let port: Url = "https://app.agentes.chat:8443/".parse().unwrap();
-        for kind in [PermissionKind::Microphone, PermissionKind::Camera, PermissionKind::DisplayCapture] {
+        let microphone = if cfg!(target_os = "linux") {
+            PermissionResponse::Default
+        } else {
+            PermissionResponse::Allow
+        };
+        assert_eq!(media_permission(PermissionKind::Microphone, Some(&page), Some(&site)), microphone);
+        for kind in [PermissionKind::Camera, PermissionKind::DisplayCapture] {
             assert_eq!(media_permission(kind, Some(&page), Some(&site)), PermissionResponse::Allow);
             assert_eq!(media_permission(kind, Some(&other), Some(&site)), PermissionResponse::Deny);
             assert_eq!(media_permission(kind, Some(&port), Some(&site)), PermissionResponse::Deny);

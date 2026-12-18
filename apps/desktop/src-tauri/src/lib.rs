@@ -28,6 +28,7 @@ mod host_sync;
 mod local_server;
 mod main_window;
 mod menus;
+mod microphone;
 mod notch;
 mod oauth_relay;
 mod prepare;
@@ -855,6 +856,7 @@ pub fn run() {
         .manage(title_bar::Frame::default())
         .manage(dock::Dock::default())
         .manage(menus::MenuParts::default())
+        .manage(microphone::Decision::default())
         .manage(window_state::LastSaved::default())
         .manage(call_float::Floating::default())
         .manage(prepare::Resumed::default())
@@ -934,6 +936,7 @@ pub fn run() {
             app_layer::layer_painted,
             app_layer::layer_site_go,
             app_layer::first_run_sign_in,
+            microphone::microphone_decide,
             workspaces::workspaces_get,
             workspaces::site_fetch,
             menus::app_menu_set,
@@ -1107,6 +1110,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             main_window::keep_lights(window.app_handle());
             title_bar::focused(window.app_handle(), false);
         }
+        WindowEvent::CloseRequested { .. } if window.label() == microphone::LABEL => {}
         WindowEvent::CloseRequested { api, .. } => {
             // The windows are made once and only hidden; quitting goes through "Quit". The main window goes to the
             // background (background.rs).

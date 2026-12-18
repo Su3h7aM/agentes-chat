@@ -640,6 +640,10 @@ export const desktopPtBR = {
     keepOff: "Ainda não",
   },
   /** The system's own dialog before a page pairs this computer (main_window.rs draws it). */
+  microphone: {
+    title: "Deixar este servidor usar o microfone?",
+    body: "{{server}} pede para usar o microfone deste computador.",
+  },
   pair: {
     title: "Deixar os agentes de {{org}} trabalharem neste {{device}}?",
     body: "{{host}} pediu. Os agentes terão comandos, navegador e ferramentas de código daqui. Pastas vêm depois, nas Configurações.",
