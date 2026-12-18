@@ -19,7 +19,7 @@ import { WorkingFace } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { liveTopics, useStreams } from "@/realtime/context";
 
 /**
  * Pieces every thread screen shares: the
@@ -29,7 +29,11 @@ import { useStreams } from "@/realtime/context";
 
 /** A thread's own work, including a run heard before its list refreshes. The same worker lights every view of it. */
 export function useThreadWork(thread?: ThreadInfo) {
-  const live = useStreams((s) => (thread?.state === "open" ? liveThreadWorker(s, thread.channelId, thread.id) : null));
+  const live = useStreams(
+    (s) => (thread?.state === "open" ? liveThreadWorker(s, thread.channelId, thread.id) : null),
+    undefined,
+    thread ? [liveTopics.channelRuns(thread.channelId)] : undefined,
+  );
   if (thread?.state !== "open") return null;
   const state = threadWorkState(thread, Boolean(live));
   if (!state) return null;

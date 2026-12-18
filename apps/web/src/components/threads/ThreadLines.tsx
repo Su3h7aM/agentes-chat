@@ -23,7 +23,7 @@ import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useStorePart, type ValueStore } from "@/lib/value-store";
-import { useStreams } from "@/realtime/context";
+import { liveTopics, useStreams } from "@/realtime/context";
 import { ThreadStatusChip, useThreadWork } from "./ThreadBits";
 import "./threads.css";
 
@@ -147,14 +147,17 @@ export function ThreadReplyingLine({ messageId, channelId }: { messageId: string
   const { t } = useTranslation();
   const actors = useActors();
   const openId = useContext(OpenThreadContext);
-  const agentIds = useStreams((s) =>
-    [
-      ...new Set(
-        runsInChannel(s, channelId)
-          .filter((r) => repliesUnder(r, messageId))
-          .map((r) => r.agentId),
-      ),
-    ].join(","),
+  const agentIds = useStreams(
+    (s) =>
+      [
+        ...new Set(
+          runsInChannel(s, channelId)
+            .filter((r) => repliesUnder(r, messageId))
+            .map((r) => r.agentId),
+        ),
+      ].join(","),
+    undefined,
+    [liveTopics.channelRuns(channelId)],
   );
   if (!agentIds) return null;
   const people = agentIds.split(",").map((id) => ({ type: "agent" as const, id }));

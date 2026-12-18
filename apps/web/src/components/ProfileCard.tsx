@@ -85,7 +85,7 @@ import { entityMenu } from "@/lib/entity-menu";
 import { planMeterText, usageShown } from "@/lib/plan-usage";
 import { useToast } from "@/lib/toast";
 import { AskAccessButton } from "@/pages/agent/PublicCard";
-import { useStreams } from "@/realtime/context";
+import { liveTopics, useStreams } from "@/realtime/context";
 import { useAgentMenu, usePersonMenu } from "./entity-menus";
 import { RightHandFacts } from "./RightHandFacts";
 import "./profile-card.css";
@@ -606,7 +606,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
   // Background work's line counts its minutes, as its card does.
   useNow(shown?.line?.kind === "work" && 30_000);
   const line = agentLine(t, shown?.line ?? null, i18n.language);
-  const workingIn = useStreams((s) => agentWorkingIn(s, agent.id));
+  const workingIn = useStreams((s) => agentWorkingIn(s, agent.id), undefined, [liveTopics.agentRuns(agent.id)]);
   const busy = workingIn !== null;
   const here = workingIn ? channels?.find((c) => c.id === workingIn)?.name : undefined;
   const openConversation = useOpenConversation();

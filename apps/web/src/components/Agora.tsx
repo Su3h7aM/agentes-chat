@@ -37,7 +37,7 @@ import { RowName, StopAllInline, useOpenTask, useProgramText, useTaskStop } from
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
-import { useStreams } from "@/realtime/context";
+import { liveTopics, useStreams } from "@/realtime/context";
 import "./agora.css";
 
 /*
@@ -75,7 +75,7 @@ export function AgoraButton({
   const counted = align === "end";
   const waitingOnMe = useNotificationCount(org.id).data?.waiting ?? 0;
   // A run this tab hears at work, before the agents' list says so.
-  const live = useStreams((st) => [...runningAgents(st)]);
+  const live = useStreams((st) => [...runningAgents(st)], undefined, [liveTopics.runs]);
   const glyph = useMemo(() => agoraGlyph(statuses, waitingOnMe, new Set(live)), [statuses, waitingOnMe, live]);
   const [open, setOpen] = useState(false);
   // At the sidebar's top it opens past the sidebar's edge, so it covers none of the agents' rows (their counts at the

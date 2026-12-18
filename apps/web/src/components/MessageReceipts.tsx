@@ -34,7 +34,7 @@ import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { type Directory, useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { useLive } from "@/realtime/context";
+import { liveTopics, useLive } from "@/realtime/context";
 import { CallAgentMenu, useChannelActions } from "./channel-actions";
 import { useOrg } from "./org-context";
 
@@ -154,7 +154,7 @@ export function MessageReceipts({
   const dir = directory ?? fallback;
   const actions = useChannelActions();
   const receipt = receiptBesideWork(
-    useLive((s) => s.receipts[message.id]),
+    useLive((s) => s.receipts[message.id], undefined, [liveTopics.receipt(message.id)]),
     reportedFailures,
   );
   const steer = useSteerState(org.id, message.channelId, part === "check" ? message.id : "");

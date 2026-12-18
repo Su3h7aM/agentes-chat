@@ -9,7 +9,7 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useStreams } from "@/realtime/context";
+import { liveTopics, useStreams } from "@/realtime/context";
 import { useCodeKey, withKey } from "./shortcuts";
 import "./code-state.css";
 
@@ -26,14 +26,18 @@ export const WaitMark = () => (
  */
 function useSubagentsLine(channelId: string): string | null {
   const { t } = useTranslation();
-  return useStreams((s) => {
-    for (const run of Object.values(s.runs)) {
-      if (run.channelId !== channelId) continue;
-      const busy = subagentsNow(run.work);
-      if (busy) return subagentsTail(t, busy);
-    }
-    return null;
-  });
+  return useStreams(
+    (s) => {
+      for (const run of Object.values(s.runs)) {
+        if (run.channelId !== channelId) continue;
+        const busy = subagentsNow(run.work);
+        if (busy) return subagentsTail(t, busy);
+      }
+      return null;
+    },
+    undefined,
+    [liveTopics.channelRuns(channelId)],
+  );
 }
 
 /** One session's state in words, in its color: what the list, the header and the home say. */
