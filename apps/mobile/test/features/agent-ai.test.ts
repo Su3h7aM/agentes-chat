@@ -2,6 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { AgentBrain, Credential, MachineAccount, PlanUsage } from "@agenteschat/client";
 import { newAgentStart } from "@agenteschat/client/lib/agent-setup";
 import { setupPlanQuestion } from "@agenteschat/client/lib/audience";
+import {
+  type EndpointModelDraft,
+  endpointModelsOf,
+  modelEfforts,
+  setModelEfforts,
+} from "@agenteschat/client/lib/endpoints";
 import { CURSOR_KEY_PLAN, geminiPersonal, planOf, planReplies, signInKey } from "@agenteschat/client/lib/plans";
 import { markOf } from "@agenteschat/ui/brand/marks";
 import type { TFunction } from "i18next";
@@ -1029,6 +1035,23 @@ describe("Connect an AI's key result (ADR 0160, addendum of 2026-12-13)", () => 
     expect(keyEnding(t, { page: "key" }, { key: endpoint, outcome: { kind: "all" } }, null)).toBeNull();
     expect(keyEnding(t, { page: "key" }, undefined, null)).toBeNull();
     expect(keyEnding(t, { page: "home" }, undefined, refused)).toBeNull();
+  });
+});
+
+describe("Outro provedor on the phone", () => {
+  test("adding an effort saves a manual list and resetting restores the discovered list", () => {
+    const model: EndpointModelDraft = {
+      id: "custom-reasoner",
+      on: true,
+      discovered: { efforts: { value: ["high"], source: "endpoint", discoveredAt: "2026-11-30T12:00:00Z" } },
+    };
+    const picked = setModelEfforts(model, [...(modelEfforts(model) ?? []), "low"]);
+    expect(modelEfforts(picked)).toEqual(["low", "high"]);
+    expect(endpointModelsOf({ models: [picked] })?.[0]?.overrides?.efforts).toEqual(["low", "high"]);
+
+    const reset = setModelEfforts(picked, []);
+    expect(modelEfforts(reset)).toEqual(["high"]);
+    expect(endpointModelsOf({ models: [reset] })?.[0]?.overrides).toEqual({});
   });
 });
 
