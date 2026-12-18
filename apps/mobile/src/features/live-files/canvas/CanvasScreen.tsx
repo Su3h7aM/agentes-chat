@@ -187,14 +187,14 @@ function LiveCanvas({
   const [chosen, setChosen] = useState<string[]>([]);
   // What someone else deleted leaves the selection.
   const selected = useMemo(() => chosen.filter((id) => byId.has(id)), [chosen, byId]);
-  const selKey = selected.join(",");
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once per change of the chosen ids (`selKey`).
+  const selectionKey = JSON.stringify(selected);
   useEffect(() => {
+    const ids = JSON.parse(selectionKey) as string[];
     room.setLocal({
-      mode: selected.length > 0 && !readOnly ? "editing" : "viewing",
-      sel: selected.length > 0 ? { canvas: selected } : undefined,
+      mode: ids.length > 0 && !readOnly ? "editing" : "viewing",
+      sel: ids.length > 0 ? { canvas: ids } : undefined,
     });
-  }, [room, selKey, readOnly]);
+  }, [room, selectionKey, readOnly]);
   useEffect(
     () => () => {
       if (!room.destroyed) room.setLocal({ cursor: undefined, sel: undefined, view: undefined, mode: "viewing" });
@@ -206,7 +206,7 @@ function LiveCanvas({
   const [tool, setTool] = useState<PlaneTool>("select");
   // The pen as the person set it on its bar, and how the next arrow runs (the arrow tool's menu).
   const [pen, setPen] = useState<PenStyle>(DEFAULT_PEN);
-  const [route, setRoute] = useState<ArrowRoute>("straight");
+  const arrowRoute = useRef<ArrowRoute>("straight");
   // A picture being cropped: its id, and where it shows on screen as the crop starts.
   const [cropping, setCropping] = useState<{ id: string; box: WBox } | null>(null);
   const pick = (next: PlaneTool) => {
@@ -361,6 +361,7 @@ function LiveCanvas({
         const shape = id ? byId.get(id) : undefined;
         return shape && shape.type !== "arrow" ? { shape: shape.id } : { x: p.x, y: p.y };
       };
+      const route = arrowRoute.current;
       const how = route === "straight" ? {} : { route };
       showMade(addShape(doc, { type: "arrow", from: endOf(from), to: endOf(to), ...how, ...by }, LOCAL));
     });
@@ -371,9 +372,9 @@ function LiveCanvas({
       ARROW_ROUTES.map((r) => ({
         label: t(`live.canvas.routes.${r}`),
         icon: ROUTE_ICON[r],
-        checked: r === route,
+        checked: r === arrowRoute.current,
         onPress: () => {
-          setRoute(r);
+          arrowRoute.current = r;
           pick("arrow");
         },
       })),
