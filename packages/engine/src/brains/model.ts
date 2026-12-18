@@ -34,8 +34,8 @@ export interface ModelConversation {
 
 export interface ModelBrainOptions {
   gateway: ModelGateway;
-  /** The agent row (saves the gateway a lookup). */
-  agent: Agent;
+  /** The agent row or a getter for the latest snapshot (saves the gateway a lookup while picking up mid-run edits). */
+  agent: Agent | (() => Agent);
   /** The server's cap (`AGENT_MAX_OUTPUT_TOKENS`); absent: the model's own room for the effort (`agentOutputTokens`). */
   maxOutputTokens?: number;
   /** The same catalog override as the executor's context fit (tests). */
@@ -78,16 +78,20 @@ export class ModelBrain implements Brain {
   private maxTools: number | null;
 
   constructor(private readonly options: ModelBrainOptions) {
-    this.maxTools = toolLimitOf(options.agent.model);
+    this.maxTools = toolLimitOf((typeof options.agent === "function" ? options.agent() : options.agent).model);
   }
 
   run(turn: BrainTurn, io: BrainIO): AsyncIterable<BrainEvent> {
     return this.turn(turn, io);
   }
 
+  private agent(): Agent {
+    return typeof this.options.agent === "function" ? this.options.agent() : this.options.agent;
+  }
+
   /** The gateway call a turn makes, as sent (a pre-warm sends the same with no output). */
   private request(turn: BrainTurn) {
-    const { agent } = this.options;
+    const agent = this.agent();
     const conversation = this.options.conversation();
     const { system, notesAt } = conversation;
     const effort = turnEffort(agent.model, turn.effort);
@@ -129,7 +133,7 @@ export class ModelBrain implements Brain {
    * (token-trim B10): Claude's own API only, through the gateway (budget, usage and cost recorded), never failing.
    */
   async prewarm(turn: BrainTurn): Promise<void> {
-    if (modelProvider(this.options.agent.model) !== "anthropic") return;
+    if (modelProvider(this.agent().model) !== "anthropic") return;
     await this.options.gateway.stream({ ...this.request(turn), maxTokens: 0, onDelta: () => {} }).catch(() => {});
   }
 
