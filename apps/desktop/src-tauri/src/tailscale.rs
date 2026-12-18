@@ -293,7 +293,7 @@ pub fn unserve(public_url: &str) {
 
 #[tauri::command]
 pub async fn tailscale_status(webview: tauri::Webview) -> Result<Tailnet, String> {
-    if !matches!(webview.label(), "main-app" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "main-cover") && !crate::cover::main_on_cover(&webview) {
         return Err("only the app's own windows ask this".into());
     }
     tauri::async_runtime::spawn_blocking(tailnet).await.map_err(|e| e.to_string())
@@ -325,7 +325,7 @@ pub fn page_url(page: &str, https: Option<String>, os: &str) -> Result<String, S
 #[tauri::command]
 pub async fn tailscale_open(app: tauri::AppHandle, webview: tauri::Webview, page: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    if !matches!(webview.label(), "main-app" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "main-cover") && !crate::cover::main_on_cover(&webview) {
         return Err("only the app's own windows open this".into());
     }
     // Off the main thread: opening runs a program and waits for it.

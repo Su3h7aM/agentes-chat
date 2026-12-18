@@ -601,11 +601,13 @@ pub fn open_from_site(app: &AppHandle, route: Route) -> Result<(), String> {
 /// thread free).
 #[tauri::command]
 pub async fn layer_show(app: AppHandle, webview: tauri::Webview, route: Value) -> Result<(), String> {
-    if !matches!(webview.label(), "main-app" | "popover" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "popover" | "main-cover") && !crate::cover::main_on_cover(&webview) {
         return Err("only the app's own screens ask this".into());
     }
     let route = checked_route(route, &servers::get(&app).servers)?;
-    if webview.label() == crate::cover::LABEL && route != Route::first_run(Some(FirstRunMode::Servers)) {
+    if (webview.label() == crate::cover::LABEL || crate::cover::main_on_cover(&webview))
+        && route != Route::first_run(Some(FirstRunMode::Servers))
+    {
         return Err("the cover only opens another server".into());
     }
     show(&app, route)

@@ -737,7 +737,7 @@ fn tell(app: &AppHandle, server: &str, org: &Org, count: u64, account: Option<&s
 #[tauri::command]
 pub fn workspaces_get(app: AppHandle, webview: tauri::Webview) -> Result<Vec<ServerWorkspaces>, String> {
     // The cover names the workspace it can't reach (ADR 0265): what is kept, never a read of its own.
-    if !matches!(webview.label(), "main-app" | "popover" | "main-cover") {
+    if !matches!(webview.label(), "main-app" | "popover" | "main-cover") && !crate::cover::main_on_cover(&webview) {
         return Err("only the app's own windows ask this".into());
     }
     if webview.label() == "main-app" && stale(&app) {

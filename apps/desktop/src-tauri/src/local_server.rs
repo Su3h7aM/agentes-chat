@@ -3728,7 +3728,9 @@ fn erase(app: &AppHandle) -> Result<String, String> {
 // ───────────────────────────── commands ─────────────────────────────
 
 pub(crate) fn app_window(webview: &tauri::Webview, allowed: &[&str]) -> Result<(), String> {
-    if allowed.contains(&webview.label()) {
+    // The cover is asked for by its label; on Linux it is the main window's own page (cover.rs `main_on_cover`).
+    let cover = allowed.contains(&crate::cover::LABEL) && crate::cover::main_on_cover(webview);
+    if cover || allowed.contains(&webview.label()) {
         Ok(())
     } else {
         Err("only the app's own windows ask this".into())
@@ -3736,7 +3738,7 @@ pub(crate) fn app_window(webview: &tauri::Webview, allowed: &[&str]) -> Result<(
 }
 
 /// The app layer (ADR 0265), the popover and the main window's cover.
-const ANY: &[&str] = &["main-app", "popover", "main-cover"];
+const ANY: &[&str] = &["main-app", "popover", crate::cover::LABEL];
 
 /// Async, as every command here that reads files or runs a program: a sync command runs on the main thread, and every
 /// window stands still while it waits (`status` reads the folder, and for the first run asks the system for the

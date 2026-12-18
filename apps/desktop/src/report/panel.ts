@@ -18,6 +18,8 @@ export interface PanelOptions {
   /** The report, or why it couldn't be made (shown, with Copy and Send off). */
   report: DesktopReport | null;
   notes?: string[];
+  /** A line above the report, when the cover has something to say first. */
+  lead?: string;
   /** The buttons are the app's own (`.ac-btn`), where the app's styles are loaded. */
   kitButtons?: boolean;
   onClose: () => void;
@@ -33,7 +35,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 /** Builds the panel into `host` (emptied first). Returns a function that removes it. */
 export function mountReportPanel(
   host: HTMLElement,
-  { words, report, notes = [], kitButtons = false, onClose }: PanelOptions,
+  { words, report, notes = [], lead, kitButtons = false, onClose }: PanelOptions,
 ) {
   const button = (text: string, primary: boolean) => {
     const node = el(
@@ -179,6 +181,7 @@ export function mountReportPanel(
     acts.append(cancel, ...(on ? [send] : [copyButton]));
     panel.replaceChildren(
       title,
+      ...(lead ? [el("p", "dk-report__lead", lead)] : []),
       ...(list.childElementCount ? [list] : []),
       noteLabel,
       noteBox,

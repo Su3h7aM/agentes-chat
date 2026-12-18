@@ -1267,6 +1267,7 @@ export const desktopPtBR = {
     stuck: "A página não abriu.",
     /** Something other than agentes.chat answers at the server's address (another program, an error page). */
     notAppTitle: "{{host}} não está respondendo como agentes.chat",
+    notAppLine: "Pode ser outro app ou uma versão mais antiga.",
     showAnyway: "Mostrar assim mesmo",
     copyFailed: "Não deu para copiar",
     /** Stopped by the person to stay stopped (until Start, or until a time). */
@@ -1290,6 +1291,7 @@ export const desktopPtBR = {
     button: "Enviar um relatório",
     title: "Enviar um relatório para o agentes.chat",
     noteLabel: "O que aconteceu?",
+    coverLead: "Algo aqui não abriu. O que você escrever abaixo vai junto no relatório.",
     emailLabel: "E-mail para resposta",
     showAll: "Ver tudo o que é enviado",
     copy: "Copiar relatório",

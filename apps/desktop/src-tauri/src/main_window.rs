@@ -13,6 +13,7 @@ use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+#[cfg(target_os = "macos")]
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::window::Color;
@@ -47,7 +48,7 @@ pub fn site(app: &AppHandle) -> Option<Url> {
     servers::current(app)
 }
 
-fn same_site(url: &Url, site: &Url) -> bool {
+pub(super) fn same_site(url: &Url, site: &Url) -> bool {
     url.scheme() == site.scheme()
         && url.host_str() == site.host_str()
         && url.port_or_known_default() == site.port_or_known_default()
@@ -121,8 +122,19 @@ fn outside_or_drop(url: &Url) -> Route {
     }
 }
 
+/// The app's cover page, where the window opens on Linux (cover.rs) and comes back to when the site never paints.
+/// Only that page and only there: any other app page in the main window would get the cover's commands.
+fn is_cover_page(url: &Url) -> bool {
+    let app = url.scheme() == "tauri"
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    crate::cover::opens_in_page() && app && crate::cover::on_cover_page(url)
+}
+
 /// `chat`: the origin of the server's support chat, once the site asked for it (`supportChat`).
 fn route(url: &Url, site: &Url, chat: Option<&str>) -> Route {
+    if is_cover_page(url) {
+        return Route::Stay;
+    }
     match url.scheme() {
         "http" | "https" if same_site(url, site) => match url.path() {
             BROWSER_SIGN_IN | GITHUB_APP_MANIFEST | GITHUB_LINK => Route::Outside,
@@ -152,10 +164,14 @@ pub fn port_move(url: &Url, site: &Url) -> bool {
 /// The route for `url` against the server open now; with none, only the blank page the window opens with stays in it
 /// (the window exists before any server is chosen: the app layer's first run is over it, ADR 0265).
 fn route_now(app: &AppHandle, url: &Url) -> Route {
+    if crate::cover::is_app_cover(app, url) {
+        return Route::Stay;
+    }
     match site(app) {
         // The server open now sends its page to another port of its name while it loads: it moved there. The cover
         // asks it and follows (`cover_moved`); a browser tab would leave the window loading forever.
         Some(site) if port_move(url, &site) && crate::cover::covering(app) => Route::Drop,
+        Some(site) if crate::cover::blocks_site(app, &site) => Route::Drop,
         Some(site) => {
             let chat = support_chat_of(app, &site.origin().ascii_serialization());
             route(url, &site, chat.as_deref())
@@ -231,6 +247,10 @@ pub fn show_url(app: &AppHandle, url: Url) -> Result<(), String> {
     }
     if let Some(page) = app.get_webview(LABEL) {
         let shows_it = page.url().is_ok_and(|u| same_site(&u, &url));
+        if crate::cover::opens_in_page() && !shows_it {
+            crate::cover::open_linux_cover(app, &page, url)?;
+            return front(app);
+        }
         // Under its cover the page never painted (the server was down, its load failed): asked for again, it is a
         // retry (the settings' Try again), so it loads again rather than only bringing the window up.
         if !shows_it || url.fragment().is_some() || crate::cover::covering(app) {
@@ -247,7 +267,11 @@ pub fn follow_move(app: &AppHandle, old: &str) {
     let Some(page) = app.get_webview(LABEL) else { return };
     if page.url().is_ok_and(|u| u.origin().ascii_serialization() == old) {
         if let Some(site) = site(app) {
-            let _ = page.navigate(site);
+            if crate::cover::opens_in_page() {
+                let _ = crate::cover::open_linux_cover(app, &page, site);
+            } else {
+                let _ = page.navigate(site);
+            }
         }
     }
 }
@@ -260,6 +284,13 @@ pub fn open(app: &AppHandle, url: Option<Url>) -> Result<(), String> {
     // parts. Already open: never a reload (where the person was, drafts, scroll stay), only the route moves; a window
     // made before any server was chosen loads the site now.
     if let Some(page) = app.get_webview(LABEL) {
+        // Linux opens on the cover page: a link that arrived meanwhile goes to the site as a whole page.
+        if crate::cover::main_on_cover(&page) {
+            if let Some(url) = url {
+                crate::cover::open_linux_cover(app, &page, url)?;
+            }
+            return front(app);
+        }
         if page.url().is_ok_and(|u| u.scheme() == "about") {
             page.navigate(url.unwrap_or(site)).map_err(|e| e.to_string())?;
         } else if let Some(js) = url.as_ref().and_then(go_in_page) {
@@ -352,21 +383,26 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         .get_webview_window("popover")
         .and_then(|w| w.theme().ok())
         .unwrap_or(Theme::Light);
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(start))
+    let in_page_cover = crate::cover::opens_in_page();
+    let start = if in_page_cover {
+        crate::cover::prepare_linux_cover(app, splash.then(|| start.clone()));
+        crate::cover::opening(app);
+        WebviewUrl::App("cover.html".into())
+    } else {
+        WebviewUrl::External(start)
+    };
+    let builder = WebviewWindowBuilder::new(app, LABEL, start)
         .title("agentes.chat")
         .min_inner_size(960.0, 600.0)
         // As the person left it (window_state.rs), on a screen that is still there.
         .inner_size(place.map_or(size.0, |p| p.width), place.map_or(size.1, |p| p.height))
         .prevent_overflow()
-        // Two web views share the window (the site and the cover): each follows its size.
+        // The site (and, where a separate cover is used, the cover) follows the window's size.
         .auto_resize()
         // Files dragged from Finder (into a conversation, the Drive) and drags inside the page go to the site;
         // Tauri's own drop handling would take every drag first and the page would get nothing.
         .disable_drag_drop_handler()
         .background_color(backdrop(theme))
-        // Hidden, the page keeps running (macOS 14+), as Slack's: conversations stay live, the Dock badge
-        // stays right, and coming back finds it as it was.
-        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         // The window's name is the page's ("#loja · Acme"): the Window menu, Mission Control, VoiceOver.
         .on_document_title_changed(move |_, title| {
             // Kept for when the app layer steps aside; while it names the window itself, the site's waits.
@@ -472,6 +508,9 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             }
             _ => true,
         });
+    // macOS suspends hidden web views, so the site needs to stay live for conversations and the Dock badge.
+    #[cfg(target_os = "macos")]
+    let builder = builder.background_throttling(BackgroundThrottlingPolicy::Disabled);
     let builder = match (place, crate::graphics::native_wayland()) {
         (Some(p), false) => builder.position(p.x, p.y),
         _ => builder.center(),
@@ -528,7 +567,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     }
     crate::cover::attach(app, &window, splash).map_err(|e| e.to_string())?;
     // The next opening's check that this one painted: only for a site (a blank window never paints one).
-    if splash {
+    if splash && !in_page_cover {
         crate::cover::opening(app);
     }
     #[cfg(target_os = "macos")]
