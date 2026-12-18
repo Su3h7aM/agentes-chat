@@ -32,6 +32,8 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  /* The sky draws one pixel per four CSS pixels: without this, the browser smooths the upscale and it looks blurry. */
+  image-rendering: pixelated;
 }
 /* The sky keeps its deep tones down to this stack's last line and lightens under it (`under` in main.ts). */
 .cover__in {
@@ -54,6 +56,7 @@
 .cover__agent {
   width: 72px;
   height: 72px;
+  image-rendering: pixelated;
 }
 .cover[data-private] .cover__agent,
 .cover:not([data-private]) .cover__tile {
