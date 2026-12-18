@@ -12,6 +12,7 @@ mod address;
 mod always_on;
 mod app_icon;
 mod app_layer;
+mod autostart;
 mod background;
 mod bench;
 mod call_float;
@@ -619,9 +620,11 @@ async fn autostart_get(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 async fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let launcher = app.autolaunch();
-        let result = if on { launcher.enable() } else { launcher.disable() };
-        result.map_err(|e| e.to_string())
+        if on {
+            autostart::enable(&app)
+        } else {
+            app.autolaunch().disable().map_err(|err| err.to_string())
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -969,7 +972,7 @@ pub fn run() {
                 tauri::async_runtime::spawn_blocking(move || {
                     let launcher = handle.autolaunch();
                     if launcher.is_enabled().unwrap_or(false) {
-                        let _ = launcher.enable();
+                        let _ = autostart::enable(&handle);
                     }
                 });
             }
