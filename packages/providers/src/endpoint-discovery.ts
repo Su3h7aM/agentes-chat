@@ -1,4 +1,5 @@
 import { type ModelLimits, REASONING_EFFORTS, type ReasoningEffort, readModelLimits } from "./model-limits";
+import type { EndpointApi } from "./types";
 
 /** A listed endpoint model's discovered metadata (ADR 0146). Prices are in US dollars per million tokens. */
 export type EndpointPriceField = "input" | "output" | "cacheRead" | "cacheWrite";
@@ -10,11 +11,216 @@ export interface EndpointCatalogHint {
 export interface ListedEndpointModel extends ModelLimits {
   id: string;
   label?: string;
+  api?: EndpointApi;
   prices?: Partial<Record<EndpointPriceField, number>>;
   image?: boolean;
   pdf?: boolean;
   /** Upstream identity hints for catalog enrichment; never stored. */
   hint?: EndpointCatalogHint;
+}
+
+export const ENDPOINT_EFFORT_LEVELS = REASONING_EFFORTS;
+export type EndpointEffortLevel = ReasoningEffort;
+
+export type DiscoverySource = "endpoint" | "probe" | "catalog";
+export type Discovered<T> = { value: T; source: DiscoverySource; discoveredAt: string };
+export type DiscoveryPrice = EndpointPriceField;
+export interface EndpointModelDiscovery {
+  contextWindow?: Discovered<number>;
+  maxOutputTokens?: Discovered<number>;
+  prices?: Partial<Record<DiscoveryPrice, Discovered<number>>>;
+  image?: Discovered<boolean>;
+  pdf?: Discovered<boolean>;
+  efforts?: Discovered<string[]>;
+  api?: Discovered<EndpointApi>;
+}
+
+export function shouldProbeAttachment(
+  discovered: { source: DiscoverySource } | undefined,
+  manual: boolean | undefined,
+  force = false,
+): boolean {
+  return (
+    manual === undefined &&
+    discovered?.source !== "endpoint" &&
+    (force || !discovered || discovered.source === "catalog")
+  );
+}
+
+type LegacyField<T> = { source: DiscoverySource; value: T; discoveredAt?: string };
+export interface LegacyEndpointDiscovery {
+  discoveredAt: string;
+  limits?: LegacyField<{ contextWindow?: number; maxOutputTokens?: number }>;
+  prices?: LegacyField<Partial<Record<DiscoveryPrice, number>>>;
+  image?: LegacyField<boolean>;
+  pdf?: LegacyField<boolean>;
+}
+const PRICE_KEYS: DiscoveryPrice[] = ["input", "output", "cacheRead", "cacheWrite"];
+const SOURCE_RANK: Record<DiscoverySource, number> = { endpoint: 3, probe: 2, catalog: 1 };
+function choose<T>(a?: Discovered<T>, b?: Discovered<T>): Discovered<T> | undefined {
+  if (!a) return b;
+  if (!b) return a;
+  return SOURCE_RANK[b.source] > SOURCE_RANK[a.source] ||
+    (b.source === a.source && Date.parse(b.discoveredAt) > Date.parse(a.discoveredAt))
+    ? b
+    : a;
+}
+function discoveryKnownEfforts(values: unknown): string[] | undefined {
+  if (!Array.isArray(values)) return undefined;
+  const found = new Set<string>();
+  for (const value of values) {
+    const token = typeof value === "string" ? value.toLowerCase() : "";
+    if ((REASONING_EFFORTS as readonly string[]).includes(token)) found.add(token);
+  }
+  return found.size ? [...found] : undefined;
+}
+/** `discovery` with only the efforts we know, each once; a list with none left says nothing and is dropped. */
+function withKnownEfforts(discovery: EndpointModelDiscovery): EndpointModelDiscovery {
+  const { efforts, ...rest } = discovery;
+  if (!efforts) return discovery;
+  const value = discoveryKnownEfforts(efforts.value);
+  if (!value) return rest;
+  const same = value.length === efforts.value.length && value.every((level, i) => level === efforts.value[i]);
+  return same ? discovery : { ...rest, efforts: { ...efforts, value } };
+}
+export function normalizeEndpointDiscovery(
+  value?: EndpointModelDiscovery | LegacyEndpointDiscovery,
+): EndpointModelDiscovery | undefined {
+  if (!value) return undefined;
+  if (!("discoveredAt" in value)) return withKnownEfforts(value);
+  const legacy = value as LegacyEndpointDiscovery & EndpointModelDiscovery;
+  const { discoveredAt: date, limits, ...rest } = legacy;
+  const groupedPrices =
+    legacy.prices && "value" in legacy.prices ? (legacy.prices as LegacyEndpointDiscovery["prices"]) : undefined;
+  const result: EndpointModelDiscovery = { ...rest, ...(groupedPrices ? { prices: undefined } : {}) };
+  if (limits?.value) {
+    for (const [key, item] of Object.entries(limits.value)) {
+      if (key !== "contextWindow" && key !== "maxOutputTokens" && !(key in result))
+        Object.assign(result, { [key]: item });
+    }
+  }
+  if (groupedPrices?.value) {
+    for (const [key, item] of Object.entries(groupedPrices.value)) {
+      if (!PRICE_KEYS.includes(key as DiscoveryPrice)) {
+        result.prices ??= {};
+        Object.assign(result.prices, {
+          [key]: { value: item, source: groupedPrices.source, discoveredAt: groupedPrices.discoveredAt ?? date },
+        });
+      }
+    }
+  }
+  for (const key of ["contextWindow", "maxOutputTokens"] as const) {
+    const n = limits?.value[key];
+    if (!result[key] && n !== undefined)
+      result[key] = { value: n, source: limits?.source ?? "catalog", discoveredAt: date };
+  }
+  for (const key of PRICE_KEYS) {
+    const n = groupedPrices?.value[key];
+    if (n !== undefined) {
+      result.prices ??= {};
+      result.prices[key] ??= {
+        value: n,
+        source: groupedPrices?.source ?? "catalog",
+        discoveredAt: groupedPrices?.discoveredAt ?? date,
+      };
+    }
+  }
+  const byKey = legacy as unknown as Record<string, Discovered<unknown> | undefined>;
+  for (const key of ["image", "pdf", "efforts"] as const) {
+    const entry = byKey[key];
+    if (entry)
+      (result as unknown as Record<string, Discovered<unknown>>)[key] = {
+        ...entry,
+        discoveredAt: entry.discoveredAt ?? date,
+      };
+  }
+  return withKnownEfforts(result);
+}
+export function mergeEndpointDiscovery(
+  a?: EndpointModelDiscovery | LegacyEndpointDiscovery,
+  b?: EndpointModelDiscovery | LegacyEndpointDiscovery,
+): EndpointModelDiscovery | undefined {
+  const first = normalizeEndpointDiscovery(a);
+  const second = normalizeEndpointDiscovery(b);
+  if (!first && !second) return undefined;
+  const result: EndpointModelDiscovery = {
+    ...first,
+    ...second,
+    ...(first?.prices || second?.prices ? { prices: { ...first?.prices, ...second?.prices } } : {}),
+  };
+  for (const key of ["contextWindow", "maxOutputTokens", "image", "pdf", "efforts", "api"] as const) {
+    const chosen = choose(
+      first?.[key] as Discovered<number | boolean | string[] | EndpointApi> | undefined,
+      second?.[key] as Discovered<number | boolean | string[] | EndpointApi> | undefined,
+    );
+    if (chosen) Object.assign(result, { [key]: chosen });
+  }
+  for (const key of PRICE_KEYS) {
+    const chosen = choose(first?.prices?.[key], second?.prices?.[key]);
+    if (chosen) {
+      result.prices ??= {};
+      result.prices[key] = chosen;
+    }
+  }
+  return result;
+}
+
+/** Merge an authoritative listing refresh (its API and efforts), including one that names neither. */
+export function mergeEndpointApiRefresh(
+  before: EndpointModelDiscovery | LegacyEndpointDiscovery | undefined,
+  incoming: EndpointModelDiscovery | LegacyEndpointDiscovery | undefined,
+  previousAt?: string,
+  incomingAt?: string,
+): EndpointModelDiscovery | undefined {
+  const first = normalizeEndpointDiscovery(before);
+  const second = normalizeEndpointDiscovery(incoming);
+  const merged = mergeEndpointDiscovery(first, second);
+  if (!merged) return undefined;
+  const oldAt = previousAt ?? (first?.api?.source === "endpoint" ? first.api.discoveredAt : undefined);
+  if (incomingAt && (!oldAt || Date.parse(incomingAt) >= Date.parse(oldAt))) {
+    if (second?.api) merged.api = second.api;
+    else if (merged.api?.source === "endpoint") delete merged.api;
+  } else if (previousAt && incomingAt && Date.parse(previousAt) > Date.parse(incomingAt)) {
+    if (first?.api) merged.api = first.api;
+    else if (merged.api?.source === "endpoint") delete merged.api;
+  }
+  const listedAt = previousAt ?? (first?.efforts?.source === "endpoint" ? first.efforts.discoveredAt : undefined);
+  const newer = listedAt && incomingAt ? Date.parse(incomingAt) - Date.parse(listedAt) : 0;
+  if (newer) {
+    const latest = newer > 0 ? second?.efforts : first?.efforts;
+    if (latest) merged.efforts = latest;
+    else if (merged.efforts?.source === "endpoint") delete merged.efforts;
+  }
+  return merged;
+}
+
+const API_BY_PATH: Record<string, EndpointApi> = {
+  "/v1/chat/completions": "chat",
+  "/v1/messages": "messages",
+  "/v1/responses": "responses",
+};
+const RECOMMENDED_API: Record<string, EndpointApi> = {
+  chat_completions: "chat",
+  chat: "chat",
+  messages: "messages",
+  anthropic_messages: "messages",
+  responses: "responses",
+  openai_responses: "responses",
+};
+function listedApi(row: Raw): EndpointApi | undefined {
+  const native = Array.isArray(row.native_endpoints) ? row.native_endpoints : undefined;
+  if (native) {
+    const found = new Set<EndpointApi>();
+    for (const value of native) {
+      if (typeof value !== "string") continue;
+      const api = API_BY_PATH[value];
+      if (api) found.add(api);
+    }
+    if (found.size === 1) return [...found][0];
+  }
+  if (typeof row.recommended_api === "string" && Object.hasOwn(RECOMMENDED_API, row.recommended_api))
+    return RECOMMENDED_API[row.recommended_api];
+  return undefined;
 }
 
 type Raw = Record<string, unknown>;
@@ -199,9 +405,11 @@ export function parseEndpointModels(body: unknown, options: { fileIsPdf?: boolea
     seen.add(id);
     const name = r.display_name ?? (id !== r.name ? r.name : undefined);
     const hint = rowHint(r);
+    const api = listedApi(r);
     out.push({
       id,
       ...(typeof name === "string" && name.trim() && name.length <= 120 ? { label: name.trim() } : {}),
+      ...(api ? { api } : {}),
       ...listedCapabilities(r, options.fileIsPdf === true),
       ...(hint ? { hint } : {}),
     });

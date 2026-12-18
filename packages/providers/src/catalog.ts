@@ -1,5 +1,5 @@
 import { listedEffort, type ReasoningEffort } from "./model-limits";
-import type { AttachmentReads, ModelRequest, ModelUsage } from "./types";
+import type { AttachmentReads, EndpointApi, ModelRequest, ModelUsage } from "./types";
 
 export type { ReasoningEffort } from "./model-limits";
 export { listedEffort, REASONING_EFFORTS } from "./model-limits";
@@ -135,6 +135,8 @@ export interface ModelInfo {
   contextWindow?: number;
   /** Attachment formats this connection reads (a workspace endpoint's listing or catalog entry, ADR 0146). */
   reads?: AttachmentReads;
+  /** The API a custom endpoint model uses (ADR 0146). */
+  api?: EndpointApi;
   /** The most output tokens one call may ask for; the gateway caps each call at it. */
   maxOutputTokens?: number;
   /**
@@ -195,9 +197,12 @@ type Effort = NonNullable<ModelRequest["effort"]>;
 export function effortWithin<E extends Effort>(effort: E | undefined): Exclude<E, "xhigh" | "max"> | "high" | undefined;
 export function effortWithin<E extends Effort>(
   effort: E | undefined,
-  info: ModelInfo | undefined,
+  info: (Pick<ModelInfo, "efforts"> & { provider?: string }) | undefined,
 ): E | ReasoningEffort | undefined;
-export function effortWithin(effort: Effort | undefined, info?: ModelInfo): Effort | undefined {
+export function effortWithin(
+  effort: Effort | undefined,
+  info?: Pick<ModelInfo, "efforts"> & { provider?: string },
+): Effort | undefined {
   if (effort && effort !== "none" && info?.provider === "custom" && info.efforts)
     return listedEffort(effort, info.efforts);
   return (effort === "xhigh" || effort === "max") && !info?.efforts?.includes(effort) ? "high" : effort;

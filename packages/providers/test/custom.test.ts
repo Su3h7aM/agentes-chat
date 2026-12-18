@@ -710,3 +710,28 @@ describe("calls", () => {
     await expect(call).rejects.toThrow("no endpoint");
   });
 });
+
+test("every API gets an effort fitted to the model's levels, and none where it takes none", async () => {
+  const model = customModelId(CRED, "reasoner");
+  type Body = { reasoning?: { effort?: string }; reasoning_effort?: string; output_config?: { effort?: string } };
+  const request = { model, system: "s", messages: [{ role: "user" as const, content: "hi" }], maxTokens: 100 };
+  const sent: Record<string, (string | undefined)[]> = {};
+  for (const api of ["responses", "chat", "messages"] as const) {
+    for (const efforts of [["low"], []]) {
+      const fetcher = (async (_url: unknown, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body)) as Body;
+        sent[api] ??= [];
+        sent[api].push(body.reasoning?.effort ?? body.reasoning_effort ?? body.output_config?.effort);
+        return new Response("{}", { status: 401 });
+      }) as unknown as typeof fetch;
+      setCustomModels(ORG, { [model]: { ...unpriced, efforts: efforts as "low"[] } });
+      const stream = createCustomProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+        { ...request, effort: "high" },
+        { apiKey: "test", endpoint: { style: "openai", baseURL: "https://gw.example/v1", api, efforts }, onDelta() {} },
+      );
+      await expect(stream).rejects.toThrow();
+    }
+  }
+  const fitted = ["low", undefined];
+  expect(sent).toEqual({ responses: fitted, chat: fitted, messages: fitted });
+});

@@ -14,6 +14,7 @@
     "./cli-pins": "./src/cli-pins.ts",
     "./cli-releases": "./src/cli-releases.ts",
     "./context-limits": "./src/context-limits.ts",
+    "./endpoint-discovery": "./src/endpoint-discovery.ts",
     "./decision-endpoint": "./src/decision-endpoint.ts",
     "./images": "./src/images.ts",
     "./key-shapes": "./src/key-shapes.ts",

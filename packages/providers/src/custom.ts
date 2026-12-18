@@ -3,9 +3,18 @@ import { createAnthropicProvider } from "./anthropic";
 import { modelInfo, parseCustomModel } from "./catalog";
 import { type ListedEndpointModel, parseEndpointModels, parseModelGroupPrices } from "./endpoint-discovery";
 import { readModelLimits } from "./model-limits";
-import { openAIImages } from "./openai";
+import { createOpenAIProvider, openAIImages } from "./openai";
 import { createOpenRouterProvider } from "./openrouter";
-import { type Endpoint, type ModelProvider, type ModelResult, ProviderError } from "./types";
+import {
+  type Endpoint,
+  type EndpointApi,
+  hasToolImages,
+  lostWithoutImages,
+  type ModelProvider,
+  type ModelResult,
+  ProviderError,
+  withoutImages,
+} from "./types";
 
 /** The APIs a workspace's own endpoint may speak (a gateway, Ollama, vLLM, LM Studio, LiteLLM…). */
 export type EndpointStyle = Endpoint["style"];
@@ -242,27 +251,60 @@ export function createCustomProvider(
       // What the model reads: its listing/catalog entry (`info.reads`) or the old defaults (Claude ids read both,
       // other Anthropic-compatible models and Chat Completions models read text only).
       const reads =
-        info?.reads ?? (endpoint.style === "anthropic" && readsImages(parsed.model) ? { image: true, pdf: true } : {});
-      const streamOptionsForModel = { ...streamOptions, endpoint: { ...endpoint, reads } };
+        endpoint.reads ??
+        info?.reads ??
+        (endpoint.style === "anthropic" && readsImages(parsed.model) ? { image: true, pdf: true } : {});
+      const api: EndpointApi = endpoint.api ?? (endpoint.style === "anthropic" ? "messages" : "chat");
+      const efforts = endpoint.efforts ?? info?.efforts;
+      const streamOptionsForModel = { ...streamOptions, endpoint: { ...endpoint, reads, api } };
       const inner =
-        endpoint.style === "anthropic"
+        api === "messages"
           ? createAnthropicProvider({
               id: "custom",
-              baseURL: endpoint.baseURL,
-              compat: { toolChoiceAny: false, efforts: info?.efforts },
+              baseURL: endpoint.baseURL.replace(/\/+$/, "").replace(/\/v1$/, ""),
+              compat: { toolChoiceAny: false, efforts },
               fetch: http,
               maxRetries: options.maxRetries,
             })
-          : createOpenRouterProvider({
-              compatible: { id: "custom", baseURL: endpoint.baseURL, modelId: request.model, info },
-              fetch: http,
-              maxRetries: options.maxRetries,
-            });
+          : api === "responses"
+            ? createOpenAIProvider({
+                baseURL: endpoint.baseURL,
+                customScope: `custom:${parsed.credentialId}:responses`,
+                fetch: http,
+                maxRetries: options.maxRetries,
+              })
+            : createOpenRouterProvider({
+                compatible: {
+                  id: "custom",
+                  baseURL: endpoint.baseURL,
+                  modelId: request.model,
+                  info: {
+                    ...(info ?? {
+                      provider: "custom",
+                      label: parsed.model,
+                      prices: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+                      serverSideFallback: false as const,
+                    }),
+                    ...(efforts ? { efforts } : {}),
+                    ...(reads ? { reads } : {}),
+                  },
+                },
+                fetch: http,
+                maxRetries: options.maxRetries,
+              });
+      const requestForApi =
+        api === "responses" ? { ...request, messages: withoutImages(request.messages, request.model, reads) } : request;
       const { costNanoUsd: _reported, ...result } = await inner.stream(
-        { ...request, model: parsed.model },
+        { ...requestForApi, model: parsed.model },
         streamOptionsForModel,
       );
-      return { ...result, model: request.model };
+      return {
+        ...result,
+        model: request.model,
+        ...(api === "responses" && hasToolImages(request.messages, lostWithoutImages(reads))
+          ? { imagesLeftOut: true as const }
+          : {}),
+      };
     },
     async outputLimit(model, { apiKey, endpoint }) {
       const parsed = parseCustomModel(model);

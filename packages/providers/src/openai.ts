@@ -21,7 +21,9 @@ import {
 import {
   type ContentBlock,
   deniedError,
+  hasToolImages,
   laidOut,
+  lostWithoutImages,
   type ModelMessage,
   type ModelProvider,
   type ModelRequest,
@@ -33,6 +35,7 @@ import {
   shortSaid,
   stableToolsFirst,
   systemText,
+  withoutImages,
 } from "./types";
 
 /**
@@ -58,6 +61,8 @@ export function createOpenAIProvider(
     maxRetries?: number;
     /** Ask reasoning models for their reasoning summaries (`reasoning.summary: "auto"`), sent to `onNote`. Default on. */
     progressNotes?: boolean;
+    /** Scope opaque Responses items to a custom credential and disable first-party capabilities. */
+    customScope?: string;
     /** Tests only: scripted transport. */
     fetch?: typeof fetch;
   } = {},
@@ -74,7 +79,7 @@ export function createOpenAIProvider(
 
   return {
     id: "openai",
-    async stream(input, { apiKey, organization, project, onDelta, onNote }): Promise<ModelResult> {
+    async stream(input, { apiKey, organization, project, endpoint, onDelta, onNote }): Promise<ModelResult> {
       const request = laidOut(input);
       const partial: PartialUsage = {
         inputTokens: null,
@@ -83,18 +88,32 @@ export function createOpenAIProvider(
         outputTokens: null,
         outputChars: 0,
       };
-      const info = MODEL_CATALOG[request.model];
-      const effort = request.effort === "none" && info?.leastThinking !== "off" ? "low" : effortWithin(request.effort);
+      const custom = options.customScope !== undefined;
+      const info = custom ? undefined : MODEL_CATALOG[request.model];
+      const efforts = custom ? endpoint?.efforts : undefined;
+      const effort = custom
+        ? request.effort === "none" && !efforts?.includes("none")
+          ? undefined
+          : effortWithin(request.effort, efforts ? { provider: "custom", efforts } : undefined)
+        : request.effort === "none" && info?.leastThinking !== "off"
+          ? "low"
+          : effortWithin(request.effort);
+      const supportKey = custom && !efforts ? `${options.baseURL}|${request.model}` : undefined;
+      let reasons = custom ? !(supportKey && noReasoning.has(supportKey)) : info?.reasoning === true;
+      const reads = custom ? (endpoint?.reads ?? {}) : undefined;
       const call = async (summary: boolean) => {
         const stream = await client(apiKey, organization, project).responses.create(
           {
             model: request.model,
             stream: true,
             instructions: systemText(request.system),
-            input: toInput(request.messages),
+            input: toInput(
+              custom && reads ? withoutImages(request.messages, request.model, reads) : request.messages,
+              options.customScope ?? "openai",
+            ),
             max_output_tokens: request.maxTokens,
             store: false,
-            include: ["reasoning.encrypted_content"],
+            ...(options.customScope ? {} : { include: ["reasoning.encrypted_content" as const] }),
             ...(request.tools && request.tools.length > 0 ? { tools: toTools(request) } : {}),
             ...(request.outputSchema
               ? {
@@ -108,9 +127,7 @@ export function createOpenAIProvider(
                   },
                 }
               : {}),
-            ...(info?.reasoning && effort
-              ? { reasoning: { effort, ...(summary ? { summary: "auto" as const } : {}) } }
-              : {}),
+            ...(reasons && effort ? { reasoning: { effort, ...(summary ? { summary: "auto" as const } : {}) } } : {}),
           },
           { signal: request.signal },
         );
@@ -153,18 +170,34 @@ export function createOpenAIProvider(
         const output = finalResponse.output?.length
           ? finalResponse.output
           : [...doneItems.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
-        return fromResponse({ ...finalResponse, output });
+        return fromResponse(
+          { ...finalResponse, output },
+          options.customScope ?? "openai",
+          Boolean(options.customScope),
+        );
       };
       // A model reasoning not at all (`none`) has nothing to summarize.
       const summary = options.progressNotes !== false && Boolean(info?.reasoning && effort) && effort !== "none";
       try {
+        let result: ModelResult;
         try {
-          return await call(summary);
+          result = await call(summary);
         } catch (error) {
-          // An organization OpenAI hasn't verified is refused reasoning summaries: the same call goes without them.
-          if (!summary || !refusesSummary(error) || partial.outputChars > 0) throw error;
-          return await call(false);
+          if (partial.outputChars > 0) throw error;
+          // An endpoint's model of unknown efforts may take none: the same call goes once without `reasoning`.
+          if (supportKey && reasons && effort && refusesReasoning(error)) {
+            reasons = false;
+            result = await call(false);
+            noReasoning.add(supportKey);
+          } else {
+            // An organization OpenAI hasn't verified is refused reasoning summaries: the same call goes without them.
+            if (!summary || !refusesSummary(error)) throw error;
+            result = await call(false);
+          }
         }
+        return custom && hasToolImages(request.messages, lostWithoutImages(reads))
+          ? { ...result, imagesLeftOut: true as const }
+          : result;
       } catch (error) {
         const mapped = openAIError(error);
         if (partial.outputChars > 0) mapped.partial = partial;
@@ -179,6 +212,13 @@ export function createOpenAIProvider(
 /** A 400 about reasoning summaries (an organization not verified for them): worth the call without them. */
 const refusesSummary = (error: unknown) =>
   error instanceof OpenAI.BadRequestError && /summar|verif/i.test(error.message);
+
+/** The endpoint models that refused `reasoning`, per `${baseURL}|${model}`. */
+const noReasoning = new Set<string>();
+
+/** A 400 about the `reasoning` field itself: worth the call without it. */
+const refusesReasoning = (error: unknown) =>
+  error instanceof OpenAI.BadRequestError && /reasoning/i.test(error.message);
 
 /** A picture GPT Image refused to make: its moderation, in the API's codes or words. */
 const IMAGE_REFUSED =
@@ -286,7 +326,7 @@ function toTools(request: ModelRequest): FunctionTool[] {
   }));
 }
 
-function toInput(messages: ModelMessage[]): ResponseInputItem[] {
+function toInput(messages: ModelMessage[], scope: string): ResponseInputItem[] {
   const items: ResponseInputItem[] = [];
   for (const m of messages) {
     if (typeof m.content === "string") {
@@ -322,14 +362,19 @@ function toInput(messages: ModelMessage[]): ResponseInputItem[] {
               ? `ERROR: ${b.content}`
               : b.content,
         });
-      else if (b.type === "opaque" && b.provider === "openai") items.push(b.data as unknown as ResponseInputItem);
+      else if (
+        b.type === "opaque" &&
+        b.provider === scope &&
+        (!scope.startsWith("custom:") || b.data.type !== "reasoning" || b.data.encrypted_content)
+      )
+        items.push(b.data as unknown as ResponseInputItem);
       // Opaque blocks of another provider (e.g. Anthropic thinking) can't be replayed here.
     }
   }
   return items;
 }
 
-function fromResponse(response: Response): ModelResult {
+function fromResponse(response: Response, scope: string, custom: boolean): ModelResult {
   const content: ContentBlock[] = [];
   let refused = false;
   for (const item of response.output as ResponseOutputItem[]) {
@@ -346,8 +391,8 @@ function fromResponse(response: Response): ModelResult {
         input = {};
       }
       content.push({ type: "tool_use", id: item.call_id, name: item.name, input });
-    } else if (item.type === "reasoning") {
-      content.push({ type: "opaque", provider: "openai", data: item as unknown as Record<string, unknown> });
+    } else if (item.type === "reasoning" && (!custom || item.encrypted_content)) {
+      content.push({ type: "opaque", provider: scope, data: item as unknown as Record<string, unknown> });
     }
   }
   const usage = response.usage;
