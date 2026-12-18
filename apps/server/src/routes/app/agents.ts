@@ -34,6 +34,7 @@ import {
   createTeam,
   decideAgentPackage,
   decideCostlyProposal,
+  decryptCredential,
   deleteAgent,
   deleteAgentGroup,
   deleteCredential,
@@ -68,6 +69,7 @@ import {
   orgRouting,
   pickerEndpoint,
   pickerModels,
+  probeEndpoint,
   proposeChannelMove,
   publishAgentsChanged,
   publishMachineAgentsChanged,
@@ -92,6 +94,7 @@ import {
   usageQueue,
   usageSummary,
   useTeamTemplate,
+  ValidationError,
 } from "@agenteschat/engine";
 import { contextWindowOf, nanoUsdToUsd, pricesAt, usdToNanoUsd } from "@agenteschat/providers";
 import { learnedPlanModels } from "@agenteschat/providers/plans";
@@ -133,7 +136,6 @@ import {
   EndpointModel,
   EndpointStyle,
   FormerAgent,
-  ListedEndpointModel,
   Model,
   NewAgentSetup,
   PlanModelOut,
@@ -676,7 +678,12 @@ export function agentRoutes(deps: AppDeps) {
               .optional()
               .openapi({ description: "Make it the workspace's default key in the same call (onboarding)." }),
             endpoint: z
-              .object({ style: EndpointStyle, baseURL: z.string().min(1).max(500), models: z.array(EndpointModel) })
+              .object({
+                style: EndpointStyle,
+                listingStyle: EndpointStyle.optional(),
+                baseURL: z.string().min(1).max(500),
+                models: z.array(EndpointModel),
+              })
               .optional()
               .openapi({ description: "`custom` only: the endpoint's address, API and the models it offers." }),
           }),
@@ -721,29 +728,47 @@ export function agentRoutes(deps: AppDeps) {
       request: {
         params: OrgParams,
         body: body(
-          z.object({
-            style: EndpointStyle,
-            baseURL: z.string().min(1).max(500),
-            apiKey: z.string().max(500).optional(),
-          }),
+          z.union([
+            z.object({ credentialId: z.uuid() }),
+            z.object({
+              style: EndpointStyle.optional(),
+              listingStyle: EndpointStyle.optional(),
+              baseURL: z.string().min(1).max(500),
+              apiKey: z.string().max(500).optional(),
+            }),
+          ]),
         ),
       },
       responses: {
         200: json(
           z.object({
             baseURL: z.string().openapi({ description: "The address as it will be stored." }),
-            models: z.array(ListedEndpointModel),
+            listingStyle: EndpointStyle.optional(),
+            models: z.array(EndpointModel.pick({ id: true, label: true, discovered: true, apiCheckedAt: true })),
             error: z.string().optional(),
           }),
         ),
         ...errors,
       },
     }),
-    async (c) =>
-      c.json(
-        await listEndpoint(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"), endpointNet(deps)),
-        200,
-      ),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      const input = c.req.valid("json");
+      const source =
+        "credentialId" in input
+          ? await (async () => {
+              await requirePermission(db, userId, orgId, "manage_credentials");
+              const saved = await decryptCredential(db, keyWrappers, orgId, input.credentialId);
+              if (saved?.provider !== "custom" || !saved.options?.endpoint)
+                throw new NotFoundError("Credential not found");
+              const { style, listingStyle, baseURL } = saved.options.endpoint;
+              return { style, listingStyle, baseURL, apiKey: saved.apiKey };
+            })()
+          : { ...input, style: input.style ?? "openai" };
+      const listed = await listEndpoint(db, userId, orgId, source, endpointNet(deps));
+      return c.json({ ...listed, models: listed.models.map(modelOut) }, 200);
+    },
   );
 
   app.openapi(
@@ -755,17 +780,44 @@ export function agentRoutes(deps: AppDeps) {
       summary: "Change an endpoint's models and prices, then test each again (admins, ADR 0146)",
       request: {
         params: OrgParams.extend({ credentialId: z.uuid() }),
-        body: body(z.object({ models: z.array(EndpointModel) })),
+        body: body(z.object({ models: z.array(EndpointModel), listingStyle: EndpointStyle.optional() })),
       },
       responses: { 200: json(z.object({ models: z.array(EndpointModel), checks: z.array(EndpointCheck) })), ...errors },
     }),
     async (c) => {
       const { orgId, credentialId } = c.req.valid("param");
       const userId = c.get("user").id;
-      await updateEndpointModels(db, userId, orgId, credentialId, c.req.valid("json").models.map(modelIn));
+      const { models, listingStyle } = c.req.valid("json");
+      await updateEndpointModels(db, userId, orgId, credentialId, models.map(modelIn), listingStyle);
       const checks = await endpointChecks(deps, userId, orgId, credentialId);
       const saved = (await listCredentials(db, userId, orgId)).find((r) => r.id === credentialId);
       return c.json({ models: (saved?.endpoint?.models ?? []).map(modelOut), checks }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/credentials/{credentialId}/probe",
+      tags,
+      security,
+      summary: "Test an endpoint's image and PDF support (admins)",
+      request: {
+        params: OrgParams.extend({ credentialId: z.uuid() }),
+        body: body(
+          z.object({ models: z.array(z.string().max(200)).max(100).optional(), force: z.boolean().optional() }),
+        ),
+      },
+      responses: { 200: json(z.object({ models: z.array(EndpointModel) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, credentialId } = c.req.valid("param");
+      const userId = c.get("user").id;
+      await requirePermission(db, userId, orgId, "manage_credentials");
+      const gateway = await keyTester(deps, userId);
+      if (!gateway) throw new ValidationError("The model gateway is unavailable");
+      const models = await probeEndpoint(db, gateway, userId, orgId, credentialId, c.req.valid("json"));
+      return c.json({ models: models.map(modelOut) }, 200);
     },
   );
 

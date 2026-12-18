@@ -261,7 +261,8 @@ export function viewApiOf(views: HttpApi["views"], session: string) {
     declineSecret: () => views.declineSecret(session),
     connectAi: () => views.connectAi(session),
     saveKey: (input: ViewKey) => views.saveKey(session, input),
-    endpointModels: (input: Parameters<HttpApi["agents"]["endpointModels"]>[1]) => views.endpointModels(session, input),
+    endpointModels: (input: Parameters<HttpApi["agents"]["endpointModels"]>[1]) =>
+      views.endpointModels(session, input as Parameters<HttpApi["views"]["endpointModels"]>[1]),
     pickHave: (input: ViewHaveUse) => views.pickHave(session, input),
     beginSignIn: (input: ViewSignIn) => views.beginSignIn(session, input),
     cancelSignIn: (loginId: string) => views.cancelSignIn(session, loginId),

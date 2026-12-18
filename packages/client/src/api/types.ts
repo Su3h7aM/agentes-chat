@@ -1082,7 +1082,7 @@ export interface Credential {
   /** Last characters of the Anthropic workspace the key is scoped to, if set. */
   workspaceIdHint?: string | null;
   /** `custom` (ADR 0146): the endpoint's address, API and models. */
-  endpoint?: { style: EndpointStyle; baseURL: string; models: EndpointModel[] };
+  endpoint?: { style: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; models: EndpointModel[] };
   /** The agents that think with it, in a list of keys: what removing it would change. */
   usedBy?: { id: string; name: string }[];
   /** On a key just saved: `ok` a real call passed, `unchecked` the provider didn't say. */
@@ -1099,6 +1099,8 @@ export interface Credential {
 
 /** The API a workspace's own endpoint speaks: OpenAI's Chat Completions or Anthropic's Messages. */
 export type EndpointStyle = "openai" | "anthropic";
+export type EndpointApi = "chat" | "messages" | "responses";
+export type EndpointAttachment = "image" | "pdf";
 
 /** Per million tokens, in US dollars. A cache price left out is the input's. */
 export interface EndpointPrices {
@@ -1111,12 +1113,54 @@ export interface EndpointPrices {
 /** The last test call of a model: it called a tool, answered without one, or failed. */
 export type EndpointCheckResult = "ok" | "no_tools" | "failed";
 
+export interface EndpointLimits {
+  contextWindow?: number;
+  maxOutputTokens?: number;
+}
+
+export type EndpointEffortLevel = import("../lib/brain-advanced").EffortLevel;
+
+export interface EndpointOverrides extends EndpointLimits {
+  prices?: Partial<EndpointPrices>;
+  image?: boolean;
+  pdf?: boolean;
+  api?: EndpointApi;
+  efforts?: EndpointEffortLevel[];
+}
+
+type EndpointDiscovery<T> = { value: T; source: "endpoint" | "catalog" | "probe"; discoveredAt: string };
+
+export interface EndpointDiscovered {
+  contextWindow?: EndpointDiscovery<number>;
+  maxOutputTokens?: EndpointDiscovery<number>;
+  prices?: Partial<Record<keyof EndpointPrices, EndpointDiscovery<number>>>;
+  image?: EndpointDiscovery<boolean>;
+  pdf?: EndpointDiscovery<boolean>;
+  api?: EndpointDiscovery<EndpointApi>;
+  efforts?: EndpointDiscovery<string[]>;
+}
+
 export interface EndpointModel {
   id: string;
   label?: string;
-  /** Absent: unpriced (its calls cost 0, so no budget limits them). */
+  /** Legacy manual prices in US dollars per million tokens. */
   prices?: EndpointPrices;
+  overrides?: EndpointOverrides;
+  discovered?: EndpointDiscovered;
+  apiCheckedAt?: string;
   check?: EndpointCheckResult;
+}
+
+export interface EndpointModelList {
+  baseURL: string;
+  listingStyle?: EndpointStyle;
+  models: Pick<EndpointModel, "id" | "label" | "discovered" | "apiCheckedAt">[];
+  error?: string;
+}
+
+export interface EndpointProbe {
+  models?: string[];
+  force?: boolean;
 }
 
 /** A model an endpoint lists before saving (ADR 0146), with the metadata its server or the catalog told. */

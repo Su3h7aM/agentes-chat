@@ -181,6 +181,7 @@ import type {
   DriveFolder,
   DriveLinkTarget,
   EndpointModel,
+  EndpointStyle,
   FileConversation,
   FileConversationRef,
   FirstAgentStartInput,
@@ -1913,13 +1914,31 @@ export function useEndpointModels(
   });
 }
 
+/** Tests attachments separately from saving, even if the form closes while the test runs. */
+export function useProbeEndpoint(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({
+      credentialId,
+      ...input
+    }: Parameters<ApiClient["agents"]["probeEndpoint"]>[2] & { credentialId: string }) =>
+      api.agents.probeEndpoint(orgId, credentialId, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.models });
+      return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
+    },
+  });
+}
+
 /** Changes an endpoint's models and prices; its models in the pickers follow. */
 export function useSetEndpointModels(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { credentialId: string; models: EndpointModel[] }) =>
-      api.agents.setEndpointModels(orgId, input.credentialId, input.models),
+    mutationFn: (input: { credentialId: string; models: EndpointModel[]; listingStyle?: EndpointStyle }) =>
+      api.agents.setEndpointModels(orgId, input.credentialId, input.models, input.listingStyle),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.models });
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });

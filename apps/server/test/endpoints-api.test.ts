@@ -45,11 +45,20 @@ test("an endpoint: its list, saved with a test per model, its models in the pick
   const listed = await api("/credentials/endpoint-models", {
     json: { style: "openai", baseURL: "https://gw.example/v1/", apiKey: "gw-key-1234567" },
   });
-  expect(await listed.json()).toEqual({
+  expect(await listed.json()).toMatchObject({
     baseURL: "https://gw.example/v1",
+    listingStyle: "openai",
     models: [
-      { id: "llama-4", contextWindow: 1_000_000, maxOutputTokens: 384_000, efforts: ["low", "high", "max"] },
-      { id: "qwen-3" },
+      {
+        id: "llama-4",
+        apiCheckedAt: expect.any(String),
+        discovered: {
+          contextWindow: { value: 1_000_000, source: "endpoint" },
+          maxOutputTokens: { value: 384_000, source: "endpoint" },
+          efforts: { value: ["low", "high", "max"], source: "endpoint" },
+        },
+      },
+      { id: "qwen-3", apiCheckedAt: expect.any(String) },
     ],
   });
 

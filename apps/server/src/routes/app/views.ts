@@ -67,7 +67,7 @@ import { Approval } from "./approvals";
 import { BrowserHandoff } from "./browser";
 import { afterOAuthConnected, customDepsOf } from "./connectors-custom";
 import { type AppDeps, body, createAppRouter, errors, json, keyTester, noContent } from "./context";
-import { credentialOut, modelIn } from "./credential-view";
+import { credentialOut, modelIn, modelOut } from "./credential-view";
 import { DbTestError, databaseDepsOf } from "./databases";
 import { DesktopStatus } from "./desktop";
 import { AccountLogin, AccountLoginStatus } from "./machine-accounts";
@@ -79,7 +79,6 @@ import {
   EndpointCheck,
   EndpointModel,
   EndpointStyle,
-  ListedEndpointModel,
   MachineAccount,
   ProviderId,
 } from "./schemas";
@@ -624,7 +623,12 @@ export function viewRoutes(deps: AppDeps) {
             apiKey: z.string().max(500),
             label: z.string().trim().min(1).max(80).optional().openapi({ description: "`custom` only: its name." }),
             endpoint: z
-              .object({ style: EndpointStyle, baseURL: z.string().min(1).max(500), models: z.array(EndpointModel) })
+              .object({
+                style: EndpointStyle,
+                listingStyle: EndpointStyle.optional(),
+                baseURL: z.string().min(1).max(500),
+                models: z.array(EndpointModel),
+              })
               .optional()
               .openapi({ description: "`custom` only: the endpoint's address, API and the models it offers." }),
           }),
@@ -711,7 +715,8 @@ export function viewRoutes(deps: AppDeps) {
         200: json(
           z.object({
             baseURL: z.string(),
-            models: z.array(ListedEndpointModel),
+            listingStyle: EndpointStyle.optional(),
+            models: z.array(EndpointModel.pick({ id: true, label: true, discovered: true, apiCheckedAt: true })),
             error: z.string().optional(),
           }),
         ),
@@ -724,7 +729,8 @@ export function viewRoutes(deps: AppDeps) {
       const page = await pageOf(c, "connect_ai");
       if (!page) return notThis(c);
       const { userId, orgId } = page.view;
-      return c.json(await listEndpoint(db, userId, orgId, c.req.valid("json"), viewNet()), 200);
+      const listed = await listEndpoint(db, userId, orgId, c.req.valid("json"), viewNet());
+      return c.json({ ...listed, models: listed.models.map(modelOut) }, 200);
     },
   );
 

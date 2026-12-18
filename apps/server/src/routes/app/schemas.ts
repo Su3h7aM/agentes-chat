@@ -20,7 +20,15 @@ import {
   WIKI_VIEWS,
   WORKSPACE_MODES,
 } from "@agenteschat/engine";
-import { CONTEXT_LIMITS, ENDPOINT_STYLES, MODEL_TIERS, PROVIDER_IDS } from "@agenteschat/providers";
+import {
+  CONTEXT_LIMITS,
+  ENDPOINT_APIS,
+  ENDPOINT_EFFORT_LEVELS,
+  ENDPOINT_STYLES,
+  type EndpointEffortLevel,
+  MODEL_TIERS,
+  PROVIDER_IDS,
+} from "@agenteschat/providers";
 import { z } from "@hono/zod-openapi";
 
 /** What we do to the workspace's own computer (`shownMaintenance`, ADR 0257), which the apps say instead of offline. */
@@ -405,18 +413,92 @@ export const ListedEndpointModel = z
   })
   .openapi("ListedEndpointModel");
 
+const EndpointLimits = z.object({
+  contextWindow: z.int().positive().optional(),
+  maxOutputTokens: z.int().positive().optional(),
+});
+const EndpointPartialPrices = EndpointPrices.partial();
+const EndpointMetadataSource = z.enum(["endpoint", "catalog", "probe"]);
+export const EndpointApi = z.enum(ENDPOINT_APIS).openapi("EndpointApi", {
+  description: "The model's API: Chat Completions, Anthropic Messages or OpenAI Responses.",
+});
+const EndpointLegacyAttachment = z.object({ value: z.boolean(), source: EndpointMetadataSource });
+const EndpointNumberDiscovery = z.object({
+  value: z.number().nonnegative(),
+  source: EndpointMetadataSource,
+  discoveredAt: z.iso.datetime(),
+});
+const EndpointAttachmentDiscovery = z.object({
+  value: z.boolean(),
+  source: EndpointMetadataSource,
+  discoveredAt: z.iso.datetime(),
+});
+const EndpointDiscovered = z
+  .object({
+    contextWindow: EndpointNumberDiscovery.optional(),
+    maxOutputTokens: EndpointNumberDiscovery.optional(),
+    prices: z
+      .object({
+        input: EndpointNumberDiscovery.optional(),
+        output: EndpointNumberDiscovery.optional(),
+        cacheRead: EndpointNumberDiscovery.optional(),
+        cacheWrite: EndpointNumberDiscovery.optional(),
+      })
+      .passthrough()
+      .optional(),
+    image: EndpointAttachmentDiscovery.optional(),
+    pdf: EndpointAttachmentDiscovery.optional(),
+    api: z.object({ value: EndpointApi, source: EndpointMetadataSource, discoveredAt: z.iso.datetime() }).optional(),
+    efforts: z
+      .object({ value: z.array(z.string()), source: EndpointMetadataSource, discoveredAt: z.iso.datetime() })
+      .optional(),
+  })
+  .passthrough();
+const EndpointLegacyEfforts = z.object({
+  value: z.array(z.string()),
+  source: EndpointMetadataSource,
+  discoveredAt: z.iso.datetime().optional(),
+});
+const EndpointLegacyDiscovered = z
+  .object({
+    discoveredAt: z.iso.datetime(),
+    limits: z.object({ source: EndpointMetadataSource, value: EndpointLimits }).optional(),
+    prices: z.object({ source: EndpointMetadataSource, value: EndpointPartialPrices }).optional(),
+    image: EndpointLegacyAttachment.optional(),
+    pdf: EndpointLegacyAttachment.optional(),
+    efforts: EndpointLegacyEfforts.optional(),
+  })
+  .passthrough();
+
+// The engine says which levels it takes (`endpoint.efforts`): here only their shape, so that code reaches the app.
+const EndpointEffortOverrides = z.array(z.string()).openapi({
+  description: "The levels the model takes, picked by hand: at least one, each once.",
+  items: { type: "string", enum: [...ENDPOINT_EFFORT_LEVELS] },
+  minItems: 1,
+}) as z.ZodType<EndpointEffortLevel[], string[]>;
+
 export const EndpointModel = z
   .object({
     id: z.string().min(1).max(200).openapi({ description: "The id the endpoint takes." }),
     label: z.string().max(120).optional(),
     prices: EndpointPrices.optional().openapi({
-      description: "Absent: unpriced. Its calls are recorded with their tokens and cost 0, so no budget limits them.",
+      description: "Legacy manual pricing in US dollars per million tokens.",
     }),
+    overrides: EndpointLimits.extend({
+      prices: EndpointPartialPrices.optional(),
+      image: z.boolean().optional(),
+      pdf: z.boolean().optional(),
+      api: EndpointApi.optional(),
+      efforts: EndpointEffortOverrides.optional(),
+    }).optional(),
+    discovered: z.union([EndpointDiscovered, EndpointLegacyDiscovered]).optional(),
+    apiCheckedAt: z.iso.datetime().optional(),
     check: z
       .enum(["ok", "no_tools", "failed"])
       .optional()
       .openapi({ description: "The last test call: it called a tool, answered without one, or failed." }),
   })
+  .passthrough()
   .openapi("EndpointModel");
 
 export const EndpointStyle = z.enum(ENDPOINT_STYLES).openapi("EndpointStyle", {
@@ -437,7 +519,12 @@ export const Credential = z
     provider: ProviderId,
     label: z.string(),
     endpoint: z
-      .object({ style: EndpointStyle, baseURL: z.string(), models: z.array(EndpointModel) })
+      .object({
+        style: EndpointStyle,
+        listingStyle: EndpointStyle.optional(),
+        baseURL: z.string(),
+        models: z.array(EndpointModel),
+      })
       .optional()
       .openapi({ description: "A workspace's own endpoint (`custom`, ADR 0146): its address, API and models." }),
     keyHint: z.string().openapi({ description: "Last 4 characters of the key. The key itself is never returned." }),

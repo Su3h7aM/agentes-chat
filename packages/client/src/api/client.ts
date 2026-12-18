@@ -198,6 +198,8 @@ import type {
   EmailChange,
   EndpointCheck,
   EndpointModel,
+  EndpointModelList,
+  EndpointProbe,
   EndpointStyle,
   FeedbackFile,
   FeedbackInput,
@@ -1098,19 +1100,23 @@ export interface ApiClient {
         organizationId?: string | null;
         projectId?: string | null;
         /** `custom` only: the endpoint's address, API and models (ADR 0146). */
-        endpoint?: { style: EndpointStyle; baseURL: string; models: EndpointModel[] };
+        endpoint?: { style: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; models: EndpointModel[] };
       },
     ): Promise<Credential & { checks?: EndpointCheck[] }>;
-    /** What an endpoint lists before it is saved (admins): its address as stored, its models, or why none. */
+    /** List models and capabilities using new connection details or the saved credential. */
     endpointModels(
       orgId: string,
-      input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: ListedEndpointModel[]; error?: string }>;
+      input:
+        | { credentialId: string }
+        | { style?: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; apiKey?: string },
+    ): Promise<EndpointModelList>;
+    probeEndpoint(orgId: string, credentialId: string, input: EndpointProbe): Promise<{ models: EndpointModel[] }>;
     /** Changes an endpoint's models and prices, then tests each again. */
     setEndpointModels(
       orgId: string,
       credentialId: string,
       models: EndpointModel[],
+      listingStyle?: EndpointStyle,
     ): Promise<{ models: EndpointModel[]; checks: EndpointCheck[] }>;
     /** Replaces the key, keeping the id (agents keep using it). */
     rotateCredential(

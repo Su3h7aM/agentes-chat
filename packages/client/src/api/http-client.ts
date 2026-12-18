@@ -149,6 +149,7 @@ import type {
   EmailChange,
   EndpointCheck,
   EndpointModel,
+  EndpointModelList,
   FeedbackFile,
   FeedbackOffer,
   FileConversationRef,
@@ -197,7 +198,6 @@ import type {
   JoinRequest,
   LearnedSkill,
   LinkPreview,
-  ListedEndpointModel,
   LocalSpeech,
   Machine,
   MachineAccess,
@@ -823,10 +823,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           ...viewSession(session),
         }),
       endpointModels: (session, input) =>
-        request<{ baseURL: string; models: ListedEndpointModel[]; error?: string }>(
-          "/api/app/view/connect-ai/endpoint-models",
-          { json: input, ...viewSession(session) },
-        ),
+        request<EndpointModelList>("/api/app/view/connect-ai/endpoint-models", {
+          json: input,
+          ...viewSession(session),
+        }),
       pickHave: (session, input) =>
         request<{ label: string }>("/api/app/view/connect-ai/use", { json: input, ...viewSession(session) }),
       beginSignIn: (session, input) =>
@@ -1179,14 +1179,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       addCredential: (orgId, input) =>
         request<Credential & { checks?: EndpointCheck[] }>(`${org(orgId)}/credentials`, { json: input }),
       endpointModels: (orgId, input) =>
-        request<{ baseURL: string; models: ListedEndpointModel[]; error?: string }>(
-          `${org(orgId)}/credentials/endpoint-models`,
-          { json: input },
-        ),
-      setEndpointModels: (orgId, id, models) =>
+        request<EndpointModelList>(`${org(orgId)}/credentials/endpoint-models`, { json: input }),
+      probeEndpoint: (orgId, id, input) =>
+        request<{ models: EndpointModel[] }>(`${org(orgId)}/credentials/${enc(id)}/probe`, { json: input }),
+      setEndpointModels: (orgId, id, models, listingStyle) =>
         request<{ models: EndpointModel[]; checks: EndpointCheck[] }>(`${org(orgId)}/credentials/${enc(id)}/models`, {
           method: "PUT",
-          json: { models },
+          json: { models, ...(listingStyle ? { listingStyle } : {}) },
         }),
       rotateCredential: (orgId, id, input) =>
         request<Credential>(`${org(orgId)}/credentials/${enc(id)}/rotate`, { json: input }),
