@@ -815,9 +815,11 @@ pub fn run() {
                 reopen(app.clone());
                 return;
             }
-            if !deep_link::in_args(&argv) {
-                open_app(app);
+            #[cfg(any(target_os = "linux", windows))]
+            if deep_link::handle_second_launch(app, &argv) {
+                return;
             }
+            open_app(app);
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_shell::init())
