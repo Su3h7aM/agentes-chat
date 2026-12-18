@@ -19,6 +19,8 @@ export function useDirectory(orgId: string) {
   return directory;
 }
 
+export type Directory = ReturnType<typeof useDirectory>;
+
 /**
  * People and agents of the organization, by id and handle, for names and avatars. `agents` is what lists and pickers
  * offer (`listed`); the lookups also resolve an agent unlisted to me, whose messages and public card still show.

@@ -517,7 +517,7 @@ import { ReplyWidgets } from "@/components/widgets/ReplyWidgets";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { MAX_ATTACHMENTS, type PendingFile, useComposerFiles } from "@/hooks/useComposerFiles";
-import { useDirectory } from "@/hooks/useDirectory";
+import { type Directory, useDirectory } from "@/hooks/useDirectory";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -3775,7 +3775,7 @@ function ChannelView({
                                   <ErrorBoundary resetKey={m} fallback={unshownLine}>
                                     <TimelineMessage
                                       message={m}
-                                     
+                                      directory={dir}
                                       grouped={false}
                                       entering={false}
                                       modelLabels={NO_LABELS}
@@ -3789,7 +3789,7 @@ function ChannelView({
                                   items={repliesPending || introPending || seeking ? NO_ROWS : timeline}
                                   // Held rows aren't its first load: counted then, they would all enter as new ones.
                                   ready={serverRead && !repliesPending && !introPending && !seeking}
-                                 
+                                  directory={dir}
                                   slots={gap ? NO_SLOTS : slots}
                                   runKeys={runKeys.current}
                                   divider={divider}
@@ -4222,7 +4222,7 @@ function ChannelView({
                       <ErrorBoundary resetKey={m} fallback={unshownLine}>
                         <TimelineMessage
                           message={m}
-                         
+                          directory={dir}
                           grouped={grouped}
                           entering={false}
                           modelLabels={NO_LABELS}
@@ -4303,6 +4303,7 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 const Timeline = memo(function Timeline({
   items,
+  directory,
   ready,
   slots,
   runKeys,
@@ -4318,6 +4319,7 @@ const Timeline = memo(function Timeline({
   openThreadId = null,
 }: {
   items: ReturnType<typeof buildTimeline>;
+  directory: Directory;
   /** The first page loaded: rows from then on slide in. */
   ready: boolean;
   /** The agents' blocks at work (`chat/run-slots.ts`). */
@@ -4538,6 +4540,7 @@ const Timeline = memo(function Timeline({
       <RunBlock
         key={slot.key}
         runId={slot.runId}
+        directory={directory}
         grouped={false}
         entering={blockEnters.current.get(slot.key) ?? false}
         modelLabels={modelLabels}
@@ -4635,6 +4638,7 @@ const Timeline = memo(function Timeline({
           key={blockKey}
           runId={m.agentRunId}
           message={m}
+          directory={directory}
           grouped={grouped}
           entering={false}
           modelLabels={modelLabels}
@@ -4648,6 +4652,7 @@ const Timeline = memo(function Timeline({
         <TimelineMessage
           key={item.key}
           message={m}
+          directory={directory}
           grouped={grouped}
           entering={entering}
           modelLabels={modelLabels}
@@ -4756,6 +4761,7 @@ function RunBlock({
 }: {
   runId: string;
   message?: MessageType;
+  directory: Directory;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -5529,6 +5535,7 @@ function WorkingApp({ app }: { app: ToolLine }) {
  */
 export const TimelineMessage = memo(function TimelineMessage({
   message: m,
+  directory: dir,
   grouped,
   entering,
   modelLabels,
@@ -5548,6 +5555,7 @@ export const TimelineMessage = memo(function TimelineMessage({
   answer = false,
 }: {
   message: MessageType;
+  directory: Directory;
   grouped: boolean;
   entering: boolean;
   modelLabels: Map<string, string>;
@@ -5592,7 +5600,6 @@ export const TimelineMessage = memo(function TimelineMessage({
   const queued = useWaiting(m.local === "failed" ? m.clientId : undefined);
   const local = m.local === "failed" && queued ? "pending" : m.local;
   const slowSend = useAfter(500, local === "pending");
-  const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pushAsk = useContext(PushAskContext);
   // Its own thread only: a reply landing in another thread doesn't draw this row again.
@@ -6122,15 +6129,17 @@ export const TimelineMessage = memo(function TimelineMessage({
         aside={
           receipted || seenSlot ? (
             <>
-              {receipted && <MessageReceipts message={m} part="check" reportedFailures={reportedFailures} />}
-              {seenSlot && <SeenMark personId={seen ? dmPersonId : undefined} />}
+              {receipted && (
+                <MessageReceipts message={m} part="check" reportedFailures={reportedFailures} directory={dir} />
+              )}
+              {seenSlot && <SeenMark personId={seen ? dmPersonId : undefined} directory={dir} />}
             </>
           ) : undefined
         }
         foot={
           receipted ? (
             <>
-              <MessageReceipts message={m} part="line" reportedFailures={reportedFailures} />
+              <MessageReceipts message={m} part="line" reportedFailures={reportedFailures} directory={dir} />
               {m.author.type === "person" && m.mentionedAgentIds.length > 0 && <TalkAskLines message={m} />}
             </>
           ) : undefined
@@ -6386,7 +6395,7 @@ export const TimelineMessage = memo(function TimelineMessage({
               {m.author.type === "agent" && !m.local && m.meta?.routineRuns ? <RoutineRunLines message={m} /> : null}
               {laterBubble && <MessageBubbleEnd />}
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
-              {!m.local && !readOnly && <MessageReactions reactions={reactions} />}
+              {!m.local && !readOnly && <MessageReactions reactions={reactions} directory={dir} />}
               {/* A "Responder" thread went on from here: its line (opens the panel). */}
               {acknowledgement && inChannel && codingEntry}
               {threadLine && !talkFile && !coding && (!inWorkThread(m.longWork) || workOver) && (

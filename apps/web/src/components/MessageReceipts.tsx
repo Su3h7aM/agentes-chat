@@ -31,7 +31,7 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { HelpLink } from "@/components/HelpLink";
 import { FailedRunFix, useFailedRunFix } from "@/components/NoAi";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
-import { useDirectory } from "@/hooks/useDirectory";
+import { type Directory, useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { useLive } from "@/realtime/context";
@@ -142,13 +142,16 @@ export function MessageReceipts({
   message,
   part,
   reportedFailures,
+  directory,
 }: {
   message: Message;
   part: "check" | "line";
   reportedFailures?: ReadonlySet<string> | undefined;
+  directory?: Directory;
 }) {
   const { org } = useOrg();
-  const dir = useDirectory(org.id);
+  const fallback = useDirectory(org.id);
+  const dir = directory ?? fallback;
   const actions = useChannelActions();
   const receipt = receiptBesideWork(
     useLive((s) => s.receipts[message.id]),
@@ -598,10 +601,11 @@ function FailureWords({
  * popover says who read it, and its slot is a live region that is there before it, so screen readers hear it as it
  * shows.
  */
-export function SeenMark({ personId }: { personId?: string }) {
+export function SeenMark({ personId, directory }: { personId?: string; directory?: Directory }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const dir = useDirectory(org.id);
+  const fallback = useDirectory(org.id);
+  const dir = directory ?? fallback;
   const name = personId ? (dir.memberById.get(personId)?.name ?? t("channel.unknownPerson")) : "";
   const words = t("receipts.seenBy", { names: name });
   const face = personId ? <ActorAvatar actor={{ type: "person", id: personId }} name={name} size="xs" /> : null;

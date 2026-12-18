@@ -89,7 +89,10 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
     // A message has an explicit limit. Read it in the observer's initial delivery, after layout
     // and before paint. Even checking visibility during each row's mount can lay out the whole chat.
     // Other boxes have only their CSS max-height, which can already be masking overflow.
-    if ((!ro || over === undefined) && el.checkVisibility?.({ contentVisibilityAuto: true }) !== false) {
+    if (
+      (!ro || over === undefined || typeof el.checkVisibility !== "function") &&
+      el.checkVisibility?.({ contentVisibilityAuto: true }) !== false
+    ) {
       applyCut(el.scrollHeight > ((cutRef.current ? under : over) ?? el.clientHeight) + 1);
     }
     if (!ro) return;
@@ -103,10 +106,10 @@ export function useOverflows(box: RefObject<HTMLElement | null>, active = true, 
     }
     return () => {
       observed.delete(el);
-      ro.unobserve(el);
+      ro.unobserve?.(el);
       if (child) {
         childToParent.delete(child);
-        ro.unobserve(child);
+        ro.unobserve?.(child);
       }
     };
   }, [box, active, over, under]);
