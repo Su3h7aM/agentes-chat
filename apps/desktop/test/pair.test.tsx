@@ -202,7 +202,7 @@ describe("pairing from the app", () => {
       await until(() => el.querySelector("h1")?.textContent === "Get this Mac ready for Estúdio Norte's agents?");
       // A sheet over the site there (a Mac), in the sheet frame.
       expect(host.layer.mode).toBe("sheet");
-      expect(el.querySelector('.dk-shf[data-mode="sheet"] [role="dialog"] [data-screen="ready"]')).toBeTruthy();
+      expect(el.querySelector('.dk-shf[data-mode="sheet"] dialog[open] [data-screen="ready"]')).toBeTruthy();
       // A Mac with permissions still off: the first of two steps.
       await until(() => el.querySelector(".dk-sh__step")?.textContent === "This Mac · 1 of 2");
       // A server this Mac only opens: lending it is optional. The workspace's name never breaks across lines.
@@ -261,7 +261,7 @@ describe("pairing from the app", () => {
         await until(() => el.querySelector("h1")?.textContent === "Get this PC ready for Estúdio Norte's agents?");
         // Nothing is drawn over the site on Windows: the same card on the app's background.
         expect(host.layer.mode).toBe("full");
-        expect(el.querySelector('.dk-shf[data-mode="full"] [role="dialog"]')).toBeTruthy();
+        expect(el.querySelector('.dk-shf[data-mode="full"] dialog[open]')).toBeTruthy();
         expect(el.querySelector(".dk-shf__scrim")).toBeNull();
         // No next step: nothing over the title, the picture says it is this PC.
         expect(el.querySelector(".dk-sh__step")).toBeNull();
@@ -462,7 +462,7 @@ describe("pairing from the app", () => {
       layer,
       async (el, host, store) => {
         await until(() => el.querySelector("h1")?.textContent === "Connect this Mac to Estúdio Norte?");
-        expect(el.querySelector('[role="dialog"] [data-screen="pairLink"]')).toBeTruthy();
+        expect(el.querySelector('dialog[open] [data-screen="pairLink"]')).toBeTruthy();
         expect(el.querySelector(".dk-sh__facts")?.textContent).toBe("Sam Rivera · agentes.tail1234.ts.net");
         expect(el.querySelector(".dk-sh__lead")?.textContent).toBe("If you didn't ask for this, choose Not now.");
         // Every permission is on here, so it's the only step: nothing over the title, no footer note.
