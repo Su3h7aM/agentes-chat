@@ -659,9 +659,7 @@ test("a connect_ai page saves another provider's endpoint through the app's own 
   await typeIn(screen().getByLabelText("Address"), "https://gw.example.com/v1");
   await typeIn(document.querySelector("input[type=password]") as Element, "gw-FAKE-key-0000");
   await click(screen().getByRole("button", { name: "Fetch models" }));
-  expect(calls(state, "views.endpointModels")).toEqual([
-    [{ style: "openai", baseURL: "https://gw.example.com/v1", apiKey: "<typed>" }],
-  ]);
+  expect(calls(state, "views.endpointModels")).toEqual([[{ baseURL: "https://gw.example.com/v1", apiKey: "<typed>" }]]);
   await click(screen().getByRole("checkbox", { name: "llama-3-70b" }));
   await click(screen().getByRole("button", { name: "Save and test" }));
   expect(calls(state, "views.saveKey")).toEqual([[{ provider: "custom", apiKey: "<typed>", label: "Gateway Norte" }]]);

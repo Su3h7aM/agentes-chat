@@ -1,4 +1,17 @@
-import type { EndpointCheck, EndpointCheckResult, EndpointModel, EndpointStyle } from "../api/types";
+import { REASONING_EFFORTS } from "@agenteschat/providers/catalog";
+import { mergeEndpointApiRefresh, shouldProbeAttachment } from "@agenteschat/providers/endpoint-discovery";
+import type { TFunction } from "i18next";
+import type {
+  EndpointApi,
+  EndpointAttachment,
+  EndpointCheck,
+  EndpointCheckResult,
+  EndpointEffortLevel,
+  EndpointModel,
+  EndpointOverrides,
+  EndpointStyle,
+} from "../api/types";
+import { formatTokensShort, numberFormat, usdSign } from "./format";
 
 /**
  * "Outro provedor" (ADR 0146), web and phone: a workspace's own OpenAI- or Anthropic-compatible endpoint (a gateway,
@@ -6,19 +19,46 @@ import type { EndpointCheck, EndpointCheckResult, EndpointModel, EndpointStyle }
  */
 export const CUSTOM_PROVIDER = "custom";
 
+export const ENDPOINT_EFFORTS: readonly EndpointEffortLevel[] = REASONING_EFFORTS;
 export const ENDPOINT_STYLES: readonly EndpointStyle[] = ["openai", "anthropic"];
+export const ENDPOINT_API_LABELS = {
+  chat: "Chat Completions",
+  messages: "Claude Messages",
+  responses: "OpenAI Responses",
+} as const satisfies Record<EndpointApi, string>;
 
-/** One model of the form: on or off, with its prices as typed (US dollars per million tokens). */
-export interface EndpointModelDraft {
-  id: string;
+export const ENDPOINT_LIMITS = ["contextWindow", "maxOutputTokens"] as const;
+export const ENDPOINT_PRICES = ["input", "output", "cacheRead", "cacheWrite"] as const;
+export const ENDPOINT_ATTACHMENTS = ["image", "pdf"] as const;
+export type EndpointNumberField = (typeof ENDPOINT_LIMITS)[number] | (typeof ENDPOINT_PRICES)[number];
+
+export interface EndpointModelDraft extends Pick<EndpointModel, "id" | "label" | "discovered" | "apiCheckedAt"> {
   on: boolean;
-  input: string;
-  output: string;
+  /** Typed by hand and absent from the provider's list: the one kind of model the form lets its person remove. */
+  typed?: true;
+  manual?: Partial<Record<EndpointNumberField, string> & Record<EndpointAttachment, boolean>> & {
+    api?: EndpointApi;
+    efforts?: EndpointEffortLevel[];
+  };
+}
+
+export function modelEfforts(m: EndpointModelDraft): readonly EndpointEffortLevel[] | undefined {
+  if (m.manual?.efforts !== undefined) return m.manual.efforts;
+  const discovered = m.discovered?.efforts?.value;
+  const levels = discovered && ENDPOINT_EFFORTS.filter((level) => discovered.includes(level));
+  return levels?.length ? levels : undefined;
+}
+
+export function setModelEfforts(m: EndpointModelDraft, levels: readonly EndpointEffortLevel[]): EndpointModelDraft {
+  const efforts = ENDPOINT_EFFORTS.filter((level) => levels.includes(level));
+  const { efforts: _efforts, ...manual } = m.manual ?? {};
+  return { ...m, manual: { ...manual, ...(efforts.length ? { efforts } : {}) } };
 }
 
 export interface EndpointDraft {
   name: string;
   style: EndpointStyle;
+  listingStyle?: EndpointStyle;
   baseURL: string;
   apiKey: string;
   models: EndpointModelDraft[];
@@ -39,24 +79,42 @@ export const endpointBaseExample = (style: EndpointStyle) =>
 const MODEL_ID = /^[\w.:/@+-]{1,200}$/;
 export const MAX_ENDPOINT_MODELS = 100;
 
+/** Evidence belongs to the address that produced it, while manual choices survive edits. */
+export function withEndpointAddress(draft: EndpointDraft, baseURL: string): EndpointDraft {
+  if (baseURL === draft.baseURL) return draft;
+  return {
+    ...draft,
+    baseURL,
+    listingStyle: undefined,
+    models: draft.models.map(({ discovered: _discovered, apiCheckedAt: _apiCheckedAt, ...model }) => model),
+  };
+}
+
 /**
- * The models an endpoint listed, merged in: the ones already there keep their choice and prices, new ones start off,
- * with the prices the server or catalog told (US$ per million tokens) already in their fields.
+ * Refresh metadata, keeping the selection, typed values and any previous attachment test. A model typed by hand that the
+ * provider now lists is the provider's from then on.
  */
 export function withListedModels(
   draft: EndpointDraft,
-  listed: readonly { id: string; prices?: { input?: number; output?: number } }[],
+  listed: readonly Pick<EndpointModel, "id" | "label" | "discovered" | "apiCheckedAt">[],
 ): EndpointDraft {
-  const have = new Set(draft.models.map((m) => m.id));
-  const fresh = listed
-    .filter((m) => !have.has(m.id))
-    .map((m) => ({
-      id: m.id,
-      on: false,
-      input: m.prices?.input !== undefined && m.prices.output !== undefined ? String(m.prices.input) : "",
-      output: m.prices?.input !== undefined && m.prices.output !== undefined ? String(m.prices.output) : "",
-    }));
-  return { ...draft, models: [...draft.models, ...fresh] };
+  const byId = new Map(listed.map((m) => [m.id, m]));
+  const models = draft.models.map((m) => {
+    const found = byId.get(m.id);
+    if (!found) return m;
+    byId.delete(m.id);
+    const { typed: _typed, ...kept } = m;
+    return {
+      ...kept,
+      label: found.label ?? m.label,
+      apiCheckedAt:
+        found.apiCheckedAt && (!m.apiCheckedAt || Date.parse(found.apiCheckedAt) > Date.parse(m.apiCheckedAt))
+          ? found.apiCheckedAt
+          : m.apiCheckedAt,
+      discovered: mergeEndpointApiRefresh(m.discovered, found.discovered, m.apiCheckedAt, found.apiCheckedAt),
+    };
+  });
+  return { ...draft, models: [...models, ...[...byId.values()].map((m) => ({ ...m, on: false }))] };
 }
 
 /** A model id typed by hand, added on; null when it doesn't look like one. Already there: switched on. */
@@ -65,12 +123,13 @@ export function withTypedModel(draft: EndpointDraft, typed: string): EndpointDra
   if (!MODEL_ID.test(id)) return null;
   if (draft.models.some((m) => m.id === id))
     return { ...draft, models: draft.models.map((m) => (m.id === id ? { ...m, on: true } : m)) };
-  return { ...draft, models: [...draft.models, { id, on: true, input: "", output: "" }] };
+  return { ...draft, models: [...draft.models, { id, on: true, typed: true }] };
 }
 
+/** A model the provider lists stays listed (unticking leaves it out), so only one typed by hand goes. */
 export const withoutModel = (draft: EndpointDraft, id: string): EndpointDraft => ({
   ...draft,
-  models: draft.models.filter((m) => m.id !== id),
+  models: draft.models.filter((m) => m.id !== id || !m.typed),
 });
 
 /** A typed price: empty is none, a comma reads as the decimal point; null when it isn't a price. */
@@ -81,23 +140,164 @@ export function parsePrice(text: string): number | undefined | null {
   return /^\d+(\.\d+)?$/.test(t) && Number.isFinite(n) && n <= 10_000 ? n : null;
 }
 
-/** Whether a model's typed prices are fine: both or neither. */
-export function pricesProblem(m: Pick<EndpointModelDraft, "input" | "output">): "invalid" | "both" | null {
-  const input = parsePrice(m.input);
-  const output = parsePrice(m.output);
-  if (input === null || output === null) return "invalid";
-  return (input === undefined) !== (output === undefined) ? "both" : null;
+export function discoveredNumber(m: EndpointModelDraft, field: EndpointNumberField): number | undefined {
+  switch (field) {
+    case "contextWindow":
+    case "maxOutputTokens":
+      return m.discovered?.[field]?.value;
+    default: {
+      const prices = m.discovered?.prices;
+      // Cache prices default to the effective input price, as they do on the server.
+      return (
+        prices?.[field]?.value ??
+        (field === "cacheRead" || field === "cacheWrite"
+          ? (parsePrice(m.manual?.input ?? "") ?? prices?.input?.value)
+          : undefined)
+      );
+    }
+  }
 }
 
-/** The chosen models as the API takes them; null while a price is wrong or none is chosen. */
+export function parseLimit(value: string): number | undefined | null {
+  const raw = value.trim();
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+export function modelUnpricedInDraft(m: EndpointModelDraft): boolean {
+  return ENDPOINT_PRICES.slice(0, 2).some(
+    (field) => parsePrice(m.manual?.[field] ?? "") === undefined && discoveredNumber(m, field) === undefined,
+  );
+}
+
+export function numberFieldLabel(field: EndpointNumberField) {
+  if (field === "input") return "endpoint.priceInShort";
+  if (field === "output") return "endpoint.priceOutShort";
+  return `endpoint.capabilities.${field}` as const;
+}
+
+export function editNumber(m: EndpointModelDraft, field: EndpointNumberField, raw: string) {
+  const parse = field === "contextWindow" || field === "maxOutputTokens" ? parseLimit : parsePrice;
+  const auto = discoveredNumber(m, field);
+  return { ...m.manual, [field]: parse(raw) === auto ? undefined : raw };
+}
+
+/** What the person typed or the endpoint found, the typed value first; an invalid one reads as unknown. */
+function effectiveNumber(m: EndpointModelDraft, field: EndpointNumberField): number | undefined {
+  const manual = m.manual?.[field];
+  if (manual === undefined) return discoveredNumber(m, field);
+  const parsed = ENDPOINT_LIMITS.includes(field as (typeof ENDPOINT_LIMITS)[number])
+    ? parseLimit(manual)
+    : parsePrice(manual);
+  return parsed ?? undefined;
+}
+
+/** A limit read at a glance under its field: 1000000 as "1M", 384000 as "384k"; nothing for a number short enough. */
+export function limitReadable(
+  m: EndpointModelDraft,
+  field: (typeof ENDPOINT_LIMITS)[number],
+  t: TFunction,
+  locale: string,
+): string | undefined {
+  const value = effectiveNumber(m, field);
+  return value !== undefined && value >= 10_000 ? formatTokensShort(t, locale, value) : undefined;
+}
+
+/** "0.5", "1", "0.075": a price as typed, never rounded to a neighbour (a cent a million tokens is not zero). */
+export function formatPrice(locale: string, value: number) {
+  // Digits that count, not decimals: 0.0000001 stays 0.0000001 where six decimals would make it a free model.
+  return numberFormat(
+    locale,
+    value > 0 && value < 0.001 ? { maximumSignificantDigits: 3 } : { maximumFractionDigits: 6 },
+  ).format(value);
+}
+
+/**
+ * The model's one line in the list: "1M context · $1 in / $2 out · Image, PDF". What is wrong comes first and alone
+ * (a value that doesn't parse), then what is missing replaces the prices; a model the endpoint told nothing about
+ * says so. The details are one press away.
+ */
+export function modelSummary(m: EndpointModelDraft, t: TFunction, locale: string): string {
+  const invalid =
+    ENDPOINT_LIMITS.some((field) => parseLimit(m.manual?.[field] ?? "") === null) ||
+    ENDPOINT_PRICES.some((field) => parsePrice(m.manual?.[field] ?? "") === null);
+  if (m.on && invalid) return t("endpoint.modelInvalidValues");
+  const parts: string[] = [];
+  // The usual API (Chat Completions, Messages) goes without saying; another one is part of what the model is.
+  const api = m.manual?.api ?? m.discovered?.api?.value;
+  if (api && api !== "chat" && api !== "messages") parts.push(ENDPOINT_API_LABELS[api]);
+  const context = effectiveNumber(m, "contextWindow");
+  if (context !== undefined)
+    parts.push(t("endpoint.summary.context", { tokens: formatTokensShort(t, locale, context) }));
+  const input = effectiveNumber(m, "input");
+  const output = effectiveNumber(m, "output");
+  const sign = usdSign(locale);
+  if (input !== undefined && output !== undefined)
+    parts.push(
+      t("endpoint.summary.prices", {
+        input: `${sign}${formatPrice(locale, input)}`,
+        output: `${sign}${formatPrice(locale, output)}`,
+      }),
+    );
+  else if (m.on) parts.push(t("endpoint.modelMissingPrice"));
+  const files = ENDPOINT_ATTACHMENTS.filter((field) => (m.manual?.[field] ?? m.discovered?.[field]?.value) === true);
+  if (files.length) parts.push(files.map((field) => t(`endpoint.capabilities.${field}`)).join(", "));
+  return parts.length ? parts.join(" · ") : t("endpoint.summary.none");
+}
+
+/** Only write manual fields. An explicit empty object clears the previous overrides. */
 export function endpointModelsOf(draft: Pick<EndpointDraft, "models">): EndpointModel[] | null {
   const on = draft.models.filter((m) => m.on);
-  if (on.length === 0 || on.length > MAX_ENDPOINT_MODELS || on.some((m) => pricesProblem(m))) return null;
-  return on.map((m) => {
-    const input = parsePrice(m.input);
-    const output = parsePrice(m.output);
-    return { id: m.id, ...(input != null && output != null ? { prices: { input, output } } : {}) };
-  });
+  if (on.length === 0 || on.length > MAX_ENDPOINT_MODELS) return null;
+  const models: EndpointModel[] = [];
+  for (const { id, label, discovered, apiCheckedAt, manual } of on) {
+    const overrides: EndpointOverrides = {};
+    for (const field of ENDPOINT_LIMITS) {
+      const value = parseLimit(manual?.[field] ?? "");
+      if (value === null) return null;
+      if (value !== undefined) overrides[field] = value;
+    }
+    for (const field of ENDPOINT_PRICES) {
+      const value = parsePrice(manual?.[field] ?? "");
+      if (value === null) return null;
+      if (value !== undefined) {
+        overrides.prices ??= {};
+        overrides.prices[field] = value;
+      }
+    }
+    for (const field of ENDPOINT_ATTACHMENTS) {
+      const value = manual?.[field];
+      if (value !== undefined) overrides[field] = value;
+    }
+    if (manual?.api !== undefined) overrides.api = manual.api;
+    if (manual?.efforts?.length) overrides.efforts = manual.efforts;
+    models.push({
+      id,
+      ...(label ? { label } : {}),
+      ...(discovered ? { discovered } : {}),
+      ...(apiCheckedAt ? { apiCheckedAt } : {}),
+      ...(manual ? { overrides } : {}),
+    });
+  }
+  return models;
+}
+
+/** The automatic test skips manually set and previously discovered attachments, as the server does. */
+export function pendingAttachments(model: EndpointModel, force = false): EndpointAttachment[] {
+  if (!force && (!model.check || model.check === "failed")) return [];
+  return ENDPOINT_ATTACHMENTS.filter((field) =>
+    shouldProbeAttachment(model.discovered?.[field], model.overrides?.[field], force),
+  );
+}
+
+export function attachmentValue(model: EndpointModel, field: EndpointAttachment): boolean | undefined {
+  return model.overrides?.[field] ?? model.discovered?.[field]?.value;
+}
+
+export function attachmentLabel(value: boolean | undefined) {
+  if (value === undefined) return "endpoint.capabilities.unknown";
+  return value ? "endpoint.capabilities.yes" : "endpoint.capabilities.no";
 }
 
 /** The address as the person typed it is worth sending: http(s), with a host. */
@@ -117,19 +317,41 @@ export const endpointReady = (draft: EndpointDraft) =>
 /** A saved endpoint back in the form (changing its models and prices). */
 export function draftOfEndpoint(
   label: string,
-  endpoint: { style: EndpointStyle; baseURL: string; models: EndpointModel[] },
+  endpoint: { style: EndpointStyle; listingStyle?: EndpointStyle; baseURL: string; models: EndpointModel[] },
 ): EndpointDraft {
   return {
     name: label,
     style: endpoint.style,
+    listingStyle: endpoint.listingStyle,
     baseURL: endpoint.baseURL,
     apiKey: "",
-    models: endpoint.models.map((m) => ({
-      id: m.id,
-      on: true,
-      input: m.prices ? String(m.prices.input) : "",
-      output: m.prices ? String(m.prices.output) : "",
-    })),
+    models: endpoint.models.map(({ id, label, prices, overrides, discovered, apiCheckedAt }) => {
+      const { prices: manualPrices, ...manual } = overrides ?? {};
+      const numericPrices = { ...prices, ...manualPrices };
+      const typed: NonNullable<EndpointModelDraft["manual"]> = {};
+      for (const field of ENDPOINT_PRICES) {
+        const value = numericPrices[field];
+        if (value !== undefined) typed[field] = String(value);
+      }
+      for (const field of ENDPOINT_LIMITS) {
+        const value = manual[field];
+        if (value !== undefined) typed[field] = String(value);
+      }
+      return {
+        id,
+        label,
+        discovered,
+        apiCheckedAt,
+        on: true,
+        manual: {
+          ...typed,
+          image: manual.image,
+          pdf: manual.pdf,
+          api: manual.api,
+          ...(manual.efforts?.length ? { efforts: manual.efforts } : {}),
+        },
+      };
+    }),
   };
 }
 

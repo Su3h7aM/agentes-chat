@@ -127,7 +127,7 @@ import { useRenameAccount } from "@/hooks/useRenameAccount";
 import { useToast } from "@/lib/toast";
 import { AddAccount, OpenPage, Step, StepTitle } from "./AddAccountFlow";
 import { CliCheckAgain, CliMissing } from "./CliMissing";
-import { EndpointForm } from "./EndpointForm";
+import { EndpointModelsDialog } from "./EndpointForm";
 import { PlanReplies, usePlanRepliesShown } from "./PlanReplies";
 import { PlanHold, usePlanHold } from "./plan-hold";
 
@@ -608,24 +608,16 @@ export function KeyUntested({ cred, onTested }: { cred: Credential; onTested: (c
       >
         {t("connectAi.key.untested", { name: keyName(cred) })}
       </SettingNote>
-      <Dialog
+      <EndpointModelsDialog
         open={open}
-        onOpenChange={setOpen}
-        title={t("endpoint.modelsTitle", { name: cred.label })}
-        closeLabel={t("common.close")}
-      >
-        {open && (
-          <EndpointForm
-            orgId={org.id}
-            credential={cred}
-            onCancel={() => setOpen(false)}
-            onDone={(tested) => {
-              setOpen(false);
-              onTested(tested);
-            }}
-          />
-        )}
-      </Dialog>
+        orgId={org.id}
+        credential={cred}
+        onCancel={() => setOpen(false)}
+        onDone={(tested) => {
+          setOpen(false);
+          onTested(tested);
+        }}
+      />
     </>
   );
 }

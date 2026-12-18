@@ -1,21 +1,26 @@
-import type { Credential, EndpointCheck, EndpointStyle } from "@agenteschat/client";
-import { useAddCredential, useEndpointModels, useSetEndpointModels } from "@agenteschat/client";
+import type { Credential, EndpointCheck } from "@agenteschat/client";
+import { useAddCredential, useEndpointModels, useProbeEndpoint, useSetEndpointModels } from "@agenteschat/client";
 import {
+  attachmentLabel,
+  attachmentValue,
   CHECK_VIEW,
   CUSTOM_PROVIDER,
   checksInOrder,
   draftOfEndpoint,
+  ENDPOINT_ATTACHMENTS,
   ENDPOINT_SEARCH_FROM,
-  ENDPOINT_STYLES,
   type EndpointDraft,
   emptyEndpointDraft,
   endpointAddressLooksValid,
   endpointBaseExample,
   endpointModelsOf,
   endpointReady,
+  modelSummary,
   modelsShown,
-  pricesProblem,
+  modelUnpricedInDraft,
+  pendingAttachments,
   withChecks,
+  withEndpointAddress,
   withListedModels,
   withoutModel,
   withTypedModel,
@@ -23,8 +28,7 @@ import {
 import {
   AffixInput,
   Button,
-  Checkbox,
-  CloseButton,
+  Dialog,
   DialogBody,
   DialogFooter,
   Field,
@@ -34,12 +38,14 @@ import {
   Input,
   Locked,
   SearchField,
-  Segmented,
   SettingNote,
-  Spinner,
+  SettingRow,
+  SettingRows,
 } from "@agenteschat/ui";
-import { type ReactNode, useContext, useId, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EndpointModelPage } from "./EndpointModelPage";
+import { finallyDo } from "./settle";
 import { SignInHostContext } from "./sign-in-host";
 
 /**
@@ -56,6 +62,8 @@ export function EndpointForm({
   credential,
   from,
   lead,
+  model,
+  onModel,
   onCancel,
   onDone,
 }: {
@@ -64,11 +72,17 @@ export function EndpointForm({
   from?: Credential;
   /** The form's first field, owned by the caller (the provider's select): locked and laid out with the rest. */
   lead?: ReactNode;
+  /**
+   * The model opened on its own page, when the caller is a dialog that shows its name and its way back in its head
+   * (`EndpointModelsDialog`). Without them the form keeps the page and draws its own head with Back.
+   */
+  model?: string | null;
+  onModel?: (id: string | null) => void;
   onCancel?: () => void;
   /** Its button stays busy while what it returns runs (the caller putting the key on an agent). */
   onDone: (saved: Credential) => void | Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const ids = useId();
   const [draft, setDraft] = useState<EndpointDraft>(() => {
     const seed = credential ?? from;
@@ -80,6 +94,30 @@ export function EndpointForm({
   const [saved, setSaved] = useState<{ cred: Credential; checks: EndpointCheck[] } | null>(null);
   const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
+  const [ownModel, setOwnModel] = useState<string | null>(null);
+  const controlled = onModel !== undefined;
+  const openModel = controlled ? (model ?? null) : ownModel;
+  const open = (id: string | null) => (controlled ? onModel(id) : setOwnModel(id));
+  const listBox = useRef<HTMLFieldSetElement>(null);
+  const came = useRef<string | null>(null);
+  // Back from a model's page, the keyboard lands on the row it came from, or on the field that adds one when that
+  // model was removed with its page.
+  const pageBox = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (openModel === null && came.current !== null) {
+      const id = came.current;
+      const row = [...(listBox.current?.querySelectorAll<HTMLElement>(".ac-setrow__opener") ?? [])].find(
+        (r) => r.textContent === id,
+      );
+      (row ?? typedBox.current)?.focus();
+    }
+    // Opened from a row far down a long list, the page starts at its top with the keyboard on it.
+    if (openModel !== null) {
+      pageBox.current?.focus({ preventScroll: true });
+      pageBox.current?.scrollIntoView?.({ block: "start" });
+    }
+    came.current = openModel;
+  }, [openModel]);
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
   const search = (next: string) => {
     setPinned(new Set(draft.models.filter((m) => m.on).map((m) => m.id)));
@@ -91,6 +129,19 @@ export function EndpointForm({
   const list = useEndpointModels(orgId, host?.agents);
   const add = useAddCredential(orgId, false, host?.agents);
   const change = useSetEndpointModels(orgId);
+  const probe = useProbeEndpoint(orgId);
+  const testAttachments = (credentialId: string, models: string[], force?: true) =>
+    probe.mutate(
+      { credentialId, models, ...(force ? { force } : {}) },
+      {
+        onSuccess: (result) =>
+          setSaved((current) => {
+            const endpoint = current?.cred.endpoint;
+            if (!current || !endpoint || !result.models.length) return current;
+            return { ...current, cred: { ...current.cred, endpoint: { ...endpoint, models: result.models } } };
+          }),
+      },
+    );
   const editing = credential !== undefined;
   const set = (patch: Partial<EndpointDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setModel = (id: string, patch: Partial<EndpointDraft["models"][number]>) =>
@@ -101,29 +152,71 @@ export function EndpointForm({
     if (!next) return;
     setDraft(next);
     setTyped("");
-    // The + turns off with the field empty, and a × leaves with its row: the keyboard stays in the form.
+    // The + turns off with the field empty: the keyboard stays in the form.
     typedBox.current?.focus();
   };
-  const fetchModels = () =>
-    list.mutate(
-      { style: draft.style, baseURL: draft.baseURL.trim(), apiKey: draft.apiKey.trim() || undefined },
-      { onSuccess: (r) => setDraft((d) => ({ ...withListedModels(d, r.models), baseURL: r.baseURL })) },
-    );
+  /** A model typed by hand goes with its open row: the keyboard goes back to the field it was typed in. */
+  const remove = (id: string) => {
+    setDraft((d) => withoutModel(d, id));
+    if (openModel === id) open(null);
+    typedBox.current?.focus();
+  };
+  const [listedNew, setListedNew] = useState(0);
+  const fetchModels = () => {
+    const input = credential
+      ? { credentialId: credential.id }
+      : {
+          baseURL: draft.baseURL.trim(),
+          apiKey: draft.apiKey.trim() || undefined,
+        };
+    list.mutate(input, {
+      onSuccess: (r) => {
+        setListedNew(
+          credential && !r.error ? r.models.filter((m) => !draft.models.some((old) => old.id === m.id)).length : 0,
+        );
+        setDraft((d) =>
+          credential || d.baseURL.trim() === input.baseURL
+            ? {
+                ...withListedModels(d, r.models),
+                baseURL: r.baseURL,
+                listingStyle: r.listingStyle ?? d.listingStyle,
+              }
+            : d,
+        );
+      },
+    });
+  };
+  const showResults = (cred: Credential, checks: EndpointCheck[]) => {
+    const checked = withChecks(cred, checks);
+    // The results are the form's own screen: a dialog that shows a model's page has its title back.
+    open(null);
+    setSaved({ cred: checked, checks });
+    const models = checked.endpoint?.models.filter((m) => pendingAttachments(m).length).map((m) => m.id);
+    if (models?.length) testAttachments(cred.id, models);
+  };
   const save = () => {
     const models = endpointModelsOf(draft);
     if (!models) return;
     if (editing && credential) {
       change.mutate(
-        { credentialId: credential.id, models },
+        { credentialId: credential.id, models, listingStyle: draft.listingStyle },
         {
           onSuccess: (r) =>
-            setSaved({
-              cred: {
+            showResults(
+              {
                 ...credential,
-                ...(credential.endpoint ? { endpoint: { ...credential.endpoint, models: r.models } } : {}),
+                ...(credential.endpoint
+                  ? {
+                      endpoint: {
+                        ...credential.endpoint,
+                        ...(draft.listingStyle ? { listingStyle: draft.listingStyle } : {}),
+                        models: r.models,
+                      },
+                    }
+                  : {}),
               },
-              checks: r.checks,
-            }),
+              r.checks,
+            ),
         },
       );
       return;
@@ -133,19 +226,28 @@ export function EndpointForm({
         provider: CUSTOM_PROVIDER,
         label: draft.name.trim(),
         apiKey: draft.apiKey.trim(),
-        endpoint: { style: draft.style, baseURL: draft.baseURL.trim(), models },
+        endpoint: {
+          style: draft.style,
+          ...(draft.listingStyle ? { listingStyle: draft.listingStyle } : {}),
+          baseURL: draft.baseURL.trim(),
+          models,
+        },
       },
-      { onSuccess: ({ checks, ...cred }) => setSaved({ cred, checks: checks ?? [] }) },
+      { onSuccess: ({ checks, ...cred }) => showResults(cred, checks ?? []) },
     );
   };
   const saving = add.isPending || change.isPending;
+  const locked = saving || list.isPending;
+  const resultModels = saved?.cred.endpoint?.models ?? [];
+  const current = openModel === null ? undefined : draft.models.find((m) => m.id === openModel);
   const ready = editing ? endpointModelsOf(draft) !== null : endpointReady(draft);
-  const unpriced = draft.models.some((m) => m.on && !m.input.trim() && !m.output.trim());
+  const unpriced = draft.models.some((m) => m.on && modelUnpricedInDraft(m));
 
   const Body = onCancel ? DialogBody : FormStack;
   const Foot = onCancel ? DialogFooter : FormActions;
 
   if (saved) {
+    const testingModels = new Set(probe.isPending ? probe.variables.models : []);
     return (
       <>
         <Body>
@@ -168,19 +270,51 @@ export function EndpointForm({
               );
             })}
           </ul>
+          <div className="endpoint-attachments">
+            {resultModels.map((model) => {
+              const testing = probe.isPending && testingModels.has(model.id);
+              const pending = new Set(testing ? pendingAttachments(model, probe.variables.force) : []);
+              return (
+                <SettingRow
+                  key={model.id}
+                  title={model.id}
+                  fit
+                  sub={
+                    <span aria-live="polite">
+                      {ENDPOINT_ATTACHMENTS.map(
+                        (field) =>
+                          `${t(`endpoint.capabilities.${field}`)} · ${t(
+                            pending.has(field)
+                              ? "endpoint.capabilities.testing"
+                              : attachmentLabel(attachmentValue(model, field)),
+                          )}`,
+                      ).join(" · ")}
+                    </span>
+                  }
+                >
+                  <Button
+                    size="sm"
+                    disabled={probe.isPending || pendingAttachments(model, true).length === 0}
+                    onClick={() => testAttachments(saved.cred.id, [model.id], true)}
+                  >
+                    {t("endpoint.capabilities.retest")}
+                  </Button>
+                </SettingRow>
+              );
+            })}
+          </div>
+          {probe.isError && <SettingNote icon="alert">{t("endpoint.capabilities.failed")}</SettingNote>}
         </Body>
         <Foot className="ai-endpoint__foot">
           <Button
-            variant="primary"
             loading={closing}
             disabled={closing}
             onClick={async () => {
               setClosing(true);
-              try {
-                await onDone(withChecks(saved.cred, saved.checks));
-              } finally {
-                setClosing(false);
-              }
+              await finallyDo(
+                () => onDone(saved.cred),
+                () => setClosing(false),
+              );
             }}
           >
             {t("endpoint.done")}
@@ -192,172 +326,169 @@ export function EndpointForm({
 
   return (
     <>
-      <Locked when={saving}>
+      <Locked when={locked}>
         <Body>
-          {lead}
-          {!editing && (
+          {current ? (
             <>
-              <Field label={t("endpoint.name")} id={`${ids}-name`}>
-                <Input
-                  value={draft.name}
-                  maxLength={80}
-                  placeholder={t("endpoint.namePlaceholder")}
-                  onChange={(e) => set({ name: e.target.value })}
-                />
-              </Field>
-              <Field label={t("endpoint.style")} group>
-                <Segmented<EndpointStyle>
-                  label={t("endpoint.style")}
-                  value={draft.style}
-                  onValueChange={(style) => set({ style })}
-                  options={ENDPOINT_STYLES.map((s) => ({ value: s, label: t(`endpoint.styles.${s}`) }))}
-                />
-              </Field>
-              <Field
-                label={t("endpoint.address")}
-                id={`${ids}-url`}
-                example={t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}
-              >
-                <Input
-                  value={draft.baseURL}
-                  inputMode="url"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={endpointBaseExample(draft.style)}
-                  onChange={(e) => set({ baseURL: e.target.value })}
-                />
-              </Field>
-              <Field
-                label={t("endpoint.key")}
-                id={`${ids}-key`}
-                hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
-              >
-                <Input
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={draft.apiKey}
-                  onChange={(e) => set({ apiKey: e.target.value })}
-                />
-              </Field>
+              {!controlled && (
+                <div className="endpoint-page__head">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly
+                    icon="chevronLeft"
+                    aria-label={t("common.back")}
+                    onClick={() => open(null)}
+                  />
+                  <b>{current.id}</b>
+                </div>
+              )}
+              <EndpointModelPage
+                pageRef={pageBox}
+                model={current}
+                style={draft.style}
+                ids={ids}
+                onChange={(patch) => setModel(current.id, patch)}
+                {...(current.typed ? { onRemove: () => remove(current.id) } : {})}
+              />
             </>
-          )}
-          <Field
-            label={t("endpoint.addModel")}
-            id={`${ids}-typed`}
-            error={typedWrong ? t("endpoint.modelInvalid") : undefined}
-            labelAside={
-              !editing && (
-                <button
-                  type="button"
-                  className="ac-link ac-link--muted"
-                  aria-busy={list.isPending || undefined}
-                  disabled={list.isPending || !endpointAddressLooksValid(draft.baseURL)}
-                  onClick={fetchModels}
-                >
-                  <span className="ac-iconline">
-                    {list.isPending && <Spinner size={12} />}
-                    {t("endpoint.fetch")}
+          ) : (
+            <>
+              {lead}
+              {!editing && (
+                <>
+                  <Field label={t("endpoint.name")} id={`${ids}-name`}>
+                    <Input
+                      value={draft.name}
+                      maxLength={80}
+                      placeholder={t("endpoint.namePlaceholder")}
+                      onChange={(e) => set({ name: e.target.value })}
+                    />
+                  </Field>
+                  <Field
+                    label={t("endpoint.address")}
+                    id={`${ids}-url`}
+                    example={t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}
+                  >
+                    <Input
+                      value={draft.baseURL}
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={endpointBaseExample(draft.style)}
+                      onChange={(e) => setDraft((d) => withEndpointAddress(d, e.target.value))}
+                    />
+                  </Field>
+                  <Field
+                    label={t("endpoint.key")}
+                    id={`${ids}-key`}
+                    hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
+                  >
+                    <Input
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={draft.apiKey}
+                      onChange={(e) => set({ apiKey: e.target.value })}
+                    />
+                  </Field>
+                </>
+              )}
+              {(list.data?.error || list.error) && (
+                <SettingNote icon="alert">
+                  {t("endpoint.listFailed", { error: list.data?.error ?? list.error?.message ?? "" })}
+                </SettingNote>
+              )}
+              {/* Fetching from the provider is the way in, so it heads the list. Typing an id is the fallback under it. */}
+              <fieldset ref={listBox} className="endpoint-models" aria-labelledby={`${ids}-choose`}>
+                <div className="ac-field__label-row">
+                  <span className="ac-field__label" id={`${ids}-choose`}>
+                    {t("endpoint.choose")}
                   </span>
-                </button>
-              )
-            }
-          >
-            <AffixInput
-              ref={typedBox}
-              value={typed}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder={t("endpoint.modelPlaceholder")}
-              invalid={typedWrong}
-              action={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly
-                  icon="plus"
-                  aria-label={t("endpoint.add")}
-                  disabled={!typed.trim()}
-                  onClick={addTyped}
-                />
-              }
-              onChange={(e) => {
-                setTyped(e.target.value);
-                setTypedWrong(false);
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter") return;
-                e.preventDefault();
-                addTyped();
-              }}
-            />
-          </Field>
-          {list.data?.error && (
-            <SettingNote icon="alert">{t("endpoint.listFailed", { error: list.data.error })}</SettingNote>
-          )}
-          {draft.models.length > 0 && (
-            <fieldset className="endpoint-models" aria-labelledby={`${ids}-choose`}>
-              <span className="ac-field__label" id={`${ids}-choose`}>
-                {t("endpoint.choose")}
-              </span>
-              {searching && (
-                <SearchField
-                  aria-label={t("endpoint.search")}
-                  placeholder={t("endpoint.search")}
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                  onClear={() => search("")}
-                  clearLabel={t("filters.clearSearch")}
-                />
-              )}
-              {searching && shown.length === 0 && (
-                <SettingNote icon="search">{t("endpoint.noMatch", { query: query.trim() })}</SettingNote>
-              )}
-              {shown.map((m) => {
-                const problem = m.on ? pricesProblem(m) : null;
-                return (
-                  <div key={m.id} className="endpoint-model">
-                    <Checkbox id={`${ids}-m-${m.id}`} checked={m.on} onCheckedChange={(on) => setModel(m.id, { on })} />
-                    <label htmlFor={`${ids}-m-${m.id}`}>{m.id}</label>
-                    <CloseButton
-                      label={t("common.removeName", { name: m.id })}
-                      onClick={() => {
-                        setDraft((d) => withoutModel(d, m.id));
-                        typedBox.current?.focus();
+                  <Button
+                    variant="link"
+                    loading={list.isPending}
+                    disabled={locked || (!editing && !endpointAddressLooksValid(draft.baseURL))}
+                    onClick={fetchModels}
+                  >
+                    {t("endpoint.fetch")}
+                  </Button>
+                </div>
+                {listedNew > 0 && (
+                  <p className="small muted" role="status">
+                    {t("endpoint.listedNew", { count: listedNew })}
+                  </p>
+                )}
+                {searching && (
+                  <SearchField
+                    aria-label={t("endpoint.search")}
+                    placeholder={t("endpoint.search")}
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                    onClear={() => search("")}
+                    clearLabel={t("filters.clearSearch")}
+                  />
+                )}
+                {searching && shown.length === 0 && (
+                  <SettingNote icon="search">{t("endpoint.noMatch", { query: query.trim() })}</SettingNote>
+                )}
+                <SettingRows inset>
+                  {shown.map((m) => (
+                    <SettingRow
+                      key={m.id}
+                      title={m.id}
+                      sub={modelSummary(m, t, i18n.language)}
+                      pick={{
+                        checked: m.on,
+                        onChange: (on) => setModel(m.id, { on }),
+                        label: m.id,
+                      }}
+                      onOpen={() => {
+                        setModel(m.id, { on: true });
+                        open(m.id);
                       }}
                     />
-                    {m.on && (
-                      <span className="endpoint-model__prices">
-                        <Input
-                          aria-label={t("endpoint.priceIn", { model: m.id })}
-                          placeholder={t("endpoint.priceInShort")}
-                          inputMode="decimal"
-                          value={m.input}
-                          invalid={problem !== null}
-                          onChange={(e) => setModel(m.id, { input: e.target.value })}
-                        />
-                        <Input
-                          aria-label={t("endpoint.priceOut", { model: m.id })}
-                          placeholder={t("endpoint.priceOutShort")}
-                          inputMode="decimal"
-                          value={m.output}
-                          invalid={problem !== null}
-                          onChange={(e) => setModel(m.id, { output: e.target.value })}
-                        />
-                      </span>
-                    )}
-                    {problem && (
-                      <div className="ac-field__error endpoint-model__error" role="alert">
-                        {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {draft.models.some((m) => m.on) && <span className="ac-field__example">{t("endpoint.priceUnit")}</span>}
-            </fieldset>
+                  ))}
+                </SettingRows>
+              </fieldset>
+              <Field
+                label={t("endpoint.addModel")}
+                id={`${ids}-typed`}
+                error={typedWrong ? t("endpoint.modelInvalid") : undefined}
+              >
+                <AffixInput
+                  ref={typedBox}
+                  value={typed}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={t("endpoint.modelPlaceholder")}
+                  invalid={typedWrong}
+                  action={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      iconOnly
+                      icon="plus"
+                      aria-label={t("endpoint.add")}
+                      disabled={!typed.trim()}
+                      onClick={addTyped}
+                    />
+                  }
+                  onChange={(e) => {
+                    setTyped(e.target.value);
+                    setTypedWrong(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    addTyped();
+                  }}
+                />
+              </Field>
+
+              {unpriced && <SettingNote icon="info">{t("endpoint.unpriced")}</SettingNote>}
+            </>
           )}
-          {unpriced && <SettingNote icon="info">{t("endpoint.unpriced")}</SettingNote>}
         </Body>
       </Locked>
       {(onCancel || ready || saving) && (
@@ -367,11 +498,74 @@ export function EndpointForm({
               {t("common.cancel")}
             </Button>
           )}
-          <Button variant="primary" loading={saving} disabled={!ready || saving} onClick={save}>
+          <Button variant="primary" loading={saving} disabled={!ready || locked} onClick={save}>
             {t(editing ? "endpoint.saveModels" : "endpoint.save")}
           </Button>
         </Foot>
       )}
     </>
+  );
+}
+
+/**
+ * A saved endpoint's models in a dialog of their own: the list, then each model on its own page in the same dialog,
+ * its name for the title, the endpoint's under it, ‹ and Esc going back to the list, as an account's pages do in the
+ * AI hub.
+ */
+export function EndpointModelsDialog({
+  open,
+  orgId,
+  credential,
+  onCancel,
+  onDone,
+}: {
+  open: boolean;
+  orgId: string;
+  credential: Credential;
+  onCancel: () => void;
+  onDone: (saved: Credential) => void | Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const [model, setModel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) setModel(null);
+  }, [open]);
+  const name = t("endpoint.modelsTitle", { name: credential.label });
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onCancel()}
+      title={model ?? name}
+      subtitle={model ? name : undefined}
+      leading={
+        model ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon="chevronLeft"
+            aria-label={t("common.back")}
+            onClick={() => setModel(null)}
+          />
+        ) : undefined
+      }
+      onEscapeKeyDown={(e) => {
+        if (model === null) return;
+        e.preventDefault();
+        setModel(null);
+      }}
+      closeLabel={t("common.close")}
+    >
+      {open && (
+        <EndpointForm
+          orgId={orgId}
+          credential={credential}
+          model={model}
+          onModel={setModel}
+          onCancel={onCancel}
+          onDone={onDone}
+        />
+      )}
+    </Dialog>
   );
 }

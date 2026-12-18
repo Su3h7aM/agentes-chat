@@ -88,7 +88,7 @@ import { AppsDownloadSection } from "@/components/AppsDownload";
 import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
 import { AiAccountsActions, AiAccountsTab } from "@/components/ai/AiHub";
-import { EndpointForm } from "@/components/ai/EndpointForm";
+import { EndpointForm, EndpointModelsDialog } from "@/components/ai/EndpointForm";
 import { WhoPicksSection } from "@/components/ai/Jev";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
@@ -881,21 +881,15 @@ function KeysGroup() {
         cred={dialog && dialog.type !== "add" ? dialog.cred : undefined}
         onClose={() => setDialog(null)}
       />
-      <Dialog
-        open={dialog?.type === "models"}
-        onOpenChange={(o) => !o && setDialog(null)}
-        title={t("endpoint.modelsTitle", { name: dialog?.type === "models" ? dialog.cred.label : "" })}
-        closeLabel={t("common.close")}
-      >
-        {dialog?.type === "models" && (
-          <EndpointForm
-            orgId={org.id}
-            credential={dialog.cred}
-            onCancel={() => setDialog(null)}
-            onDone={() => setDialog(null)}
-          />
-        )}
-      </Dialog>
+      {dialog?.type === "models" && (
+        <EndpointModelsDialog
+          open
+          orgId={org.id}
+          credential={dialog.cred}
+          onCancel={() => setDialog(null)}
+          onDone={() => setDialog(null)}
+        />
+      )}
       <Dialog
         open={dialog?.type === "remove"}
         onOpenChange={(o) => !o && setDialog(null)}

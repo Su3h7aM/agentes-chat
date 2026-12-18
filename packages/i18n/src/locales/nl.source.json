@@ -27568,6 +27568,12 @@
   "endpoint.priceOut": {
     "value": "{{model}}: output price"
   },
+  "endpoint.capabilities.contextWindow": {
+    "value": "Context window"
+  },
+  "endpoint.capabilities.maxOutputTokens": {
+    "value": "Maximum output"
+  },
   "endpoint.priceInShort": {
     "value": "Input"
   },
@@ -27576,6 +27582,21 @@
   },
   "endpoint.priceUnit": {
     "value": "US$ per million tokens"
+  },
+  "endpoint.unitTokens": {
+    "value": "tokens"
+  },
+  "endpoint.unitPerMillion": {
+    "value": "US$ / 1M tokens"
+  },
+  "endpoint.summary.context": {
+    "value": "{{tokens}} context"
+  },
+  "endpoint.summary.prices": {
+    "value": "{{input}} in / {{output}} out"
+  },
+  "endpoint.summary.none": {
+    "value": "Nothing found yet"
   },
   "endpoint.priceBoth": {
     "value": "Fill in input and output, or neither."

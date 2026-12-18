@@ -9910,7 +9910,7 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   flex: 1 1 100%;
   min-width: 0;
 }
-/* "Outro provedor": its models under the field that adds them, each with a way to remove it, prices under its name. */
+/* "Outro provedor": its models under the field that fetches them, each a settings row that opens its own page. */
 .endpoint-models {
   display: flex;
   flex-direction: column;
@@ -9920,30 +9920,46 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   padding: 0;
   border: 0;
 }
-.endpoint-models > .ac-field__label {
+.endpoint-models > .ac-field__label-row {
   margin-block-end: calc(var(--field-gap) - var(--space-2));
 }
-.endpoint-model {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--field-gap) var(--space-2);
+/* A model's page: its settings in sections 24 apart; a form's pairs side by side while 16rem fit, else one column. */
+.endpoint-page {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.endpoint-model > label {
+.endpoint-page__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
   overflow-wrap: anywhere;
 }
-/* Its × stands under the field's +, which sits inside the field's border. */
-.endpoint-model > .ac-btn {
-  margin-inline-end: calc((var(--control-h-md) - var(--control-h-sm)) / 2);
+/* The back button keeps the title's first line: centred on it however many lines a long id takes. */
+.endpoint-page__head > b {
+  padding-block: var(--space-1);
 }
-.endpoint-model__prices,
-.endpoint-model__error {
-  grid-column: 2 / -1;
+@supports (top: 1lh) {
+  .endpoint-page__head > b {
+    padding-block: calc((var(--control-h-sm) - 1lh) / 2);
+  }
 }
-.endpoint-model__prices {
+.endpoint-page__remove {
+  margin-top: var(--space-6);
+}
+.endpoint-page__fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+}
+.endpoint-page__fields--stack {
+  grid-template-columns: 1fr;
+}
+.endpoint-attachments {
+  display: grid;
+  gap: var(--space-3);
 }
 .endpoint-checks {
   display: grid;
