@@ -4,7 +4,7 @@ import { makesAgents } from "@agenteschat/client/lib/permissions";
 import { useTrueSheetNavigation } from "@lodev09/react-native-true-sheet/navigation/expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
 import Animated, {
@@ -125,20 +125,29 @@ export function ShareScreen() {
   }, [suggested, agents]);
   // Cancelled or swiped away while the conversation opened: nothing is handed over, nothing replaces the screen.
   const left = useRef(false);
-  useEffect(() => {
+  const sendInFlight = useRef(false);
+  const opening = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelOpening = useCallback(() => {
+    if (opening.current !== null) clearTimeout(opening.current);
+    opening.current = null;
+  }, []);
+  useLayoutEffect(() => {
     left.current = false;
     return () => {
       left.current = true;
+      cancelOpening();
     };
-  }, []);
+  }, [cancelOpening]);
   const cancel = () => {
     left.current = true;
+    cancelOpening();
     Keyboard.dismiss();
     clearShare();
     goBack();
   };
   const send = async () => {
-    if (!shared || !picked || sending) return;
+    if (!shared || !picked || left.current || sendInFlight.current) return;
+    sendInFlight.current = true;
     Keyboard.dismiss();
     setSending(true);
     haptics.light();
@@ -148,15 +157,24 @@ export function ShareScreen() {
       const { channelId } = await api.dms.open(orgId, { agentId: picked.id });
       void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
       if (left.current) return;
-      handShare({ channelId, files: shared.files.slice(0, SHARE_MAX_FILES), text: shareMessage(line, shared) });
-      clearShare();
       // The catch plays out (it started with the tap), then the conversation: no wait added past a slow network.
       const rest = reduced ? 0 : Math.max(0, CATCH_MS - (Date.now() - started));
-      setTimeout(() => router.replace(chatHref(channelId)), rest);
+      opening.current = setTimeout(() => {
+        opening.current = null;
+        if (left.current) return;
+        handShare({ channelId, files: shared.files.slice(0, SHARE_MAX_FILES), text: shareMessage(line, shared) });
+        clearShare();
+        router.replace(chatHref(channelId));
+      }, rest);
     } catch (e) {
+      if (left.current) return;
       sent.set(withTiming(0, { duration: 160, easing: EASE_OUT }));
-      setSending(false);
       failed(e);
+    } finally {
+      if (!left.current && opening.current === null) {
+        sendInFlight.current = false;
+        setSending(false);
+      }
     }
   };
 
@@ -164,7 +182,9 @@ export function ShareScreen() {
   // bottom edge, over the home indicator at rest and right over the keyboard while it is up; the sheet keeps the
   // list's last rows clear of it. It presses the latest `send` (the footer is drawn from the options it was set with).
   const sendNow = useRef(send);
-  sendNow.current = send;
+  useLayoutEffect(() => {
+    sendNow.current = send;
+  });
   const label = picked ? t("mobile.share.send", { name: picked.name }) : t("mobile.share.pick");
   const ready = picked !== null && !sending;
   const hasShare = shared !== null;
@@ -321,8 +341,12 @@ function Preview({ shared }: { shared: Shared }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const files = shared.files.slice(0, SHARE_MAX_FILES);
-  const pictures = files.filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
-  const others = files.filter((f) => !pictures.includes(f));
+  const pictures: typeof files = [];
+  const others: typeof files = [];
+  for (const file of files) {
+    const group = file.type.startsWith("image/") || file.type.startsWith("video/") ? pictures : others;
+    group.push(file);
+  }
   const shown = pictures.slice(0, THUMBS);
   const extra = pictures.length - shown.length;
   return (

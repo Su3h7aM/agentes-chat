@@ -23,7 +23,7 @@ import {
 import { breaksAfterAt, emailTypoFix, isEmail } from "@agenteschat/client/lib/text";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
@@ -255,6 +255,13 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const askRequest = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      askRequest.current = null;
+    },
+    [],
+  );
   // The code that proved the account's address (for 30 minutes).
   const [proof, setProof] = useState<string | null>(null);
   const emailField = useRef<ComponentRef<typeof AuthField>>(null);
@@ -276,7 +283,9 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
   };
 
   const ask = async () => {
-    if (!ready || asking) return;
+    if (!ready || askRequest.current !== null) return;
+    const submit = Symbol();
+    askRequest.current = submit;
     setAsking(true);
     setError(null);
     try {
@@ -285,10 +294,12 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(proofNeeded && proof ? { code: proof } : {}),
       });
+      if (askRequest.current !== submit) return;
       haptics.success();
       setSent(result);
       if (user) await refresh();
     } catch (e) {
+      if (askRequest.current !== submit) return;
       haptics.warning();
       // The proof ran out (30 minutes) or was used: Verify again.
       if (errorCode(e)?.startsWith("join.code_")) setProof(null);
@@ -296,7 +307,10 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
       // A link turned off, or an answer already given, then shows as its own state.
       void refresh();
     } finally {
-      setAsking(false);
+      if (askRequest.current === submit) {
+        askRequest.current = null;
+        setAsking(false);
+      }
     }
   };
 
@@ -397,7 +411,14 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
           )}
           {user && proofNeeded ? (
             // The account's own address, read-only, takes the place of "You'll ask as".
-            <EmailProof token={token} email={user.email} proven={proven} onProven={onProven} check={human.check}>
+            <EmailProof
+              key={JSON.stringify([token, user.email])}
+              token={token}
+              email={user.email}
+              proven={proven}
+              onProven={onProven}
+              check={human.check}
+            >
               <View style={styles.as}>
                 <NotYou />
               </View>
@@ -536,6 +557,13 @@ function EmailProof({
   const [capped, setCapped] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
+  const request = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      request.current = null;
+    },
+    [],
+  );
   const [slotWidth, setSlotWidth] = useState(0);
   const codeField = useRef<ComponentRef<typeof AuthField>>(null);
   const out = sent?.email === key;
@@ -553,42 +581,57 @@ function EmailProof({
     setError(null);
   };
   const send = async () => {
+    if (request.current !== null) return;
+    const attempt = Symbol();
+    request.current = attempt;
     const to = key;
     setSending(true);
     try {
       const r = await withHumanCheck(check, (humanCheck) => api.invites.sendCode(token, {}, humanCheck));
+      if (request.current !== attempt) return;
       codeOut(to, r.resendIn);
     } catch (e) {
-      if (e instanceof CheckCancelled) return;
+      if (request.current !== attempt || e instanceof CheckCancelled) return;
       // A code went out a moment ago (another try, another device): that one is still good.
       const retryIn = e instanceof ApiError && e.code === "join.code_wait" ? Number(e.params?.retryIn) : 0;
       if (retryIn > 0) codeOut(to, retryIn);
       else setError({ email: to, text: failureText(t, e) });
       if (errorCode(e) === "join.code_limit") setCapped(to);
     } finally {
-      setSending(false);
+      if (request.current === attempt) {
+        request.current = null;
+        setSending(false);
+      }
     }
   };
   const checkCode = async (typed: string) => {
+    if (request.current !== null) return;
+    const attempt = Symbol();
+    request.current = attempt;
     const to = key;
     setChecking(true);
+    setError(null);
     try {
       await api.invites.checkCode(token, { code: typed });
-      setError(null);
+      if (request.current !== attempt) return;
       haptics.success();
       AccessibilityInfo.announceForAccessibility(t("invite.ask.verified"));
       onProven(typed);
     } catch (e) {
+      if (request.current !== attempt) return;
       haptics.warning();
       setCode("");
       setError({ email: to, text: failureText(t, e) });
       codeField.current?.focus();
     } finally {
-      setChecking(false);
+      if (request.current === attempt) {
+        request.current = null;
+        setChecking(false);
+      }
     }
   };
   const typed = (value: string) => {
-    if (checking) return;
+    if (request.current !== null) return;
     const digits = typedCode(value);
     setCode(digits);
     if (digits.length === CODE_LENGTH) void checkCode(digits);
@@ -620,7 +663,7 @@ function EmailProof({
             resendAt={out && sent ? sent.resendAt : 0}
             out={out}
             proven={proven}
-            off={capped === key}
+            off={capped === key || checking}
             sending={sending}
             onSend={() => void send()}
             onWidth={setSlotWidth}
@@ -630,7 +673,7 @@ function EmailProof({
         {children}
       </View>
       {showCode ? (
-        <Locked when={checking} style={styles.field}>
+        <Locked when={checking || sending} style={styles.field}>
           <AuthField
             ref={codeField}
             code
