@@ -189,6 +189,31 @@ describe("OpenAI adapter (Responses API, scripted transport)", () => {
     expect(result.model).toBe("gpt-6-sol-2026-09");
   });
 
+  test("a proxy's response.in_progress before response.created does not abort the stream", async () => {
+    const msg = {
+      type: "message",
+      id: "m1",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_text", text: "Hi.", annotations: [] }],
+    };
+    const { fetcher } = scripted(
+      sse([
+        { type: "response.in_progress", response: baseResponse({ status: "in_progress", output: [] }) },
+        { type: "response.created", response: baseResponse({ status: "in_progress", output: [] }) },
+        { type: "response.output_item.done", output_index: 0, item: msg },
+        { type: "response.completed", response: baseResponse({ output: [msg] }) },
+      ]),
+    );
+    const deltas: string[] = [];
+    const result = await createOpenAIProvider({ fetch: fetcher, maxRetries: 0 }).stream(
+      { model: "gpt-6-luna", system: "s", messages: [{ role: "user", content: "hi" }], maxTokens: 10 },
+      { apiKey: "k", onDelta: (d) => deltas.push(d) },
+    );
+    expect(result.text).toBe("Hi.");
+    expect(result.stopReason).toBe("end_turn");
+  });
+
   test("structured output: JSON Schema in text.format, JSON text back", async () => {
     const msg = {
       type: "message",

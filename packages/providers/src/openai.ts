@@ -86,9 +86,10 @@ export function createOpenAIProvider(
       const info = MODEL_CATALOG[request.model];
       const effort = request.effort === "none" && info?.leastThinking !== "off" ? "low" : effortWithin(request.effort);
       const call = async (summary: boolean) => {
-        const stream = client(apiKey, organization, project).responses.stream(
+        const stream = await client(apiKey, organization, project).responses.create(
           {
             model: request.model,
+            stream: true,
             instructions: systemText(request.system),
             input: toInput(request.messages),
             max_output_tokens: request.maxTokens,
@@ -113,7 +114,11 @@ export function createOpenAIProvider(
           },
           { signal: request.signal },
         );
-        stream.on("event", (event: ResponseStreamEvent) => {
+        // Consume SSE events directly instead of `responses.stream()`'s strict ResponseAccumulator, which aborts on
+        // streams whose proxies emit `response.in_progress` before `response.created`.
+        let finalResponse: Response | undefined;
+        const doneItems = new Map<number, ResponseOutputItem>();
+        for await (const event of stream as AsyncIterable<ResponseStreamEvent>) {
           if (event.type === "response.output_text.delta") {
             partial.outputChars += event.delta.length;
             onDelta(event.delta);
@@ -121,14 +126,34 @@ export function createOpenAIProvider(
             partial.outputChars += event.delta.length;
           } else if (event.type === "response.reasoning_summary_text.done" && event.text.trim()) {
             onNote?.(event.text.trim());
+          } else if (event.type === "response.output_item.done") {
+            doneItems.set(event.output_index, event.item);
+          } else if (
+            event.type === "response.completed" ||
+            event.type === "response.incomplete" ||
+            event.type === "response.failed"
+          ) {
+            finalResponse = event.response;
+          } else if (event.type === "error") {
+            throw new OpenAI.APIError(undefined, event, event.message, undefined);
           }
-        });
-        const response = await stream.finalResponse();
-        // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
-        if (response.status === "failed") {
-          throw new OpenAI.APIError(undefined, response.error ?? undefined, response.error?.message, undefined);
         }
-        return fromResponse(response as unknown as Response);
+        if (!finalResponse) {
+          throw new ProviderError("could not read the model's reply: the stream ended early", true);
+        }
+        // A failed response ends its stream cleanly: read as a reply, it would be an empty one that "worked".
+        if (finalResponse.status === "failed") {
+          throw new OpenAI.APIError(
+            undefined,
+            finalResponse.error ?? undefined,
+            finalResponse.error?.message,
+            undefined,
+          );
+        }
+        const output = finalResponse.output?.length
+          ? finalResponse.output
+          : [...doneItems.entries()].sort(([a], [b]) => a - b).map(([, item]) => item);
+        return fromResponse({ ...finalResponse, output });
       };
       // A model reasoning not at all (`none`) has nothing to summarize.
       const summary = options.progressNotes !== false && Boolean(info?.reasoning && effort) && effort !== "none";
