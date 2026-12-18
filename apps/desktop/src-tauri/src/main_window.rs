@@ -482,15 +482,11 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     {
         let app = app.clone();
         let _ = built.with_webview(move |view| {
-            use webkit2gtk::{SettingsExt, WebViewExt};
-            // WebKitGTK keeps getUserMedia and WebRTC off unless asked: a call's microphone, camera and media
-            // (allowed per origin by `media_permission`). A system without the WebRTC plugins still has no
-            // RTCPeerConnection, and the site offers the browser instead.
-            if let Some(settings) = view.inner().settings() {
-                settings.set_enable_media_stream(true);
-                settings.set_enable_webrtc(true);
-            }
-            view.inner().connect_web_process_terminated(move |view, reason| {
+            use webkit2gtk::WebViewExt;
+            let view = view.inner();
+            tune_webkit(&view);
+            // A terminated web process leaves the window blank until the page reloads.
+            view.connect_web_process_terminated(move |view, reason| {
                 crate::health::note(&app, &format!("the web process of {LABEL} ended ({reason:?}): loading it again"));
                 crate::cover::show(&app);
                 view.reload();
@@ -527,6 +523,41 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
     follow_lights(app);
     fit_page(app);
     Ok(())
+}
+
+/// How WebKitGTK composites for a renderer (`graphics::renderer`). Its default, on demand, switches accelerated
+/// compositing on and off as the page changes, which shows as flicker and scroll stutter; the renderer already says
+/// whether the graphics card draws (`Draw`), so the policy follows it instead of guessing.
+#[cfg(target_os = "linux")]
+fn hardware_acceleration_policy_for(renderer: &str) -> webkit2gtk::HardwareAccelerationPolicy {
+    use webkit2gtk::HardwareAccelerationPolicy;
+    match renderer {
+        "cpu" => HardwareAccelerationPolicy::Never,
+        _ => HardwareAccelerationPolicy::Always,
+    }
+}
+
+/// The site's web view on Linux, tuned for a long-lived app page: steady compositing, native wheel scrolling, a
+/// browser's cache for decoded images and fonts, and no touchpad swipe that would leave the single-page app. Zoom
+/// is not here: the View menu owns it (`menus.rs`), and WebKitGTK has no hotkeys of its own to double it.
+#[cfg(target_os = "linux")]
+fn tune_webkit(view: &webkit2gtk::WebView) {
+    use webkit2gtk::{CacheModel, SettingsExt, WebContextExt, WebViewExt};
+    if let Some(settings) = WebViewExt::settings(view) {
+        settings.set_hardware_acceleration_policy(hardware_acceleration_policy_for(crate::graphics::renderer()));
+        settings.set_enable_smooth_scrolling(true);
+        settings.set_enable_back_forward_navigation_gestures(false);
+        settings.set_enable_webgl(true);
+        settings.set_enable_webaudio(true);
+        // WebKitGTK keeps getUserMedia and WebRTC off unless asked: a call's microphone, camera and media
+        // (allowed per origin by `media_permission`). A system without the WebRTC plugins still has no
+        // RTCPeerConnection, and the site offers the browser instead.
+        settings.set_enable_media_stream(true);
+        settings.set_enable_webrtc(true);
+    }
+    if let Some(context) = WebViewExt::context(view) {
+        context.set_cache_model(CacheModel::WebBrowser);
+    }
 }
 
 /// The main frame's renderer ended: logged with its exit code (`0x80000003` is the `STATUS_BREAKPOINT` WebView2's page
@@ -2343,4 +2374,13 @@ mod tests {
         assert!(!notice_fits(&mut sent, at + Duration::from_secs(10)), "60 an hour");
         assert!(notice_fits(&mut sent, start + Duration::from_secs(3601)), "an hour later the oldest is gone");
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn acceleration_follows_the_renderer() {
+        use webkit2gtk::HardwareAccelerationPolicy::{Always, Never};
+        assert_eq!(hardware_acceleration_policy_for("gpu"), Always);
+        assert_eq!(hardware_acceleration_policy_for("cpu"), Never);
+        assert_eq!(hardware_acceleration_policy_for("anything else"), Always);
+    }
+
 }
