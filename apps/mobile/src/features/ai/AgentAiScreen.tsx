@@ -503,7 +503,12 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
       if (!restored) return;
     }
     if (others.length) {
-      const results = await Promise.allSettled(others.map((o) => api.agents.setBrain(orgId, o.id, o.before)));
+      // Four at a time: a whole team may be going back.
+      const results: PromiseSettledResult<unknown>[] = [];
+      for (let i = 0; i < others.length; i += 4) {
+        const batch = others.slice(i, i + 4).map((o) => api.agents.setBrain(orgId, o.id, o.before));
+        results.push(...(await Promise.allSettled(batch)));
+      }
       refreshAgents();
       const failed = results.find((r) => r.status === "rejected");
       if (failed) throw failed.reason;
