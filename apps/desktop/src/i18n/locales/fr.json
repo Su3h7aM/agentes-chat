@@ -141,6 +141,11 @@
     "pauseManual": "Jusqu'à ce que je reprenne",
     "resume": "Relancer les agents",
     "open": "Ouvrir agentes.chat",
+    "menu": {
+      "show": "Afficher",
+      "hide": "Masquer",
+      "quit": "Quitter"
+    },
     "thisMac": "Paramètres de ce {{device}}",
     "quit": "Quitter agentes.chat",
     "pausedFor1h": "En pause pendant 1 heure",
@@ -615,6 +620,10 @@
     "keepOn": "Fait",
     "keepOff": "Pas encore"
   },
+  "microphone": {
+    "title": "Utiliser le microphone ?",
+    "body": "{{server}} demande à utiliser le microphone de cet ordinateur."
+  },
   "pair": {
     "title": "Laisser les agents de {{org}} travailler sur ce {{device}} ?",
     "body": "{{host}} a demandé. Les agents auront commandes, navigateur et outils de code. Les dossiers ensuite, en Paramètres.",
@@ -846,7 +855,7 @@
       "notchTitle": "Afficher les agents dans l'encoche",
       "notchDesc": "Sur les MacBook avec encoche : qui travaille s'affiche autour de la caméra.",
       "compatTitle": "Mode compatibilité",
-      "compatDesc": "Dessine la fenêtre sans la carte graphique. C'est plus lent, mais ça marche sur n'importe quel ordinateur. Utilisez-le si la fenêtre devient noire, est coupée ou se fige.",
+      "compatDesc": "Dessine la fenêtre d'une manière qui fonctionne avec plus de cartes graphiques, et sans la carte graphique si cela échoue encore. Utilisez-le si la fenêtre devient noire, est coupée ou se fige.",
       "compatReopen": "Prend effet à la réouverture de l'app.",
       "reopenNow": "Rouvrir maintenant",
       "compatFellBack": "La fenêtre ne s'est pas ouverte avec la carte graphique, elle s'est donc ouverte en mode compatibilité.",
@@ -1196,6 +1205,7 @@
     "otherServer": "Utiliser un autre serveur",
     "stuck": "La page ne s'est pas ouverte.",
     "notAppTitle": "{{host}} ne répond pas comme agentes.chat",
+    "notAppLine": "C'est peut-être une autre app ou une version plus ancienne.",
     "showAnyway": "Afficher quand même",
     "copyFailed": "Copie impossible",
     "held": "agentes.chat est arrêté sur ce {{device}} jusqu'à ce que vous le démarriez.",
@@ -1215,6 +1225,7 @@
     "button": "Envoyer un rapport",
     "title": "Envoyer un rapport à agentes.chat",
     "noteLabel": "Que s'est-il passé ?",
+    "coverLead": "Quelque chose ici n'a pas démarré. Ce que vous écrivez ci-dessous accompagne le rapport.",
     "emailLabel": "E-mail pour la réponse",
     "showAll": "Voir tout ce qui est envoyé",
     "copy": "Copier le rapport",

@@ -142,6 +142,11 @@
     "pauseManual": "Dopóki nie wznowię",
     "resume": "Wznów agentów",
     "open": "Otwórz agentes.chat",
+    "menu": {
+      "show": "Pokaż",
+      "hide": "Ukryj",
+      "quit": "Zakończ"
+    },
     "thisMac": "Ustawienia – ten {{device}}",
     "quit": "Zakończ agentes.chat",
     "pausedFor1h": "Wstrzymano na 1 godzinę",
@@ -618,6 +623,10 @@
     "keepOn": "Gotowe",
     "keepOff": "Jeszcze nie"
   },
+  "microphone": {
+    "title": "Użyć mikrofonu?",
+    "body": "{{server}} chce użyć mikrofonu tego komputera."
+  },
   "pair": {
     "title": "Pozwolić agentom z {{org}} pracować na tym urządzeniu ({{device}})?",
     "body": "{{host}} o to poprosił. Agenci dostaną polecenia, przeglądarkę i narzędzia do kodu. Foldery dodasz w Ustawieniach.",
@@ -850,7 +859,7 @@
       "notchTitle": "Pokazuj agentów w notchu",
       "notchDesc": "Na MacBookach z notchem: wokół kamery widać, kto pracuje.",
       "compatTitle": "Tryb zgodności",
-      "compatDesc": "Rysuje okno bez karty graficznej. Działa wolniej, ale na każdym komputerze. Użyj go, gdy okno robi się czarne, jest ucięte albo się zawiesza.",
+      "compatDesc": "Rysuje okno w sposób działający na większej liczbie kart graficznych, a bez karty graficznej, jeśli to nadal zawodzi. Użyj, gdy okno czernieje, jest przycięte lub się zawiesza.",
       "compatReopen": "Zadziała po ponownym otwarciu aplikacji.",
       "reopenNow": "Otwórz ponownie teraz",
       "compatFellBack": "Okno nie otworzyło się z kartą graficzną, więc otworzyło się w trybie zgodności.",
@@ -1201,6 +1210,7 @@
     "otherServer": "Użyj innego serwera",
     "stuck": "Strona się nie otworzyła.",
     "notAppTitle": "{{host}} nie odpowiada jako agentes.chat",
+    "notAppLine": "To może być inna aplikacja lub starsza wersja.",
     "showAnyway": "Pokaż mimo to",
     "copyFailed": "Nie udało się skopiować",
     "held": "agentes.chat jest zatrzymany na tym urządzeniu ({{device}}), dopóki go nie uruchomisz.",
@@ -1220,6 +1230,7 @@
     "button": "Wyślij raport",
     "title": "Wyślij raport do agentes.chat",
     "noteLabel": "Co się stało?",
+    "coverLead": "Coś tutaj nie wystartowało. To, co napiszesz poniżej, trafi z raportem.",
     "emailLabel": "E-mail do odpowiedzi",
     "showAll": "Zobacz wszystko, co jest wysyłane",
     "copy": "Kopiuj raport",

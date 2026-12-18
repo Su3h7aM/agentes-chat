@@ -140,6 +140,11 @@
     "pauseManual": "Bis ich fortsetze",
     "resume": "Agenten fortsetzen",
     "open": "agentes.chat öffnen",
+    "menu": {
+      "show": "Einblenden",
+      "hide": "Ausblenden",
+      "quit": "Beenden"
+    },
     "thisMac": "Einstellungen für diesen {{device}}",
     "quit": "agentes.chat beenden",
     "pausedFor1h": "Für 1 Stunde pausiert",
@@ -612,6 +617,10 @@
     "keepOn": "Erledigt",
     "keepOff": "Noch nicht"
   },
+  "microphone": {
+    "title": "Mikrofon verwenden?",
+    "body": "{{server}} möchte das Mikrofon dieses Computers verwenden."
+  },
   "pair": {
     "title": "Agenten von {{org}} auf diesem {{device}} arbeiten lassen?",
     "body": "{{host}} hat angefragt. Agenten bekommen Befehle, Browser und Programmiertools. Ordner folgen später in den Einstellungen.",
@@ -842,7 +851,7 @@
       "notchTitle": "Agenten in der Notch zeigen",
       "notchDesc": "Auf MacBooks mit Notch: Wer arbeitet, erscheint rund um die Kamera.",
       "compatTitle": "Kompatibilitätsmodus",
-      "compatDesc": "Zeichnet das Fenster ohne die Grafikkarte. Das ist langsamer, funktioniert aber auf jedem Computer. Nutze ihn, wenn das Fenster schwarz wird, abgeschnitten ist oder hängt.",
+      "compatDesc": "Zeichnet das Fenster so, dass es mit mehr Grafikkarten funktioniert, und ohne Grafikkarte, wenn das immer noch scheitert. Nutze ihn, wenn das Fenster schwarz wird, abgeschnitten ist oder hängt.",
       "compatReopen": "Gilt, wenn die App neu geöffnet wird.",
       "reopenNow": "Jetzt neu öffnen",
       "compatFellBack": "Das Fenster ging mit der Grafikkarte nicht auf, deshalb wurde es im Kompatibilitätsmodus geöffnet.",
@@ -1191,6 +1200,7 @@
     "otherServer": "Anderen Server nutzen",
     "stuck": "Die Seite hat sich nicht geöffnet.",
     "notAppTitle": "{{host}} antwortet nicht als agentes.chat",
+    "notAppLine": "Vielleicht ist es eine andere App oder eine ältere Version.",
     "showAnyway": "Trotzdem anzeigen",
     "copyFailed": "Kopieren hat nicht geklappt",
     "held": "agentes.chat ist auf diesem {{device}} gestoppt, bis du es startest.",
@@ -1210,6 +1220,7 @@
     "button": "Bericht senden",
     "title": "Bericht an agentes.chat senden",
     "noteLabel": "Was ist passiert?",
+    "coverLead": "Hier ist etwas nicht gestartet. Was Sie unten schreiben, geht mit dem Bericht.",
     "emailLabel": "E-Mail für eine Antwort",
     "showAll": "Alles ansehen, was gesendet wird",
     "copy": "Bericht kopieren",

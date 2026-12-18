@@ -139,6 +139,11 @@
     "pauseManual": "Sampai aku melanjutkan",
     "resume": "Lanjutkan agen",
     "open": "Buka agentes.chat",
+    "menu": {
+      "show": "Tampilkan",
+      "hide": "Sembunyikan",
+      "quit": "Keluar"
+    },
     "thisMac": "Pengaturan {{device}} ini",
     "quit": "Keluar dari agentes.chat",
     "pausedFor1h": "Dijeda selama 1 jam",
@@ -609,6 +614,10 @@
     "keepOn": "Selesai",
     "keepOff": "Belum"
   },
+  "microphone": {
+    "title": "Gunakan mikrofon?",
+    "body": "{{server}} ingin menggunakan mikrofon komputer ini."
+  },
   "pair": {
     "title": "Izinkan agen {{org}} bekerja di {{device}} ini?",
     "body": "{{host}} memintanya. Agen dapat perintah, browser, dan alat coding di sini. Folder ditambahkan nanti di Pengaturan.",
@@ -838,7 +847,7 @@
       "notchTitle": "Tampilkan agen di notch",
       "notchDesc": "Di MacBook dengan notch: siapa yang sedang bekerja tampil di sekitar kamera.",
       "compatTitle": "Mode kompatibilitas",
-      "compatDesc": "Menggambar jendela tanpa kartu grafis. Lebih lambat, tetapi berjalan di komputer mana pun. Gunakan jika jendela menjadi hitam, terpotong, atau macet.",
+      "compatDesc": "Menggambar jendela dengan cara yang berfungsi di lebih banyak kartu grafis, dan tanpa kartu grafis jika itu masih gagal. Gunakan jika jendela menjadi hitam, terpotong, atau macet.",
       "compatReopen": "Berlaku saat aplikasi dibuka ulang.",
       "reopenNow": "Buka ulang sekarang",
       "compatFellBack": "Jendela tidak terbuka dengan kartu grafis, jadi jendela terbuka dalam mode kompatibilitas.",
@@ -1186,6 +1195,7 @@
     "otherServer": "Pakai server lain",
     "stuck": "Halamannya tidak terbuka.",
     "notAppTitle": "{{host}} tidak menjawab sebagai agentes.chat",
+    "notAppLine": "Mungkin ini aplikasi lain atau versi yang lebih lama.",
     "showAnyway": "Tetap tampilkan",
     "copyFailed": "Gagal menyalin",
     "held": "agentes.chat berhenti di {{device}} ini sampai kamu memulainya.",
@@ -1205,6 +1215,7 @@
     "button": "Kirim laporan",
     "title": "Kirim laporan ke agentes.chat",
     "noteLabel": "Apa yang terjadi?",
+    "coverLead": "Ada yang tidak berjalan di sini. Yang Anda tulis di bawah ikut dalam laporan.",
     "emailLabel": "Email untuk balasan",
     "showAll": "Lihat semua yang dikirim",
     "copy": "Salin laporan",

@@ -141,6 +141,11 @@
     "pauseManual": "Finché non riprendo",
     "resume": "Riprendi gli agenti",
     "open": "Apri agentes.chat",
+    "menu": {
+      "show": "Mostra",
+      "hide": "Nascondi",
+      "quit": "Esci"
+    },
     "thisMac": "Impostazioni di questo {{device}}",
     "quit": "Esci da agentes.chat",
     "pausedFor1h": "In pausa per 1 ora",
@@ -615,6 +620,10 @@
     "keepOn": "Fatto",
     "keepOff": "Non ancora"
   },
+  "microphone": {
+    "title": "Usare il microfono?",
+    "body": "{{server}} chiede di usare il microfono di questo computer."
+  },
   "pair": {
     "title": "Permettere agli agenti di {{org}} di lavorare su questo {{device}}?",
     "body": "{{host}} l'ha chiesto. Gli agenti avranno comandi, browser e strumenti di codice. Le cartelle dopo, in Impostazioni.",
@@ -846,7 +855,7 @@
       "notchTitle": "Mostra gli agenti nel notch",
       "notchDesc": "Sui MacBook con il notch: chi sta lavorando compare intorno alla fotocamera.",
       "compatTitle": "Modalità compatibilità",
-      "compatDesc": "Disegna la finestra senza la scheda grafica. È più lenta, ma funziona su qualsiasi computer. Usala se la finestra diventa nera, si taglia o si blocca.",
+      "compatDesc": "Disegna la finestra in un modo che funziona con più schede grafiche, e senza la scheda grafica se ancora non basta. Usalo se la finestra diventa nera, viene tagliata o si blocca.",
       "compatReopen": "Vale alla riapertura dell'app.",
       "reopenNow": "Riapri ora",
       "compatFellBack": "La finestra non si è aperta con la scheda grafica, quindi si è aperta in modalità compatibilità.",
@@ -1196,6 +1205,7 @@
     "otherServer": "Usa un altro server",
     "stuck": "La pagina non si è aperta.",
     "notAppTitle": "{{host}} non risponde come agentes.chat",
+    "notAppLine": "Potrebbe essere un'altra app o una versione più vecchia.",
     "showAnyway": "Mostra comunque",
     "copyFailed": "Copia non riuscita",
     "held": "agentes.chat è fermo su questo {{device}} finché non lo avvii.",
@@ -1215,6 +1225,7 @@
     "button": "Invia una segnalazione",
     "title": "Invia una segnalazione ad agentes.chat",
     "noteLabel": "Cos'è successo?",
+    "coverLead": "Qualcosa qui non è partito. Quello che scrivi sotto va con il rapporto.",
     "emailLabel": "Email per la risposta",
     "showAll": "Vedi tutto ciò che viene inviato",
     "copy": "Copia segnalazione",

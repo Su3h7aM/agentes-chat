@@ -139,6 +139,11 @@
     "pauseManual": "直到我恢复",
     "resume": "恢复智能体",
     "open": "打开 agentes.chat",
+    "menu": {
+      "show": "显示",
+      "hide": "隐藏",
+      "quit": "退出"
+    },
     "thisMac": "这台 {{device}} 的设置",
     "quit": "退出 agentes.chat",
     "pausedFor1h": "已暂停 1 小时",
@@ -609,6 +614,10 @@
     "keepOn": "已完成",
     "keepOff": "尚未设置"
   },
+  "microphone": {
+    "title": "使用麦克风？",
+    "body": "{{server}} 想要使用这台电脑的麦克风。"
+  },
   "pair": {
     "title": "允许 {{org}} 的智能体在这台 {{device}} 上工作？",
     "body": "{{host}} 发起了请求。智能体可以在这里运行命令、使用浏览器和编程工具。文件夹稍后在设置中添加。",
@@ -838,7 +847,7 @@
       "notchTitle": "在刘海中显示智能体",
       "notchDesc": "在带刘海的 MacBook 上：正在工作的智能体会显示在摄像头周围。",
       "compatTitle": "兼容模式",
-      "compatDesc": "不使用显卡绘制窗口。速度较慢，但在任何电脑上都能用。窗口变黑、显示不全或卡住时使用。",
+      "compatDesc": "以支持更多显卡的方式绘制窗口，如果仍然失败则不用显卡。窗口变黑、被截断或卡住时使用。",
       "compatReopen": "重新打开应用后生效。",
       "reopenNow": "立即重新打开",
       "compatFellBack": "窗口无法用显卡打开，所以以兼容模式打开了。",
@@ -1186,6 +1195,7 @@
     "otherServer": "使用其他服务器",
     "stuck": "页面没有打开。",
     "notAppTitle": "{{host}} 没有以 agentes.chat 的身份响应",
+    "notAppLine": "可能是其他应用或较旧的版本。",
     "showAnyway": "仍然显示",
     "copyFailed": "无法复制",
     "held": "这台 {{device}} 上的 agentes.chat 已停止，直到你启动它。",
@@ -1205,6 +1215,7 @@
     "button": "发送报告",
     "title": "向 agentes.chat 发送报告",
     "noteLabel": "发生了什么？",
+    "coverLead": "这里有些东西没有启动。你在下面写的内容会随报告一起发送。",
     "emailLabel": "用于回复的邮箱",
     "showAll": "查看发送的全部内容",
     "copy": "复制报告",

@@ -141,6 +141,11 @@
     "pauseManual": "Hasta que reanude",
     "resume": "Reanudar los agentes",
     "open": "Abrir agentes.chat",
+    "menu": {
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "quit": "Salir"
+    },
     "thisMac": "Configuración de esta {{device}}",
     "quit": "Salir de agentes.chat",
     "pausedFor1h": "En pausa por 1 hora",
@@ -615,6 +620,10 @@
     "keepOn": "Listo",
     "keepOff": "Todavía no"
   },
+  "microphone": {
+    "title": "¿Usar el micrófono?",
+    "body": "{{server}} quiere usar el micrófono de este ordenador."
+  },
   "pair": {
     "title": "¿Dejar que los agentes de {{org}} trabajen en esta {{device}}?",
     "body": "{{host}} lo pidió. Los agentes tendrán comandos, navegador y herramientas de código. Carpetas, luego en Configuración.",
@@ -846,7 +855,7 @@
       "notchTitle": "Mostrar los agentes en el notch",
       "notchDesc": "En MacBooks con notch: quién está trabajando aparece alrededor de la cámara.",
       "compatTitle": "Modo de compatibilidad",
-      "compatDesc": "Dibuja la ventana sin la tarjeta gráfica. Es más lento, pero funciona en cualquier computadora. Úsalo si la ventana se pone negra, se corta o se congela.",
+      "compatDesc": "Dibuja la ventana de una forma que funciona con más tarjetas gráficas, y sin la tarjeta gráfica si eso aún falla. Úsalo si la ventana se queda negra, se corta o se congela.",
       "compatReopen": "Se aplica al volver a abrir la app.",
       "reopenNow": "Volver a abrir ahora",
       "compatFellBack": "La ventana no se abrió con la tarjeta gráfica, así que se abrió en modo de compatibilidad.",
@@ -1196,6 +1205,7 @@
     "otherServer": "Usar otro servidor",
     "stuck": "La página no se abrió.",
     "notAppTitle": "{{host}} no responde como agentes.chat",
+    "notAppLine": "Puede ser otra app o una versión más antigua.",
     "showAnyway": "Mostrarla igualmente",
     "copyFailed": "No se pudo copiar",
     "held": "agentes.chat está detenido en esta {{device}} hasta que lo inicies.",
@@ -1215,6 +1225,7 @@
     "button": "Enviar un informe",
     "title": "Enviar un informe a agentes.chat",
     "noteLabel": "¿Qué pasó?",
+    "coverLead": "Algo aquí no se inició. Lo que escribas abajo va con el informe.",
     "emailLabel": "Correo para la respuesta",
     "showAll": "Ver todo lo que se envía",
     "copy": "Copiar informe",

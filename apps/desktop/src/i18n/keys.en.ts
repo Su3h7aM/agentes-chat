@@ -697,7 +697,7 @@ export const desktopEn = {
     keepOff: "Not yet",
   },
   microphone: {
-    title: "Let this server use the microphone?",
+    title: "Use the microphone?",
     body: "{{server}} asks to use this computer's microphone.",
   },
   pair: {

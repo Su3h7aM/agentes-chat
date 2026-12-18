@@ -646,7 +646,7 @@ export const desktopPtBR = {
   },
   /** The system's own dialog before a page pairs this computer (main_window.rs draws it). */
   microphone: {
-    title: "Deixar este servidor usar o microfone?",
+    title: "Usar o microfone?",
     body: "{{server}} pede para usar o microfone deste computador.",
   },
   pair: {

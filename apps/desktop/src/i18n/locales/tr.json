@@ -140,6 +140,11 @@
     "pauseManual": "Ben sürdürene kadar",
     "resume": "Ajanları sürdür",
     "open": "agentes.chat'i aç",
+    "menu": {
+      "show": "Göster",
+      "hide": "Gizle",
+      "quit": "Çık"
+    },
     "thisMac": "Bu {{device}} ayarları",
     "quit": "agentes.chat'ten çık",
     "pausedFor1h": "1 saatliğine duraklatıldı",
@@ -612,6 +617,10 @@
     "keepOn": "Tamam",
     "keepOff": "Henüz değil"
   },
+  "microphone": {
+    "title": "Mikrofon kullanılsın mı?",
+    "body": "{{server}} bu bilgisayarın mikrofonunu kullanmak istiyor."
+  },
   "pair": {
     "title": "{{org}} ajanları bu {{device}} üzerinde çalışabilsin mi?",
     "body": "{{host}} istedi. Ajanlar burada komutları, tarayıcıyı ve kodlama araçlarını kullanır. Klasörler sonra, Ayarlar'da.",
@@ -842,7 +851,7 @@
       "notchTitle": "Ajanları çentikte göster",
       "notchDesc": "Çentikli MacBook'larda: çalışanlar kameranın çevresinde görünür.",
       "compatTitle": "Uyumluluk modu",
-      "compatDesc": "Pencereyi ekran kartı olmadan çizer. Daha yavaştır ama her bilgisayarda çalışır. Pencere kararırsa, kesik görünürse veya donarsa kullanın.",
+      "compatDesc": "Pencereyi daha fazla grafik kartıyla çalışan bir şekilde, o da olmazsa grafik kartı olmadan çizer. Pencere kararırsa, kesilirse veya donarsa kullanın.",
       "compatReopen": "Uygulama yeniden açıldığında geçerli olur.",
       "reopenNow": "Şimdi yeniden aç",
       "compatFellBack": "Pencere ekran kartıyla açılmadı, bu yüzden uyumluluk modunda açıldı.",
@@ -1191,6 +1200,7 @@
     "otherServer": "Başka bir sunucu kullan",
     "stuck": "Sayfa açılmadı.",
     "notAppTitle": "{{host}} agentes.chat olarak yanıt vermiyor",
+    "notAppLine": "Başka bir uygulama ya da daha eski bir sürüm olabilir.",
     "showAnyway": "Yine de göster",
     "copyFailed": "Kopyalanamadı",
     "held": "agentes.chat siz başlatana kadar bu {{device}} üzerinde durduruldu.",
@@ -1210,6 +1220,7 @@
     "button": "Rapor gönder",
     "title": "agentes.chat'e rapor gönderin",
     "noteLabel": "Ne oldu?",
+    "coverLead": "Burada bir şey başlamadı. Aşağıya yazdığınız şey raporla birlikte gider.",
     "emailLabel": "Yanıt için e-posta",
     "showAll": "Gönderilen her şeyi görün",
     "copy": "Raporu kopyala",

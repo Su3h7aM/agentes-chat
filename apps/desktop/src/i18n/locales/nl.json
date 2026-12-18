@@ -140,6 +140,11 @@
     "pauseManual": "Tot ik hervat",
     "resume": "De agents hervatten",
     "open": "agentes.chat openen",
+    "menu": {
+      "show": "Tonen",
+      "hide": "Verbergen",
+      "quit": "Afsluiten"
+    },
     "thisMac": "Instellingen van deze {{device}}",
     "quit": "agentes.chat afsluiten",
     "pausedFor1h": "1 uur gepauzeerd",
@@ -612,6 +617,10 @@
     "keepOn": "Klaar",
     "keepOff": "Nog niet"
   },
+  "microphone": {
+    "title": "Microfoon gebruiken?",
+    "body": "{{server}} wil de microfoon van deze computer gebruiken."
+  },
   "pair": {
     "title": "Agents van {{org}} laten werken op deze {{device}}?",
     "body": "{{host}} vroeg erom. Agents krijgen opdrachten, de browser en de codetools hier. Mappen voeg je later toe in Instellingen.",
@@ -842,7 +851,7 @@
       "notchTitle": "De agents in de notch tonen",
       "notchDesc": "Op MacBooks met een notch: wie aan het werk is, verschijnt rond de camera.",
       "compatTitle": "Compatibiliteitsmodus",
-      "compatDesc": "Tekent het venster zonder de videokaart. Het is trager, maar werkt op elke computer. Gebruik het als het venster zwart wordt, wordt afgesneden of vastloopt.",
+      "compatDesc": "Tekent het venster op een manier die met meer grafische kaarten werkt, en zonder grafische kaart als dat nog steeds mislukt. Gebruik het als het venster zwart wordt, afgesneden is of vastloopt.",
       "compatReopen": "Geldt wanneer de app opnieuw opent.",
       "reopenNow": "Nu opnieuw openen",
       "compatFellBack": "Het venster opende niet met de videokaart, dus het opende in compatibiliteitsmodus.",
@@ -1191,6 +1200,7 @@
     "otherServer": "Een andere server gebruiken",
     "stuck": "De pagina is niet geopend.",
     "notAppTitle": "{{host}} antwoordt niet als agentes.chat",
+    "notAppLine": "Het kan een andere app of een oudere versie zijn.",
     "showAnyway": "Toch tonen",
     "copyFailed": "Kopiëren lukte niet",
     "held": "agentes.chat is gestopt op deze {{device}} totdat je het start.",
@@ -1210,6 +1220,7 @@
     "button": "Rapport versturen",
     "title": "Rapport naar agentes.chat versturen",
     "noteLabel": "Wat gebeurde er?",
+    "coverLead": "Iets hier is niet gestart. Wat u hieronder schrijft, gaat mee met het rapport.",
     "emailLabel": "E-mail voor een antwoord",
     "showAll": "Alles bekijken wat wordt verstuurd",
     "copy": "Rapport kopiëren",

@@ -139,6 +139,11 @@
     "pauseManual": "내가 재개할 때까지",
     "resume": "에이전트 재개",
     "open": "agentes.chat 열기",
+    "menu": {
+      "show": "표시",
+      "hide": "숨기기",
+      "quit": "종료"
+    },
     "thisMac": "이 {{device}} 설정",
     "quit": "agentes.chat 종료",
     "pausedFor1h": "1시간 동안 일시 중지됨",
@@ -609,6 +614,10 @@
     "keepOn": "완료",
     "keepOff": "아직 안 됨"
   },
+  "microphone": {
+    "title": "마이크를 사용할까요?",
+    "body": "{{server}}에서 이 컴퓨터의 마이크를 사용하려고 합니다."
+  },
   "pair": {
     "title": "{{org}}의 에이전트가 이 {{device}}에서 일하게 할까요?",
     "body": "{{host}}에서 요청했어요. 에이전트는 여기서 명령, 브라우저, 코딩 도구를 써요. 폴더는 나중에 설정에서 추가해요.",
@@ -838,7 +847,7 @@
       "notchTitle": "노치에 에이전트 표시",
       "notchDesc": "노치가 있는 MacBook에서 작업 중인 에이전트를 카메라 주변에 보여 줘요.",
       "compatTitle": "호환 모드",
-      "compatDesc": "그래픽 카드 없이 창을 그립니다. 더 느리지만 어떤 컴퓨터에서도 작동합니다. 창이 검게 되거나, 잘리거나, 멈출 때 사용하세요.",
+      "compatDesc": "더 많은 그래픽 카드에서 작동하는 방식으로 창을 그리고, 그래도 안 되면 그래픽 카드 없이 그립니다. 창이 검게 변하거나 잘리거나 멈출 때 사용하세요.",
       "compatReopen": "앱을 다시 열면 적용됩니다.",
       "reopenNow": "지금 다시 열기",
       "compatFellBack": "그래픽 카드로 창이 열리지 않아 호환 모드로 열었습니다.",
@@ -1186,6 +1195,7 @@
     "otherServer": "다른 서버 사용",
     "stuck": "페이지가 열리지 않았어요.",
     "notAppTitle": "{{host}}이(가) agentes.chat으로 응답하지 않아요",
+    "notAppLine": "다른 앱이거나 오래된 버전일 수 있어요.",
     "showAnyway": "그대로 보기",
     "copyFailed": "복사하지 못했어요",
     "held": "이 {{device}}에서 agentes.chat이 시작할 때까지 멈춰 있어요.",
@@ -1205,6 +1215,7 @@
     "button": "보고서 보내기",
     "title": "agentes.chat에 보고서 보내기",
     "noteLabel": "무슨 일이 있었나요?",
+    "coverLead": "여기서 무언가가 시작되지 않았어요. 아래에 쓰는 내용은 보고서와 함께 전송됩니다.",
     "emailLabel": "답장받을 이메일",
     "showAll": "보내는 내용 모두 보기",
     "copy": "보고서 복사",
