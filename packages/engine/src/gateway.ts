@@ -332,7 +332,7 @@ const withoutKey = (text: string, apiKey: string) => redactCredentials(maskValue
 const masked = (
   error: unknown,
   provider: string,
-  key: { apiKey: string; credentialId: string | null; endpoint?: Endpoint },
+  key: { apiKey: string; credentialId: string | null; label?: string; endpoint?: Endpoint },
 ) => {
   if (!(error instanceof ProviderError)) return error;
   const clean = (text: string) => withoutKey(text, key.apiKey);
@@ -343,10 +343,8 @@ const masked = (
     error.partial,
     error.said && clean(error.said),
   );
-  // A workspace's own endpoint has no name of its own: people know it by its address.
-  out.provider = key.endpoint
-    ? redactCredentials(key.endpoint.baseURL.replace(/^https?:\/\//, "").split("/")[0] ?? "")
-    : provider;
+  // Name a custom endpoint by its configured label, never by its URL/IP address.
+  out.provider = key.endpoint ? key.label?.trim() || provider : provider;
   out.platformKey = key.credentialId === null;
   return out;
 };
@@ -438,6 +436,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
   type Key = {
     apiKey: string;
+    label?: string;
     workspaceId?: string;
     organization?: string;
     project?: string;
@@ -448,10 +447,15 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   const label = (provider: string) => (PROVIDERS as Record<string, { label: string }>)[provider]?.label ?? provider;
   const noKey = (provider: string) =>
     new MissingCredentialError(`Add an API key for ${label(provider)} in the workspace settings`);
-  const keyOf = (c: Awaited<ReturnType<typeof decryptCredential>>, credentialId: string | null): Key | null =>
+  const keyOf = (
+    c: Awaited<ReturnType<typeof decryptCredential>>,
+    credentialId: string | null,
+    credentialLabel?: string,
+  ): Key | null =>
     c
       ? {
           apiKey: c.apiKey,
+          ...(credentialLabel ? { label: credentialLabel } : {}),
           workspaceId: c.workspaceId,
           organization: c.options?.organization,
           project: c.options?.project,
@@ -471,6 +475,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   async function resolveKey(orgId: string, provider: string, agentCredentialId?: string | null): Promise<Key> {
     if (agentCredentialId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, agentCredentialId);
+      const row = await usableCredentialRow(db, orgId, agentCredentialId);
       if (!credential) {
         throw new MissingCredentialError("This agent's API key was revoked. Pick another one in the agent's settings.");
       }
@@ -479,12 +484,13 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           `This agent's model is from ${label(provider)}, but the chosen key is from ${label(credential.provider)}`,
         );
       }
-      return keyOf(credential, agentCredentialId) as Key;
+      return keyOf(credential, agentCredentialId, row?.label) as Key;
     }
     const defaultId = await orgDefaultCredentialId(orgId, provider);
     if (defaultId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, defaultId);
-      if (credential && credential.provider === provider) return keyOf(credential, defaultId) as Key;
+      const row = await usableCredentialRow(db, orgId, defaultId);
+      if (credential && credential.provider === provider) return keyOf(credential, defaultId, row?.label) as Key;
     }
     const platform = await deps.platformCredentials.resolve(orgId, provider);
     if (!platform) throw noKey(provider);

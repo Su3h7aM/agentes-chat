@@ -621,6 +621,28 @@ describe("calls", () => {
     expect(record).toMatchObject({ provider: "custom", model, credentialId: cred.id, orgId: f.org.id });
   });
 
+  test("a failed endpoint call names the key's label, not its address", async () => {
+    f = await setup({ reply: () => new ProviderError("provider rejected the request (502)", true, 502) });
+    const cred = await addEndpoint(f);
+    await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
+      model: customModelId(cred.id, "llama-4"),
+      credentialId: cred.id,
+    });
+    const error = await f.gateway
+      .stream({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        system: "s",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 100,
+        onDelta() {},
+      })
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error.provider).toBe("OpenGateway");
+    expect(error.provider).not.toContain("gw.example");
+  });
+
   test("an unpriced model: cost 0 with its tokens, so a budget never stops it; a priced one is stopped", async () => {
     f = await setup({
       budgetNanoUsd: 1,
