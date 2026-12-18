@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { anchorShift, listMover, markDrawn, SCROLL_QUIET_MS, topInList } from "@/chat/anchor";
+import { anchorShift, anchorsScroll, listMover, markDrawn, SCROLL_QUIET_MS, topInList } from "@/chat/anchor";
 
 describe("the list holds its place without scroll anchoring", () => {
   test("a row above the top edge that grows from its placeholder moves the list by as much", () => {
@@ -174,6 +174,83 @@ describe("a shift waits for a touch scroll to go quiet (iOS stops momentum on a 
   test("one mover per list", () => {
     const { el, move } = setup();
     expect(listMover(el)).toBe(move);
+  });
+});
+
+describe("a scrollTop write that WebKitGTK loses while a wheel or a flick runs", () => {
+  /** A list whose first `lost` writes are dropped: it stands where the person's own scroll had taken it instead. */
+  const setup = (start: number, reached: number, lost = 1) => {
+    let top = start;
+    const writes: number[] = [];
+    const list = {
+      scrollHeight: 20_000,
+      clientHeight: 500,
+      dataset: {} as DOMStringMap,
+      addEventListener: () => {},
+      get scrollTop() {
+        return top;
+      },
+      set scrollTop(v: number) {
+        writes.push(v);
+        top = writes.length <= lost ? reached : Math.max(0, Math.min(v, 19_500));
+      },
+    };
+    const move = listMover(list as unknown as HTMLElement, {
+      now: () => 0,
+      later: () => {},
+      anchorsScroll: () => false,
+    });
+    return { list, move, writes };
+  };
+
+  test("it is written again, from where the scroll had reached", () => {
+    const { list, move } = setup(1286, 1222);
+    move.by(9063);
+    // Without the second write the reader leaps a whole page: 9063 px.
+    expect(list.scrollTop).toBe(1222 + 9063);
+  });
+
+  test("also when the scroll had reached the very top", () => {
+    const { list, move } = setup(358, 0);
+    move.by(4785);
+    expect(list.scrollTop).toBe(4785);
+  });
+
+  test("a write that took is not repeated, nor one the end of the list cut short", () => {
+    const taken = setup(1000, 0, 0);
+    taken.move.by(200);
+    expect(taken.writes).toEqual([1200]);
+    const cut = setup(19_400, 0, 0);
+    cut.move.by(300);
+    expect(cut.list.scrollTop).toBe(19_500);
+    expect(cut.writes).toEqual([19_700]);
+  });
+});
+
+describe("whose word on scroll anchoring is taken", () => {
+  const as = (ua: string) => {
+    const own = Object.getOwnPropertyDescriptor(navigator, "userAgent");
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: ua });
+    try {
+      return anchorsScroll();
+    } finally {
+      if (own) Object.defineProperty(navigator, "userAgent", own);
+      else Reflect.deleteProperty(navigator, "userAgent");
+    }
+  };
+
+  test("Chromium's is, WebKit's isn't (Safari, WebKitGTK), whatever it says it supports", () => {
+    expect(
+      as("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0 Safari/537.36"),
+    ).toBe(true);
+    expect(
+      as("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15"),
+    ).toBe(false);
+    expect(
+      as(
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15",
+      ),
+    ).toBe(false);
   });
 });
 

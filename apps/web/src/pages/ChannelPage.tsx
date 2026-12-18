@@ -1029,6 +1029,7 @@ export function ChannelSkeleton({
           <div className="channel__spacer" aria-hidden="true" />
           <SkeletonConversationRows />
         </div>
+        <div className="channel__fade" aria-hidden="true" />
         <div className="channel__composer">
           <div className="ac-composer channel__composer-skeleton" aria-hidden="true">
             <span className="channel__composer-skeleton-line" />
@@ -1596,9 +1597,11 @@ function ChannelView({
   // Older pages, loaded on scroll-up. Kept in the query cache, so they belong to this session: signing
   // out clears them, and they never show to whoever signs in next in the same tab.
   const olderKey = keys.olderPages(org.id, channel.id);
-  const [older, setOlder] = useState<MessageType[]>(() => qc.getQueryData<OlderPages>(olderKey)?.pages ?? []);
+  const [older, setOlder] = useState<MessageType[]>(() =>
+    thread ? [] : (qc.getQueryData<OlderPages>(olderKey)?.pages ?? []),
+  );
   const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
-    qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
+    !thread && qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
   );
   // The time of the latest page's first message when the older pages were read against it: they hold every message
   // before it, back to their own first. A latest page read whole since can start past it.
@@ -1613,14 +1616,22 @@ function ChannelView({
   // Decided against the latest page as it is now: a saved copy that showed first gives way to the server's page, which
   // can start before the page around the message or after its end.
   const [aroundPage, setAroundPage] = useState(false);
-  const latestStart = channelMessages.data?.find((m) => !m.local)?.createdAt;
+  // A thread's page holds its root apart, even when its newest replies start much later.
+  const firstRecent = thread
+    ? messages.data?.find((m) => m.threadId === thread.id)
+    : channelMessages.data?.find((m) => !m.local);
+  const latestStart = firstRecent?.createdAt;
+  const threadScope = thread ? { threadId: thread.id } : {};
+  const inScope = (page: MessageType[]) => (thread ? page.filter((m) => m.threadId === thread.id) : page);
   const aroundEnd = aroundPage ? older.at(-1)?.createdAt : undefined;
   const gap = aroundEnd !== undefined && latestStart !== undefined && aroundEnd < latestStart;
   // What stands above the latest page: older pages, or the page around a message up to where the latest page starts.
-  const above = useMemo(
-    () => (gap || latestStart === undefined ? older : older.filter((m) => m.createdAt < latestStart)),
-    [gap, older, latestStart],
-  );
+  const above = useMemo(() => {
+    if (gap || latestStart === undefined) return older;
+    // The page around a message can hold one the latest page, a saved copy, doesn't have yet.
+    const latest = aroundPage ? new Set(messages.data?.map((m) => m.id)) : null;
+    return older.filter((m) => m.createdAt < latestStart || (latest !== null && !latest.has(m.id)));
+  }, [gap, older, latestStart, aroundPage, messages.data]);
   const [newerLoading, setNewerLoading] = useState(false);
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null);
   /** Keeps what's on screen where it is as older rows land: the list moves down by what lands above its first row. */
@@ -1642,9 +1653,9 @@ function ChannelView({
   // anchor for them.
   const revealTo = useRef<string | null>(null);
   const loadOlder = (limit = OLDER_PAGE) => {
-    // A thread view loads its whole conversation at once.
-    if (thread || olderState !== "idle" || olderAsked.current || !messages.data) return;
-    const oldest = above[0] ?? messages.data[0];
+    // A thread opens with its newest replies: older ones are read from the page around a message on.
+    if ((thread && older.length === 0) || olderState !== "idle" || olderAsked.current || !messages.data) return;
+    const oldest = above[0] ?? (thread ? firstRecent : messages.data[0]);
     // A latest page shorter than a page starts the conversation (`startLoaded`), or is a saved copy's newest messages:
     // nothing to read above it either way, and the server's full page, once in, reads on.
     if (!oldest || (above.length === 0 && messages.data.length < MESSAGES_PAGE)) return;
@@ -1654,12 +1665,13 @@ function ChannelView({
     olderAsked.current = true;
     setOlderState("loading");
     api.chat
-      .messages(org.id, channel.id, { before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
+      .messages(org.id, channel.id, { ...threadScope, before: oldest.createdAt, limit, onCards: cardsInto(qc, org.id) })
       .finally(() => {
         if (epoch === olderEpoch.current) olderAsked.current = false;
       })
-      .then((page) => {
+      .then((result) => {
         if (epoch !== olderEpoch.current) return;
+        const page = inScope(result);
         keepPlace();
         olderComing.current = true;
         // Drawn in slices: fifty rows in one task would hold the page still while the person scrolls on.
@@ -1667,7 +1679,7 @@ function ChannelView({
           setOlder((prev) => {
             const known = new Set(prev.map((m) => m.id));
             const next = [...page.filter((m) => !known.has(m.id)), ...prev];
-            if (!aroundPage)
+            if (!aroundPage && !thread)
               qc.setQueryData<OlderPages>(olderKey, { pages: next, done: page.length < limit, joins: joined });
             return next;
           });
@@ -1687,7 +1699,7 @@ function ChannelView({
     setJoins(undefined);
     setAroundPage(false);
     setOlderState("idle");
-    qc.removeQueries({ queryKey: olderKey, exact: true });
+    if (!thread) qc.removeQueries({ queryKey: olderKey, exact: true });
   };
   /**
    * Shows the page around a message (`aroundPage`). Kept out of the older pages' cache: where it meets the latest page
@@ -1706,9 +1718,15 @@ function ChannelView({
     const epoch = olderEpoch.current;
     setNewerLoading(true);
     api.chat
-      .messages(org.id, channel.id, { after: newest.createdAt, limit: OLDER_PAGE, onCards: cardsInto(qc, org.id) })
-      .then((page) => {
+      .messages(org.id, channel.id, {
+        ...threadScope,
+        after: newest.createdAt,
+        limit: OLDER_PAGE,
+        onCards: cardsInto(qc, org.id),
+      })
+      .then((result) => {
         if (epoch !== olderEpoch.current) return;
+        const page = inScope(result);
         setOlder((prev) => {
           const known = new Set(prev.map((m) => m.id));
           return [...prev, ...page.filter((m) => !known.has(m.id))];
@@ -1786,7 +1804,9 @@ function ChannelView({
       const mine = (channelMessages.data ?? []).filter((m) => m.local && m.threadId === thread.id);
       // A task's conversation: not its root, which stands for the task beside it (ADR 0145); a live file's and a code
       // session's the same (ADR 0199, 0215).
-      const list = mergeTimeline(threadMessages.data ?? [], [mine]).filter(
+      const recent = threadMessages.data ?? [];
+      const page = gap ? recent.filter((m) => m.id === thread.id) : recent;
+      const list = mergeTimeline(above, [page, gap ? [] : mine]).filter(
         (m) =>
           !taskConversationOf(m.meta) &&
           !fileConversationOf(m.meta) &&
@@ -1820,7 +1840,7 @@ function ChannelView({
       threadsView?.byId.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
     return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView]);
+  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, above, gap]);
 
   const liveFileIds = useMemo(() => {
     const ids = new Set<string>();
@@ -2292,13 +2312,14 @@ function ChannelView({
   const previousLastKey = useRef(lastKey);
   /** The person asked for the end (the round button, "Fim da resposta", a correction sent). */
   const toBottom = (smooth = false) => {
+    const el = scroller.current;
+    const glide = smooth && !reducedMotion && typeof el?.scrollTo === "function";
     // Away from the latest page: back to it.
     if (gap) dropOlder();
     markRead();
     setFar(false);
-    const el = scroller.current;
     if (el) {
-      if (smooth && !reducedMotion && typeof el.scrollTo === "function") {
+      if (glide) {
         autoScrollUntil.current = Date.now() + 600;
         glideEnd.current = el.scrollHeight - el.clientHeight;
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
@@ -2355,7 +2376,6 @@ function ChannelView({
       if (newBlock) setUnseenRun(true);
     }
   }, [lastKey, slotsKey, messages.dataUpdatedAt, timeline.length]);
-
   // A block's row draws only once it has something to show (`RunBlock`, `rowShows`): then what is on screen is measured
   // again.
   const [rowsDrawn, setRowsDrawn] = useState(0);
@@ -2578,6 +2598,14 @@ function ChannelView({
   // The target whose page was asked for, and whether it came.
   const [around, setAround] = useState<{ id: string; done: boolean } | null>(null);
   const jumping = useRef(false);
+  // Counts the jumps: a page asked for by an earlier one is dropped as it lands.
+  const jumpVersion = useRef(0);
+  useEffect(
+    () => () => {
+      jumpVersion.current += 1;
+    },
+    [],
+  );
   // A jump the app made on its own (to an unread thread's root): its target may be a row the conversation never draws
   // (an agent-only notice is a thread's root), so not finding it is no news to the person.
   const quietJump = useRef(false);
@@ -2689,14 +2717,15 @@ function ChannelView({
       return;
     }
     if (around?.id === focusTarget) return;
-    // A thread view holds all of its thread: a message of the conversation outside it (a long work's report, posted
-    // where it was asked) opens in the conversation, at it, and only one there is nowhere says it is gone.
-    if (thread) {
-      if (messages.isFetching) return;
-      setAround({ id: focusTarget, done: false });
+    setAround({ id: focusTarget, done: false });
+    const version = jumpVersion.current;
+    // A message of the conversation outside this thread (a long work's report, posted where it was asked) opens in the
+    // conversation, at it, and only one there is nowhere says it is gone.
+    const openOutsideThread = () => {
       api.chat
         .messages(org.id, channel.id, { around: focusTarget, limit: 1 })
         .then((page) => {
+          if (version !== jumpVersion.current) return;
           setAround({ id: focusTarget, done: true });
           if (!page.some((m) => m.id === focusTarget)) return missing();
           setFocusDone(true);
@@ -2710,22 +2739,36 @@ function ChannelView({
             replace,
           });
         })
-        .catch(missing);
-      return;
-    }
-    setAround({ id: focusTarget, done: false });
+        .catch((error: unknown) => {
+          if (version === jumpVersion.current) missing(error);
+        });
+    };
     api.chat
-      .messages(org.id, channel.id, { around: focusTarget, limit: FOCUS_PAGE, onCards: cardsInto(qc, org.id) })
+      .messages(org.id, channel.id, {
+        ...threadScope,
+        around: focusTarget,
+        limit: FOCUS_PAGE,
+        onCards: cardsInto(qc, org.id),
+      })
       .then((page) => {
+        if (version !== jumpVersion.current) return;
+        if (thread && !page.some((m) => m.id === focusTarget)) return openOutsideThread();
         showAround(page);
         setAround({ id: focusTarget, done: true });
       })
-      .catch(missing);
+      .catch((error: unknown) => {
+        if (version !== jumpVersion.current) return;
+        if (thread) openOutsideThread();
+        else missing(error);
+      });
   }, [found, focusDone, focusTarget, serverRead, introPending, around, messages.isFetching]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string, quiet = false) => {
     quietJump.current = quiet;
+    jumpVersion.current += 1;
     if (highlightMessage(scroller.current, messageId)) {
+      jumping.current = false;
+      setFocusDone(true);
       stick.current = false;
       if (!panel) setSearchOpen(false);
       return;
@@ -3681,6 +3724,7 @@ function ChannelView({
                                   <ErrorBoundary resetKey={m} fallback={unshownLine}>
                                     <TimelineMessage
                                       message={m}
+                                     
                                       grouped={false}
                                       entering={false}
                                       modelLabels={NO_LABELS}
@@ -3694,6 +3738,7 @@ function ChannelView({
                                   items={repliesPending || introPending || seeking ? NO_ROWS : timeline}
                                   // Held rows aren't its first load: counted then, they would all enter as new ones.
                                   ready={serverRead && !repliesPending && !introPending && !seeking}
+                                 
                                   slots={gap ? NO_SLOTS : slots}
                                   runKeys={runKeys.current}
                                   divider={divider}
@@ -3742,6 +3787,7 @@ function ChannelView({
                             )}
                           </section>
                         </RowsProvider>
+                        <div className="channel__fade" aria-hidden="true" />
                         <div className="channel__composer">
                           {/* Over its top edge, stacked up from there and taking no room in the conversation: the
                               day's greeting stands on it, the ways down to the latest messages float over that. */}
@@ -4125,6 +4171,7 @@ function ChannelView({
                       <ErrorBoundary resetKey={m} fallback={unshownLine}>
                         <TimelineMessage
                           message={m}
+                         
                           grouped={grouped}
                           entering={false}
                           modelLabels={NO_LABELS}
@@ -5910,6 +5957,7 @@ export const TimelineMessage = memo(function TimelineMessage({
       <Message
         agent={m.author.type === "agent"}
         data-message-id={live ? undefined : m.id}
+        data-question={question ? "" : undefined}
         data-run-id={live?.runId}
         data-live={live?.status}
         // What someone else wrote (an agent's answer, a teammate's message): lands at its start when long, read

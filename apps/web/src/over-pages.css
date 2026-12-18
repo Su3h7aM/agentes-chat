@@ -92,6 +92,18 @@
 .channel__messages > .ac-msg + .ac-msg--grouped[data-bare]:has(.rq, .mi-card, .iw-card, .brw-ac) {
   --row-gap: var(--msg-card-gap);
 }
+.channel__messages > .ac-msg + .ac-msg--grouped:not(:has(.ac-msg__text)):has(.rq, .mi-card, .iw-card, .brw-ac) {
+  --row-gap: var(--msg-card-gap);
+}
+/* Plain attribute selectors instead of `:has(...) + ...`: WebKitGTK invalidates all siblings quadratically on prepend
+   when `:has()` sits on the left of an adjacent-sibling combinator inside `.channel__messages`. */
+.channel__messages > .ac-msg[data-question] + .ac-msg--grouped {
+  --row-gap: var(--msg-card-gap);
+}
+/* A message that ends on the agents' line (`.ag-rc--talk`) already holds part of the turn's gap under it. */
+.channel__messages > .ac-msg[data-ends-talk] + * {
+  --row-gap: var(--msg-part-gap);
+}
 /* Two framed events need at least the space between their controls, even in the tighter looks. */
 .channel__messages > .cn-pill--github + .cn-pill--github {
   --row-gap: max(var(--msg-part-gap), var(--action-clear));

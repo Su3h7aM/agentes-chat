@@ -59,9 +59,22 @@ export function anchorShift(rows: readonly RowResize[], scrollTop: number): numb
   return shift;
 }
 
+/**
+ * WebKit (Safari, the desktop app on macOS and Linux, iPhones) without Chromium in its user agent. Recent WebKit says it
+ * supports `overflow-anchor`, and holds the place of a list at rest. While a scroll runs it doesn't: the glide goes on
+ * from where it was, a frame later, and what landed above pushes what the person reads down. Its word is not taken.
+ */
+const isWebKit = () =>
+  typeof navigator !== "undefined" &&
+  /AppleWebKit/.test(navigator.userAgent) &&
+  !/Chrome|Chromium|CriOS|Edg|OPR|HappyDOM/.test(navigator.userAgent);
+
 /** The browser keeps the list's place itself (scroll anchoring). */
 export const anchorsScroll = () =>
-  typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("overflow-anchor", "auto");
+  !isWebKit() &&
+  typeof CSS !== "undefined" &&
+  typeof CSS.supports === "function" &&
+  CSS.supports("overflow-anchor", "auto");
 
 const newest = new WeakMap<HTMLElement, Element[]>();
 
@@ -142,6 +155,18 @@ const browserEnv: MoverEnv = { now: () => performance.now(), later: (run, ms) =>
 const movers = new WeakMap<HTMLElement, ListMover>();
 
 /**
+ * Scrolls `list` by `dy`. WebKitGTK can drop a write made while a wheel or a flick still scrolls: the list takes the
+ * place the scroll had reached instead, and what is read leaps by `dy`. Read back, and written again from there.
+ */
+function scrollListBy(list: HTMLElement, dy: number) {
+  const target = list.scrollTop + dy;
+  list.scrollTop = target;
+  const at = list.scrollTop;
+  const reachable = Math.max(0, Math.min(target, list.scrollHeight - list.clientHeight));
+  if (Math.abs(at - target) > 1 && Math.abs(at - reachable) > 1) list.scrollTop = at + dy;
+}
+
+/**
  * Moves a list by hand without stopping the person's scroll. On iOS, writing `scrollTop` while a finger drags the
  * list or its momentum runs stops it dead: the list stutters. Meanwhile the shift is held as a `translate` on its rows
  * (`--anchor-held` under `data-anchor-held`, layout.css), which moves what is on screen just as far, and handed to
@@ -182,7 +207,7 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
     const dy = held;
     held = 0;
     paint();
-    list.scrollTop += dy;
+    scrollListBy(list, dy);
   };
   const settleSoon = () => {
     if (waiting) return;
@@ -219,7 +244,7 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
     by(dy) {
       if (dy === 0) return;
       if (!touchScroll) {
-        list.scrollTop += dy;
+        scrollListBy(list, dy);
         return;
       }
       held += dy;

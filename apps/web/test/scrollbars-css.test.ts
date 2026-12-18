@@ -191,12 +191,13 @@ describe("our scrollbars, never the browser's", () => {
     const strips = await selectorsWith((p, v) => p === "scrollbar-width" && v === "none");
     const on = (scroller: string, s: string) =>
       covers(scroller, s) || s.startsWith(`${scroller}[`) || s.startsWith(`${scroller}:`);
+    // `none` is no mask at all (desktop.css drops the list's fade on software painting): nothing to spare the strip.
     const masks: [string, string][] = [];
     for (const [file, css] of await sheets())
       for (const rule of rules(css))
         for (const s of rule.selectors.filter((s) => scrollers.some((t) => on(t, s)) && !strips.some((t) => on(t, s))))
           for (const [p, v] of rule.declarations)
-            if (/^(-webkit-)?mask(-image)?$/.test(p)) masks.push([`${file}: ${s} {${p}}`, v]);
+            if (/^(-webkit-)?mask(-image)?$/.test(p) && !/^none\b/.test(v)) masks.push([`${file}: ${s} {${p}}`, v]);
     expect(masks.map(([at]) => at)).toContain("apps/web/src/layout.css: .channel__messages {mask-image}");
     expect(masks.filter(([, v]) => !/,\s*var\(--scroll-strip(-x)?\)$/.test(v)).map(([at]) => at)).toEqual([]);
   });

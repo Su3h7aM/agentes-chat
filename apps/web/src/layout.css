@@ -5566,6 +5566,11 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
 }
+/* A list moved by hand is moved by nothing else: WebKit says it anchors scroll, then drops its own correction while a
+   wheel or a flick runs (`anchorsScroll`, chat/anchor.ts). */
+.channel__messages[data-manual-anchor] {
+  overflow-anchor: none;
+}
 /*
  * With no scroll anchoring (`data-manual-anchor`: Safari, the desktop app on macOS, iPhones), a row is drawn whole until
  * it was laid out once (`data-sized`, set by the list's ResizeObserver): skipped from then on, it keeps the height it
