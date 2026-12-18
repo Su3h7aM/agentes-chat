@@ -14,7 +14,7 @@ import {
 } from "@agenteschat/client/lib/devices";
 import { firstName } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -69,8 +69,12 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
   const agent = s.kind === "in_use" && s.agentId ? (s.agentName ?? p.name) : null;
   const person = s.kind === "in_use" && s.userName ? firstName(s.userName) : null;
 
-  // `t`, `toast` and the names only word a close: a new socket for them would drop the screen for nothing.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above
+  const notifyControlEnded = useEffectEvent((control: NonNullable<ReturnType<typeof phoneCloseState>["control"]>) => {
+    toast({
+      title: controlRefusalText(t, control, { host, name: p.name, agent: agent ?? p.name }),
+      icon: control === "lost" ? "check" : "x",
+    });
+  });
   useEffect(() => {
     if (!p.mayUse || away || !active) return;
     let done = false;
@@ -100,18 +104,15 @@ export function PhoneLive({ phone: p, host }: { phone: PhoneDevice; host: string
       });
       // A watcher meets these only when the phone itself can't be used: opening again at once would loop.
       if (next.control && mode === "control") {
-        toast({
-          title: controlRefusalText(t, next.control, { host, name: p.name, agent: agent ?? p.name }),
-          icon: next.control === "lost" ? "check" : "x",
-        });
+        notifyControlEnded(next.control);
         setMode("watch");
         return;
       }
       if (next.control) return setView("unavailable");
       setView(next.state);
-      if (next.retry === "now") setRound((r) => r + 1);
-      else if (next.retry === "later")
-        retry = setTimeout(() => setRound((r) => r + 1), desktopRetryMs(attempts.current++));
+      const reconnect = () => setRound((current) => (current === round ? current + 1 : current));
+      if (next.retry === "now") reconnect();
+      else if (next.retry === "later") retry = setTimeout(reconnect, desktopRetryMs(attempts.current++));
     };
     return () => {
       done = true;

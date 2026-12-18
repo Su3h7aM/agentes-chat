@@ -2,7 +2,7 @@ import { drawAgent, type Pose } from "@agenteschat/ui/agent/engine";
 import { Canvas, createPicture, Path, Picture, type SkPicture, usePathValue } from "@shopify/react-native-skia";
 import { BlurView } from "expo-blur";
 import { useNetworkState } from "expo-network";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
@@ -91,19 +91,25 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   // Its own timers: the shortest count, from the moment it is in view (`onLayout`: until then the native image covers
   // it, and a launch whose JavaScript starts slowly played the whole game under that image), and when to say why it
   // waits.
-  const [counted, setCounted] = useState(reduced);
+  const [phase, setPhase] = useState<"counting" | "counted" | "found">(reduced ? "counted" : "counting");
+  const readyNow = useRef(ready);
+  useLayoutEffect(() => {
+    readyNow.current = ready;
+  }, [ready]);
   const [late, setLate] = useState(false);
   const count = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const firstFrame = useRef<number | null>(null);
   useEffect(() => {
     const why = setTimeout(() => setLate(true), LAUNCH.lineAfter * 1000);
     return () => {
       clearTimeout(why);
-      if (count.current) clearTimeout(count.current);
+      if (firstFrame.current !== null) cancelAnimationFrame(firstFrame.current);
+      if (count.current !== null) clearTimeout(count.current);
     };
   }, []);
   // Once it finds you it goes, whatever happens next.
-  const [found, setFound] = useState(false);
-  if (ready && counted && !found) setFound(true);
+  if (ready && phase === "counted") setPhase("found");
+  const found = phase === "found";
   const asking = Boolean(waiting) && !found;
   const line = found || asking ? null : waitLine(late, offline);
 
@@ -147,7 +153,9 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   }, [asking, reduced, up]);
 
   const done = useRef(onDone);
-  done.current = onDone;
+  useLayoutEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
   const finish = useCallback(() => done.current(), []);
   useEffect(() => {
     if (!found) return;
@@ -171,10 +179,16 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
   const onLayout = () => {
     if (shownOnce.current) return;
     shownOnce.current = true;
-    requestAnimationFrame(() => {
+    firstFrame.current = requestAnimationFrame(() => {
+      firstFrame.current = null;
       markFirstFrame();
       onShown();
-      count.current = setTimeout(() => setCounted(true), LAUNCH.counting * 1000);
+      if (!reduced) {
+        count.current = setTimeout(() => {
+          count.current = null;
+          setPhase(readyNow.current ? "found" : "counted");
+        }, LAUNCH.counting * 1000);
+      }
       requestAnimationFrame(ensureAllFaces);
     });
   };
