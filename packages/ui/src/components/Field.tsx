@@ -389,18 +389,19 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
 });
 
 /**
- * Input with a fixed prefix, e.g. "agentes.chat/" + address, or a small action inside its end (a ghost `sm` icon
- * button: the + that adds what's typed).
+ * Input with a fixed prefix, e.g. "agentes.chat/" + address, a fixed suffix naming its unit ("tokens", "/ 1M tokens"),
+ * or a small action inside its end (a ghost `sm` icon button: the + that adds what's typed).
  */
 export const AffixInput = forwardRef<
   HTMLInputElement,
-  Omit<InputProps, "size"> & { prefix?: ReactNode; action?: ReactNode }
->(function AffixInput({ prefix, action, className, invalid, ...rest }, ref) {
+  Omit<InputProps, "size"> & { prefix?: ReactNode; suffix?: ReactNode; action?: ReactNode }
+>(function AffixInput({ prefix, suffix, action, className, invalid, ...rest }, ref) {
   const { labelledBy: _, ...wiring } = useFieldControl({ ...rest, "aria-invalid": invalid ?? rest["aria-invalid"] });
   return (
     <div className={cx("ac-input-affix", className)}>
       {prefix && <span className="ac-input-affix__prefix">{prefix}</span>}
       <input ref={ref} {...rest} {...wiring} />
+      {suffix && <span className="ac-input-affix__suffix">{suffix}</span>}
       {action && <span className="ac-input-affix__action">{action}</span>}
     </div>
   );

@@ -96,6 +96,13 @@ export const Affix: Story = {
     children: <AffixInput prefix="agentes.chat/" defaultValue="acme" />,
   },
 };
+export const AffixUnit: Story = {
+  name: "Affix with a unit",
+  args: {
+    label: "Input price",
+    children: <AffixInput prefix="US$" suffix="per 1M tokens" inputMode="decimal" defaultValue="0.50" />,
+  },
+};
 export const AffixAction: Story = {
   name: "Affix with action",
   args: {
