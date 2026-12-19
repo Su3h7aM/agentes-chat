@@ -5457,7 +5457,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
           <span className="working-tail__words">
             <WorkingStack entries={entries} faces={faces} small={small} />
             {/* The phrase turns: the old one leaves upward, the new one comes from below. Names in ink. */}
-            <span className="ac-typing__text" title={consultTip}>
+            <span className="ac-typing__text" title={consultTip} data-step={step !== null && lead ? "" : undefined}>
               {step !== null && lead ? <BarStep name={lead.name} step={step} /> : <BarPhrase entries={entries} />}
             </span>
             {/* Its time right after its words. */}
@@ -5633,8 +5633,9 @@ export const TimelineMessage = memo(function TimelineMessage({
   const workOver = Boolean(m.longWork && workIsOver(m.longWork));
   // The person's pick on a choice card (ADR 0124): one compact line.
   const choiceReply = Boolean(m.meta?.choiceReply);
-  // My own message with a code block or a table: the bubble takes the row's whole width.
-  const wide = useMemo(() => own && hasWideBlock(body), [own, body]);
+  // A code block or a table in the words (bubble width / the row's whole width on my own).
+  const wideBlock = useMemo(() => hasWideBlock(body), [body]);
+  const wide = own && wideBlock;
   // A long message from one agent to another (ADR 0034): its first paragraph and "Ver mais", which opens the rest in
   // place. In a thread view (no panel), where it is already read, it stays whole.
   const foldsTalk = !live && !m.local && !readOnly && Boolean(actions?.openThread);
@@ -6186,6 +6187,9 @@ export const TimelineMessage = memo(function TimelineMessage({
               {(bodyShown || voiceInBubble) && (
                 <MessageText
                   key="body"
+                  data-md={bodyShown || undefined}
+                  data-wide-block={wideBlock || undefined}
+                  data-voice-bubble={voiceInBubble || undefined}
                   style={{
                     opacity: workOver ? 0.6 : undefined,
                     borderStartStartRadius: caption === "start" ? "var(--bubble-r-joined)" : undefined,

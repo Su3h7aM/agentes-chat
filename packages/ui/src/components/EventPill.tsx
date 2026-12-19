@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, useRef } from "react";
+import { type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { useMorph } from "../motion";
@@ -40,6 +40,24 @@ export function EventPill({
   const ref = useRef<HTMLDivElement>(null);
   // A size or state change glides and fades in place (a request decided, a stop continued).
   useMorph(ref, { key: morphKey, live: waiting });
+  // `:has(.ac-btn)`/`:has(> :only-child)` cost style recalc on prepend in WebKitGTK; mark the states once instead.
+  useLayoutEffect(() => {
+    const pill = ref.current;
+    if (!pill) return;
+    const frame = pill.querySelector<HTMLElement>(":scope > .ac-eventpill__frame");
+    const actions = pill.querySelector<HTMLElement>(":scope > .ac-eventpill__frame > .ac-eventpill__actions");
+    const toggle = (el: Element | null, name: string, on: boolean) => {
+      if (!el) return;
+      if (on) {
+        if (!el.hasAttribute(name)) el.setAttribute(name, "");
+      } else if (el.hasAttribute(name)) el.removeAttribute(name);
+    };
+    const hasBtn = Boolean(frame?.querySelector(".ac-btn"));
+    toggle(frame, "data-has-btn", hasBtn);
+    toggle(pill, "data-has-btn", hasBtn);
+    toggle(pill, "data-has-actions", Boolean(actions));
+    toggle(pill, "data-one-action", Boolean(actions && actions.children.length === 1));
+  });
   return (
     <div ref={ref} className={cx("ac-eventpill", waiting && "ac-eventpill--waiting", className)} {...rest}>
       <span className="ac-eventpill__frame">

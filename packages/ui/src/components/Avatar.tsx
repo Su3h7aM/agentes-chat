@@ -223,6 +223,7 @@ export function Avatar({
       )}
       {...a11y}
       data-kind={kind}
+      data-figure={!agent && (portrait || !imageUrl) ? "" : undefined}
       data-state={agent ? mood : undefined}
       data-speaking={speaking ? "" : undefined}
       data-accessory={

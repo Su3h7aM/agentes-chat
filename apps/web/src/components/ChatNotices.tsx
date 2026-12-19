@@ -38,7 +38,7 @@ import {
   useMorph,
   WAVE_SECONDS,
 } from "@agenteschat/ui";
-import { createContext, type ReactNode, useContext, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { RecapCard } from "@/calls/RecapCard";
@@ -146,14 +146,26 @@ function GitHubEventCard({
 }) {
   const compact = useContext(MessageLookContext)?.style === "compact";
   const card = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLDivElement>(null);
   useMorph(card);
   const clock = (
     <time className="cn-github__time" dateTime={message.createdAt}>
       {time}
     </time>
   );
+  useLayoutEffect(() => {
+    const el = pill.current;
+    if (!el) return;
+    const mark = (self: Element | null, prev: Element | null) => {
+      if (!self) return;
+      if (prev?.classList.contains("cn-pill--github")) self.setAttribute("data-after-github", "");
+      else self.removeAttribute("data-after-github");
+    };
+    mark(el, el.previousElementSibling);
+    mark(el.nextElementSibling, el);
+  }, []);
   return (
-    <div className="cn-pill cn-pill--github" data-message-id={message.id}>
+    <div ref={pill} className="cn-pill cn-pill--github" data-message-id={message.id}>
       <div className={cx("cn-github", Boolean(action) && "cn-github--inline")} ref={card}>
         {compact ? (
           <div className="ac-actline ac-actline--middle">

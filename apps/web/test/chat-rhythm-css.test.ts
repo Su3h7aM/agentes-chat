@@ -86,16 +86,19 @@ test("a card under a message stands the card gap off it, in its row or in one of
     rules(css).some(
       (r) => r.selectors.some((x) => x.includes(s)) && r.declarations.some(([k, w]) => k === p && w === v),
     );
-  expect(gapped(".ac-msg__text,.ac-msg-media)~:is(.rq,", "margin-top", "var(--msg-card-gap)")).toBe(true);
-  expect(gapped(".ac-msg--grouped[data-bare]:has(.rq,", "--row-gap", "var(--msg-card-gap)")).toBe(true);
-  // The agent's own long work under its "Vou cuidar disso" is one of them.
   expect(
     gapped(
-      ".ac-msg__text,.ac-msg-media)~:is(.rq,.mi-card,.iw-card,.brw-ac,.work-slot)",
+      ".ac-msg__body>:is(.rq,.mi-card,.iw-card,.brw-ac,.work-slot)[data-after-text]",
       "margin-top",
       "var(--msg-card-gap)",
     ),
   ).toBe(true);
+  expect(
+    gapped(".ac-msg--grouped[data-after-msg][data-bare][data-has-card-kinds]", "--row-gap", "var(--msg-card-gap)"),
+  ).toBe(true);
+  expect(gapped(".ac-msg--grouped[data-after-question]", "--row-gap", "var(--msg-card-gap)")).toBe(true);
+  expect(gapped(".ac-msg--grouped[data-after-ask-question]", "--row-gap", "var(--msg-card-gap)")).toBe(true);
+  // The agent's own long work under its "Vou cuidar disso" is one of them.
 });
 
 test("the list spends the two gaps: no flex gap, and a row gives its plate's room back, its end's too", () => {
@@ -103,7 +106,7 @@ test("the list spends the two gaps: no flex gap, and a row gives its plate's roo
   const row = ".channel__messages > :not(.channel__empty)";
   expect(last(row, "margin-block")).toBe("var(--row-gap) 0");
   expect(last(row, "--row-gap")).toBe("var(--msg-turn-gap)");
-  expect(last(".channel__messages > .ac-msg + .ac-msg--grouped", "--row-gap")).toBe("var(--msg-part-gap)");
+  expect(last(".channel__messages > .ac-msg--grouped[data-after-msg]", "--row-gap")).toBe("var(--msg-part-gap)");
   expect(last(".channel__messages > .ac-msg", "margin-block")).toBe(
     "calc(var(--row-gap) - var(--msg-block)) calc(-1 * var(--msg-block-end,var(--msg-block)))",
   );
@@ -127,18 +130,15 @@ test("two tinted rows of a turn meet and never overlap", () => {
 
 test("a message's body sets what stands between its parts, and no part sets it for itself", () => {
   expect(last(".ac-msg .ac-msg__body>*", "margin-block")).toBe("0");
-  const gap = rules(css).find((r) => r.selectors.some((s) => s.includes(".ac-msg__body>:not(") && s.includes("~")));
+  const gap = rules(css).find((r) =>
+    r.selectors.some((s) => s.includes(".ac-msg__body>[data-part]:not([data-part-first])")),
+  );
   expect(gap?.declarations).toContainEqual(["margin-top", "var(--msg-part-gap)"]);
   const own = rules(css)
     .filter((r) => r.declarations.some(setsVertical))
     .flatMap((r) => r.selectors.filter((s) => PARTS.some((cls) => named(s, cls))))
     // A part's insides and its place in a card or a page are its own business; the body's rule, a look's too.
-    .filter(
-      (s) =>
-        !/^\.(ac-msg__(error-row|unsent)\s*>|issue|mi-delivery|ac-msg\s\.ac-msg__body|ac-msg\.ac-msg(\[data-look=[^\]]+\])?\s\.ac-msg__body)/.test(
-          s,
-        ),
-    );
+    .filter((s) => !s.includes(".ac-msg__body") && !/^\.(ac-msg__(error-row|unsent)\s*>|issue|mi-delivery)/.test(s));
   expect(own).toEqual([]);
   // Nor by what stands above it.
   const byNeighbour = rules(css)
@@ -173,16 +173,13 @@ test("a line first under the name (a stopped reply with no words) puts its sente
       .find((r) => r.selectors.some(match))
       ?.declarations.find(([p]) => p === "margin-top")?.[1];
   // A line with a button keeps its room, a waiting request its own place, and Compacta draws them on its own grid.
-  const plain = ":not(:has(.ac-btn),.rq-open";
-  const underName = rule((s) => s.includes(`>.ac-msg__head:not(.ac-msg__bubble-head)+.ac-eventpill${plain}`));
-  const grouped = rule((s) => s.includes(`>.ac-visually-hidden:first-child+.ac-eventpill${plain}`));
-  const byline = rule((s) => s.includes(`>.ac-msg__bubble-head+.ac-eventpill${plain}`));
+  const plain = ":not([data-has-btn],.rq-open)";
+  const underName = rule((s) => s.includes(`.ac-eventpill[data-part][data-after-head]${plain}`));
+  const grouped = rule((s) => s.includes(`.ac-eventpill[data-after-hidden-first]${plain}`));
+  const byline = rule((s) => s.includes(`.ac-eventpill[data-after-bubble-head]${plain}`));
   // The same past a closed work fold on the name's line, as the words are.
-  const away = "+.ac-tools--away:not([data-open])+.ac-eventpill";
-  expect(rule((s) => s.includes(`>.ac-msg__head:not(.ac-msg__bubble-head)+.ac-tools--away`) && s.includes(away))).toBe(
-    underName,
-  );
-  expect(rule((s) => s.includes(`>.ac-msg__bubble-head+.ac-tools--away`) && s.includes(away))).toBe(byline);
+  expect(rule((s) => s.includes(`.ac-eventpill[data-part][data-after-head-tools]${plain}`))).toBe(underName);
+  expect(rule((s) => s.includes(`.ac-eventpill[data-after-bubble-head-tools]${plain}`))).toBe(byline);
   // The sentence's line is the frame's, its room over it the main's padding: the 32px frame is for the actions' plates.
   const pillLine = px(last(".ac-eventpill", "--pill-line"));
   const room = px(last(".ac-eventpill__main", "padding-block"));

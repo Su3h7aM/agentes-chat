@@ -273,6 +273,8 @@ function SidebarNavWatcher({
   useEffect(() => {
     const run = () => {
       const nav = navRef.current;
+      for (const section of nav?.querySelectorAll<HTMLElement>(".sidebar__section") ?? [])
+        section.toggleAttribute("data-has-active", Boolean(section.querySelector('[data-status="active"]')));
       const active = nav?.querySelector<HTMLElement>('.sidebar__item[data-status="active"]');
       if (!nav || !active || shownFor.current === pathname) return;
       shownFor.current = pathname;

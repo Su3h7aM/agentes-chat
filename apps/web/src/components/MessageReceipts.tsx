@@ -611,7 +611,7 @@ export function SeenMark({ personId }: { personId?: string }) {
         <Popover
           label={words}
           trigger={
-            <button type="button" className="ac-receipt__check">
+            <button type="button" className="ac-receipt__check" data-avatar="">
               {face}
               <span className="ac-visually-hidden">{words}</span>
             </button>

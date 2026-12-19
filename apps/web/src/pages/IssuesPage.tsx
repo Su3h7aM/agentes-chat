@@ -1503,7 +1503,12 @@ function IssueList({
     );
   };
   const zone = (g: IssueGroup, heading?: ReactNode) => (
-    <div key={g.id} className={cx("issues-group__col", dnd.over === g.id && "is-over")} data-col>
+    <div
+      key={g.id}
+      className={cx("issues-group__col", dnd.over === g.id && "is-over")}
+      data-col
+      data-head={heading ? "" : undefined}
+    >
       {heading}
       <IssueRows
         group={g}

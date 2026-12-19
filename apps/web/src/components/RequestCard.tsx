@@ -790,7 +790,7 @@ export function RequestResultLine({
 }) {
   const inChat = useContext(MessageLookContext) !== null;
   return (
-    <p className={cx("rq__result-line", !inChat && "ac-iconline")}>
+    <p className={cx("rq__result-line", !inChat && "ac-iconline")} data-mark={!inChat ? "" : undefined}>
       {!inChat && (
         <Icon
           name={done ? "check" : refused ? "close" : "dash"}

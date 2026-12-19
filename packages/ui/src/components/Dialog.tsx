@@ -9,6 +9,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -132,7 +133,7 @@ export interface DialogShellProps {
   initialFocus?: RefObject<HTMLElement | null>;
   describedBy?: boolean;
   scrimProps?: { onDoubleClick?: () => void };
-  contentProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "onKeyDown">;
+  contentProps?: Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "onKeyDown"> & { "data-cover"?: string };
   children: ReactNode;
 }
 
@@ -303,6 +304,34 @@ export function Dialog({
   bare = false,
   unsaved = false,
 }: DialogProps) {
+  // `:has(...)` + sibling selectors in one rule put WebKitGTK's style invalidation on a slow path; the head's states
+  // are attributes here instead (`data-cover`, `data-sub`, `data-acts`, `data-strong`, `data-title`,
+  // `data-section-titles`).
+  const hasCover = Boolean(cover && !bare);
+  // The head lives in a portal that mounts a render after this component: its node comes through state, so the effect
+  // runs when it appears as well as when the head's children change.
+  const [actline, setActline] = useState<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the head's children changed; the DOM check reruns
+  useLayoutEffect(() => {
+    const el = actline;
+    if (!el) return;
+    const toggle = (name: string, on: boolean) => {
+      if (on) el.setAttribute(name, "");
+      else el.removeAttribute(name);
+    };
+    toggle("data-title", Boolean(el.querySelector(":scope > .ac-dialog__title")));
+    toggle("data-section-titles", Boolean(el.querySelector(":scope > .ac-dialog__section-titles")));
+    toggle("data-sub", Boolean(el.querySelector(":scope > .ac-dialog__titles > .ac-dialog__sub:not(:empty)")));
+    toggle("data-acts", Boolean(el.querySelector(":scope > .ac-dialog__acts")));
+    toggle(
+      "data-strong",
+      Boolean(
+        el.querySelector(
+          ":scope > .ac-dialog__acts > .ac-btn:not(.ac-btn--ghost):last-child, :scope > .ac-dialog__acts > .ac-acts:last-child > .ac-btn:not(.ac-btn--ghost):last-child",
+        ),
+      ),
+    );
+  }, [actline, cover, bare, subtitle, actions, sectionTitle]);
   return (
     <DialogShell
       open={open}
@@ -319,6 +348,7 @@ export function Dialog({
       onEscapeKeyDown={onEscapeKeyDown}
       describedBy={!!description}
       initialFocus={initialFocus}
+      contentProps={{ "data-cover": hasCover ? "" : undefined }}
     >
       {cover && !bare && <div className="ac-dialog__cover">{cover}</div>}
       {bare ? (
@@ -327,7 +357,7 @@ export function Dialog({
         <div className="ac-dialog__head">
           {leading && <span className="ac-dialog__lead">{leading}</span>}
           {/* Actions that don't fit beside the title go under it, the × stays on the title's line. */}
-          <div className="ac-actline">
+          <div ref={setActline} className="ac-actline">
             {sectionTitle ? (
               <div className="ac-dialog__section-titles">
                 <RDialog.Title className="ac-dialog__title">{title}</RDialog.Title>

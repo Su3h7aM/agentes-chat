@@ -1,4 +1,13 @@
-import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode, useId } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
 import { Switch } from "./Checkbox";
@@ -272,5 +281,25 @@ export function SettingRows({
   dialog?: boolean;
   children: ReactNode;
 }) {
-  return <div className={cx("ac-setrows", dialog && "ac-setrows--dialog", className)}>{children}</div>;
+  const ref = useRef<HTMLDivElement>(null);
+  // A non-nested row before a nested one opens a group: mark it for the sheet instead of `:has(+ ...)`.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let prev: Element | null = null;
+    for (const row of el.children) {
+      if (prev) {
+        if (row.classList.contains("ac-setrow--nested") && !prev.classList.contains("ac-setrow--nested"))
+          prev.setAttribute("data-before-nested", "");
+        else prev.removeAttribute("data-before-nested");
+      }
+      prev = row;
+    }
+    prev?.removeAttribute("data-before-nested");
+  });
+  return (
+    <div ref={ref} className={cx("ac-setrows", dialog && "ac-setrows--dialog", className)}>
+      {children}
+    </div>
+  );
 }

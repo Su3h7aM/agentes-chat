@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -162,6 +163,254 @@ function menuPlace(row: HTMLElement, tap: { x: number; y: number }) {
   return { x: box.left, y: top, width: box.width, height: bottom - top };
 }
 
+const OWN_TAIL_EXCLUDE = new Set(["ac-msg__actions", "ac-msg__own-foot", "ac-msg__stamp"]);
+const labelledRows = new WeakMap<HTMLElement, { els: Element[]; cls: string }>();
+const isMessageRow = (el: Element | null): el is HTMLElement => Boolean(el?.classList.contains("ac-msg"));
+const flag = (el: Element, name: string, on: boolean) => {
+  if (on !== el.hasAttribute(name)) el.toggleAttribute(name, on);
+};
+
+/** What `row` needs to know of the one above it, whichever of the two changed. */
+function markAfter(row: HTMLElement, above: Element | null) {
+  const message = isMessageRow(above);
+  flag(row, "data-after-msg", message);
+  flag(row, "data-after-question", Boolean(above?.hasAttribute("data-question")));
+  flag(row, "data-after-ask-question", Boolean(above?.hasAttribute("data-ask-question")));
+  flag(row, "data-after-ends-talk", Boolean(above?.hasAttribute("data-ends-talk")));
+  flag(row, "data-after-bubble-interrupted", message && above.hasAttribute("data-bubble-interrupted"));
+  flag(
+    row,
+    "data-after-bare",
+    message &&
+      above.getAttribute("data-look") === "bubbles" &&
+      above.hasAttribute("data-bare") &&
+      !above.hasAttribute("data-has-bubble-card"),
+  );
+}
+
+/**
+ * Parts come and go in a row that doesn't render again: its reactions, its thread's line, a card once its data is in.
+ * One observer for every row, and only what stands right under the words is looked at.
+ */
+let partsWatch: MutationObserver | null = null;
+function watchParts(body: Element) {
+  if (typeof MutationObserver === "undefined") return;
+  partsWatch ??= new MutationObserver((records) => {
+    const rows = new Set<HTMLElement>();
+    for (const { target } of records) {
+      if (!(target instanceof Element)) continue;
+      const at = target.classList.contains("ac-msg__body") ? target : target.parentElement;
+      if (at?.classList.contains("ac-msg__body") && isMessageRow(at.parentElement)) rows.add(at.parentElement);
+    }
+    for (const row of rows) syncMessageRow(row);
+  });
+  partsWatch.observe(body, { childList: true, subtree: true });
+}
+
+function isBodyPart(el: Element): boolean {
+  return !el.classList.contains("ac-visually-hidden") && !el.classList.contains("ac-msg__actions");
+}
+
+/**
+ * Structural states the message CSS reads as attributes instead of `:has(...)` and sibling combinators: WebKitGTK
+ * invalidates and re-matches every row's descendants for each such selector when a page of rows is prepended.
+ * Reads only the row's own tree/classes (no layout), and runs for a row when its children change.
+ */
+function syncMessageRow(row: HTMLElement): void {
+  const body = row.querySelector<HTMLElement>(":scope > .ac-msg__body");
+  if (!body) return;
+  markAfter(row, row.previousElementSibling);
+  const els = [...body.children];
+  const sig = `${row.className}|${els.map((e) => `${e.tagName}.${e.className}${e.hasChildNodes() ? "" : " empty"}`).join("|")}`;
+  const prevSig = labelledRows.get(row);
+  if (prevSig && prevSig.cls === sig && prevSig.els.length === els.length && prevSig.els.every((e, i) => e === els[i]))
+    return;
+  labelledRows.set(row, { els, cls: sig });
+  const toggle = (el: Element, name: string, on: boolean) => {
+    if (on) {
+      if (!el.hasAttribute(name)) el.setAttribute(name, "");
+    } else if (el.hasAttribute(name)) el.removeAttribute(name);
+  };
+  const set = (el: Element, name: string, on: boolean) => toggle(el, name, on);
+  // Clear our previous transient attrs on direct children (React may have reused an element with another role).
+  for (const el of els) {
+    for (const name of [
+      "data-part",
+      "data-part-first",
+      "data-after-text",
+      "data-after-head",
+      "data-after-head-tools",
+      "data-after-bubble-head",
+      "data-after-bubble-head-tools",
+      "data-after-hidden-first",
+      "data-after-head-direct",
+      "data-after-text-direct",
+      "data-after-headline-tools",
+      "data-after-bubble-head-avatar",
+      "data-after-bubble-head-avatar-tools",
+      "data-bubble-first",
+      "data-bubble-next",
+      "data-bubble-end",
+      "data-next-eventpill",
+      "data-after-bubble",
+      "data-after-quiet",
+    ])
+      el.removeAttribute(name);
+  }
+  const prevRow = row.previousElementSibling;
+  const nextRow = row.nextElementSibling;
+  toggle(
+    row,
+    "data-ask-question",
+    els.some((e) => e.matches(".rq[data-ask-kind='question']")),
+  );
+  toggle(row, "data-ask-alone-dated", Boolean(row.querySelector(".rq.rq--alone.rq--dated")));
+  toggle(row, "data-has-thread", Boolean(row.querySelector(".thread-line")));
+  toggle(row, "data-thread-open", Boolean(row.querySelector(".thread-line[aria-pressed='true']")));
+  toggle(row, "data-has-card-kinds", Boolean(row.querySelector(".rq, .mi-card, .iw-card, .brw-ac")));
+  toggle(row, "data-no-text", !row.querySelector(".ac-msg__text"));
+  toggle(
+    row,
+    "data-has-card",
+    els.some((e) => e.matches(".ac-msgcard, .ac-eventpill")),
+  );
+  toggle(
+    row,
+    "data-has-bubble-card",
+    els.some((e) => e.matches(".ac-msgcard--bubble")),
+  );
+  toggle(
+    row,
+    "data-head-card",
+    Boolean(els[0]?.classList.contains("ac-visually-hidden") && els[1]?.classList.contains("ac-msgcard")),
+  );
+  const textEl = els.find((e) => e.matches(".ac-msg__text"));
+  let interrupted = false;
+  if (textEl) {
+    const at = els.indexOf(textEl);
+    for (let i = at + 1; i < els.length; i++) {
+      const el = els[i];
+      if (!el || el.matches(".ac-msgcard--bubble, .ac-msg__actions, .ac-msg__stamp") || el.childNodes.length === 0)
+        continue;
+      interrupted = true;
+      break;
+    }
+  }
+  // The earlier CSS `:has(> .ac-msg__body > :is(.ac-msg__text, .ac-msgcard--bubble) ~ :not(...))` counted any element
+  // after a bubble, not only after text.
+  if (!interrupted) {
+    const firstBubble = els.findIndex((e) => e.matches(".ac-msg__text, .ac-msgcard--bubble"));
+    if (firstBubble !== -1)
+      interrupted = els
+        .slice(firstBubble + 1)
+        .some((e) => !e.matches(".ac-msgcard--bubble, .ac-msg__actions, .ac-msg__stamp") && e.childNodes.length > 0);
+  }
+  toggle(row, "data-bubble-interrupted", interrupted);
+  toggle(
+    row,
+    "data-receipt-check",
+    Boolean(body.querySelector(".ac-msg__bubble-check .ac-receipt .ac-receipt__check")),
+  );
+  toggle(
+    row,
+    "data-receipt-seen",
+    Boolean(body.querySelector(".ac-msg__bubble-check .ac-receipt__seen .ac-receipt__check")),
+  );
+  toggle(row, "data-next-grouped", Boolean(nextRow?.classList.contains("ac-msg--grouped")));
+  if (isMessageRow(prevRow)) toggle(prevRow, "data-next-grouped", row.classList.contains("ac-msg--grouped"));
+  let ownTail = false;
+  if (row.classList.contains("ac-msg--own") && textEl) {
+    for (let i = els.indexOf(textEl) + 1; i < els.length; i++) {
+      const el = els[i];
+      if (!el || [...OWN_TAIL_EXCLUDE].some((c) => el.classList.contains(c))) continue;
+      if (el.childNodes.length > 0) {
+        ownTail = true;
+        break;
+      }
+    }
+  }
+  toggle(row, "data-own-tail", ownTail);
+  if (isMessageRow(nextRow) && nextRow.classList.contains("ac-msg--own"))
+    toggle(nextRow, "data-prev-own-tail", ownTail);
+  if (isMessageRow(nextRow)) markAfter(nextRow, row);
+
+  // Walk the body's direct children in order: each rule reads only relations set here.
+  let prevMeaningful: Element | undefined;
+  let prevPrevMeaningful: Element | undefined;
+  let sawTextOrMedia = false;
+  let firstMeaningful = true;
+  for (let i = 0; i < els.length; i++) {
+    const el = els[i];
+    if (!el) continue;
+    const meaningful = isBodyPart(el);
+    const prevEl = els[i - 1];
+    const nextEl = els[i + 1];
+    if (meaningful) {
+      set(el, "data-part", true);
+      if (firstMeaningful) {
+        set(el, "data-part-first", true);
+        firstMeaningful = false;
+      }
+      set(el, "data-after-text", sawTextOrMedia);
+      const head = (x: Element | undefined) => Boolean(x?.matches(".ac-msg__head:not(.ac-msg__bubble-head)"));
+      const bubbleHead = (x: Element | undefined) => Boolean(x?.matches(".ac-msg__bubble-head"));
+      const away = (x: Element | undefined) => Boolean(x?.matches(".ac-tools--away:not([data-open])"));
+      set(el, "data-after-head", head(prevMeaningful));
+      set(el, "data-after-head-tools", away(prevMeaningful) && head(prevPrevMeaningful));
+      set(el, "data-after-bubble-head", bubbleHead(prevMeaningful));
+      set(el, "data-after-bubble-head-tools", away(prevMeaningful) && bubbleHead(prevPrevMeaningful));
+      set(el, "data-after-quiet", Boolean(prevMeaningful?.matches(".ac-tools--quiet")));
+      const bubbleHeadAvatar = (x: Element | undefined) =>
+        Boolean(x?.matches(".ac-msg__bubble-head") && x.querySelector(":scope > .ac-msg__avatar"));
+      set(
+        el,
+        "data-after-bubble-head-avatar",
+        bubbleHeadAvatar(prevMeaningful) && !(away(prevMeaningful) || bubbleHead(prevMeaningful)),
+      );
+      set(el, "data-after-bubble-head-avatar-tools", away(prevMeaningful) && bubbleHeadAvatar(prevPrevMeaningful));
+      set(
+        el,
+        "data-after-headline-tools",
+        away(prevMeaningful) &&
+          (bubbleHead(prevPrevMeaningful) ||
+            Boolean(prevPrevMeaningful?.classList.contains("ac-visually-hidden") && prevPrevMeaningful === els[0])),
+      );
+      if (el.matches(".ac-msg__text, .ac-msg-media")) sawTextOrMedia = true;
+      if (
+        (el.matches(".ac-msg__text") || el.matches(".ac-msg__head:not(.ac-msg__bubble-head)")) &&
+        nextEl?.matches(".ac-eventpill")
+      )
+        set(el, "data-next-eventpill", true);
+      if (el.matches(".ac-msg__text") || el.matches(".ac-msgcard--bubble")) {
+        const isBubblePrev = Boolean(prevEl?.matches(".ac-msg__text, .ac-msgcard--bubble"));
+        if (!isBubblePrev) set(el, "data-bubble-first", true);
+        if (prevEl?.matches(".ac-msg__text, .ac-msgcard--bubble")) set(el, "data-after-bubble", true);
+        if (nextEl?.matches(".ac-msgcard--bubble")) set(el, "data-bubble-next", true);
+        if (
+          nextEl &&
+          !nextEl.matches(".ac-msgcard--bubble, .ac-msg__actions, .ac-msg__stamp") &&
+          nextEl.childNodes.length > 0
+        )
+          set(el, "data-bubble-end", true);
+        if (el.matches(".ac-msg__text") && nextEl?.matches(".ac-eventpill")) set(el, "data-next-eventpill", true);
+      }
+      prevPrevMeaningful = prevMeaningful;
+      prevMeaningful = el;
+    } else {
+      // Hidden/action elements: relations in the rules are between shown parts except the immediate hidden head.
+      if (el.classList.contains("ac-visually-hidden") && el === els[0]) {
+        if (nextEl) set(nextEl, "data-after-hidden-first", true);
+      }
+    }
+    if (prevEl?.matches(".ac-msg__text") && el.matches(".ac-eventpill")) set(el, "data-after-text-direct", true);
+    if (prevEl?.matches(".ac-visually-hidden, .ac-msg__head") && el.matches(".rq-open"))
+      set(el, "data-after-head-direct", true);
+    if (prevEl?.matches(".ac-visually-hidden, .ac-msg__head") && el.matches(".ac-eventpill"))
+      set(el, "data-after-head-direct", true);
+    if (prevEl?.matches(".ac-msg__head") && el.matches(".ac-eventpill")) set(el, "data-after-head-direct", true);
+  }
+}
+
 /** A chat line: avatar, author, time and text. Agents are told apart by the avatar only. */
 export function Message({
   avatar,
@@ -220,6 +469,15 @@ export function Message({
   const tipId = useId();
   const noteId = useId();
   const row = useRef<HTMLElement>(null);
+  // Label this row's parts/relations for the CSS (`data-*` instead of `:has()`/`+`/`~`, which re-match every row on
+  // a prepend in WebKitGTK). Reads only classes/tree, never geometry; runs before paint.
+  useLayoutEffect(() => {
+    if (row.current) syncMessageRow(row.current);
+  });
+  useLayoutEffect(() => {
+    const body = row.current?.querySelector(":scope > .ac-msg__body");
+    if (body) watchParts(body);
+  }, []);
   const tap = useRef({ x: 0, y: 0 });
   // A finger held on the row: where it went down, and the timer that opens the menu.
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -268,7 +526,11 @@ export function Message({
   const asideNode = aside && (
     <span className={cx("ac-msg__aside", bubbles && !stamped && "ac-msg__bubble-check")}>{aside}</span>
   );
-  const markNode = mark && <span className="ac-msg__mark">{mark}</span>;
+  const markNode = mark && (
+    <span className="ac-msg__mark" data-via="">
+      {mark}
+    </span>
+  );
   const gutterAside = groupedAside && look?.faces !== false;
   const footAside = groupedAside && look?.faces === false;
   // A done reply's work on the name's line (`WorkPlace`): in Bolhas right after the name, as the time there shows only
@@ -377,9 +639,17 @@ export function Message({
     </div>
   );
   // A delivery mark or a live run’s stop button stays visible without changing how the words wrap.
+  const hiddenLabel =
+    status &&
+    !status.mark &&
+    !status.icon &&
+    typeof status.label === "object" &&
+    status.label !== null &&
+    "props" in status.label &&
+    (status.label as { props?: { className?: string } }).props?.className === "ac-visually-hidden";
   const stamp =
     bubbles && (mark || (!headStatus && status)) ? (
-      <div className="ac-msg__stamp">
+      <div className="ac-msg__stamp" data-empty-status={hiddenLabel && !mark ? "" : undefined}>
         {markNode}
         {!headStatus && statusNode}
       </div>
@@ -414,6 +684,9 @@ export function Message({
       data-bubble-face={faceLane || undefined}
       data-run={mine || drawn === "bubbles" ? run : undefined}
       data-menu-open={menuOpen ? "true" : undefined}
+      data-head-hidden={!showHead || undefined}
+      data-reply={quote && !quoteInBubble ? "" : undefined}
+      data-bubble-time={peekTime || undefined}
       data-hold-menu={menu ? "" : undefined}
       onFocus={(e) => {
         onFocus?.(e);

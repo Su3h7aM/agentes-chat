@@ -98,7 +98,7 @@
  */
 .ac-msg[data-look="bubbles"]
   .ac-msg__body
-  > :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open) {
+  > :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct]) {
   width: auto;
   max-width: var(--bubble-w, 76%);
   align-items: var(--tab-side, flex-start);
@@ -106,11 +106,11 @@
 /* The cards under someone else's words are bubbles of the same message: in over-pages.css, as the cards' own sheets
    are unlayered. */
 /* The body's rule in this look: a tab stands on its bubble, not a part's gap off it. */
-.ac-msg.ac-msg[data-look="bubbles"] .ac-msg__body > .ac-msg__text + .ac-eventpill {
+.ac-msg.ac-msg[data-look="bubbles"] .ac-msg__body > .ac-eventpill[data-after-text-direct] {
   margin-top: 1px;
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
   > .ac-eventpill__frame {
   --tab-h: 28px;
   --tab-r: 12px;
@@ -122,12 +122,12 @@
   font-size: 13px;
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
   .ac-eventpill__main {
   padding-block: 5px;
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
   .ac-eventpill__action {
   min-height: calc(var(--tab-h) - 2 * var(--space-1));
   border-radius: calc(var(--tab-r) - var(--space-1));
@@ -135,22 +135,22 @@
   color: var(--ink);
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
   .ac-eventpill__action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 /* A tab holding the viewer's next step (the kit's small button): the button `--action-clear` from every side, the
    tab's corner the button's plus that room. */
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
-  > .ac-eventpill__frame:has(.ac-btn) {
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
+  > .ac-eventpill__frame[data-has-btn] {
   --tab-r: calc(var(--control-r-sm) + var(--action-clear));
   padding-block: var(--action-clear);
   row-gap: var(--action-clear);
 }
 .ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + .rq-open)
-  > .ac-eventpill__frame:has(.ac-btn)
+  :is(.ac-eventpill[data-after-text-direct], .rq-open[data-after-head-direct])
+  > .ac-eventpill__frame[data-has-btn]
   > .ac-eventpill__main {
   padding-block: 0;
 }
@@ -220,10 +220,10 @@
   width: 13px;
   bottom: -3px;
 }
-.ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__clock {
+.ac-msg[data-look="compact"][data-reply] > .ac-msg__clock {
   top: calc(var(--msg-line) / 2 + 15px);
 }
-.ac-msg[data-look="compact"]:has(> .ac-msg__reply) > .ac-msg__avatar {
+.ac-msg[data-look="compact"][data-reply] > .ac-msg__avatar {
   top: calc(var(--msg-line) / 2 + 14px);
 }
 .ac-msg[data-look="compact"] .ac-msg__avatar {

@@ -956,7 +956,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   white-space: nowrap;
 }
 /* Only a line with an icon has an inset to carry through to its note and actions. */
-.rq__result-line:has(> .rq__result-mark) ~ :is(.rq__result-note, .rq__result-acts) {
+.rq__result-line[data-mark] ~ :is(.rq__result-note, .rq__result-acts) {
   padding-inline-start: calc(var(--rq-end) + var(--icon-gap));
 }
 .rq__result-line > .rq__result-mark {
@@ -1170,7 +1170,7 @@ html:not([data-pointer]) .rq__choice:focus-visible {
   .wait-line__summary {
     display: none;
   }
-  .wait-line__words:has(.wait-line__place) + .wait-line__action {
+  .wait-line__words[data-place] + .wait-line__action {
     position: absolute;
     clip-path: inset(50%);
   }

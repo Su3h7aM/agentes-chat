@@ -68,10 +68,17 @@ export function ReachLines({ message, list }: { message: Message; list: ReachEnt
         next = next.nextElementSibling;
       }
     }
-    if (endsTalk) msg.setAttribute("data-ends-talk", "");
-    else msg.removeAttribute("data-ends-talk");
+    const after = msg.nextElementSibling;
+    if (endsTalk) {
+      msg.setAttribute("data-ends-talk", "");
+      after?.setAttribute("data-after-ends-talk", "");
+    } else {
+      msg.removeAttribute("data-ends-talk");
+      after?.removeAttribute("data-after-ends-talk");
+    }
     return () => {
       msg.removeAttribute("data-ends-talk");
+      after?.removeAttribute("data-after-ends-talk");
     };
   }, [lastTalk, list.length]);
   // A DM isn't in the channel list: "in this conversation", and nobody can be added to it.

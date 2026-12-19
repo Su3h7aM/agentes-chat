@@ -1101,7 +1101,7 @@ html:not([data-pointer]) .sidebar__item:focus-visible {
   --msg-block: calc(var(--msg-turn-gap) / 2);
 }
 /* Grouped, or with a grouped row under it, a part gap is all there is between them: half a turn would reach into it. */
-.channel__messages > .ac-msg--mentions-me:not([data-look="bubbles"]):is(.ac-msg--grouped, :has(+ .ac-msg--grouped)) {
+.channel__messages > .ac-msg--mentions-me:not([data-look="bubbles"]):is(.ac-msg--grouped, [data-next-grouped]) {
   --msg-block: calc(var(--msg-part-gap) / 2);
 }
 /* My own rows (`.ac-msg--own`): files and the thread line hang under the bubble on its right edge. */
@@ -5613,7 +5613,6 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
  * three can fill the screen, and with no anchor on screen whatever grows above would push the conversation down.
  */
 .channel__messages .ac-msg:is(:hover, :focus-within, .ac-msg--streaming),
-.channel__messages .ac-msg:has(.ac-msg__actions[data-open="true"], [aria-expanded="true"]),
 .channel__messages > .dm-intro,
 .channel__messages > [data-newest] {
   content-visibility: visible;
@@ -6585,11 +6584,6 @@ html:not([data-pointer]) .msg-quote--outside > a:focus-visible {
   width: fit-content;
   font-style: italic;
   cursor: default;
-}
-/* A picker or menu open from the hover bar keeps the bar on screen. */
-.ac-msg__actions:has([aria-expanded="true"]) {
-  opacity: 1;
-  pointer-events: auto;
 }
 /* `?m=`: the linked message gets a soft plate that fades into the row's own color. */
 @media (prefers-reduced-motion: reduce) {
@@ -11665,9 +11659,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   display: flex;
 }
 /* A part closed (Canais, Agentes) also hides its categories or groups after it, but the one with the open page. */
-.sidebar:not([data-rail="true"])
-  .sidebar__section--part[data-open="false"]
-  ~ .sidebar__section:not(:has([data-status="active"])) {
+.sidebar:not([data-rail="true"]) .sidebar__section--part[data-open="false"] ~ .sidebar__section:not([data-has-active]) {
   display: none;
 }
 /* A row coming back into sight (its category opened, or it is new) slides in; closing is instant. */
@@ -12534,7 +12526,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 /* A rule of its own: in one list with the time's, the build wraps both in `:is()` and one would take the other's
    weight. */
-.ac-typing__text:has(> .ac-typing__agents > .ac-typing__step) + :is(.ac-typing__browser, .ac-typing__sep) {
+.ac-typing__text[data-step] + :is(.ac-typing__browser, .ac-typing__sep) {
   margin-left: auto;
 }
 .ac-typing__text + .ac-typing__elapsed + :is(.ac-typing__browser, .ac-typing__sep) {
@@ -13119,7 +13111,7 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 }
 /* A face in the receipt's place (the person who read it in a DM): 18px with 1px each side, the check's 20px, so the
    action bar keeps its place left of it. */
-.ac-receipt__check:has(> .ac-avatar) {
+.ac-receipt__check[data-avatar] {
   padding: 0 1px;
 }
 /* The face's slot at the end of a turn's time line in a DM between people: there before the face, so the face coming

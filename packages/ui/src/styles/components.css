@@ -1668,7 +1668,7 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
 }
 /* Compact: a row that opens with a card (no words, its name hidden in its turn) has its clock on the card's first
    line, the cards' top padding (`--msg-card-pad`) under the row's. */
-.ac-msg[data-look="compact"]:has(> .ac-msg__body > .ac-visually-hidden:first-child + .ac-msgcard) > .ac-msg__clock {
+.ac-msg[data-look="compact"][data-head-card] > .ac-msg__clock {
   translate: 0 var(--space-3);
 }
 .ac-msg--own .ac-msgcard,
@@ -1682,7 +1682,7 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
   box-shadow: var(--e1);
 }
 /* A reply's line above its row: the curve leaves over the face and ends at the quote, in line with the name. */
-.ac-msg:has(> .ac-msg__reply) {
+.ac-msg[data-reply] {
   flex-wrap: wrap;
   row-gap: 2px;
 }
@@ -1790,21 +1790,17 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   margin-block: 0;
 }
 /* Out of the flow or unseen: they neither take the gap nor make the next part take it. */
-.ac-msg .ac-msg__body > :not(.ac-visually-hidden, .ac-msg__actions) ~ :not(.ac-visually-hidden, .ac-msg__actions) {
+.ac-msg .ac-msg__body > [data-part]:not([data-part-first]) {
   margin-top: var(--msg-part-gap);
 }
 /* A card stands apart from the words above it. */
-.ac-msg.ac-msg .ac-msg__body > :is(.ac-msg__text, .ac-msg-media) ~ :is(.rq, .mi-card, .iw-card, .brw-ac, .work-slot) {
+.ac-msg.ac-msg .ac-msg__body > :is(.rq, .mi-card, .iw-card, .brw-ac, .work-slot)[data-after-text] {
   margin-top: var(--msg-card-gap);
 }
 /* The name stays on its words, and a line's caption on its bubble, past the work that says itself on the name's line
    while it is closed (`.ac-tools--away`). */
-.ac-msg .ac-msg__body > .ac-msg__head + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open),
-.ac-msg
-  .ac-msg__body
-  > .ac-msg__head
-  + .ac-tools--away:not([data-open])
-  + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open) {
+.ac-msg .ac-msg__body > [data-part][data-after-head]:is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open),
+.ac-msg .ac-msg__body > [data-part][data-after-head-tools]:is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open) {
   margin-top: 2px;
 }
 .ac-msg.ac-msg .ac-msg__body > :is(.ac-msg__own-foot, .ac-msg__foot) {
@@ -1852,12 +1848,12 @@ html:not([data-pointer]) .ac-msg--grouped:focus-within .ac-msg__gutter--aside > 
   vertical-align: calc(var(--cap-top) - var(--cap-mid) - 8px);
 }
 .ac-msg__time,
-.ac-msg__head > .ac-msg__mark:has(> .ac-msg__via) {
+.ac-msg__head > .ac-msg__mark[data-via] {
   font-size: max(11px, calc(var(--msg-text) - 2px));
   color: var(--faint);
 }
 /* A decision with its own time already dates a message that contains only that request. */
-.ac-msg:has(.rq.rq--alone.rq--dated) .ac-msg__head .ac-msg__time {
+.ac-msg[data-ask-alone-dated] .ac-msg__head .ac-msg__time {
   display: none;
 }
 /*
@@ -2126,7 +2122,7 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   background: var(--mention-bg-dark);
 }
 /* With Markdown blocks, the cursor follows the last block's text. */
-.ac-msg--streaming .ac-msg__text:has(> .md)::after {
+.ac-msg--streaming .ac-msg__text[data-md]::after {
   content: none;
 }
 /* A thin caret in the agent's color, after the last block only (the live text is a settled part + a tail). */
@@ -2451,22 +2447,18 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
  * Compacta draws these lines on its own grid. Bolhas's rule stands by its byline's. Past the work that says itself on
  * the name's line while it is closed, as the words are.
  */
-.ac-msg
+.ac-msg:not([data-look="compact"])
   .ac-msg__body
-  > .ac-msg__head:not(.ac-msg__bubble-head)
-  + .ac-eventpill:not(:has(.ac-btn), .rq-open, [data-look="compact"] *),
-.ac-msg
+  > .ac-eventpill[data-part][data-after-head]:not([data-has-btn], .rq-open),
+.ac-msg:not([data-look="compact"])
   .ac-msg__body
-  > .ac-msg__head:not(.ac-msg__bubble-head)
-  + .ac-tools--away:not([data-open])
-  + .ac-eventpill:not(:has(.ac-btn), .rq-open, [data-look="compact"] *) {
+  > .ac-eventpill[data-part][data-after-head-tools]:not([data-has-btn], .rq-open) {
   margin-top: calc(2px + (var(--msg-line) - var(--control-h-sm)) / 2);
 }
 /* The same line first in a grouped row (its name hidden): where the words' first line would start. */
-.ac-msg
+.ac-msg:not([data-look="compact"]):not([data-look="bubbles"])
   .ac-msg__body
-  > .ac-visually-hidden:first-child
-  + .ac-eventpill:not(:has(.ac-btn), .rq-open, [data-look="compact"] *, [data-look="bubbles"] *) {
+  > .ac-eventpill[data-after-hidden-first]:not([data-has-btn], .rq-open) {
   margin-top: calc((var(--msg-line) - var(--control-h-sm)) / 2);
 }
 /* The sentence and its actions on one line while they fit, the actions under it when they don't. */
@@ -2565,10 +2557,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
 }
 /* Let a request wrap beside a single action, whether it's a button or a text link.
    If the action needs its own line, keep it at the trailing edge. */
-.ac-msg[data-look="bubbles"] .ac-eventpill--waiting:has(.ac-eventpill__actions > :only-child) .ac-eventpill__main {
+.ac-msg[data-look="bubbles"] .ac-eventpill--waiting[data-one-action] .ac-eventpill__main {
   flex: 1 1 16ch;
 }
-.ac-msg[data-look="bubbles"] .ac-eventpill--waiting .ac-eventpill__actions:has(> :only-child) {
+.ac-msg[data-look="bubbles"] .ac-eventpill--waiting[data-one-action] .ac-eventpill__actions {
   flex-grow: 0;
   margin-inline-start: auto;
 }
@@ -3874,7 +3866,7 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog__titles + .ac-dialog__acts {
   align-self: center;
 }
-.ac-actline:has(> .ac-dialog__titles > .ac-dialog__sub:not(:empty)) + .ac-dialog__close {
+.ac-actline[data-sub] + .ac-dialog__close {
   height: 42px;
 }
 /*
@@ -3897,7 +3889,7 @@ html:not([data-pointer]) .ac-tab:focus-visible {
   border-start-start-radius: inherit;
   border-start-end-radius: inherit;
 }
-.ac-dialog:has(> .ac-dialog__cover) > .ac-dialog__head > .ac-actline + .ac-dialog__close {
+.ac-dialog[data-cover] > .ac-dialog__head > .ac-actline + .ac-dialog__close {
   position: absolute;
   z-index: var(--z-raised);
   top: 16px;
@@ -3925,7 +3917,7 @@ html:not([data-pointer]) .ac-tab:focus-visible {
    title's last line, not its first, which sits on the art. That line is the title's 24px, or the app's
    (`--title-line`) for a title of its own, above the title's own padding; a button taller than it centres on it (one
    row of actions: `align-content`). */
-.ac-dialog:has(> .ac-dialog__cover) .ac-dialog__title + .ac-dialog__acts {
+.ac-dialog[data-cover] .ac-dialog__title + .ac-dialog__acts {
   align-self: flex-end;
   display: flex;
   align-items: center;
@@ -3962,25 +3954,21 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 /* After the head's own actions the close is one more of them: a whole plate, 8 from the plate before it, as two buttons
    stand in a row. A ghost's plate reaches one `--ghost-plate` past the line's edge, the ×'s one more the other way; a
    plated last action ends on the edge, inside a `display: contents` row of actions (`.ac-acts`, a portal's) too. */
-.ac-actline:has(> .ac-dialog__acts) + .ac-dialog__close {
+.ac-actline[data-acts] + .ac-dialog__close {
   margin-inline-start: calc(var(--space-2) + 2 * var(--ghost-plate) - var(--space-3));
 }
-.ac-actline:has(
-    > .ac-dialog__acts > .ac-btn:not(.ac-btn--ghost):last-child,
-    > .ac-dialog__acts > .ac-acts:last-child > .ac-btn:not(.ac-btn--ghost):last-child
-  )
-  + .ac-dialog__close {
+.ac-actline[data-strong] + .ac-dialog__close {
   margin-inline-start: calc(var(--space-2) + var(--ghost-plate) - var(--space-3));
 }
-.ac-actline:has(> .ac-dialog__acts) + .ac-dialog__close > .ac-btn--glyph {
+.ac-actline[data-acts] + .ac-dialog__close > .ac-btn--glyph {
   --glyph-air: 0px;
 }
 /* Beside a title alone, they sit on its capitals' middle, as an `.ac-iconline` lead does. An app measures that middle
    for its title's face (`--title-cap-mid`): --cap-mid here would resolve in the actions' own font. */
 .ac-dialog__section-titles + .ac-dialog__acts,
-.ac-actline:has(> .ac-dialog__section-titles) + .ac-dialog__close,
+.ac-actline[data-section-titles] + .ac-dialog__close,
 .ac-dialog__title + .ac-dialog__acts,
-.ac-actline:has(> .ac-dialog__title) + .ac-dialog__close {
+.ac-actline[data-title] + .ac-dialog__close {
   translate: 0 calc(-1 * var(--title-cap-mid, var(--cap-mid)));
 }
 /* One title for every dialog, an item's details too. */
@@ -5357,17 +5345,13 @@ html:not([data-pointer]) .ac-back:focus-visible {
   height: 28px;
 }
 /* After the head's own actions the close is one more of them, 8 from the plate before it, as in a dialog's head. */
-.ac-details__lead:has(> .ac-details__actions:not(:empty)) + .ac-details__close {
+.ac-details__lead[data-acts] + .ac-details__close {
   margin-inline-start: calc(var(--space-2) + 2 * var(--ghost-plate) - var(--space-4));
 }
-.ac-details__lead:has(
-    > .ac-details__actions > .ac-btn:not(.ac-btn--ghost):last-child,
-    > .ac-details__actions > .ac-acts:last-child > .ac-btn:not(.ac-btn--ghost):last-child
-  )
-  + .ac-details__close {
+.ac-details__lead[data-strong] + .ac-details__close {
   margin-inline-start: calc(var(--space-2) + var(--ghost-plate) - var(--space-4));
 }
-.ac-details__lead:has(> .ac-details__actions:not(:empty)) + .ac-details__close > .ac-btn--glyph {
+.ac-details__lead[data-acts] + .ac-details__close > .ac-btn--glyph {
   --glyph-air: 0px;
 }
 .ac-details__heading {
@@ -8267,7 +8251,7 @@ html:not([data-pointer]) .ac-seg__item:focus-visible {
 .ac-card__head:not(:has(.ac-card__sub)) .ac-card__key {
   translate: 0 calc(-1 * var(--cap-mid));
 }
-.ac-card__head:not(:has(.ac-card__sub)) .ac-card__key + .ac-card__heading {
+.ac-card__head[data-no-sub] .ac-card__key + .ac-card__heading {
   padding-block: 1px;
 }
 .ac-card__key {
@@ -8808,8 +8792,7 @@ html:not([data-pointer]) .ac-hint:focus-visible {
 }
 .ac-msg:hover .ac-msg__actions,
 html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
-.ac-msg__actions[data-open="true"],
-.ac-msg__actions:has([aria-expanded="true"]) {
+.ac-msg__actions[data-open="true"] {
   transform: translateY(-50%);
 }
 /* One place on every row, first or grouped, whatever ends its first line (a check, a time, nothing): it never moves
@@ -9019,7 +9002,7 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-msg__actions,
  * row's foot, a bubble's stamp), a dot after its last word when the time follows. A long name wraps under itself; the
  * time keeps its place.
  */
-.ac-msg__mark:has(> .ac-msg__via) {
+.ac-msg__mark[data-via] {
   flex: 0 1 auto;
   min-width: 0;
   translate: none;
@@ -9070,12 +9053,12 @@ a.ac-msg__via .ac-msg__via-label::after {
   display: inline-block;
 }
 /* In the head it moves to a line of its own, with the time, before it breaks a name. */
-.ac-msg__head > .ac-msg__mark:has(> .ac-msg__via) {
+.ac-msg__head > .ac-msg__mark[data-via] {
   flex: none;
   max-width: 100%;
   align-self: baseline;
 }
-.ac-msg__own-foot > .ac-msg__mark:has(> .ac-msg__via) {
+.ac-msg__own-foot > .ac-msg__mark[data-via] {
   align-self: flex-end;
   height: auto;
   min-height: 16px;
@@ -9107,7 +9090,7 @@ a.ac-msg__via .ac-msg__via-label::after {
   margin-left: 0;
 }
 .ac-msg__own-foot .ac-receipt__check,
-.ac-msg__own-foot .ac-receipt__check:has(> .ac-avatar) {
+.ac-msg__own-foot .ac-receipt__check[data-avatar] {
   position: relative;
   margin-left: 4px;
   padding: 0;
@@ -9171,13 +9154,10 @@ a.ac-msg__via .ac-msg__via-label::after {
  * Something under a bubble (reactions, a file, the thread line, an error, receipt words) ends the run's look there:
  * its corner round, and the next bubble's top corner round too.
  */
-.ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, .ac-msg__stamp, :empty))
-.ac-msg__text {
+.ac-msg--own[data-own-tail] .ac-msg__text {
   border-bottom-right-radius: var(--own-cut);
 }
-.ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, .ac-msg__stamp, :empty))
-  + .ac-msg--own
-  .ac-msg__text {
+.ac-msg--own[data-prev-own-tail] .ac-msg__text {
   border-top-right-radius: var(--bubble-r);
 }
 
@@ -9243,13 +9223,13 @@ article.ac-msg[data-look="bubbles"] {
 }
 /* Measure these rows even on touch screens. Making every incoming text bubble a query
    container slows down layout when WebKit reveals a conversation. */
-article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-eventpill)) {
+article.ac-msg[data-look="bubbles"][data-has-card] {
   container: ac-bubble / inline-size;
 }
 /* In a narrow conversation the face already sets the side. Give cards and events with actions enough room for
    a decision or a title beside its disclosure. Keep the ordinary gutter on text bubbles. */
 @container ac-bubble (max-width: 359px) {
-  .ac-msg__body > :is(.ac-msgcard, .ac-eventpill:has(.ac-eventpill__actions)) {
+  .ac-msg__body > :is(.ac-msgcard, .ac-eventpill[data-has-actions]) {
     --bubble-w: calc(100% - var(--space-2));
   }
 }
@@ -9282,57 +9262,46 @@ article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-e
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is([data-run="start"], [data-run="mid"])
   > .ac-msg__body
   > :is(.ac-msg__text, .ac-msgcard--bubble),
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)
-  > .ac-msg__body
-  > :is(.ac-msg__text, .ac-msgcard--bubble):has(+ .ac-msgcard--bubble) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > [data-bubble-next] {
   border-bottom-left-radius: var(--bubble-r-joined);
 }
 .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is([data-run="mid"], [data-run="end"])
   > .ac-msg__body
   > :is(.ac-msg__text, .ac-msgcard--bubble),
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)
-  > .ac-msg__body
-  > :is(.ac-msg__text, .ac-msgcard--bubble)
-  + .ac-msgcard--bubble {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > [data-after-bubble] {
   border-top-left-radius: var(--bubble-r-joined);
 }
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own)
-  > .ac-msg__body
-  > :is(.ac-msg__text, .ac-msgcard--bubble):has(+ :not(.ac-msgcard--bubble, .ac-msg__actions, .ac-msg__stamp, :empty)) {
+.ac-msg[data-look="bubbles"][data-run]:not(.ac-msg--own) > .ac-msg__body > [data-bubble-end] {
   border-bottom-left-radius: var(--bubble-r);
 }
-.ac-msg[data-look="bubbles"]:has(
-    > .ac-msg__body
-      > :is(.ac-msg__text, .ac-msgcard--bubble)
-      ~ :not(.ac-msgcard--bubble, .ac-msg__actions, .ac-msg__stamp, :empty)
-  )
-  + .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+.ac-msg[data-look="bubbles"][data-run][data-after-bubble-interrupted]:not(.ac-msg--own)
   > .ac-msg__body
-  > :is(.ac-msg__text, .ac-msgcard--bubble):not(.ac-msg__text + *, .ac-msgcard--bubble + *) {
+  > [data-bubble-first] {
   border-top-left-radius: var(--bubble-r);
 }
+/* As heavy as the run's own corners above (`data-run`), so what interrupts the run wins, coming after. */
 /* Message already marks rows without text. A request or work update can still be a
    bubble in that row. Only inspect these rows for cards when joining adjacent turns. */
-.ac-msg[data-look="bubbles"][data-bare]:not(:has(> .ac-msg__body > .ac-msgcard--bubble))
-  + .ac-msg[data-look="bubbles"]
-  > .ac-msg__body
-  > :is(.ac-msg__text, .ac-msgcard--bubble):not(.ac-msg__text + *, .ac-msgcard--bubble + *) {
+.ac-msg[data-look="bubbles"][data-run][data-after-bare] > .ac-msg__body > [data-bubble-first] {
   border-top-left-radius: var(--bubble-r);
   border-top-right-radius: var(--bubble-r);
 }
 
 /* An event directly under the words ends the run, but is a tab of those words. Join just the two corners on
    the speaker's edge, even when the tab is wider than the bubble. A standalone event has no join. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__text:has(+ .ac-eventpill) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__text[data-next-eventpill] {
   border-bottom-left-radius: var(--radius-xs);
 }
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) > .ac-msg__body > .ac-msg__text + .ac-eventpill > .ac-eventpill__frame {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+  > .ac-msg__body
+  > .ac-eventpill[data-after-text-direct]
+  > .ac-eventpill__frame {
   border-top-left-radius: var(--radius-xs);
 }
-.ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__text:has(+ .ac-eventpill) {
+.ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__text[data-next-eventpill] {
   border-bottom-right-radius: var(--radius-xs);
 }
-.ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-msg__text + .ac-eventpill > .ac-eventpill__frame {
+.ac-msg--own[data-look="bubbles"] > .ac-msg__body > .ac-eventpill[data-after-text-direct] > .ac-eventpill__frame {
   border-top-right-radius: var(--radius-xs);
 }
 
@@ -9357,14 +9326,10 @@ article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-e
       top: calc(var(--space-2) + var(--msg-line) / 2 - var(--cap-mid) - 14px);
     }
     /* One mark (the check, or a DM's face) is 20px past the receipt's 4px; both, 40px. */
-    .ac-msg--own[data-look="bubbles"] > .ac-msg__body:has(.ac-msg__bubble-check .ac-receipt__check) > .ac-msg__actions {
+    .ac-msg--own[data-look="bubbles"] > .ac-msg__body[data-receipt-check] > .ac-msg__actions {
       right: calc(100% + var(--space-6));
     }
-    .ac-msg--own[data-look="bubbles"]
-      > .ac-msg__body:has(.ac-msg__bubble-check .ac-receipt .ac-receipt__check):has(
-        .ac-msg__bubble-check .ac-receipt__seen .ac-receipt__check
-      )
-      > .ac-msg__actions {
+    .ac-msg--own[data-look="bubbles"] > .ac-msg__body[data-receipt-check][data-receipt-seen] > .ac-msg__actions {
       right: calc(100% + var(--space-6) + 20px);
     }
   }
@@ -9391,7 +9356,7 @@ article.ac-msg[data-bubble-face] {
 }
 /* The first bubble has its clock beside the name. Its avatar already takes a column, so leave just
    enough room at the other end for the check on hover. Later bubbles keep their side clock clear. */
-article.ac-msg[data-bubble-face]:not(:has(> .ac-msg__bubble-time)) {
+article.ac-msg[data-bubble-face]:not([data-bubble-time]) {
   --bubble-clear: var(--space-2);
 }
 .ac-msg__bubble-face {
@@ -9436,42 +9401,27 @@ article.ac-msg[data-bare]:has(> .ac-msg__body > .ac-msg__bubble-head:only-child 
   opacity: 1;
 }
 /* One compact byline above the first bubble, past the work that says itself on it while it is closed. */
-.ac-msg .ac-msg__body > .ac-msg__bubble-head + :is(.ac-msg__text, .ac-eventpill),
-.ac-msg .ac-msg__body > .ac-msg__bubble-head + .ac-tools--away:not([data-open]) + :is(.ac-msg__text, .ac-eventpill) {
+.ac-msg .ac-msg__body > [data-part][data-after-bubble-head]:is(.ac-msg__text, .ac-eventpill),
+.ac-msg .ac-msg__body > [data-part][data-after-bubble-head-tools]:is(.ac-msg__text, .ac-eventpill) {
   margin-top: var(--msg-part-gap);
 }
 /* A line with no bubble under the byline (a stopped reply with no words): its sentence where a bubble's edge would
    be, the frame's room over it left for its actions' plates. */
-.ac-msg .ac-msg__body > .ac-msg__bubble-head + .ac-eventpill:not(:has(.ac-btn), .rq-open),
-.ac-msg
-  .ac-msg__body
-  > .ac-msg__bubble-head
-  + .ac-tools--away:not([data-open])
-  + .ac-eventpill:not(:has(.ac-btn), .rq-open) {
+.ac-msg .ac-msg__body > .ac-eventpill[data-after-bubble-head]:not([data-has-btn], .rq-open),
+.ac-msg .ac-msg__body > .ac-eventpill[data-after-bubble-head-tools]:not([data-has-btn], .rq-open) {
   margin-top: calc(var(--msg-part-gap) + (var(--pill-line) - var(--control-h-sm)) / 2);
 }
 /* That line, with no bubble behind it, starts where the name does: in the face's lane on the bubbles' words' edge
    (a grouped row, its name hidden, too), with the face on the name's line past the face. */
 .ac-msg[data-bubble-face]
   > .ac-msg__body
-  > :is(.ac-msg__bubble-head, .ac-visually-hidden:first-child)
-  + .ac-eventpill:not(.rq-open),
-.ac-msg[data-bubble-face]
-  > .ac-msg__body
-  > :is(.ac-msg__bubble-head, .ac-visually-hidden:first-child)
-  + .ac-tools--away:not([data-open])
-  + .ac-eventpill:not(.rq-open) {
+  > .ac-eventpill:is([data-after-bubble-head], [data-after-hidden-first]):not(.rq-open),
+.ac-msg[data-bubble-face] > .ac-msg__body > .ac-eventpill[data-after-headline-tools]:not(.rq-open) {
   padding-inline-start: var(--bubble-x);
 }
 .ac-msg[data-look="bubbles"]:not([data-bubble-face])
   > .ac-msg__body
-  > .ac-msg__bubble-head:has(> .ac-msg__avatar)
-  + .ac-eventpill:not(.rq-open),
-.ac-msg[data-look="bubbles"]:not([data-bubble-face])
-  > .ac-msg__body
-  > .ac-msg__bubble-head:has(> .ac-msg__avatar)
-  + .ac-tools--away:not([data-open])
-  + .ac-eventpill:not(.rq-open) {
+  > .ac-eventpill:is([data-after-bubble-head-avatar], [data-after-bubble-head-avatar-tools]):not(.rq-open) {
   padding-inline-start: calc(var(--space-1) + var(--name-face) + var(--space-2));
 }
 .ac-msg__bubble-head {
@@ -9667,8 +9617,8 @@ article.ac-msg[data-bare]:has(> .ac-msg__body > .ac-msg__bubble-head:only-child 
 .ac-msg--own:hover .ac-msg__bubble-check,
 .ac-msg:focus-within .ac-msg__bubble-check,
 .ac-msg[data-menu-open="true"] .ac-msg__bubble-check,
-.ac-msg:not(.ac-msg--own):is(:has(.ac-msg__text:hover), :hover[data-bare]) .ac-msg__bubble-check,
-.ac-msg__bubble-check:is(:hover, :has([aria-expanded="true"])) {
+.ac-msg:not(.ac-msg--own):hover .ac-msg__bubble-check,
+.ac-msg__bubble-check:hover {
   opacity: 1;
   pointer-events: auto;
 }
@@ -9705,12 +9655,12 @@ article.ac-msg[data-bare]:has(> .ac-msg__body > .ac-msg__bubble-head:only-child 
 .ac-msg__stamp:empty {
   display: none;
 }
-.ac-msg__stamp:has(> .ac-msg__status:only-child > .ac-visually-hidden:only-child) {
+.ac-msg__stamp[data-empty-status] {
   position: absolute;
 }
 
 /* Tables and code get the whole measure, on a sheet in the page's colors. */
-.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text:has(.md__table, .code-card) {
+.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__text[data-wide-block] {
   width: var(--bubble-w);
 }
 .ac-msg[data-look="bubbles"] .ac-msg__text .md > :first-child {
@@ -10645,7 +10595,7 @@ html:not([data-pointer]) .ac-voice__more:focus-visible {
   margin-top: var(--space-1);
 }
 /* My bubble in Confortável stands 7 over and under its words: one that holds a voice keeps 8, as in Bolhas. */
-.ac-msg--own .ac-msg__text:has(> .ac-voice--bubble) {
+.ac-msg--own .ac-msg__text[data-voice-bubble] {
   padding-block: var(--space-2);
 }
 .ac-voice--bubble :is(.ac-voice__said, .ac-voice__note, .ac-msg__unsent) {
@@ -12464,7 +12414,7 @@ html:not([data-pointer]) .ac-tools__via:focus-visible {
 .ac-msg.ac-msg .ac-msg__body > .ac-tools--away {
   margin: 0;
 }
-.ac-msg.ac-msg .ac-msg__body > .ac-tools--quiet[data-open] + * {
+.ac-msg.ac-msg .ac-msg__body > [data-after-quiet-open] {
   margin-top: var(--msg-card-gap);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -12480,7 +12430,7 @@ html:not([data-pointer]) .ac-tools__via:focus-visible {
       grid-template-rows 0.45s var(--out),
       margin-top 0.45s var(--out);
   }
-  .ac-msg__body > .ac-tools--quiet + * {
+  .ac-msg__body > [data-after-quiet] {
     transition: margin-top 0.45s var(--out);
   }
   .ac-tools__text {
@@ -15945,7 +15895,7 @@ html:not([data-pointer]) .ac-setrow--open:focus-visible {
 }
 /* A row and the nested rows under it are one group, a step of room apart from the rows around it: two such pairs read
    as two groups, never as one list of four rows packed together. */
-.ac-setrows > .ac-setrow + .ac-setrow:not(.ac-setrow--nested):has(+ .ac-setrow--nested),
+.ac-setrows > .ac-setrow[data-before-nested],
 .ac-setrows > .ac-setrow--nested + .ac-setrow:not(.ac-setrow--nested) {
   margin-top: var(--space-4);
 }

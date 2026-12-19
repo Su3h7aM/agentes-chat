@@ -82,7 +82,7 @@ export function WaitingLine({
         </span>
       )}
       <WaitMark />
-      <span className="wait-line__words">
+      <span className="wait-line__words" data-place={origin ? "" : undefined}>
         <span className="ac-typing__text">
           <span className="wait-line__status">
             {request}

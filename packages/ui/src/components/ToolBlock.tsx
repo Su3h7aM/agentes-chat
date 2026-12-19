@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { useMorph } from "../motion";
@@ -228,6 +228,14 @@ function QuietTools({
   const [shown, setShown] = useState(false);
   const box = useRef<HTMLElement>(null);
   useMorph(box);
+  // The next body part takes the card gap while this quiet block is open (`+ *` in the sheet, marked instead).
+  useLayoutEffect(() => {
+    const next = box.current?.nextElementSibling;
+    if (!next) return;
+    if (open) next.setAttribute("data-after-quiet-open", "");
+    else next.removeAttribute("data-after-quiet-open");
+    return () => next.removeAttribute("data-after-quiet-open");
+  }, [open]);
   const id = useId();
   const only = one ? items.find((i) => i.kind === "line") : undefined;
   const lone = only?.kind === "line" ? only.line : null;

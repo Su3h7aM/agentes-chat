@@ -65,7 +65,7 @@
   }
 }
 
-.ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > .ac-msg__text ~ :is(.ag-rcs, .rq, .ag-chgs) {
+.ac-msg.ac-msg[data-look="bubbles"]:not(.ac-msg--own) .ac-msg__body > :is(.ag-rcs, .rq, .ag-chgs)[data-after-text] {
   margin-top: var(--msg-card-gap);
 }
 
@@ -82,30 +82,32 @@
 .channel__messages > .channel__spacer + * {
   --row-gap: 0px;
 }
-.channel__messages > .ac-msg + .ac-msg--grouped,
+.channel__messages > .ac-msg--grouped[data-after-msg],
 .channel__messages
-  > :not(.ac-msg, .ac-divider, .channel__unread, .channel__spacer)
-  + :not(.ac-msg, .ac-divider, .channel__unread) {
+  > :not(article, .ac-divider, .channel__unread, .channel__spacer)
+  + :not(article, .ac-divider, .channel__unread) {
   --row-gap: var(--msg-part-gap);
 }
-/* A card in a row of its own under the same author's words: as far off them as in the same row. */
-.channel__messages > .ac-msg + .ac-msg--grouped[data-bare]:has(.rq, .mi-card, .iw-card, .brw-ac) {
+/* A card in a row of its own under the same author's words: as far off them as in the same row. The booleans come
+   from the row's own children (Message.tsx) so WebKitGTK never evaluates `:has(...) + ...` on a prepend. */
+.channel__messages > .ac-msg--grouped[data-after-msg][data-bare][data-has-card-kinds] {
   --row-gap: var(--msg-card-gap);
 }
-.channel__messages > .ac-msg + .ac-msg--grouped:not(:has(.ac-msg__text)):has(.rq, .mi-card, .iw-card, .brw-ac) {
+.channel__messages > .ac-msg--grouped[data-after-msg][data-no-text][data-has-card-kinds] {
   --row-gap: var(--msg-card-gap);
 }
-/* Plain attribute selectors instead of `:has(...) + ...`: WebKitGTK invalidates all siblings quadratically on prepend
-   when `:has()` sits on the left of an adjacent-sibling combinator inside `.channel__messages`. */
-.channel__messages > .ac-msg[data-question] + .ac-msg--grouped {
+.channel__messages > .ac-msg--grouped[data-after-question] {
   --row-gap: var(--msg-card-gap);
 }
 /* A message that ends on the agents' line (`.ag-rc--talk`) already holds part of the turn's gap under it. */
-.channel__messages > .ac-msg[data-ends-talk] + * {
+.channel__messages > [data-after-ends-talk] {
   --row-gap: var(--msg-part-gap);
 }
+.channel__messages > .ac-msg--grouped[data-after-ask-question] {
+  --row-gap: var(--msg-card-gap);
+}
 /* Two framed events need at least the space between their controls, even in the tighter looks. */
-.channel__messages > .cn-pill--github + .cn-pill--github {
+.channel__messages > .cn-pill--github[data-after-github] {
   --row-gap: max(var(--msg-part-gap), var(--action-clear));
 }
 .channel__messages > .ac-msg {

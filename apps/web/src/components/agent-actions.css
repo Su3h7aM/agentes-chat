@@ -11,7 +11,7 @@
   box-sizing: border-box;
 }
 /* A card's gap from the words above it, as every card in a message has (the kit's `--msg-card-gap`). */
-.ac-msg.ac-msg .ac-msg__body > :is(.ac-msg__text, .ac-msg-media) ~ .ag-rcs {
+.ac-msg.ac-msg .ac-msg__body > .ag-rcs[data-after-text] {
   margin-top: var(--msg-card-gap);
 }
 /* Its own room outside a message: in one, the conversation's rhythm sets it (`.ac-msg .ac-msg__body > *`). */

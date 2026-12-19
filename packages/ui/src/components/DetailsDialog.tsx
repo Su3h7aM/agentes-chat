@@ -1,5 +1,5 @@
 import { Dialog as RDialog } from "radix-ui";
-import { type MouseEvent, type ReactNode, useRef } from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { cx } from "../cx";
 import { Icon } from "../icons/Icon";
 import { Button } from "./Button";
@@ -189,6 +189,17 @@ export function DetailsDialog({
       )}
     </div>
   );
+  // The head lives in a portal that mounts a render after this component: its node comes through state.
+  const [lead, setLead] = useState<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the actions changed; the DOM check reruns
+  useLayoutEffect(() => {
+    if (!lead) return;
+    const strong = lead.querySelector(
+      ":scope > .ac-details__actions > .ac-btn:not(.ac-btn--ghost):last-child, :scope > .ac-details__actions > .ac-acts:last-child > .ac-btn:not(.ac-btn--ghost):last-child",
+    );
+    if (strong) lead.setAttribute("data-strong", "");
+    else lead.removeAttribute("data-strong");
+  }, [lead, buttons, close, inline]);
   const main = (
     <>
       <div className="ac-details__head">
@@ -197,7 +208,7 @@ export function DetailsDialog({
             the tile never keeps a column beside the title, its line and the buttons. */}
         {inline ? (
           <div className="ac-details__bar ac-details__bar--titled">
-            <div className="ac-details__lead ac-actline">
+            <div ref={setLead} className="ac-details__lead ac-actline" data-acts={buttons ? "" : undefined}>
               <div className="ac-details__heading">
                 {icon && <span className="ac-details__icon">{icon}</span>}
                 {titles}
@@ -209,7 +220,7 @@ export function DetailsDialog({
         ) : (
           <>
             <div className="ac-details__bar">
-              <div className="ac-details__lead ac-actline">
+              <div ref={setLead} className="ac-details__lead ac-actline" data-acts={buttons ? "" : undefined}>
                 <div className="ac-details__eyebrow">{eyebrow}</div>
                 {buttons}
               </div>
