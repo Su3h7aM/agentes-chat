@@ -10,7 +10,7 @@ import {
 } from "react";
 import { cx } from "../cx";
 import { Icon, type IconName } from "../icons/Icon";
-import { Switch } from "./Checkbox";
+import { Checkbox, Switch } from "./Checkbox";
 import { InfoHint } from "./InfoHint";
 import { useKitWords } from "./KitWords";
 
@@ -135,6 +135,12 @@ export type SettingRowProps = SettingRowHelp & {
   /** The whole row is a button that opens something, a chevron at its end. It takes no ⓘ (a button can't hold one). */
   onOpen?: () => void;
   /**
+   * With `onOpen`: a checkbox leads the row and ticks on its own, the rest of the row (its title, over the whole row)
+   * opens it, as in a list of models of which some are used and each has its own page. A button can't hold a checkbox,
+   * so the row is a line and its title is the button.
+   */
+  pick?: { checked: boolean; onChange: (checked: boolean) => void; label: string };
+  /**
    * A setting that only applies while the row above is on: on that row's edge, its title in the body's weight; in
    * `SettingRows` the two are one group, a step of room apart from the rows around them.
    */
@@ -172,6 +178,7 @@ export function SettingRow({
   htmlFor,
   under,
   onOpen,
+  pick,
   nested = false,
   fit = false,
   className,
@@ -197,7 +204,12 @@ export function SettingRow({
       )
     : children;
   const labelFor = switchId ?? htmlFor;
-  const label = labelFor ? (
+  const picked = onOpen !== undefined && pick !== undefined;
+  const label = picked ? (
+    <button type="button" className="ac-setrow__title ac-setrow__hit ac-setrow__opener" onClick={onOpen}>
+      {title}
+    </button>
+  ) : labelFor ? (
     <label className={cx("ac-setrow__title", toggle && "ac-setrow__hit")} htmlFor={labelFor}>
       {title}
     </label>
@@ -223,7 +235,23 @@ export function SettingRow({
   const body = (
     <>
       <span className="ac-setrow__text">
-        {lead != null ? (
+        {picked ? (
+          // The box beside the words: the lines under the title start where the title does, not under the box.
+          <span className="ac-setrow__head">
+            <span className="ac-setrow__lead">
+              <Checkbox checked={pick.checked} onCheckedChange={pick.onChange} aria-label={pick.label} />
+            </span>
+            <span className="ac-setrow__text">
+              {heading}
+              {sub && <small className="ac-setrow__sub">{sub}</small>}
+              {status && (
+                <small className="ac-setrow__status" id={statusId}>
+                  {status}
+                </small>
+              )}
+            </span>
+          </span>
+        ) : lead != null ? (
           // The face or logo and the title share one line; what goes under the title starts at the face's edge.
           <span className="ac-setrow__head">
             <span className="ac-setrow__lead">{lead}</span>
@@ -232,8 +260,8 @@ export function SettingRow({
         ) : (
           heading
         )}
-        {sub && <small className="ac-setrow__sub">{sub}</small>}
-        {status && (
+        {!picked && sub && <small className="ac-setrow__sub">{sub}</small>}
+        {!picked && status && (
           <small className="ac-setrow__status" id={statusId}>
             {status}
           </small>
@@ -250,14 +278,15 @@ export function SettingRow({
   );
   const classes = cx(
     "ac-setrow",
-    lead != null && "ac-setrow--lead",
+    (lead != null || picked) && "ac-setrow--lead",
     toggle && "ac-setrow--toggle",
     onOpen && "ac-setrow--open",
+    picked && "ac-setrow--pick",
     nested && "ac-setrow--nested",
     fit && "ac-setrow--fit",
     className,
   );
-  if (onOpen)
+  if (onOpen && !picked)
     return (
       <button type="button" className={classes} onClick={onOpen} aria-describedby={statusId}>
         {body}
@@ -270,15 +299,18 @@ export function SettingRow({
  * Settings rows in a card: hairlines between them, each the card's full width, so a row's hover reaches the card's
  * edges. Under a card's head the rows start below it; over its foot the last ends on the foot's hairline. `dialog`:
  * no card, in a dialog's body after its fields: the rows on the dialog's inset and its full width, the last on the
- * dialog's bottom edge.
+ * dialog's bottom edge. `inset`: no card either, among a form's fields (a list of items each with its own page).
  */
 export function SettingRows({
   className,
   dialog,
+  inset,
   children,
 }: {
   className?: string;
   dialog?: boolean;
+  /** No card or dialog around them: a list among a form's fields, on their width, the rows' words in from its edge. */
+  inset?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -298,7 +330,10 @@ export function SettingRows({
     prev?.removeAttribute("data-before-nested");
   });
   return (
-    <div ref={ref} className={cx("ac-setrows", dialog && "ac-setrows--dialog", className)}>
+    <div
+      ref={ref}
+      className={cx("ac-setrows", dialog && "ac-setrows--dialog", inset && "ac-setrows--inset", className)}
+    >
       {children}
     </div>
   );

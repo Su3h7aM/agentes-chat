@@ -67,6 +67,25 @@ export const WithLead: Story = {
   ),
 };
 export const Opens: Story = { name: "Opens something", args: { onOpen: fn(), value: "English" } };
+export const Picked: Story = {
+  name: "Ticked and opens",
+  render: () => (
+    <SettingRows>
+      <SettingRow
+        title="llama-4"
+        sub="1M context · $1 in / $2 out · Image, PDF"
+        pick={{ checked: true, onChange: fn(), label: "Select llama-4" }}
+        onOpen={fn()}
+      />
+      <SettingRow
+        title="a-model-id-with-a-very-long-name-that-never-breaks-anywhere-at-all-v2"
+        sub="Missing price"
+        pick={{ checked: false, onChange: fn(), label: "Select it" }}
+        onOpen={fn()}
+      />
+    </SettingRows>
+  ),
+};
 export const Under: Story = {
   args: {
     under: <p style={{ margin: 0 }}>João and Walter get a copy of every email.</p>,

@@ -995,6 +995,13 @@ textarea.ac-input:not(:hover, :focus-visible) {
   color: var(--ink);
   background: transparent;
 }
+/* The unit after the value, on one line, as far from the field's end as the prefix is from its start. */
+.ac-input-affix__suffix {
+  flex: none;
+  padding-inline-end: var(--control-px-md);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
 .ac-input-affix input:first-child {
   padding-inline-start: var(--control-px-md);
 }
@@ -15719,6 +15726,40 @@ html:not([data-pointer]) .ac-setrow--open:focus-visible {
 .ac-setrow--toggle:has(.ac-switch:disabled) .ac-setrow__hit {
   cursor: default;
 }
+/* A row with a box and a page (`pick`): the title is the button, reaching over the whole row as a switch row's label does,
+   under the box, which stays pressable on its own. The lines under the title start where the title does. */
+.ac-setrow--pick {
+  position: relative;
+}
+.ac-setrow__opener {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ac-setrow--pick .ac-setrow__hit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.ac-setrow--pick .ac-setrow__lead,
+.ac-setrow--pick .ac-setrow__end {
+  position: relative;
+  z-index: var(--z-raised);
+}
+.ac-setrow--pick .ac-setrow__end {
+  pointer-events: none;
+}
+.ac-setrow__opener:focus-visible {
+  outline: none;
+}
+html:not([data-pointer]) .ac-setrow__opener:focus-visible::after {
+  box-shadow: var(--focus-ring-inset);
+}
 /* A row whose own switch or box is off-limits: its title steps back with it (its status line says why). */
 .ac-setrow:has(> :is(.ac-setrow__text, .ac-setrow__end) :is(.ac-switch, .ac-check):disabled)
   > .ac-setrow__text
@@ -15929,6 +15970,15 @@ html:not([data-pointer]) .ac-setrow--open:focus-visible {
 }
 .ac-dialog__body:last-child > .ac-setrows--dialog:last-child {
   margin-bottom: calc(-1 * var(--dialog-pad));
+}
+/* `SettingRows inset`: a list among a form's fields, on their width. The rows' words start where a field's words do and
+   a row's hover keeps to the list. */
+.ac-setrows--inset {
+  --card-pad: var(--control-px-md);
+  margin: 0;
+}
+.ac-setrows--inset > .ac-setrow {
+  border-radius: var(--radius-md);
 }
 /* Enter motion for the live note: only without reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
