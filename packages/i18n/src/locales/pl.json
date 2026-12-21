@@ -13584,6 +13584,7 @@
     "failed": "Nie udało się otworzyć mikrofonu. Spróbuj ponownie.",
     "asking": "Przeglądarka prosi o dostęp do mikrofonu. Zezwól na niego obok adresu strony, aby zacząć nagrywać.",
     "noPlayback": "Nie można teraz odtworzyć. Nadal możesz je wysłać lub nagrywać dalej.",
+    "noEncoding": "Nie udało się nagrać dźwięku. Nic nie zostało wysłane.",
     "cantPlay": "Nie udało się odtworzyć nagrania.",
     "settings": {
       "title": "Wiadomości głosowe",
@@ -19347,6 +19348,7 @@
       "soleOwnerOutside": "Jesteś jedynym właścicielem przestrzeni roboczej, w której pozostałe osoby to współpracownicy zewnętrzni, a oni nie mogą być właścicielami. Najpierw zaproś członka i ustaw go jako właściciela albo usuń przestrzeń roboczą.",
       "testFirst": "Przetestuj połączenie z tymi ustawieniami, zanim je włączysz.",
       "voiceLength": "Nagranie jest za długie lub za krótkie.",
+      "voiceEmpty": "Nagranie dotarło puste. Nagraj ponownie.",
       "sendAgain": "Plik nie dotarł w całości. Wyślij go ponownie.",
       "serverKey": "Ten klucz jest w ustawieniach serwera.",
       "input": "Nie udało się. Sprawdź, co wpisano, i spróbuj ponownie.",

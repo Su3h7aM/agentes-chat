@@ -30539,6 +30539,9 @@
   "voice.noPlayback": {
     "value": "Can't play it right now. You can still send it or keep recording."
   },
+  "voice.noEncoding": {
+    "value": "The recording didn't save. Nothing was sent."
+  },
   "voice.cantPlay": {
     "value": "Couldn't play the audio."
   },
@@ -43939,6 +43942,9 @@
   },
   "errors.said.voiceLength": {
     "value": "The recording is too long or too short."
+  },
+  "errors.said.voiceEmpty": {
+    "value": "The recording came through empty. Record it again."
   },
   "errors.said.sendAgain": {
     "value": "The file didn't arrive whole. Send it again."

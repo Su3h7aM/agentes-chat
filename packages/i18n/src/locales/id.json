@@ -12203,6 +12203,7 @@
     "failed": "Mikrofon tidak bisa dibuka. Coba lagi.",
     "asking": "Browser kamu meminta izin mikrofon. Izinkan di samping alamat situs untuk mulai merekam.",
     "noPlayback": "Tidak bisa diputar sekarang. Kamu tetap bisa mengirimnya atau lanjut merekam.",
+    "noEncoding": "Rekaman gagal. Tidak ada yang terkirim.",
     "cantPlay": "Audio tidak bisa diputar.",
     "settings": {
       "title": "Pesan suara",
@@ -17519,6 +17520,7 @@
       "soleOwnerOutside": "Kamu satu-satunya pemilik ruang kerja yang orang lainnya kolaborator eksternal, dan mereka tidak bisa menjadi pemilik. Undang anggota lalu jadikan pemilik, atau hapus ruang kerjanya, lebih dulu.",
       "testFirst": "Uji koneksi dengan pengaturan ini sebelum menyalakannya.",
       "voiceLength": "Rekamannya terlalu panjang atau terlalu pendek.",
+      "voiceEmpty": "Rekaman tiba kosong. Rekam lagi.",
       "sendAgain": "File tidak sampai utuh. Kirim lagi.",
       "serverKey": "Kunci ini ada di pengaturan server.",
       "input": "Itu tidak berhasil. Periksa isianmu dan coba lagi.",

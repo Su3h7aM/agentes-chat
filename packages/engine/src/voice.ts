@@ -198,7 +198,8 @@ export async function acceptVoiceClip(
   if (await voiceNeedsPlan(deps.db, orgId)) {
     throw new ValidationError("Voice messages come with an agentes.chat plan", "voice.plan");
   }
-  if (input.audio.length === 0 || input.audio.length > VOICE_MAX_BYTES) {
+  if (input.audio.length === 0) throw new ValidationError("Nothing was recorded", "voice.empty");
+  if (input.audio.length > VOICE_MAX_BYTES) {
     throw new ValidationError("The recording is too large", "voice.too_large");
   }
   if (input.durationMs < VOICE_MIN_MS || input.durationMs > VOICE_MAX_MS + VOICE_DURATION_SLACK_MS) {

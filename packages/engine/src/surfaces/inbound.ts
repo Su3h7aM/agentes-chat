@@ -43,7 +43,7 @@ const PER_DAY = { limit: 300, windowMs: 86_400_000 };
 export const surfaceClientId = (surfaceId: string, inboundId: string) =>
   `s:${sha256(`${surfaceId}:${inboundId}`).slice(0, 40)}`;
 
-/** Voice-note refusals that still let the recording through as a plain file. */
+/** Voice-note refusals that still let the recording through as a plain file. `voice.empty` has nothing to let through. */
 const VOICE_AS_FILE_CODES = new Set([
   "voice.unavailable",
   "voice.plan",
@@ -263,43 +263,51 @@ export async function postFromSurface(
   let voiceAsFile = false;
   if (input.voice) {
     const { voice } = input;
-    const fits =
-      voice.bytes.length <= SURFACE_VOICE_MAX_BYTES &&
-      voice.bytes.length <= VOICE_BYTES_PER_SECOND * Math.ceil(voice.durationMs / 1000);
-    // No engine on the server: a voice message would reach the agent as a note it can't hear, so the file goes.
-    if (fits && deps.voice && deps.voice.engines().length > 0) {
-      try {
-        await acceptVoiceClip(deps.voice, userId, orgId, dm.id, {
-          audio: voice.bytes,
-          contentType: voice.type,
-          durationMs: voice.durationMs,
-          peaks: [],
-          clientId,
-          text,
-          attachments,
-          replyTo: await replyInDm(db, orgId, dm.id, input.replyTo),
-          via,
-          keyHidden: found ? { name: found.name } : null,
-        });
-        await seen();
-        return answer("queued", null);
-      } catch (error) {
-        if (!(error instanceof ValidationError && VOICE_AS_FILE_CODES.has(error.code))) {
-          await discard();
-          throw error;
+    // Nothing to transcribe or to file: an empty note is dropped, and a post with nothing else in it is refused.
+    if (voice.bytes.length === 0) {
+      if (!text && attachments.length === 0) {
+        await discard();
+        throw new ValidationError("Nothing was recorded", "voice.empty");
+      }
+    } else {
+      const fits =
+        voice.bytes.length <= SURFACE_VOICE_MAX_BYTES &&
+        voice.bytes.length <= VOICE_BYTES_PER_SECOND * Math.ceil(voice.durationMs / 1000);
+      // No engine on the server: a voice message would reach the agent as a note it can't hear, so the file goes.
+      if (fits && deps.voice && deps.voice.engines().length > 0) {
+        try {
+          await acceptVoiceClip(deps.voice, userId, orgId, dm.id, {
+            audio: voice.bytes,
+            contentType: voice.type,
+            durationMs: voice.durationMs,
+            peaks: [],
+            clientId,
+            text,
+            attachments,
+            replyTo: await replyInDm(db, orgId, dm.id, input.replyTo),
+            via,
+            keyHidden: found ? { name: found.name } : null,
+          });
+          await seen();
+          return answer("queued", null);
+        } catch (error) {
+          if (!(error instanceof ValidationError && VOICE_AS_FILE_CODES.has(error.code))) {
+            await discard();
+            throw error;
+          }
         }
       }
+      const name = `voice.${audioExtensionOf(voice.type) ?? "audio"}`;
+      const stored = await createFileArtifact(deps.artifacts, actor, orgId, {
+        title: name,
+        name,
+        bytes: voice.bytes,
+        contentType: voice.type,
+        channelId: dm.id,
+      });
+      attachments.push(stored.id);
+      voiceAsFile = true;
     }
-    const name = `voice.${audioExtensionOf(voice.type) ?? "audio"}`;
-    const stored = await createFileArtifact(deps.artifacts, actor, orgId, {
-      title: name,
-      name,
-      bytes: voice.bytes,
-      contentType: voice.type,
-      channelId: dm.id,
-    });
-    attachments.push(stored.id);
-    voiceAsFile = true;
   }
 
   const message = await postPersonMessage(

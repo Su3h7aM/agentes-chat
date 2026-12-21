@@ -13125,6 +13125,7 @@
     "failed": "Impossible d'ouvrir le microphone. Réessayez.",
     "asking": "Votre navigateur demande l'accès au microphone. Autorisez-le à côté de l'adresse du site pour commencer l'enregistrement.",
     "noPlayback": "Lecture impossible pour le moment. Vous pouvez quand même l'envoyer ou continuer l'enregistrement.",
+    "noEncoding": "L'enregistrement audio a échoué. Rien n'a été envoyé.",
     "cantPlay": "Impossible de lire l'audio.",
     "settings": {
       "title": "Messages vocaux",
@@ -18714,6 +18715,7 @@
       "soleOwnerOutside": "Vous êtes le seul propriétaire d'un espace de travail dont les autres personnes sont des collaborateurs externes, qui ne peuvent pas être propriétaires. Invitez d'abord un membre et nommez-le propriétaire, ou supprimez l'espace de travail.",
       "testFirst": "Testez la connexion avec ces réglages avant de l'activer.",
       "voiceLength": "L'enregistrement est trop long ou trop court.",
+      "voiceEmpty": "L'enregistrement est arrivé vide. Réessayez s'il vous plaît.",
       "sendAgain": "Le fichier n'est pas arrivé entier. Renvoyez-le.",
       "serverKey": "Cette clé est définie dans les réglages du serveur.",
       "input": "Cela n'a pas abouti. Vérifiez ce que vous avez rempli et réessayez.",

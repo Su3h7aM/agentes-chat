@@ -12585,6 +12585,7 @@
     "failed": "Mikrofon açılamadı. Tekrar deneyin.",
     "asking": "Tarayıcınız mikrofon izni istiyor. Kayda başlamak için site adresinin yanından izin verin.",
     "noPlayback": "Şu anda oynatılamıyor. Yine de gönderebilir veya kayda devam edebilirsiniz.",
+    "noEncoding": "Kayıt yapılamadı. Hiçbir şey gönderilmedi.",
     "cantPlay": "Ses oynatılamadı.",
     "settings": {
       "title": "Sesli mesajlar",
@@ -18044,6 +18045,7 @@
       "soleOwnerOutside": "Diğer kişileri harici çalışanlar olan bir çalışma alanının tek sahibi sizsiniz ve harici çalışanlar sahip olamaz. Önce bir üye davet edip onu sahip yapın veya çalışma alanını silin.",
       "testFirst": "Açmadan önce bağlantıyı bu ayarlarla test edin.",
       "voiceLength": "Kayıt çok uzun veya çok kısa.",
+      "voiceEmpty": "Kayıt boş geldi. Yeniden kaydedin.",
       "sendAgain": "Dosya tam olarak ulaşmadı. Yeniden gönderin.",
       "serverKey": "Bu anahtar sunucunun ayarlarında tanımlı.",
       "input": "Olmadı. Doldurduklarınızı kontrol edip tekrar deneyin.",

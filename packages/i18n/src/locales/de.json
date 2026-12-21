@@ -12654,6 +12654,7 @@
     "failed": "Das Mikrofon ließ sich nicht öffnen. Versuch es noch mal.",
     "asking": "Dein Browser fragt nach dem Mikrofon. Erlaube es neben der Adresse der Website, um mit der Aufnahme zu beginnen.",
     "noPlayback": "Gerade nicht abspielbar. Du kannst es trotzdem senden oder weiter aufnehmen.",
+    "noEncoding": "Die Aufnahme konnte nicht gespeichert werden. Nichts wurde gesendet.",
     "cantPlay": "Das Audio konnte nicht abgespielt werden.",
     "settings": {
       "title": "Sprachnachrichten",
@@ -18120,6 +18121,7 @@
       "soleOwnerOutside": "Du bist die einzige Person mit Inhaberrechten in einem Workspace, in dem alle anderen externe Personen sind, die nicht Inhaber sein können. Lad zuerst ein Mitglied ein und mach es zum Inhaber oder lösch den Workspace.",
       "testFirst": "Teste die Verbindung mit diesen Einstellungen, bevor du sie einschaltest.",
       "voiceLength": "Die Aufnahme ist zu lang oder zu kurz.",
+      "voiceEmpty": "Die Aufnahme kam leer an. Nimm sie bitte noch einmal auf.",
       "sendAgain": "Die Datei kam nicht vollständig an. Schick sie noch einmal.",
       "serverKey": "Dieser Schlüssel steht in den Einstellungen des Servers.",
       "input": "Das hat nicht geklappt. Prüf deine Angaben und versuch es noch einmal.",

@@ -268,6 +268,36 @@ test("a voice note whose bytes don't fit its length, or over 16 MiB, or with voi
   expect(await f.db.select().from(voiceClips)).toHaveLength(0);
 });
 
+test("an empty voice note is dropped: alone it is refused, with text or a file the rest still posts", async () => {
+  await link();
+  const empty = { type: "audio/ogg", bytes: new Uint8Array(0), durationMs: 2500 };
+  // No engine, voice off entirely, and engines present: every route refuses a note with nothing else in it.
+  expect(await errorOf(post({ voice: empty }, { voice: voiceDeps([]) }))).toBe("voice.empty");
+  expect(await errorOf(post({ voice: empty }, { voice: null }))).toBe("voice.empty");
+  expect(await errorOf(post({ voice: empty }))).toBe("voice.empty");
+  expect(await f.db.select().from(voiceClips)).toHaveLength(0);
+  expect(await liveFiles()).toEqual([]);
+
+  const withText = await post({ text: "just the words", voice: empty }, { voice: voiceDeps([]) });
+  expect(withText).toMatchObject({ status: "posted", voiceAsFile: false });
+  expect((await messageOf(withText.messageId)).body).toBe("just the words");
+
+  const withFile = await post(
+    { files: [{ name: "photo.png", type: "image/png", bytes: bytes(10) }], voice: empty },
+    { voice: null },
+  );
+  expect(withFile).toMatchObject({ status: "posted", voiceAsFile: false });
+  expect(((await messageOf(withFile.messageId)).meta.artifacts as { title: string }[]).map((a) => a.title)).toEqual([
+    "photo.png",
+  ]);
+
+  // A file sent with the empty note posts with it (the note alone is dropped), so nothing is left to discard.
+  const file = { name: "notes.txt", type: "text/plain", bytes: new TextEncoder().encode("hello") };
+  const withBoth = await post({ files: [file], voice: empty }, { voice: null });
+  expect(withBoth).toMatchObject({ status: "posted", voiceAsFile: false });
+  expect((await liveFiles()).map((a) => a.title).sort()).toEqual(["notes.txt", "photo.png"]);
+});
+
 test("refusals: no link, no workspace, no right hand", async () => {
   expect(await errorOf(post({ text: "hi" }))).toBe("surface.unlinked");
   const bea = await addMember(f.db, f.org.id, "member", "bea");

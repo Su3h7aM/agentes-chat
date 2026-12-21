@@ -15,7 +15,15 @@ export interface VoiceTake {
  * What the app says in its own words when a recording doesn't go. `asking`: the browser still waits for the person
  * to answer its own microphone question (a prompt or, in Chromium's quieter mode, only an icon by the address).
  */
-export type VoiceNotice = "tooShort" | "silent" | "blocked" | "noMic" | "failed" | "noPlayback" | "asking";
+export type VoiceNotice =
+  | "tooShort"
+  | "silent"
+  | "blocked"
+  | "noMic"
+  | "failed"
+  | "noPlayback"
+  | "noEncoding"
+  | "asking";
 
 export type VoicePhase = "idle" | "starting" | "rec" | "paused";
 
@@ -33,6 +41,11 @@ const ASKING_MS = 1200;
 /** Prefers what also plays on an iPhone. */
 const TYPES = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm"];
 
+/**
+ * Whether this engine can record at all: a MediaRecorder with a type it claims to encode. An engine that advertises
+ * every type but encodes none (WebKitGTK without its GStreamer encoding plugins) is caught when a take finishes empty,
+ * never before the microphone opens, so the button stays and the failure says what happened.
+ */
 export const voiceRecordingSupported = () =>
   typeof window !== "undefined" &&
   typeof window.MediaRecorder === "function" &&
@@ -40,6 +53,17 @@ export const voiceRecordingSupported = () =>
   typeof window.AudioContext === "function";
 
 const bestType = () => TYPES.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
+
+/** Asking for a rate the track can report: a track that reports 0 stalls WebKitGTK's encoder with nothing encoded. */
+const MIC_AUDIO = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+  sampleRate: { ideal: 48000 },
+};
+
+/** This engine claims no encodable type, so there is nothing to record with. */
+class NoEncodingError extends Error {}
 
 /** About `PEAKS` bars from every level heard: each the loudest of its stretch, scaled to the loudest of all. */
 export function peaksOf(levels: readonly number[], n = PEAKS): number[] {
@@ -85,6 +109,9 @@ class Recording {
     private readonly recorder: MediaRecorder,
   ) {
     this.buf = new Float32Array(analyser.fftSize);
+    recorder.onerror = () => {
+      this.failed = true;
+    };
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) this.chunks.push(e.data);
     };
@@ -93,18 +120,29 @@ class Recording {
     recordings++;
   }
 
-  static async open() {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    const ac = new AudioContext();
-    await ac.resume().catch(() => undefined);
-    const analyser = ac.createAnalyser();
-    analyser.fftSize = 1024;
-    ac.createMediaStreamSource(stream).connect(analyser);
+  /** The engine stopped encoding mid-take: whatever follows is not a recording. */
+  private failed = false;
+
+  static async open(): Promise<Recording> {
+    // No type this engine claims to encode: opening the microphone would only produce an empty take.
     const mimeType = bestType();
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-    return new Recording(stream, ac, analyser, recorder);
+    if (!mimeType) throw new NoEncodingError();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: MIC_AUDIO });
+    let ac: AudioContext | null = null;
+    try {
+      ac = new AudioContext();
+      await ac.resume().catch(() => undefined);
+      const analyser = ac.createAnalyser();
+      analyser.fftSize = 1024;
+      ac.createMediaStreamSource(stream).connect(analyser);
+      const recorder = new MediaRecorder(stream, { mimeType });
+      return new Recording(stream, ac, analyser, recorder);
+    } catch (error) {
+      // The recorder was never started: nothing holds the microphone or the context open.
+      for (const track of stream.getTracks()) track.stop();
+      void ac?.close().catch(() => undefined);
+      throw error;
+    }
   }
 
   elapsed() {
@@ -212,23 +250,34 @@ class Recording {
     return this.pos;
   }
 
-  async finish(): Promise<VoiceTake> {
+  /**
+   * Stops and hands over the take, or null when the engine encoded nothing: zero chunks, zero bytes, or an encoder
+   * error. Bytes this context cannot decode still go (listening back already said so, with `noPlayback`): a container
+   * the server and other apps play fine is not this engine's to refuse. Resources are released either way.
+   */
+  async finish(): Promise<VoiceTake | null> {
     this.hush();
     const durationMs = this.elapsed();
     const contentType = this.recorder.mimeType.split(";")[0] || "audio/mp4";
-    if (this.recorder.state !== "inactive") {
-      await new Promise<void>((done) => {
-        this.recorder.onstop = () => done();
-        this.recorder.stop();
-      });
+    try {
+      if (this.recorder.state !== "inactive") {
+        await new Promise<void>((done) => {
+          this.recorder.onstop = () => done();
+          this.recorder.stop();
+        });
+      }
+      if (this.failed || this.chunks.length === 0) return null;
+      const blob = new Blob(this.chunks, { type: contentType });
+      if (blob.size === 0) return null;
+      return {
+        blob,
+        contentType,
+        durationMs,
+        peaks: peaksOf(this.levels),
+      };
+    } finally {
+      this.release();
     }
-    this.release();
-    return {
-      blob: new Blob(this.chunks, { type: contentType }),
-      contentType,
-      durationMs,
-      peaks: peaksOf(this.levels),
-    };
   }
 
   cancel() {
@@ -289,11 +338,18 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
     if (!rec) return;
     current.current = null;
     const silent = Math.max(0, ...rec.levels) < SILENCE;
-    const take = await rec.finish();
-    idle();
-    if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
-    else if (silent) latest.current?.onNotice("silent");
-    else latest.current?.onTake(take);
+    try {
+      const take = await rec.finish();
+      idle();
+      if (!take) latest.current?.onNotice("noEncoding");
+      else if (take.durationMs < MIN_MS) latest.current?.onNotice("tooShort");
+      else if (silent) latest.current?.onNotice("silent");
+      else latest.current?.onTake(take);
+    } catch {
+      // finish() releases the microphone even when it fails: the composer is idle either way.
+      idle();
+      latest.current?.onNotice("noEncoding");
+    }
   }, [idle]);
 
   // Deleting says nothing: the take leaving the composer is the answer, as a phone's chat apps do.
@@ -345,11 +401,13 @@ export function useVoiceRecorder(options: VoiceRecorderOptions | undefined, wave
         idle();
         const name = error instanceof Error ? error.name : "";
         latest.current?.onNotice(
-          name === "NotAllowedError" || name === "SecurityError"
-            ? "blocked"
-            : name === "NotFoundError"
-              ? "noMic"
-              : "failed",
+          error instanceof NoEncodingError
+            ? "noEncoding"
+            : name === "NotAllowedError" || name === "SecurityError"
+              ? "blocked"
+              : name === "NotFoundError"
+                ? "noMic"
+                : "failed",
         );
       } finally {
         opening.current = false;

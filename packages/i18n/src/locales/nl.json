@@ -12721,6 +12721,7 @@
     "failed": "Kon de microfoon niet openen. Probeer het opnieuw.",
     "asking": "Je browser vraagt om de microfoon. Sta hem toe naast het adres van de site om te beginnen met opnemen.",
     "noPlayback": "Kan nu niet afspelen. Je kunt het nog steeds versturen of verder opnemen.",
+    "noEncoding": "De opname is niet gelukt. Er is niets verzonden.",
     "cantPlay": "Kon de audio niet afspelen.",
     "settings": {
       "title": "Spraakberichten",
@@ -18184,6 +18185,7 @@
       "soleOwnerOutside": "Je bent de enige eigenaar van een werkruimte waarvan de andere mensen externe medewerkers zijn, die geen eigenaar kunnen zijn. Nodig eerst een lid uit en maak die eigenaar, of verwijder de werkruimte.",
       "testFirst": "Test de verbinding met deze gegevens voordat je hem aanzet.",
       "voiceLength": "De opname is te lang of te kort.",
+      "voiceEmpty": "De opname kwam leeg aan. Neem hem opnieuw op.",
       "sendAgain": "Het bestand is niet heel aangekomen. Stuur het opnieuw.",
       "serverKey": "Deze sleutel staat in de instellingen van de server.",
       "input": "Dat lukte niet. Controleer wat je hebt ingevuld en probeer het opnieuw.",

@@ -13500,6 +13500,8 @@ export const ptBR = {
     failed: "Não deu para abrir o microfone. Tente de novo.",
     asking: "O navegador está pedindo o microfone. Permita ao lado do endereço do site para começar a gravar.",
     noPlayback: "Não deu para tocar agora. Você ainda pode enviar ou continuar gravando.",
+    /** The engine heard the microphone but encoded nothing (WebKitGTK without its encoding plugins): no take was sent. */
+    noEncoding: "Não deu para salvar a gravação. Nada foi enviado.",
     cantPlay: "Não deu para tocar o áudio.",
     settings: {
       title: "Mensagens de voz",
@@ -18908,6 +18910,7 @@ export const ptBR = {
         "Você é a única pessoa dona de um workspace em que as outras pessoas são colaboradores externos, que não podem ser donos. Convide um membro e torne essa pessoa dona, ou apague o workspace, antes.",
       testFirst: "Teste a conexão com estes dados antes de ligar.",
       voiceLength: "A gravação está longa ou curta demais.",
+      voiceEmpty: "A gravação chegou vazia. Grave de novo.",
       sendAgain: "O arquivo não chegou inteiro. Envie de novo.",
       serverKey: "Esta chave está definida nas configurações do servidor.",
       input: "Não deu certo. Confira o que preencheu e tente de novo.",

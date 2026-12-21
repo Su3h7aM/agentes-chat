@@ -13154,6 +13154,7 @@
     "failed": "Impossibile aprire il microfono. Riprova.",
     "asking": "Il browser sta chiedendo il microfono. Consentilo accanto all'indirizzo del sito per iniziare a registrare.",
     "noPlayback": "Ora non si può riprodurre. Puoi comunque inviarlo o continuare a registrare.",
+    "noEncoding": "Non è stato possibile registrare l'audio. Niente è stato inviato.",
     "cantPlay": "Impossibile riprodurre l'audio.",
     "settings": {
       "title": "Messaggi vocali",
@@ -18738,6 +18739,7 @@
       "soleOwnerOutside": "Sei l'unico proprietario di uno spazio di lavoro in cui le altre persone sono collaboratori esterni, che non possono essere proprietari. Prima invita un membro e rendilo proprietario, o elimina lo spazio di lavoro.",
       "testFirst": "Prova la connessione con queste impostazioni prima di attivarla.",
       "voiceLength": "La registrazione è troppo lunga o troppo corta.",
+      "voiceEmpty": "La registrazione è arrivata vuota. Registrala di nuovo.",
       "sendAgain": "Il file non è arrivato intero. Invialo di nuovo.",
       "serverKey": "Questa chiave è nelle impostazioni del server.",
       "input": "Non è andata. Controlla ciò che hai compilato e riprova.",

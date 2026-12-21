@@ -13052,6 +13052,7 @@
     "failed": "No se pudo abrir el micrófono. Inténtalo de nuevo.",
     "asking": "Tu navegador está pidiendo el micrófono. Permítelo junto a la dirección del sitio para empezar a grabar.",
     "noPlayback": "No se puede reproducir ahora. Igual puedes enviarlo o seguir grabando.",
+    "noEncoding": "No se pudo grabar el audio. Nada fue enviado.",
     "cantPlay": "No se pudo reproducir el audio.",
     "settings": {
       "title": "Mensajes de voz",
@@ -18639,6 +18640,7 @@
       "soleOwnerOutside": "Eres la única persona dueña de un espacio de trabajo cuyas otras personas son colaboradores externos, que no pueden ser propietarios. Invita a un miembro y hazlo propietario, o borra el espacio de trabajo, antes.",
       "testFirst": "Prueba la conexión con estos datos antes de activarla.",
       "voiceLength": "La grabación es demasiado larga o demasiado corta.",
+      "voiceEmpty": "La grabación llegó vacía. Grábala de nuevo.",
       "sendAgain": "El archivo no llegó completo. Envíalo de nuevo.",
       "serverKey": "Esta clave está en la configuración del servidor.",
       "input": "No funcionó. Revisa lo que completaste e inténtalo de nuevo.",

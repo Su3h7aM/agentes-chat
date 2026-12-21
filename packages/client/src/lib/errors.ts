@@ -864,6 +864,7 @@ const KNOWN = {
   "storage.test_first": "errors.said.testFirst",
   "voice.bad_duration": "errors.said.voiceLength",
   "voice.too_large": "errors.said.voiceLength",
+  "voice.empty": "errors.said.voiceEmpty",
   "upload.expired": "errors.said.sendAgain",
   // The feedback form (ADR 0160): a file that went before the feedback was sent, or too many waiting to be sent.
   "feedback.files_gone": "errors.feedback.filesGone",

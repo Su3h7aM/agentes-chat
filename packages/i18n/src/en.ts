@@ -13781,6 +13781,8 @@ export const en = {
     /** The microphone was pressed and the browser is still asking the person (sometimes only an icon by the address). */
     asking: "Your browser is asking for the microphone. Allow it next to the site's address to start recording.",
     noPlayback: "Can't play it right now. You can still send it or keep recording.",
+    /** The engine heard the microphone but encoded nothing (WebKitGTK without its encoding plugins): no take was sent. */
+    noEncoding: "The recording didn't save. Nothing was sent.",
     /** Under a voice message that failed to load or play, before "Try again" (`common.retry`). */
     cantPlay: "Couldn't play the audio.",
     settings: {
@@ -19307,6 +19309,7 @@ export const en = {
         "You're the only owner of a workspace whose other people are outside collaborators, who can't be owners. Invite a member and make them an owner, or delete the workspace, first.",
       testFirst: "Test the connection with these settings before turning it on.",
       voiceLength: "The recording is too long or too short.",
+      voiceEmpty: "The recording came through empty. Record it again.",
       sendAgain: "The file didn't arrive whole. Send it again.",
       serverKey: "This key is set in the server's settings.",
       input: "That didn't go through. Check what you filled in and try again.",

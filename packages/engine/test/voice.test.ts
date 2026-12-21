@@ -271,6 +271,7 @@ describe("sending", () => {
     f = await setup();
     const deps = voiceDeps([engine("oi")]);
     await expect(accept(deps, { contentType: "text/html" })).rejects.toMatchObject({ code: "voice.bad_type" });
+    await expect(accept(deps, { audio: new Uint8Array(0) })).rejects.toMatchObject({ code: "voice.empty" });
     await expect(accept(deps, { durationMs: 6 * 60_000 })).rejects.toMatchObject({ code: "voice.bad_duration" });
     await f.db
       .insert(schema.organizationSettings)
