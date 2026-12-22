@@ -310,6 +310,7 @@ import {
   listMover,
   markDrawn,
   markNewest,
+  partAt,
   type RowResize,
   topInList,
 } from "@/chat/anchor";
@@ -2253,6 +2254,32 @@ function ChannelView({
     // Reading further up in a browser with no scroll anchoring: rows drawn late above the top edge would push what
     // is on screen down, so the list moves by as much (`anchorShift`). Pinned to the end, `pin` already follows.
     const heights = anchorsScroll() ? null : new WeakMap<Element, number>();
+    // A row on screen grows too (a link's card, a picture, "Ver mais"): what is at the middle of the list stays where it
+    // is, so what grows above it goes up and what grows under it goes down. After a press, what is at the top: what the
+    // person opens grows down from where they pressed.
+    let mark: { part: HTMLElement; at: number } | null = null;
+    let pressed = 0;
+    const markPlace = () => {
+      if (!heights) return;
+      const box = el.getBoundingClientRect();
+      const part = partAt(el, box.top + (Date.now() - pressed < GESTURE_MS ? 0 : box.height / 2));
+      mark = part && { part, at: topInList(el, part) - move.moved };
+    };
+    // What moved the mark other than a shift: rows that grew or shrank above it since it was read.
+    const keepMark = () => {
+      const holding = !stick.current && Date.now() >= autoScrollUntil.current;
+      if (holding && mark?.part.isConnected) {
+        const by = topInList(el, mark.part) - move.moved - mark.at;
+        if (Math.abs(by) >= 1) move.by(by);
+      }
+      markPlace();
+    };
+    const press = (e: Event) => {
+      if (e.target === el) return;
+      keepMark();
+      pressed = Date.now();
+      markPlace();
+    };
     const hold = (entries: ResizeObserverEntry[]) => {
       if (!heights) return;
       const holding = !stick.current && Date.now() >= autoScrollUntil.current;
@@ -2275,7 +2302,8 @@ function ChannelView({
       }
       // Marking a row enables content-visibility on WebKit. Finish measuring the batch before any style changes.
       for (const row of first) if (row.dataset.sized === undefined) row.dataset.sized = "";
-      if (resized.length) move.by(anchorShift(resized, scrollTop));
+      if (resized.length && !mark?.part.isConnected) move.by(anchorShift(resized, scrollTop));
+      keepMark();
     };
     // What stands above the list folding away (the day's greeting, a bar) moves its top edge up: read further up, the
     // words on screen stay where they are. Only up: what appears above it as the conversation opens is where the
@@ -2312,6 +2340,11 @@ function ChannelView({
     });
     for (const child of Array.from(el.children)) ro.observe(child);
     ro.observe(el);
+    if (heights) {
+      el.addEventListener("scroll", keepMark, { passive: true });
+      el.addEventListener("pointerdown", press, { passive: true });
+      el.addEventListener("keydown", press, { passive: true });
+    }
     // Only rows that came in are watched (observing every row again on each change cost a pass per delta).
     const mo =
       typeof MutationObserver === "undefined"
@@ -2327,6 +2360,9 @@ function ChannelView({
     mo?.observe(el, { childList: true });
     return () => {
       clearTimeout(later);
+      el.removeEventListener("scroll", keepMark);
+      el.removeEventListener("pointerdown", press);
+      el.removeEventListener("keydown", press);
       ro.disconnect();
       mo?.disconnect();
     };

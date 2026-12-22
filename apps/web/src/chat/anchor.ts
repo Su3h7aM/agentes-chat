@@ -138,6 +138,38 @@ export function anchorOnScreen(list: HTMLElement) {
 export const topInList = (list: HTMLElement, row: HTMLElement) =>
   row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop + (movers.get(list)?.held ?? 0);
 
+/**
+ * What stands at height `y` of the window, as deep in its row as it goes: a paragraph, a table's row, a card. A row
+ * taller than the screen can grow anywhere in it, and this tells growth above the line from growth under it. Parts laid
+ * over others (a row's actions, its face) are not on the line.
+ */
+export function partAt(list: HTMLElement, y: number): HTMLElement | null {
+  const rows = list.children;
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((rows[middle] as HTMLElement).getBoundingClientRect().bottom > y) high = middle;
+    else low = middle + 1;
+  }
+  let part = (rows[low] as HTMLElement | undefined) ?? null;
+  for (let at = part; at; ) {
+    let next: HTMLElement | null = null;
+    for (const child of at.children) {
+      if (!(child instanceof HTMLElement)) continue;
+      const box = child.getBoundingClientRect();
+      if (box.height === 0 || box.bottom <= y) continue;
+      const { position } = getComputedStyle(child);
+      if (position === "absolute" || position === "sticky") continue;
+      next = child;
+      break;
+    }
+    if (next) part = next;
+    at = next;
+  }
+  return part;
+}
+
 /** How long after a touch scroll's last scroll event its momentum is taken to be over. */
 export const SCROLL_QUIET_MS = 100;
 /** How long with no wheel nor scroll before the list is taken to rest (WebKitGTK): longer than between two notches. */
