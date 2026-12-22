@@ -2300,8 +2300,13 @@ function ChannelView({
         else if (holding && before !== after)
           resized.push({ top: target.getBoundingClientRect().top - listTop, before, after });
       }
-      // Marking a row enables content-visibility on WebKit. Finish measuring the batch before any style changes.
-      for (const row of first) if (row.dataset.sized === undefined) row.dataset.sized = "";
+      // Marking a row enables content-visibility on WebKit. Finish measuring the batch before any style changes, and let
+      // the rows be drawn once more: a long message is cut as it is first measured (`useOverflows`), and one skipped in
+      // that same frame remembers the height from before the cut. It then lost up to a thousand px as it came near.
+      const markSized = () => {
+        for (const row of first) if (row.dataset.sized === undefined) row.dataset.sized = "";
+      };
+      if (first.length > 0) requestAnimationFrame(() => requestAnimationFrame(markSized));
       if (resized.length && !mark?.part.isConnected) move.by(anchorShift(resized, scrollTop));
       keepMark();
     };

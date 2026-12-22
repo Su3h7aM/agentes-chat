@@ -408,7 +408,21 @@ describe("conversations load fast", () => {
         contentBoxSize: [],
         devicePixelContentBoxSize: [],
       }));
-      await act(async () => resize(entries, {} as ResizeObserver));
+      // Marked once drawn again: a row skipped in the frame it is measured keeps the height from before its words were cut.
+      const drawn: FrameRequestCallback[] = [];
+      const frames = spyOn(globalThis, "requestAnimationFrame").mockImplementation((run) => drawn.push(run));
+      const frame = () =>
+        act(async () => {
+          for (const run of drawn.splice(0)) run(0);
+        });
+      try {
+        await act(async () => resize(entries, {} as ResizeObserver));
+        await frame();
+        expect(rows.some((row) => row.dataset.sized !== undefined)).toBe(false);
+        await frame();
+      } finally {
+        frames.mockRestore();
+      }
       expect(rows.every((row) => row.dataset.sized === "")).toBe(true);
       expect(interleaved).toBe(false);
     } finally {
