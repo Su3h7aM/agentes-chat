@@ -425,6 +425,27 @@ describe("conversations load fast", () => {
       }
       expect(rows.every((row) => row.dataset.sized === "")).toBe(true);
       expect(interleaved).toBe(false);
+      // A link's card comes into a row skipped off screen: drawn whole again, it grows there and not as it is reached.
+      const [skipped, onScreen] = rows.filter((r) => r.matches(".ac-msg")) as [HTMLElement, HTMLElement];
+      const into = (row: HTMLElement, visible: boolean) => {
+        const part = row.firstElementChild as HTMLElement;
+        part.checkVisibility = () => visible;
+        part.append(document.createElement("div"));
+      };
+      const later = spyOn(globalThis, "requestAnimationFrame").mockImplementation((run) => drawn.push(run));
+      try {
+        await act(async () => {
+          into(skipped, false);
+          into(onScreen, true);
+        });
+        expect(skipped.dataset.sized).toBeUndefined();
+        expect(onScreen.dataset.sized).toBe("");
+        await frame();
+        await frame();
+        expect(skipped.dataset.sized).toBe("");
+      } finally {
+        later.mockRestore();
+      }
     } finally {
       supports.mockRestore();
       globalThis.ResizeObserver = native;

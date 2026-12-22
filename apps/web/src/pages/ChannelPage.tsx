@@ -2280,6 +2280,12 @@ function ChannelView({
       pressed = Date.now();
       markPlace();
     };
+    const markSizedSoon = (rows: Iterable<HTMLElement>) => {
+      const mark = () => {
+        for (const row of rows) if (row.dataset.sized === undefined) row.dataset.sized = "";
+      };
+      requestAnimationFrame(() => requestAnimationFrame(mark));
+    };
     const hold = (entries: ResizeObserverEntry[]) => {
       if (!heights) return;
       const holding = !stick.current && Date.now() >= autoScrollUntil.current;
@@ -2303,10 +2309,7 @@ function ChannelView({
       // Marking a row enables content-visibility on WebKit. Finish measuring the batch before any style changes, and let
       // the rows be drawn once more: a long message is cut as it is first measured (`useOverflows`), and one skipped in
       // that same frame remembers the height from before the cut. It then lost up to a thousand px as it came near.
-      const markSized = () => {
-        for (const row of first) if (row.dataset.sized === undefined) row.dataset.sized = "";
-      };
-      if (first.length > 0) requestAnimationFrame(() => requestAnimationFrame(markSized));
+      if (first.length > 0) markSizedSoon(first);
       if (resized.length && !mark?.part.isConnected) move.by(anchorShift(resized, scrollTop));
       keepMark();
     };
@@ -2363,6 +2366,25 @@ function ChannelView({
             }
           });
     mo?.observe(el, { childList: true });
+    // What comes into a row (a link's card) is held before the frame is laid out. Held after, what it pushed past the
+    // edge was skipped by then, and came back a frame late. A row skipped off screen is drawn whole again for it: it grew
+    // only once it reached the screen, too late to be held, and the whole list went down by the card and back.
+    const late =
+      !heights || typeof MutationObserver === "undefined"
+        ? null
+        : new MutationObserver((records) => {
+            const rows = new Set<HTMLElement>();
+            for (const { target } of records) {
+              if (!(target instanceof HTMLElement) || target === el) continue;
+              const row = target.closest<HTMLElement>(".ac-msg[data-sized]");
+              const inside = target === row ? row.firstElementChild : target;
+              if (row && inside?.checkVisibility?.({ contentVisibilityAuto: true }) === false) rows.add(row);
+            }
+            for (const row of rows) delete row.dataset.sized;
+            if (rows.size > 0) markSizedSoon(rows);
+            if (!stick.current) keepMark();
+          });
+    late?.observe(el, { childList: true, subtree: true });
     return () => {
       clearTimeout(later);
       el.removeEventListener("scroll", keepMark);
@@ -2370,6 +2392,7 @@ function ChannelView({
       el.removeEventListener("keydown", press);
       ro.disconnect();
       mo?.disconnect();
+      late?.disconnect();
     };
   }, [isMember]);
   // Keep `lastKey` undefined while rows are held (`NO_ROWS`) so `useLayoutEffect` scrolls to the end synchronously
