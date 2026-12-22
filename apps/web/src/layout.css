@@ -5602,6 +5602,15 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
 .channel__messages[data-anchor-held] > * {
   translate: 0 var(--anchor-held);
 }
+/* The held shift handed over (`listMover`): for these frames WebKit scrolls the list with the page, not apart, and its new
+   place and what it uncovers are painted together. A box that isn't visible is scrolled so, its rows staying visible.
+   `overflow: hidden` does it too, but lays the whole list out again and takes no wheel. */
+.channel__messages[data-anchor-landing] {
+  visibility: hidden;
+}
+:where(.channel__messages[data-anchor-landing] > *) {
+  visibility: visible;
+}
 /*
  * Measure a DM's greeting and its cards on the first layout. At the placeholder height the conversation can
  * appear to fit without scrolling, then jump to the end when the cards are drawn.

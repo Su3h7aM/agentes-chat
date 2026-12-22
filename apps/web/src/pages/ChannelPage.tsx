@@ -3654,7 +3654,8 @@ function ChannelView({
                                 // where the wheel takes it when the rows above land without moving it. The wheel brings
                                 // the rows above itself, and once every row is drawn, the page before.
                                 const el = e.currentTarget;
-                                if (el.scrollTop <= el.clientHeight * PAGE_AHEAD_SCREENS && !revealAbove()) loadOlder();
+                                const readTop = el.scrollTop + listMover(el).held;
+                                if (readTop <= el.clientHeight * PAGE_AHEAD_SCREENS && !revealAbove()) loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {

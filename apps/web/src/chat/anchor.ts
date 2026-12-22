@@ -69,6 +69,9 @@ const isWebKit = () =>
   /AppleWebKit/.test(navigator.userAgent) &&
   !/Chrome|Chromium|CriOS|Edg|OPR|HappyDOM/.test(navigator.userAgent);
 
+/** WebKitGTK, the desktop app on Linux: a scroll of any kind stops at a write, not a touch's alone (`listMover`). */
+const isWebKitGTK = () => isWebKit() && /Linux/.test(navigator.userAgent);
+
 /** The browser keeps the list's place itself (scroll anchoring). */
 export const anchorsScroll = () =>
   !isWebKit() &&
@@ -137,41 +140,54 @@ export const topInList = (list: HTMLElement, row: HTMLElement) =>
 
 /** How long after a touch scroll's last scroll event its momentum is taken to be over. */
 export const SCROLL_QUIET_MS = 100;
+/** How long with no wheel nor scroll before the list is taken to rest (WebKitGTK): longer than between two notches. */
+export const REST_MS = 300;
+/** With this many screens still to scroll above, nothing presses: a longer rest, past the pause between two flicks. */
+const ROOM_SCREENS = 2;
+export const LONG_REST_MS = 1500;
 
 export interface ListMover {
   /** Scrolls the list by `dy` (down when positive), now or once a touch scroll is quiet. */
   by(dy: number): void;
   /** What `by` still holds back: the list reads as scrolled this much further than its `scrollTop`. */
   readonly held: number;
+  /** All it was moved by since the list mounted. */
+  readonly moved: number;
 }
 
 interface MoverEnv {
   now(): number;
   later(run: () => void, ms: number): unknown;
   anchorsScroll(): boolean;
+  /** Every shift waits for the list to rest, whatever scrolls it (WebKitGTK). */
+  waitsForRest?(): boolean;
+  frame?(run: () => void): unknown;
 }
 
-const browserEnv: MoverEnv = { now: () => performance.now(), later: (run, ms) => setTimeout(run, ms), anchorsScroll };
+const browserEnv: MoverEnv = {
+  now: () => performance.now(),
+  later: (run, ms) => setTimeout(run, ms),
+  anchorsScroll,
+  waitsForRest: isWebKitGTK,
+  frame: (run) => requestAnimationFrame(run),
+};
 const movers = new WeakMap<HTMLElement, ListMover>();
-
-/**
- * Scrolls `list` by `dy`. WebKitGTK can drop a write made while a wheel or a flick still scrolls: the list takes the
- * place the scroll had reached instead, and what is read leaps by `dy`. Read back, and written again from there.
- */
-function scrollListBy(list: HTMLElement, dy: number) {
-  const target = list.scrollTop + dy;
-  list.scrollTop = target;
-  const at = list.scrollTop;
-  const reachable = Math.max(0, Math.min(target, list.scrollHeight - list.clientHeight));
-  if (Math.abs(at - target) > 1 && Math.abs(at - reachable) > 1) list.scrollTop = at + dy;
-}
 
 /**
  * Moves a list by hand without stopping the person's scroll. On iOS, writing `scrollTop` while a finger drags the
  * list or its momentum runs stops it dead: the list stutters. Meanwhile the shift is held as a `translate` on its rows
  * (`--anchor-held` under `data-anchor-held`, layout.css), which moves what is on screen just as far, and handed to
  * `scrollTop` once no finger is down and no scroll came for `SCROLL_QUIET_MS`. Wheels, trackpads and keys move it at
- * once, and so does every touch where the browser anchors scroll itself. One per list: its touch listeners go on with
+ * once, and so does every touch where the browser anchors scroll itself.
+ *
+ * On WebKitGTK every shift is held, and only handed over at rest, or at the list's very top, where the rows held above
+ * can't be reached. There the scroll runs apart from the page, and a write lands before what it uncovers is painted:
+ * the whole list went blank for as long as that took (measured: 1 to 14 frames as older messages landed), the glide
+ * stopped, and a write made as it ran could be lost. Held rows keep their place in what is already painted. For the
+ * hand-over the list stops scrolling apart (`data-anchor-landing`), which takes its new place and its paint together,
+ * and still takes the wheel: a list that can't scroll for a moment gives WebKit's whole stroke of it to nobody.
+ *
+ * One per list: its touch listeners go on with
  * the first call, so call it as the list mounts.
  */
 export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMover {
@@ -183,7 +199,41 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
   let lastMove = 0;
   let waiting = false;
   let held = 0;
+  let moved = 0;
+  // The scrollbar is held (WebKitGTK): a list that stops scrolling, even for a frame, takes it from the pointer.
+  let dragging = false;
+  const rests = !env.anchorsScroll() && env.waitsForRest?.() === true;
+  const frame = env.frame ?? ((run: () => void) => env.later(run, 16));
+  // The hand-over under way: which one, as a new shift can start another before the last let the list scroll again.
+  let landing = 0;
+  const land = () => {
+    const mine = ++landing;
+    list.dataset.anchorLanding = "";
+    const done = () => {
+      if (mine === landing) delete list.dataset.anchorLanding;
+    };
+    frame(() => {
+      // The person scrolls again already: it waits for the next rest.
+      if (!outOfRoom() && env.now() - lastMove < REST_MS) {
+        done();
+        settleSoon();
+        return;
+      }
+      // Whole pixels, as scrollTop takes them: the rest stays held, or every word would move by it.
+      const dy = Math.round(held);
+      held -= dy;
+      paint();
+      list.scrollTop += dy;
+      frame(() => frame(done));
+    });
+  };
   const paint = () => {
+    if (rests) {
+      // Its margin alone, on what stands first: a variable on the list would restyle every message in it.
+      const first = (list.querySelector(":scope > .channel__spacer") ?? list.firstElementChild) as HTMLElement | null;
+      if (first) first.style.marginTop = held === 0 ? "" : `${-held}px`;
+      return;
+    }
     if (held === 0) {
       delete list.dataset.anchorHeld;
       list.style.removeProperty("--anchor-held");
@@ -194,20 +244,22 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
   };
   const settle = () => {
     waiting = false;
-    if (fingers) return;
-    const wait = lastMove + SCROLL_QUIET_MS - env.now();
+    if (fingers || dragging) return;
+    const roomy = list.scrollTop > ROOM_SCREENS * list.clientHeight;
+    const wait = lastMove + (rests ? (roomy ? LONG_REST_MS : REST_MS) : SCROLL_QUIET_MS) - env.now();
     if (wait > 0) {
       waiting = true;
       env.later(settle, wait);
       return;
     }
     touchScroll = false;
-    if (held === 0) return;
+    if (rests ? Math.abs(held) < 1 : held === 0) return;
+    if (rests) return land();
     // In one go with the translate, which goes first: scrollTop is clamped to the extent the rows span untranslated.
     const dy = held;
     held = 0;
     paint();
-    scrollListBy(list, dy);
+    list.scrollTop += dy;
   };
   const settleSoon = () => {
     if (waiting) return;
@@ -240,11 +292,49 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
       { passive: true },
     );
   }
+  // No room left to go on holding: at the very top, the rows held above can't be scrolled to, and rows that shrank left
+  // as much empty above the first, never to come on screen.
+  const outOfRoom = () => (held >= 1 ? list.scrollTop <= 0 : held <= -1 && list.scrollTop <= list.clientHeight - held);
+  const makeRoom = () => {
+    if (!dragging && outOfRoom() && list.dataset.anchorLanding === undefined) land();
+  };
+  if (rests) {
+    const grab = (e: Event) => {
+      if (e.target === list) dragging = true;
+    };
+    // WebKit doesn't always say the scrollbar was let go: the next move with no button down does.
+    const release = (e: Event) => {
+      if (!dragging || (e.type === "pointermove" && (e as PointerEvent).buttons !== 0)) return;
+      dragging = false;
+      lastMove = env.now();
+      settleSoon();
+    };
+    list.addEventListener("pointerdown", grab, { passive: true });
+    for (const type of ["pointerup", "pointermove", "wheel"])
+      list.ownerDocument?.addEventListener(type, release, { passive: true, capture: true });
+    for (const type of ["scroll", "wheel"])
+      list.addEventListener(
+        type,
+        () => {
+          lastMove = env.now();
+          makeRoom();
+        },
+        { passive: true },
+      );
+  }
   const mover: ListMover = {
     by(dy) {
       if (dy === 0) return;
+      moved += dy;
+      if (rests) {
+        held += dy;
+        paint();
+        makeRoom();
+        settleSoon();
+        return;
+      }
       if (!touchScroll) {
-        scrollListBy(list, dy);
+        list.scrollTop += dy;
         return;
       }
       held += dy;
@@ -252,6 +342,9 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
     },
     get held() {
       return held;
+    },
+    get moved() {
+      return moved;
     },
   };
   movers.set(list, mover);

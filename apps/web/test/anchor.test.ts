@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { anchorShift, anchorsScroll, listMover, markDrawn, SCROLL_QUIET_MS, topInList } from "@/chat/anchor";
+import {
+  anchorShift,
+  anchorsScroll,
+  LONG_REST_MS,
+  listMover,
+  markDrawn,
+  REST_MS,
+  SCROLL_QUIET_MS,
+  topInList,
+} from "@/chat/anchor";
 
 describe("the list holds its place without scroll anchoring", () => {
   test("a row above the top edge that grows from its placeholder moves the list by as much", () => {
@@ -177,53 +186,183 @@ describe("a shift waits for a touch scroll to go quiet (iOS stops momentum on a 
   });
 });
 
-describe("a scrollTop write that WebKitGTK loses while a wheel or a flick runs", () => {
-  /** A list whose first `lost` writes are dropped: it stands where the person's own scroll had taken it instead. */
-  const setup = (start: number, reached: number, lost = 1) => {
-    let top = start;
-    const writes: number[] = [];
+describe("a shift waits for the list to rest on WebKitGTK, whatever scrolls it", () => {
+  const setup = (scrollTop = 1000) => {
+    let now = 0;
+    const timers: { at: number; run: () => void }[] = [];
+    const frames: (() => void)[] = [];
+    const on = new Map<string, ((e: Event) => void)[]>();
+    const out = new Map<string, (e: Event) => void>();
+    const first = { style: { marginTop: "" } };
     const list = {
-      scrollHeight: 20_000,
+      scrollTop,
       clientHeight: 500,
       dataset: {} as DOMStringMap,
-      addEventListener: () => {},
-      get scrollTop() {
-        return top;
-      },
-      set scrollTop(v: number) {
-        writes.push(v);
-        top = writes.length <= lost ? reached : Math.max(0, Math.min(v, 19_500));
-      },
+      firstElementChild: first,
+      querySelector: () => first,
+      addEventListener: (type: string, run: (e: Event) => void) => on.set(type, [...(on.get(type) ?? []), run]),
+      ownerDocument: { addEventListener: (type: string, run: (e: Event) => void) => out.set(type, run) },
+      getBoundingClientRect: () => ({ top: 100 }),
     };
     const move = listMover(list as unknown as HTMLElement, {
-      now: () => 0,
-      later: () => {},
+      now: () => now,
+      later: (run, ms) => timers.push({ at: now + ms, run }),
       anchorsScroll: () => false,
+      waitsForRest: () => true,
+      frame: (run) => frames.push(run),
     });
-    return { list, move, writes };
+    const frame = () => {
+      for (const run of frames.splice(0)) run();
+    };
+    const wait = (ms: number) => {
+      now += ms;
+      for (let t = timers.find((x) => x.at <= now); t; t = timers.find((x) => x.at <= now)) {
+        timers.splice(timers.indexOf(t), 1);
+        t.run();
+      }
+    };
+    const fire = (type: string, e: object = {}) => {
+      for (const run of on.get(type) ?? []) run(e as Event);
+      out.get(type)?.(e as Event);
+    };
+    return { list, first, move, frame, wait, fire };
   };
 
-  test("it is written again, from where the scroll had reached", () => {
-    const { list, move } = setup(1286, 1222);
-    move.by(9063);
-    // Without the second write the reader leaps a whole page: 9063 px.
-    expect(list.scrollTop).toBe(1222 + 9063);
+  test("under a wheel it is held on what stands first, and scrollTop is left alone", () => {
+    const { list, first, move, wait, fire } = setup();
+    fire("wheel");
+    move.by(9000);
+    // Notches keep coming: never handed over between two.
+    for (let i = 0; i < 10; i++) {
+      wait(150);
+      fire("wheel");
+      fire("scroll");
+    }
+    expect(list.scrollTop).toBe(1000);
+    expect(first.style.marginTop).toBe("-9000px");
+    expect(move.held).toBe(9000);
+    expect(move.moved).toBe(9000);
   });
 
-  test("also when the scroll had reached the very top", () => {
-    const { list, move } = setup(358, 0);
-    move.by(4785);
-    expect(list.scrollTop).toBe(4785);
+  test("at rest the list stops scrolling on its own first, then takes the shift, and scrolls again once painted", () => {
+    const { list, first, move, frame, wait, fire } = setup();
+    fire("wheel");
+    move.by(500);
+    wait(REST_MS);
+    wait(REST_MS);
+    // Not in the same frame: the place the scroll had reached is read once it no longer moves apart from the page.
+    expect(list.dataset.anchorLanding).toBe("");
+    expect(list.scrollTop).toBe(1000);
+    frame();
+    expect(list.scrollTop).toBe(1500);
+    expect(first.style.marginTop).toBe("");
+    expect(move.held).toBe(0);
+    expect(move.moved).toBe(500);
+    expect(list.dataset.anchorLanding).toBe("");
+    frame();
+    frame();
+    expect(list.dataset.anchorLanding).toBeUndefined();
   });
 
-  test("a write that took is not repeated, nor one the end of the list cut short", () => {
-    const taken = setup(1000, 0, 0);
-    taken.move.by(200);
-    expect(taken.writes).toEqual([1200]);
-    const cut = setup(19_400, 0, 0);
-    cut.move.by(300);
-    expect(cut.list.scrollTop).toBe(19_500);
-    expect(cut.writes).toEqual([19_700]);
+  test("with room left above, it waits past the pause between two flicks", () => {
+    const { list, move, frame, wait, fire } = setup(5000);
+    fire("wheel");
+    move.by(500);
+    wait(REST_MS);
+    wait(REST_MS);
+    frame();
+    expect(list.scrollTop).toBe(5000);
+    wait(LONG_REST_MS);
+    frame();
+    expect(list.scrollTop).toBe(5500);
+  });
+
+  test("a stroke that starts right before the hand-over puts it off to the next rest", () => {
+    const { list, move, frame, wait, fire } = setup();
+    fire("wheel");
+    move.by(500);
+    wait(REST_MS);
+    wait(REST_MS);
+    fire("wheel");
+    frame();
+    expect(list.scrollTop).toBe(1000);
+    expect(move.held).toBe(500);
+    expect(list.dataset.anchorLanding).toBeUndefined();
+    wait(REST_MS);
+    wait(REST_MS);
+    frame();
+    expect(list.scrollTop).toBe(1500);
+  });
+
+  test("the list itself is never scrolled by a wheel: a whole notch in one step shook it", () => {
+    const { list, move, frame, wait, fire } = setup();
+    fire("wheel");
+    move.by(500);
+    wait(REST_MS);
+    wait(REST_MS);
+    frame();
+    for (let i = 0; i < 5; i++) {
+      fire("wheel", { deltaY: -120 });
+      frame();
+      expect(list.scrollTop).toBe(1500);
+      wait(75);
+    }
+  });
+
+  test("a fraction of a pixel stays held: scrollTop drops it, and the words would move by it", () => {
+    const { list, first, move, frame, wait, fire } = setup();
+    fire("wheel");
+    move.by(500.25);
+    wait(REST_MS);
+    wait(REST_MS);
+    frame();
+    expect(list.scrollTop).toBe(1500);
+    expect(move.held).toBe(0.25);
+    expect(first.style.marginTop).toBe("-0.25px");
+  });
+
+  test("at the very top it is handed over at once: the rows held above can't be scrolled to", () => {
+    const { list, move, frame, fire } = setup();
+    fire("wheel");
+    move.by(800);
+    list.scrollTop = 0;
+    fire("scroll");
+    frame();
+    expect(list.scrollTop).toBe(800);
+  });
+
+  test("rows that shrank above leave no empty strip to scroll into: handed over a screen before it", () => {
+    const { list, move, frame, fire } = setup(4000);
+    fire("wheel");
+    move.by(-1000);
+    frame();
+    expect(list.scrollTop).toBe(4000);
+    list.scrollTop = 1500;
+    fire("scroll");
+    frame();
+    expect(list.scrollTop).toBe(500);
+    expect(move.held).toBe(0);
+  });
+
+  test("with the scrollbar held it waits until it is let go, even at the top", () => {
+    const { list, move, frame, wait, fire } = setup();
+    fire("pointerdown", { target: list });
+    move.by(700);
+    list.scrollTop = 0;
+    fire("scroll");
+    wait(5000);
+    frame();
+    expect(list.scrollTop).toBe(0);
+    fire("pointermove", { type: "pointermove", buttons: 1 });
+    wait(5000);
+    frame();
+    expect(move.held).toBe(700);
+    // WebKit may not say it was let go: the next move with no button down does.
+    fire("pointermove", { type: "pointermove", buttons: 0 });
+    wait(REST_MS);
+    wait(REST_MS);
+    frame();
+    expect(list.scrollTop).toBe(700);
   });
 });
 
